@@ -15,7 +15,7 @@ import {
   TLS_USAGE, TUI_PREF_KEYS, type PrefsFs,
 } from '@tn3270/frontend';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, posix, win32 } from 'node:path';
 import { nodeTransferFiles, isMain } from '@tn3270/node-files';
 import { App, type HostProcess } from './app.js';
 import { layout, measureTerminal, type Geometry } from './render.js';
@@ -129,11 +129,13 @@ export const USAGE = `usage: tn3270 [-model M] [--terminal-type T] [--colors N] 
 export function tuiPrefsPath(
   env: Readonly<Record<string, string | undefined>>, platform: string, home: string,
 ): string {
+  // THE PATH RULES OF `platform`, NOT OF THE HOST: `node:path`'s `join` is the host's, so on a
+  // Windows runner the Linux case came out `\\x\\tn3270\\tui.json` (CI, red since 2026-11-24).
   if (platform === 'win32') {
-    return `${env['APPDATA'] ?? join(home, 'AppData', 'Roaming')}\\tn3270\\tui.json`;
+    return win32.join(env['APPDATA'] ?? win32.join(home, 'AppData', 'Roaming'), 'tn3270', 'tui.json');
   }
   const xdg = env['XDG_CONFIG_HOME'];
-  return join(xdg !== undefined && xdg !== '' ? xdg : join(home, '.config'), 'tn3270', 'tui.json');
+  return posix.join(xdg !== undefined && xdg !== '' ? xdg : posix.join(home, '.config'), 'tn3270', 'tui.json');
 }
 
 /** The real preferences file, for the entry point. Tests pass their own or none. */

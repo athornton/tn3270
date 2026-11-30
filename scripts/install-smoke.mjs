@@ -191,7 +191,7 @@ async function guiDrawsGolden(env) {
   const shot = join(dir, 'shot.png');
   try {
     const r = await run('tn3270-gui',
-      ['--no-sandbox', '--disable-gpu', ...CAPTURE_SWITCHES, '-insecure', '-model', '3278-2-E', '127.0.0.1:1'],
+      ['--no-sandbox', '--disable-gpu', ...CAPTURE_SWITCHES, '-insecure', '-model', '3279-2-E', '127.0.0.1:1'],
       await displayEnv({
         ...env,
         TN3270_GUI_REPLAY: TRACE,
