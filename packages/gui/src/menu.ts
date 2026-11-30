@@ -23,6 +23,7 @@
  */
 
 import { APPEARANCES, type Appearance } from './viewScale.js';
+import { recentLabel, type RecentHost } from './recentHosts.js';
 import {
   KNOWN_MODELS, describeSize, resolveTerminalType,
   type GeometrySetting, type Oversize, type Size,
@@ -146,12 +147,14 @@ export interface MenuHandlers {
    */
   readonly onGeometry?: (choice: GeometryChoice) => void;
   /**
-   * The Model menu's Disconnect item, 2026-11-05: `session.disconnect()`. Optional, as
-   * `onGeometry` is, because only a geometry-mode session has a Model menu -- so a
-   * `--terminal-type` session has no Disconnect item either, which is accepted: it has no choices
-   * that a disconnect would free.
+   * File -> Disconnect (15b C; the Model menu's until then): `session.disconnect()`, which also
+   * cancels a connect in flight. In every mode, `--terminal-type` included.
    */
   readonly onDisconnect?: () => void;
+  /** File -> Connect... (15b C): open the Connect dialog over the running window. */
+  readonly onConnect?: () => void;
+  /** One File -> Recent entry (15b C): connect to it at once. */
+  readonly onRecent?: (entry: RecentHost) => void;
   /**
    * Help -> About TN3270 (and, on macOS, the app menu's About). PRESENT ONLY WITH THIS HANDLER:
    * without it the template keeps Electron's stock `appMenu` role on macOS and has no Help menu,
@@ -260,22 +263,62 @@ export interface GeometryMenu {
    * an attempt in flight has already resolved the setting it will advertise.
    */
   readonly connected: boolean;
-  /**
-   * CONNECTING, NOT YET CONNECTED -- `isConnecting() && !isConnected()`, the web gateway's rule
-   * (`web/src/geometryChoices.ts` says why the `!isConnected()` is needed on 'connect' itself).
-   * Read only by the Disconnect item: `Session.disconnect()` does nothing to an attempt in
-   * flight (a known core limitation), so the item is disabled then. Absent is false.
-   */
-  readonly connecting?: boolean;
 }
 
-/** The Disconnect item's id: NOT `model:...`, which names a model radio. */
-export const DISCONNECT_ID = 'model-disconnect';
+/**
+ * The File menu's connection items (15b C, spec 2026-11-30-connect-from-running-window). x3270
+ * shows its Connect menu only when not PCONNECTED (`x3270/menubar.c:668`) and enables Disconnect
+ * whenever PCONNECTED, resolving and pending included (`:650`); Electron disables instead of hiding.
+ */
+export interface FileMenu {
+  readonly connected: boolean;
+  readonly connecting: boolean;
+  /** Newest first, as `recentHosts.ts` keeps them. */
+  readonly recent: readonly RecentHost[];
+}
+
+/**
+ * The File menu's states, for the template and for `main.ts`'s by-id refresh. Every Recent entry
+ * (`file-recent:N`) carries its parent's state too: a disabled parent can still be opened on macOS.
+ * Normal items, so no `checked` (`applyChoiceStates`' radio quirk cannot reach them).
+ */
+export function fileMenuStates(f: Pick<FileMenu, 'connected' | 'connecting'>, recentCount: number): ChoiceState[] {
+  const busy = f.connected || f.connecting;
+  return [
+    { id: 'file-connect', enabled: !busy },
+    { id: 'file-recent', enabled: !busy },
+    ...Array.from({ length: recentCount }, (_v, i) => ({ id: `file-recent:${i}`, enabled: !busy })),
+    { id: 'file-disconnect', enabled: busy },
+  ];
+}
+
+/** File's connection items: Connect..., Recent and Disconnect. */
+function fileConnectionItems(f: FileMenu, handlers: MenuHandlers | undefined): MenuItemTemplate[] {
+  const states = new Map(fileMenuStates(f, f.recent.length).map((st) => [st.id, st.enabled]));
+  const onRecent = handlers?.onRecent;
+  const recent: MenuItemTemplate[] = f.recent.length === 0
+    ? [{ label: '(none)', enabled: false }]
+    : f.recent.map((e, i) => ({
+      label: recentLabel(e), id: `file-recent:${i}`, enabled: states.get(`file-recent:${i}`)!,
+      ...(onRecent !== undefined ? { click: () => { onRecent(e); } } : {}),
+    }));
+  return [
+    {
+      label: 'Connect…', id: 'file-connect', enabled: states.get('file-connect')!,
+      ...(handlers?.onConnect !== undefined ? { click: handlers.onConnect } : {}),
+    },
+    { label: 'Recent', id: 'file-recent', enabled: states.get('file-recent')!, submenu: recent },
+    {
+      label: 'Disconnect', id: 'file-disconnect', enabled: states.get('file-disconnect')!,
+      ...(handlers?.onDisconnect !== undefined ? { click: handlers.onDisconnect } : {}),
+    },
+  ];
+}
 
 /** One choice item's mutable state. `main.ts` applies these by id; see `modelMenuStates`. */
 export interface ChoiceState {
   readonly id: string;
-  /** ABSENT on the Disconnect item, a normal item with nothing to check -- see `applyChoiceStates`. */
+  /** ABSENT on the File menu's items, normal items with nothing to check -- see `applyChoiceStates`. */
   readonly checked?: boolean;
   readonly enabled: boolean;
   /** A checkbox, whose `checked` is written both ways; see `applyChoiceStates`. */
@@ -315,8 +358,6 @@ export function modelMenuStates(g: GeometryMenu): ChoiceState[] {
   const model = currentModel(g.current);
   const o = g.current.oversize;
   return [
-    // FIRST, as in the menu. Enabled only while ACTUALLY connected -- see `GeometryMenu.connecting`.
-    { id: DISCONNECT_ID, enabled: g.connected && g.connecting !== true },
     ...g.models.map((m) => ({ id: `model:${m}`, checked: m === model, enabled })),
     { id: 'oversize:none', checked: o.kind === 'none', enabled },
     { id: 'oversize:auto', checked: o.kind === 'auto', enabled },
@@ -360,7 +401,7 @@ export function applyChoiceStates(
 }
 
 /**
- * The Model menu: Disconnect and a separator, the models as one radio group, a separator, and an
+ * The Model menu: the models as one radio group, a separator, and an
  * Oversize submenu.
  *
  * EACH CHOICE IS DISABLED, NOT THE MENU. The spec says "the whole menu disabled while connected";
@@ -370,7 +411,6 @@ export function applyChoiceStates(
  */
 function modelMenu(
   g: GeometryMenu, onGeometry: ((c: GeometryChoice) => void) | undefined,
-  onDisconnect: (() => void) | undefined,
 ): MenuItemTemplate {
   const states = new Map(modelMenuStates(g).map((s) => [s.id, s]));
   const item = (id: string, label: string, choice: GeometryChoice): MenuItemTemplate => {
@@ -385,17 +425,7 @@ function modelMenu(
     label: 'Model',
     id: 'model',
     submenu: [
-      /*
-        DISCONNECT FIRST, 2026-11-05: before it this menu could be used only after the HOST dropped
-        the line. A NORMAL ITEM, NOT A RADIO, so Electron 44's radio quirk (`applyChoiceStates`)
-        cannot touch it: its state carries no `checked`. The four-event refresh in `main.ts`
-        enables it on 'connect' and disables it on 'geometry' (an attempt starting) and 'disconnect'.
-      */
-      {
-        label: 'Disconnect', id: DISCONNECT_ID, enabled: states.get(DISCONNECT_ID)!.enabled,
-        ...(onDisconnect !== undefined ? { click: onDisconnect } : {}),
-      },
-      { type: 'separator' },
+      // NO DISCONNECT HERE since 15b C: it is File -> Disconnect, in every mode.
       // The size in words beside each name, the spec's rule for every new message naming a size:
       // the names alone do not say that 3278-4 is the tall one.
       ...g.models.map((m) => {
@@ -509,7 +539,7 @@ function optionsMenu(o: OptionsMenu, handlers: MenuHandlers | undefined): MenuIt
 /** The menu template for a platform. Handlers are optional so tests can inspect the shape. */
 export function buildMenuTemplate(
   platform: Platform, handlers?: MenuHandlers, geometry?: GeometryMenu, options?: OptionsMenu,
-  viewMenu?: ViewMenu,
+  viewMenu?: ViewMenu, fileMenu?: FileMenu,
 ): readonly MenuItemTemplate[] {
   const edit: MenuItemTemplate = {
     label: 'Edit',
@@ -598,7 +628,7 @@ export function buildMenuTemplate(
   const menus = [
     edit, view,
     ...(options !== undefined ? [optionsMenu(options, handlers)] : []),
-    ...(geometry !== undefined ? [modelMenu(geometry, handlers?.onGeometry, handlers?.onDisconnect)] : []),
+    ...(geometry !== undefined ? [modelMenu(geometry, handlers?.onGeometry)] : []),
   ];
   // QUIT, ON A MENU AND ON A KEY EVERY LAYOUT HAS. macOS's app menu carries Quit (Cmd-Q). Linux and
   // Windows had no Quit item at all, and Ctrl-] needs AltGr on German and French layouts, so they
@@ -606,13 +636,19 @@ export function buildMenuTemplate(
   // before-input-event, which covers the Connect dialog (shown before this menu is installed) and
   // is what the key harness can drive; this item is what a user sees.
   const file: MenuItemTemplate = { label: 'File', submenu: [{ label: 'Quit', id: 'quit', role: 'quit', accelerator: 'Ctrl+Q' }] };
+  // THE CONNECTION ITEMS ONLY WITH A `FileMenu` (15b C), so a caller that passes none keeps the old
+  // File menu. FIRST, then a separator, before Save and Quit. On macOS they make a File menu of
+  // their own after the app menu, which keeps Save and Quit.
+  const connection = fileMenu !== undefined ? fileConnectionItems(fileMenu, handlers) : [];
+  const macFile: MenuItemTemplate[] = connection.length > 0 ? [{ label: 'File', submenu: connection }] : [];
   const onSave = handlers?.onSaveOptions;
   const save: MenuItemTemplate[] = onSave === undefined ? [] : [
     { label: 'Save Changed Options', id: 'save-options', click: onSave }, { type: 'separator' },
   ];
   if (save.length > 0) file.submenu!.unshift(...save);
+  if (connection.length > 0) file.submenu!.unshift(...connection, { type: 'separator' });
   const onAbout = handlers?.onAbout;
-  if (onAbout === undefined) return platform === 'darwin' ? [{ role: 'appMenu' }, ...menus] : [file, ...menus];
+  if (onAbout === undefined) return platform === 'darwin' ? [{ role: 'appMenu' }, ...macFile, ...menus] : [file, ...menus];
   const about: MenuItemTemplate = { label: 'About TN3270', id: 'about', click: onAbout };
   if (platform === 'darwin') {
     // The appMenu role's own items, spelled out so its About can be ours rather than Electron's
@@ -623,7 +659,7 @@ export function buildMenuTemplate(
         { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' },
         { role: 'quit' }],
     };
-    return [app, ...menus];
+    return [app, ...macFile, ...menus];
   }
   return [file, ...menus, { label: 'Help', submenu: [about] }];
 }
