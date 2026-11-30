@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Session, type Connection, type SessionOptions } from '../src/session.js';
+import { ConnectCancelledError, Session, type Connection, type SessionOptions } from '../src/session.js';
 import { CodePage, cp037 } from '../src/codepage.js';
 import { CP037_TO_UNICODE } from '../src/codepages/cp037.js';
 import {
@@ -376,6 +376,110 @@ describe('reconnect() replays the remembered target', () => {
     fail = false;
     await session.reconnect();
     expect(session.isConnected()).toBe(true);
+  });
+});
+
+describe('cancelling a connect in flight (15b C)', () => {
+  /** A factory that hangs until released, recording the signal it was given. */
+  const hanging = () => {
+    const seen: { signal: AbortSignal | undefined; conn: FakeConnection | undefined } = { signal: undefined, conn: undefined };
+    let release: (() => void) | undefined;
+    const session = new Session({
+      connect: async (_h, _p, signal) => {
+        seen.signal = signal;
+        const conn = new FakeConnection();
+        seen.conn = conn;
+        await new Promise<void>((r) => { release = r; });
+        return conn;
+      },
+    });
+    return { session, seen, release: () => { release!(); } };
+  };
+  /** A factory that hangs until its signal aborts, then rejects as a real one does. */
+  const abortable = (signal: AbortSignal | undefined) => new Promise<never>((_r, reject) => {
+    signal?.addEventListener('abort', () => { reject(new ConnectCancelledError()); });
+  });
+
+  it('disconnect() aborts the signal, and the attempt rejects as cancelled', async () => {
+    const { session, seen, release } = hanging();
+    const settled = vi.fn();
+    session.on('connectSettled', settled);
+    const attempt = session.connect('vm.example', 3270);
+    expect(session.isConnecting()).toBe(true);
+    session.disconnect();
+    expect(seen.signal?.aborted).toBe(true);
+    release();   // a factory that ignored the signal still resolves
+    await expect(attempt).rejects.toBeInstanceOf(ConnectCancelledError);
+    await expect(attempt).rejects.toThrow('connection attempt cancelled');
+    expect(seen.conn!.closed, 'the late connection was not closed').toBe(true);
+    expect(session.isConnected()).toBe(false);
+    expect(session.isConnecting()).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it('a factory that honours the signal rejects through, still as cancelled', async () => {
+    const session = new Session({ connect: async (_h, _p, signal) => abortable(signal) });
+    const attempt = session.connect('vm.example', 3270);
+    session.disconnect();
+    await expect(attempt).rejects.toBeInstanceOf(ConnectCancelledError);
+    expect(session.isConnecting()).toBe(false);
+  });
+
+  it('keeps the target, so reconnect() dials it again', async () => {
+    const dialled: string[] = [];
+    let hang = true;
+    const session = new Session({
+      connect: async (h, p, signal) => {
+        dialled.push(`${h}:${p}`);
+        if (hang) return abortable(signal);
+        return new FakeConnection();
+      },
+    });
+    const attempt = session.connect('vm.example', 3270);
+    session.disconnect();
+    await expect(attempt).rejects.toBeInstanceOf(ConnectCancelledError);
+    hang = false;
+    await session.reconnect();
+    expect(dialled).toEqual(['vm.example:3270', 'vm.example:3270']);
+    expect(session.isConnected()).toBe(true);
+  });
+
+  it('a reconnect() in flight is cancelled the same way', async () => {
+    let calls = 0;
+    const session = new Session({
+      connect: async (_h, _p, signal) => {
+        calls += 1;
+        if (calls === 2) return abortable(signal);
+        return new FakeConnection();
+      },
+    });
+    await session.connect('vm.example', 3270);
+    session.disconnect();
+    const again = session.reconnect();
+    expect(session.isConnecting()).toBe(true);
+    session.disconnect();
+    await expect(again).rejects.toBeInstanceOf(ConnectCancelledError);
+    expect(session.isConnecting()).toBe(false);
+  });
+
+  it('an ordinary failure is not reported as cancelled', async () => {
+    const session = new Session({
+      connect: async () => { throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); },
+    });
+    const attempt = session.connect('vm.example', 3270);
+    await expect(attempt).rejects.toThrow('refused');
+    await expect(attempt).rejects.not.toBeInstanceOf(ConnectCancelledError);
+  });
+
+  it('a disconnect() with no attempt in flight aborts nothing later', async () => {
+    const { session, seen, release } = hanging();
+    session.disconnect();
+    const attempt = session.connect('vm.example', 3270);
+    expect(seen.signal?.aborted).toBe(false);
+    release();
+    await attempt;
+    expect(session.isConnected()).toBe(true);
+    expect(seen.conn!.closed).toBe(false);
   });
 });
 

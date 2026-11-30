@@ -45,7 +45,12 @@ export interface Connection {
 }
 
 export interface SessionOptions {
-  connect: (host: string, port: number) => Connection | Promise<Connection>;
+  /**
+   * Opens the transport. `signal` aborts when `disconnect()` cancels this attempt (15b C, spec
+   * 2026-11-30-connect-from-running-window): a factory should then give up and reject. One that
+   * ignores it still works -- `connectNow` closes whatever it resolves with and rejects anyway.
+   */
+  connect: (host: string, port: number, signal?: AbortSignal) => Connection | Promise<Connection>;
   /** The DEFAULT (Erase/Write) screen size. Always 24x80 on a real model. */
   rows?: number;
   cols?: number;
@@ -162,6 +167,19 @@ export interface SessionOptions {
  *
  * Lives on the connection, and so is discarded with it: see `handleClose`.
  */
+/**
+ * A connect attempt ended by `disconnect()` before its transport was up (15b C). Thrown by
+ * `connect()` and `reconnect()`, and by frontend's `tcpConnect` when its signal aborts, so a front
+ * end can tell a cancel the operator asked for from a failure.
+ */
+export class ConnectCancelledError extends Error {
+  readonly code = 'CONNECT_CANCELLED';
+  constructor() {
+    super('connection attempt cancelled');
+    this.name = 'ConnectCancelledError';
+  }
+}
+
 export interface ConnectOptions {
   /** Offer TN3270E on this connection. The `N:` host prefix passes `false`. */
   tn3270e?: boolean;
@@ -418,6 +436,12 @@ export class Session {
    * host -- and a front end would show it as the current geometry all the same.
    */
   private connecting = 0;
+  /**
+   * The attempt in flight's abort, between `connectNow`'s dial and its answer; `disconnect()`
+   * fires it (15b C). x3270's Disconnect is enabled whenever PCONNECTED, resolving and pending
+   * included (`x3270/menubar.c:650`), so it can end an attempt; before this, ours could not.
+   */
+  private attemptAbort: AbortController | undefined;
   /**
    * THE PENDING AID: which key the operator last pressed, for the host to learn about on
    * its own schedule rather than ours.
@@ -924,7 +948,25 @@ export class Session {
     this.tn3270eUp = false;
     this.oia.reconnectable = true;
 
-    const conn = await this.opts.connect(host, port);
+    // CANCELLABLE (15b C): `disconnect()` aborts this attempt's signal. A rejection after the
+    // abort is reported as the cancel it is, whatever the factory threw; and a factory that
+    // ignored the signal and resolved anyway has its connection closed here -- its callbacks are
+    // not wired yet, so closing it cannot reach `handleClose`.
+    const abort = new AbortController();
+    this.attemptAbort = abort;
+    let conn: Connection;
+    try {
+      conn = await this.opts.connect(host, port, abort.signal);
+    } catch (err) {
+      if (abort.signal.aborted) throw new ConnectCancelledError();
+      throw err;
+    } finally {
+      if (this.attemptAbort === abort) this.attemptAbort = undefined;
+    }
+    if (abort.signal.aborted) {
+      conn.close();
+      throw new ConnectCancelledError();
+    }
     this.conn = conn;
     this.error = undefined;
     this.oia.connected = true;
@@ -989,6 +1031,8 @@ export class Session {
   }
 
   disconnect(): void {
+    // An attempt in flight first: it has no `conn` yet, so nothing below would reach it.
+    this.attemptAbort?.abort();
     this.conn?.close();
     this.handleClose();
   }
