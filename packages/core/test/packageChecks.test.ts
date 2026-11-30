@@ -116,7 +116,7 @@ describe('package-checks drive the route\'s stage and probe', () => {
     expect(s.argv).toContain(`--user-data-dir=${join(s.SHOT!, '..', 'user-data')}`);
     // The user's arguments FIRST and `-model` leading: a packaged app that drops its first
     // argument then fails this check ("more than one host given"); see drawsGolden's comment.
-    expect(s.argv.slice(0, 4)).toEqual(['-model', '3278-2-E', '-insecure', '127.0.0.1:1']);
+    expect(s.argv.slice(0, 4)).toEqual(['-model', '3279-2-E', '-insecure', '127.0.0.1:1']);
     expect(s.PROBE).toBe('');
   }, 30_000);
 
