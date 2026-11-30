@@ -10,7 +10,7 @@
   evidence:
     code: [packages/gui/src/connectDialog.ts:33, packages/gui/src/main.ts:1828, packages/gui/src/menu.ts:296, packages/frontend/src/hostspec.ts:140]
     tests: [packages/gui/test/connectDialog.test.ts, packages/gui/test/connectAttempt.test.ts, packages/gui/test/menu.test.ts, packages/frontend/test/hostspec.test.ts]
-    live: "File → Connect… from a running window, under Xvfb — 2026-11-30"
+    live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "the gateway's own command line picks the host (host:port only); the page has no connect dialog"
   others: {tui: "positional host, or the no-host connect prompt", cli: "Connect(host)"}
 - id: disconnect
@@ -23,7 +23,7 @@
   evidence:
     code: [packages/gui/src/menu.ts:285, packages/core/src/session.ts:1033, packages/frontend/src/tls.ts:285]
     tests: [packages/gui/test/menu.test.ts, packages/core/test/session.test.ts, packages/frontend/test/connectAbort.test.ts]
-    live: "File → Connect… from a running window, under Xvfb — 2026-11-30"
+    live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "the Alt-M picker has a Disconnect button (witnessed by the user on a Mac, 2026-11-05)"
   others: {cli: "Disconnect()"}
 - id: reconnect
@@ -71,7 +71,7 @@
   evidence:
     code: [packages/gui/src/recentHosts.ts:84, packages/gui/src/menu.ts:296]
     tests: [packages/gui/test/recentHosts.test.ts, packages/gui/test/menu.test.ts]
-    live: "File → Connect… from a running window, under Xvfb — 2026-11-30"
+    live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "none"
 - id: default-port
   area: connection

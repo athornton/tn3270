@@ -927,6 +927,29 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
+## File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30
+
+**The 15b C host gate**, branch `connect-running` at `cbba56f`, against the user's local Hercules
+(VM/370 Community Edition on :3270, TK5 on :3271), under Xvfb with the keys and connect seams and a
+throwaway `--user-data-dir` shared by the three runs. No logon was typed (the reconnect trap).
+
+1. **VM, then TK5 through the running dialog, with a TLS mistake on the way.** `-insecure
+   127.0.0.1:3270`; keys `wait:VM/370|CP READ,menu:file-connect,menu:file-disconnect,menu:file-connect`;
+   connect forms TK5 with TLS ticked, then unticked. Logged: `recent: 127.0.0.1:3270`; Connect…
+   while connected `(DISABLED)`; Disconnect; the running dialog; the TLS press answered AT ONCE
+   with `Untick TLS in the Connect dialog: 127.0.0.1:3271 answered with something that is not TLS`
+   (the dialog's wording on a COMMAND-LINE launch, the review fix); the plaintext press recorded
+   `127.0.0.1:3271` and closed the dialog. File: TK5, then VM.
+2. **Recent from a relaunch.** `-insecure 127.0.0.1:1` (refused); keys
+   `menu:file-recent:0,wait:Logon|LOGON`: TK5's logon screen drew (`Logon ===>`, `RUNNING TK5`,
+   screenshot checked by eye).
+3. **The other way.** `-insecure 127.0.0.1:3271`; keys `wait:Logon|LOGON,menu:file-disconnect,
+   menu:file-recent:1,wait:VM/370|CP READ`: the rebuilt menu's second entry was VM, which drew its
+   `VM/370 Online` logo (`RUNNING VM370CE`); the file became VM, then TK5.
+
+Not driven live: a cancel against a real host (both answer at once, so there is nothing to
+cancel; the blackhole cases above cover it).
+
 ## File → Connect… from a running window, under Xvfb — 2026-11-30
 
 **15b C** (spec `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`), branch
