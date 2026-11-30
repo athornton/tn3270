@@ -24,13 +24,24 @@ files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `di
   to a `DialogOwner` ('startup' or 'running'); the page's Quit is Cancel when running, with a
   `<datalist>` of recent hosts; `startSession` builds the connector in both modes; the menu is
   rebuilt after each recorded host.
-- **Witness:** `connect.mjs` 12/12 (five new cases; `docs/live-testing.md`, *File → Connect… from a
+- **Witness:** `connect.mjs` 13/13 (six new cases; `docs/live-testing.md`, *File → Connect… from a
   running window, under Xvfb — 2026-11-30*); every harness launch now has its own
   `--user-data-dir`. Control: abort removed -> 10/12, the two cancel cases.
 - **Mutation:** 12 run, 9 killed after one test fix (M6 `withoutHost` first-vs-last was vacuous);
   M10/M11 equivalent (the abort listener is removed on settle, so the `settled` guard is never
   read); **M12 is a PRE-EXISTING gap:** removing `settled = true` after the TLS handshake passes
   the whole frontend suite, so a mid-session TLS socket error is untested.
+- **Independent review (2026-11-30), fixed in `1ed3d7e`:** (1) `--terminal-type` emits no
+  `geometry`, so File -> Disconnect stayed disabled for a whole attempt: core now emits
+  `connecting` when an attempt commits its target, and the menus refresh on it (connect.mjs case
+  added; control 12/13 on exactly it); (2) an attempt refused before its target (`setGeometry`)
+  left the recent host pointing at a host never dialled: the host is promoted only on `connecting`;
+  (3) `withoutHost` by value -> `withoutIndex` by `GuiArgs.hostIndex`; (4) mid-run TLS failures
+  worded for the dialog; stale web comments. **Not fixed, recorded:** on macOS the app menu stays
+  usable under the sheet-style dialog (harmless: `already connecting`); a closing-but-not-destroyed
+  dialog can swallow one Connect… click; PRE-EXISTING TLS-trap gap now reachable mid-run:
+  `connectAttempt.ts` writes `tls.current` before `session.connect()`, whose `resolveGeometry` can
+  throw before the target is recorded, pairing a new TLS choice with the old target.
 - **Owed:** the host gate on VM/370 and TK5; a desktop look (the macOS File menu, the datalist);
   cancelling a command-line launch's own first attempt is not witnessed (the keys seam runs only
   after it), though it is the same `disconnect()` path.
