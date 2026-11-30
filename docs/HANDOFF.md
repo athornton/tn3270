@@ -46,8 +46,10 @@ files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `di
   `--user-data-dir`. Control: abort removed -> 10/12, the two cancel cases.
 - **Mutation:** 12 run, 9 killed after one test fix (M6 `withoutHost` first-vs-last was vacuous);
   M10/M11 equivalent (the abort listener is removed on settle, so the `settled` guard is never
-  read); **M12 is a PRE-EXISTING gap:** removing `settled = true` after the TLS handshake passes
-  the whole frontend suite, so a mid-session TLS socket error is untested.
+  read); **M12 was a PRE-EXISTING gap:** removing `settled = true` after the TLS handshake passed
+  the whole frontend suite. CLOSED 2026-11-30: `tls.test.ts` *a TLS socket error after the
+  handshake* (a real TLS server on a cert generated per run, so no key in the repo, reset after the
+  handshake) fails on M12 and only there (1 failed / 39 passed).
 - **Independent review (2026-11-30), fixed in `1ed3d7e`:** (1) `--terminal-type` emits no
   `geometry`, so File -> Disconnect stayed disabled for a whole attempt: core now emits
   `connecting` when an attempt commits its target, and the menus refresh on it (connect.mjs case

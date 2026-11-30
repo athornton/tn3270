@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import net from 'node:net';
+import { X509Certificate } from 'node:crypto';
+import { TLSSocket } from 'node:tls';
 import {
   resolveTls, describeTlsError, describeConnectError, tcpConnect, type TlsFlags,
 } from '../src/tls.js';
 import { resolveHostSpec } from '../src/hostspec.js';
+import { selfSignedCert } from './helpers/selfSignedCert.js';
 
 /**
  * Design: docs/superpowers/specs/2026-08-25-tls-support-design.md
@@ -280,5 +283,54 @@ describe('a socket-level failure with TLS on is worded as a connect failure', ()
       .then(() => undefined, (e: unknown) => e);
     expect((err as { code?: string }).code).toBe('ECONNREFUSED');
     expect((err as Error).message).toBe(`cannot connect to 127.0.0.1:${port}: connection refused (ECONNREFUSED)`);
+  });
+});
+
+/**
+ * AFTER THE HANDSHAKE, A SOCKET ERROR BELONGS TO THE SESSION, not to `tcpConnect`.
+ *
+ * `secureConnect` sets `settled`, so the `error` handler hands a later error to `conn.onError`
+ * AS IT CAME. Without that line the error went through `fail()`: re-worded as a failed TLS
+ * connect ("... never completed a TLS handshake"-style words for a session that had been up) and
+ * the socket destroyed a second time. NO TEST CAUGHT ITS REMOVAL (15b C mutation M12): every
+ * TLS test here failed before the handshake, because none had a server that could finish one.
+ *
+ * THE SERVER'S CERT IS MADE PER RUN by `helpers/selfSignedCert.ts`, so no private key lives in
+ * the repository; `verify: false` is `-noverifycert`, so neither its chain nor its name is
+ * checked. The server resets only once the client has written, i.e. after `onError` is attached,
+ * so the error cannot arrive before the test is listening for it.
+ */
+describe('a TLS socket error after the handshake', () => {
+  it('has a server identity to work with: the generated cert parses and is self-signed', () => {
+    const { key, cert } = selfSignedCert();
+    const x = new X509Certificate(cert);
+    expect(x.subject).toBe('CN=tn3270 test');
+    expect(x.checkIssued(x)).toBe(true);
+    expect(x.verify(x.publicKey)).toBe(true);
+    expect(key).toMatch(/^-----BEGIN PRIVATE KEY-----/);
+  });
+
+  it('reaches conn.onError as the raw error, not re-worded as a connect failure', async () => {
+    const { key, cert } = selfSignedCert();
+    const server = net.createServer((raw) => {
+      const tls = new TLSSocket(raw, { isServer: true, key, cert });
+      tls.on('error', () => {});
+      tls.on('data', () => { raw.resetAndDestroy(); });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as net.AddressInfo).port;
+    try {
+      const conn = await tcpConnect('127.0.0.1', port, { kind: 'tls', verify: false }, 5000);
+      const seen = new Promise<Error & { code?: string }>((r) => { conn.onError = r; });
+      conn.write(new Uint8Array([0xff, 0xf1]));   // IAC NOP: anything, so the server resets
+      const err = await seen;
+      expect(err.code).toBe('ECONNRESET');
+      // The raw library message, and NONE of describeTlsError's words for any code.
+      expect(err.message).not.toBe(describeTlsError('ECONNRESET', '127.0.0.1', port));
+      expect(err.message).not.toContain(`127.0.0.1:${port}`);
+      conn.close();
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   });
 });
