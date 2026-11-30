@@ -19,7 +19,7 @@ import { nodeTransferFiles } from '@tn3270/node-files';
 import { drawList, blankColumns, extractText, readAtlas } from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
 import {
-  connectModels, modelKey, parseConnectSeam, planStartup, submitConnect, withoutHost,
+  connectModels, modelKey, parseConnectSeam, planStartup, submitConnect, withoutIndex,
   type DialogInit, type SeamForm,
 } from './connectDialog.js';
 import { readRecent, recordRecent, RECENT_FILE, type RecentHost } from './recentHosts.js';
@@ -689,8 +689,9 @@ async function openConnectDialog(
         }
       }
       // What a success records in the recent list (15b C): the host as typed, this press's TLS.
-      attemptHost = recentOf(form);
+      nextHost = recentOf(form);
       const result = await started.connector.attempt(r.args);
+      nextHost = undefined;
       if (!result.ok) {
         // stderr, as for every failure; the dialog's error line, NOT the window's status line, is
         // where the user sees it -- `fail()` is not called (spec, "The behaviour").
@@ -735,13 +736,19 @@ const recentOf = (form: unknown): { host: string; tls: boolean } | undefined => 
 };
 
 /**
- * THE HOST THE LAST CONNECT ATTEMPT WAS FOR, as typed, with its TLS choice (15b C): set before
- * every attempt (the dialogs, File -> Recent, the command line) and recorded in the recent list by
- * the session's 'connect' event. The LAST ATTEMPT and not the last success, because that is what
- * `reconnect()` replays (core `session.ts`, `this.target`): Enter or Clear after a failed attempt
- * to B dials B, and must not record A.
+ * THE HOST THE SESSION'S TARGET IS FOR, as typed, with its TLS choice (15b C), recorded in the
+ * recent list by the session's 'connect' event -- reconnects included, since `reconnect()` replays
+ * that target (core `session.ts`, `this.target`): Enter or Clear after an attempt to B dials B,
+ * and must record B, not A.
+ *
+ * TWO STEPS, because an attempt can be refused BEFORE it commits a target (a `setGeometry` or a
+ * geometry the session cannot resolve -- the review of 2026-11-30 found it): each path sets
+ * `nextHost` just before its attempt and clears it after, and only core's 'connecting' event,
+ * which fires once the target is committed, promotes it to `attemptHost`. A refused attempt then
+ * leaves `attemptHost` naming the target `reconnect()` will really dial.
  */
 let attemptHost: { host: string; tls: boolean } | undefined;
+let nextHost: { host: string; tls: boolean } | undefined;
 
 const recentPath = (): string => join(app.getPath('userData'), RECENT_FILE);
 
@@ -987,6 +994,13 @@ async function startSession(
   // Recent in a running window, all go through it (`connectAttempt.ts`), so the model, the TLS
   // trap's ordering and the failure wording are one path.
   const connector = makeConnector(session, tlsChoice, (err, target) => explain(err, { ...target, remedy }));
+  /**
+   * FILE -> CONNECT... AND RECENT'S CONNECTOR: the same session, worded for the dialog whatever
+   * started the run -- a TLS failure there says `Untick TLS in the Connect dialog`, not `use
+   * -insecure`, which names a command line the user is not looking at (review, 2026-11-30).
+   */
+  const runningConnector = remedy === 'dialog' ? connector
+    : makeConnector(session, tlsChoice, (err, target) => explain(err, { ...target, remedy: 'dialog' }));
   // Before any connect, so the first connect's notice is printed too -- see the function.
   printGeometryNotices(session, process.stderr);
   const modelNote = monoModelNotice(args.model);
@@ -1701,7 +1715,7 @@ async function startSession(
     if (g === undefined || menu === null) return;
     applyChoiceStates(modelMenuStates(g), (id) => menu.getMenuItemById(id));
   };
-  for (const ev of ['geometry', 'connect', 'connectSettled', 'disconnect'] as const) {
+  for (const ev of ['geometry', 'connecting', 'connect', 'connectSettled', 'disconnect'] as const) {
     session.on(ev, refreshModelMenu);
   }
   /**
@@ -1731,7 +1745,7 @@ async function startSession(
     if (menu === null) return;
     applyChoiceStates(optionsMenuStates(optionsMenu()), (id) => menu.getMenuItemById(id));
   };
-  for (const ev of ['geometry', 'connect', 'connectSettled', 'disconnect'] as const) {
+  for (const ev of ['geometry', 'connecting', 'connect', 'connectSettled', 'disconnect'] as const) {
     session.on(ev, refreshOptionsMenu);
   }
   /**
@@ -1780,7 +1794,7 @@ async function startSession(
     const f = fileMenu();
     applyChoiceStates(fileMenuStates(f, f.recent.length), (id) => menu.getMenuItemById(id));
   }
-  for (const ev of ['geometry', 'connect', 'connectSettled', 'disconnect'] as const) {
+  for (const ev of ['geometry', 'connecting', 'connect', 'connectSettled', 'disconnect'] as const) {
     session.on(ev, refreshFileMenu);
   }
   /**
@@ -1788,6 +1802,10 @@ async function startSession(
    * was for (`attemptHost`), whichever path made it, reconnects included. A failed write is said on
    * stderr and changes nothing else. The menu is rebuilt only once live.
    */
+  session.on('connecting', () => {
+    if (nextHost !== undefined) attemptHost = nextHost;
+    nextHost = undefined;
+  });
   session.on('connect', () => {
     const h = attemptHost;
     if (h === undefined || h.host === '') return;
@@ -1800,8 +1818,13 @@ async function startSession(
 
   /** The model the running dialog's dropdown starts on, and a Recent pick connects with. */
   const currentModel = (): string => connectModels(modelKey(session.geometrySetting?.model)).default;
-  /** A mid-run form, parsed against the startup command line minus its host (`withoutHost`). */
-  const parseForm = (form: unknown) => submitConnect(form, withoutHost(startupArgv, args.hostSpec));
+  /**
+   * A mid-run form is parsed against the startup command line WITHOUT ITS HOST, by the host's own
+   * position (`GuiArgs.hostIndex`): a command-line launch's argv has it, and the form brings its
+   * own. A dialog launch's argv never had one (its host came from `dialogToArgv`), so it is whole.
+   */
+  const runningArgv = mode === 'connect' ? withoutIndex(startupArgv, args.hostIndex) : [...startupArgv];
+  const parseForm = (form: unknown) => submitConnect(form, runningArgv);
 
   /** File -> Recent: one attempt, its failure on the status line as a command-line connect's is. */
   const connectRecent = async (e: RecentHost): Promise<void> => {
@@ -1809,8 +1832,9 @@ async function startSession(
     const form = { host: e.host, model: currentModel(), tls: e.tls };
     const r = parseForm(form);
     if (!r.ok) { fail(r.error); return; }
-    attemptHost = recentOf(form);
-    const result = await connector.attempt(r.args);
+    nextHost = recentOf(form);
+    const result = await runningConnector.attempt(r.args);
+    nextHost = undefined;
     if (!result.ok) fail(result.error);
   };
 
@@ -1841,13 +1865,14 @@ async function startSession(
         const r = parseForm(form);
         if (!r.ok) return { error: r.error };
         if (session.isConnected() || session.isConnecting()) return { error: 'already connected; disconnect first' };
-        attemptHost = recentOf(form);
+        nextHost = recentOf(form);
         inFlight = true;
         let result;
         try {
-          result = await connector.attempt(r.args);
+          result = await runningConnector.attempt(r.args);
         } finally {
           inFlight = false;
+          nextHost = undefined;
         }
         // stderr for every failure, a cancel included, as the startup dialog does.
         if (!result.ok) process.stderr.write(`${result.error}\n`);
@@ -2484,7 +2509,7 @@ async function startSession(
     return { connector, afterConnect };
   }
 
-  attemptHost = args.hostSpec !== undefined
+  nextHost = args.hostSpec !== undefined
     ? { host: args.hostSpec, tls: tlsChoice.current.kind !== 'plaintext' } : undefined;
   try {
     await session.connect(args.host!, args.port ?? 23,
