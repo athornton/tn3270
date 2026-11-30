@@ -60,7 +60,15 @@ files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `di
   usable under the sheet-style dialog (harmless: `already connecting`); a closing-but-not-destroyed
   dialog can swallow one Connect… click; PRE-EXISTING TLS-trap gap now reachable mid-run:
   `connectAttempt.ts` writes `tls.current` before `session.connect()`, whose `resolveGeometry` can
-  throw before the target is recorded, pairing a new TLS choice with the old target.
+  throw before the target is recorded, pairing a new TLS choice with the old target. CLOSED
+  2026-11-30: not reachable in practice (that resolve repeats rules the constructor and
+  `setGeometry` already enforce; the GUI's measure cannot throw), but the connector no longer
+  relies on it: it listens for core's `connecting` (emitted where the target is recorded) and
+  puts the previous choice back when a failed attempt never got there. Tests in
+  `connectAttempt.test.ts`; control (fix reverted) fails exactly the rollback test, and dropping
+  the per-attempt reset fails exactly the two-attempt test. Still the same shape, NOT fixed: the
+  model `setGeometry` applied stays in force after such a failure (a wrong model on the old host
+  is a visible notice, not a hang).
 - **HOST GATE PASSED (2026-11-30)** on VM/370 and TK5 (`docs/live-testing.md`, *File → Connect… against VM/370 and TK5, from the GUI*): VM -> Disconnect -> Connect… to TK5 with a TLS retry; Recent from a relaunch to TK5; TK5 -> Recent to VM.
 - **macOS LOOK PASSED (2026-11-30, the user):** everything works; Escape closes the Connect dialog.
 - **Owed:** nothing for the merge;
