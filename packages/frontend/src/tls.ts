@@ -1,7 +1,7 @@
 import { createConnection } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { readFileSync } from 'node:fs';
-import type { Connection } from '@tn3270/core';
+import { ConnectCancelledError, type Connection } from '@tn3270/core';
 
 /**
  * TLS for the host connection, and the flags that select it.
@@ -288,11 +288,27 @@ export function tcpConnect(
   options: TlsOptions = DEFAULT_TLS,
   handshakeMs: number = HANDSHAKE_TIMEOUT_MS,
   connectMs: number = CONNECT_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<Connection> {
+  // CANCELLABLE (15b C): the session aborts `signal` when `disconnect()` ends this attempt. Until
+  // the promise settles, an abort destroys the socket, clears every deadline and rejects with
+  // core's `ConnectCancelledError`; after it, the socket is the session's and the abort is ignored.
+  // `conn.onError` is NOT called for a cancel: nothing failed, the operator asked for it.
+  if (signal?.aborted === true) return Promise.reject(new ConnectCancelledError());
   if (options.kind === 'plaintext') {
     return new Promise((resolve, reject) => {
       const sock = createConnection({ host, port });
       const conn = adapt(sock);
+      let settled = false;
+      const onAbort = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        sock.destroy();
+        reject(new ConnectCancelledError());
+      };
+      const done = (): void => { settled = true; signal?.removeEventListener('abort', onAbort); };
+      signal?.addEventListener('abort', onAbort, { once: true });
       // AN EXPLICIT TIMER, NOT the socket's `timeout` option: that one is an INACTIVITY timer and
       // would have to be cleared on connect by hand (the TLS path below does exactly that). This
       // timer is cleared on connect and on error, so it can never fire on a live, idle session.
@@ -300,11 +316,12 @@ export function tcpConnect(
         const e: Error & { code?: string } =
           new Error(describeConnectError('CONNECT_TIMEOUT', host, port));
         e.code = 'CONNECT_TIMEOUT';
+        done();
         sock.destroy();
         reject(e);
       }, connectMs);
-      sock.on('error', (e: Error) => { clearTimeout(deadline); conn.onError?.(e); reject(e); });
-      sock.on('connect', () => { clearTimeout(deadline); resolve(conn); });
+      sock.on('error', (e: Error) => { clearTimeout(deadline); done(); conn.onError?.(e); reject(e); });
+      sock.on('connect', () => { clearTimeout(deadline); done(); resolve(conn); });
     });
   }
 
@@ -332,6 +349,15 @@ export function tcpConnect(
     });
     const conn = adapt(sock);
     let settled = false;
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(connectDeadline);
+      sock.setTimeout(0);
+      sock.destroy();
+      reject(new ConnectCancelledError());
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     // THE SAME CONNECT DEADLINE AS THE PLAINTEXT PATH, an explicit timer for the reason given
     // there. `fail('CONNECT_TIMEOUT')` words it through `describeTlsError`, which hands every
     // connect-stage code to `describeConnectError`, so the message is the plaintext one exactly.
@@ -339,6 +365,7 @@ export function tcpConnect(
     const fail = (code: string | undefined, err?: Error) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener('abort', onAbort);
       clearTimeout(connectDeadline);
       const e: Error & { code?: string } = new Error(describeTlsError(code, host, port), { cause: err });
       // THE CODE RIDES ALONG so a front end can re-word the remedy for how the session was started
@@ -376,6 +403,7 @@ export function tcpConnect(
       sock.setTimeout(0);
       clearTimeout(connectDeadline);   // already cleared by `connect`; this keeps it unconditional
       settled = true;
+      signal?.removeEventListener('abort', onAbort);
       resolve(conn);
     });
   });

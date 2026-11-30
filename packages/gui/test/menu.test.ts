@@ -4,7 +4,8 @@ import {
 } from '@tn3270/core';
 import type { GeometryChoice } from '@tn3270/frontend';
 import {
-  buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates,
+  buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
+  type FileMenu,
   type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate,
 } from '../src/menu.js';
 import { SCHEME_NAMES } from '@tn3270/frontend';
@@ -214,8 +215,8 @@ describe('the Model menu', () => {
   it('lists the sixteen models (3279 color first, then 3278 mono), a separator, then an Oversize submenu', () => {
     const m = modelMenu(buildMenuTemplate('linux', undefined, { ...base, current: { oversize: none } }));
     expect(m.label).toBe('Model');
-    // AFTER Disconnect and its separator (2026-11-05), pinned in their own case below.
-    const sub = m.submenu!.slice(2);
+    // FIRST since 15b C moved Disconnect to the File menu (the case below pins its absence).
+    const sub = m.submenu!;
     expect(sub.slice(0, 16).map((i) => [i.type, i.label, i.id])).toEqual(
       MODELS.map((k) => ['radio', `${k} (${describeSize(KNOWN_MODELS[k]!.alternate)})`, `model:${k}`]));
     expect(sub[6]!.label).toBe('3279-5 (27 rows by 132 columns)');
@@ -334,48 +335,11 @@ describe('the Model menu', () => {
     expect(bare.some((i) => Object.prototype.hasOwnProperty.call(i, 'click'))).toBe(false);
   });
 
-  /*
-    THE DISCONNECT ITEM, 2026-11-05 (user-approved): before it the Model menu could be used only
-    after the HOST dropped the line. A NORMAL item, not a radio, so Electron 44's radio quirk
-    (`applyChoiceStates`) does not touch it -- only `enabled` is ever written.
-  */
-  it('puts a Disconnect item FIRST, then a separator, then the models', () => {
+  it('has NO Disconnect item since 15b C: it is File -> Disconnect, in every mode', () => {
     const sub = modelMenu(buildMenuTemplate('linux', undefined, { ...base, current: { oversize: none } })).submenu!;
-    expect(sub[0]!.label).toBe('Disconnect');
-    expect(sub[0]!.id).toBe('model-disconnect');
-    expect(sub[0]!.type).toBeUndefined();
-    expect('checked' in sub[0]!).toBe(false);
-    expect(sub[1]!.type).toBe('separator');
-    expect(sub[2]!.id).toBe('model:3279-2');
-  });
-
-  it('enables Disconnect ONLY while actually connected: not connecting, not free', () => {
-    const at = (g: Partial<GeometryMenu>): boolean | undefined =>
-      modelMenu(buildMenuTemplate('linux', undefined, { ...base, current: { oversize: none }, ...g }))
-        .submenu![0]!.enabled;
-    expect(at({ connected: false })).toBe(false);
-    expect(at({ connected: true })).toBe(true);
-    expect(at({ connected: true, connecting: true })).toBe(false);
-  });
-
-  it('calls onDisconnect from the item, and omits click with no handler', () => {
-    let n = 0;
-    const t = buildMenuTemplate('linux', {
-      onCopy: () => {}, onPaste: () => {}, onKeypad: () => {}, onKeyboard: () => {},
-      onDisconnect: () => { n += 1; },
-    }, { ...base, connected: true, current: { oversize: none } });
-    modelMenu(t).submenu![0]!.click!();
-    expect(n).toBe(1);
-    const bare = modelMenu(buildMenuTemplate('linux', undefined, { ...base, current: { oversize: none } }));
-    expect('click' in bare.submenu![0]!).toBe(false);
-  });
-
-  it('reports Disconnect\'s state through modelMenuStates too, enabled only, never checked', () => {
-    const states = (g: Partial<GeometryMenu>) =>
-      modelMenuStates({ ...base, current: { oversize: none }, ...g });
-    expect(states({ connected: true })[0]).toEqual({ id: 'model-disconnect', enabled: true });
-    expect(states({ connected: true, connecting: true })[0]).toEqual({ id: 'model-disconnect', enabled: false });
-    expect(states({})[0]).toEqual({ id: 'model-disconnect', enabled: false });
+    expect(sub.some((i) => i.label === 'Disconnect' || i.id === 'model-disconnect')).toBe(false);
+    expect(sub[0]!.id).toBe('model:3279-2');
+    expect(modelMenuStates({ ...base, current: { oversize: none } }).some((st) => st.id === 'model-disconnect')).toBe(false);
   });
 
   it('reports the same states through modelMenuStates, which main.ts mutates by id', () => {
@@ -385,7 +349,7 @@ describe('the Model menu', () => {
     };
     const fromTemplate = choices(modelMenu(buildMenuTemplate('linux', undefined, geom)))
       .map((i) => ({ id: i.id, checked: i.checked, enabled: i.enabled }));
-    expect(modelMenuStates(geom).filter((st) => st.id !== 'model-disconnect')).toEqual(fromTemplate);
+    expect(modelMenuStates(geom)).toEqual(fromTemplate);
   });
 });
 
@@ -431,20 +395,21 @@ describe('applyChoiceStates', () => {
       .toEqual(['model:3278-2-E', 'oversize:none']);
   });
 
-  it('never writes checked on the Disconnect item, which is a normal item', () => {
-    // A write would be harmless on a normal item today, but the state carries no `checked` at all,
-    // so nothing can turn it into a radio-quirk write later by accident.
+  it('never writes checked on the File menu\'s items, which are normal items', () => {
+    // The states carry no `checked` at all, so nothing can turn them into a radio-quirk write.
     const writes: string[] = [];
-    const item = {
-      enabled: false,
-      get checked() { return false; },
-      set checked(_v: boolean) { writes.push('checked'); },
-    };
-    applyChoiceStates(modelMenuStates({
-      models: Object.keys(KNOWN_MODELS), connected: true, current: { oversize: { kind: 'none' } },
-    }), (id) => (id === 'model-disconnect' ? item : null));
+    const items = new Map<string, MutableChoice>();
+    for (const id of ['file-connect', 'file-recent', 'file-recent:0', 'file-disconnect']) {
+      items.set(id, {
+        enabled: false,
+        get checked() { return false; },
+        set checked(_v: boolean) { writes.push(id); },
+      });
+    }
+    applyChoiceStates(fileMenuStates({ connected: true, connecting: false }, 1), (id) => items.get(id) ?? null);
     expect(writes).toEqual([]);
-    expect(item.enabled).toBe(true);
+    expect(items.get('file-disconnect')!.enabled).toBe(true);
+    expect(items.get('file-recent:0')!.enabled).toBe(false);
   });
 
   it('writes enabled onto every item, and skips an id the menu does not have', () => {
@@ -674,5 +639,100 @@ describe('the View menu scale and Appearance items', () => {
     for (const i of items[8]!.submenu!) i.click!();
     expect(calls).toEqual(['bigger', 'smaller', 'fit', 'snap',
       'appearance:system', 'appearance:light', 'appearance:dark']);
+  });
+});
+
+describe('the File menu (15b C; x3270 menubar.c:650, :668)', () => {
+  const noop = (): void => {};
+  const handlers = {
+    onCopy: noop, onPaste: noop, onKeypad: noop, onKeyboard: noop, onAbout: noop, onSaveOptions: noop,
+  };
+  const free: FileMenu = { connected: false, connecting: false, recent: [] };
+  const fileOf = (t: readonly MenuItemTemplate[], platform: string): MenuItemTemplate =>
+    platform === 'darwin' ? t[1]! : t[0]!;
+  const ids = (m: MenuItemTemplate): (string | undefined)[] => m.submenu!.map((i) => i.id ?? i.type);
+
+  it('fileMenuStates: Connect and Recent only when free; Disconnect while connected OR connecting', () => {
+    const at = (connected: boolean, connecting: boolean) =>
+      Object.fromEntries(fileMenuStates({ connected, connecting }, 0).map((st) => [st.id, st.enabled]));
+    expect(at(false, false)).toEqual({ 'file-connect': true, 'file-recent': true, 'file-disconnect': false });
+    expect(at(false, true)).toEqual({ 'file-connect': false, 'file-recent': false, 'file-disconnect': true });
+    expect(at(true, false)).toEqual({ 'file-connect': false, 'file-recent': false, 'file-disconnect': true });
+    expect(at(true, true)).toEqual({ 'file-connect': false, 'file-recent': false, 'file-disconnect': true });
+  });
+
+  it('fileMenuStates covers each Recent entry with the parent\'s state (a disabled macOS parent still opens)', () => {
+    const st = fileMenuStates({ connected: true, connecting: false }, 2);
+    expect(st.filter((s) => s.id.startsWith('file-recent:'))).toEqual([
+      { id: 'file-recent:0', enabled: false }, { id: 'file-recent:1', enabled: false },
+    ]);
+    expect(st.every((s) => !('checked' in s))).toBe(true);
+  });
+
+  it.each(['linux', 'win32'] as const)('%s: File starts Connect..., Recent, Disconnect, a separator; Save and Quit follow', (p) => {
+    const file = buildMenuTemplate(p, handlers, undefined, undefined, undefined, free)[0]!;
+    expect(file.label).toBe('File');
+    expect(ids(file)).toEqual(['file-connect', 'file-recent', 'file-disconnect', 'separator', 'save-options', 'separator', 'quit']);
+    expect(file.submenu![0]!.label).toBe('Connect…');
+    expect(file.submenu![1]!.label).toBe('Recent');
+    expect(file.submenu![2]!.label).toBe('Disconnect');
+  });
+
+  it('darwin: a File menu after the app menu, which keeps Save and Quit', () => {
+    const t = buildMenuTemplate('darwin', handlers, undefined, undefined, undefined, free);
+    expect(t[0]!.label).toBe('TN3270');
+    expect(t[0]!.submenu!.some((i) => i.role === 'quit')).toBe(true);
+    expect(t[1]!.label).toBe('File');
+    expect(ids(t[1]!)).toEqual(['file-connect', 'file-recent', 'file-disconnect']);
+  });
+
+  it('the template\'s enabled states are fileMenuStates\'s', () => {
+    for (const f of [free, { ...free, connected: true }, { ...free, connecting: true }]) {
+      const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined,
+        { ...f, recent: [{ host: 'vm', tls: true, time: 1 }] })[0]!;
+      const sub = file.submenu!;
+      const byId = new Map<string, boolean | undefined>();
+      for (const i of sub) if (i.id !== undefined) byId.set(i.id, i.enabled);
+      for (const i of sub[1]!.submenu!) byId.set(i.id!, i.enabled);
+      for (const st of fileMenuStates(f, 1)) expect(byId.get(st.id), st.id).toBe(st.enabled);
+    }
+  });
+
+  it('Recent lists the entries newest first as given, labelled, and a click passes the entry', () => {
+    const got: string[] = [];
+    const recent = [{ host: 'vm:3270', tls: false, time: 2 }, { host: 'L:tk5:3271', tls: true, time: 1 }];
+    const file = buildMenuTemplate('linux', { ...handlers, onRecent: (e) => { got.push(e.host); } },
+      undefined, undefined, undefined, { ...free, recent })[0]!;
+    const sub = file.submenu![1]!.submenu!;
+    expect(sub.map((i) => [i.id, i.label])).toEqual([['file-recent:0', 'vm:3270 (no TLS)'], ['file-recent:1', 'L:tk5:3271']]);
+    sub[1]!.click!();
+    expect(got).toEqual(['L:tk5:3271']);
+  });
+
+  it('an empty Recent shows one disabled (none)', () => {
+    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, free)[0]!;
+    expect(file.submenu![1]!.submenu!).toEqual([{ label: '(none)', enabled: false }]);
+  });
+
+  it('calls onConnect and onDisconnect, and omits click with no handler', () => {
+    let c = 0; let d = 0;
+    const file = buildMenuTemplate('linux', { ...handlers, onConnect: () => { c++; }, onDisconnect: () => { d++; } },
+      undefined, undefined, undefined, free)[0]!;
+    file.submenu![0]!.click!();
+    file.submenu![2]!.click!();
+    expect([c, d]).toEqual([1, 1]);
+    const bare = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, free)[0]!;
+    expect('click' in bare.submenu![0]! || 'click' in bare.submenu![2]!).toBe(false);
+  });
+
+  it('a --terminal-type session (no geometry) still has File -> Disconnect', () => {
+    const t = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, { ...free, connected: true });
+    expect(t.some((m) => m.label === 'Model')).toBe(false);
+    expect(t[0]!.submenu!.find((i) => i.id === 'file-disconnect')!.enabled).toBe(true);
+  });
+
+  it('without a FileMenu, the File menu is what it was', () => {
+    expect(ids(buildMenuTemplate('linux', handlers)[0]!)).toEqual(['save-options', 'separator', 'quit']);
+    expect(buildMenuTemplate('darwin', handlers).some((m) => m.label === 'File')).toBe(false);
   });
 });

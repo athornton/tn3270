@@ -1,11 +1,55 @@
-# Handoff — state as of 2026-11-28 (ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-11-30 (15b C, CONNECTING FROM A RUNNING WINDOW, BUILT on branch `connect-running`, NOT merged, NOT pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: MERGE 15b B2 PART 2a; THEN PLAN PART 2b (VIEW MENU)
+## START HERE — LATEST FIRST; NEXT: MERGE `connect-running` (15b C; host gate passed)
+
+**2026-11-30, LATEST: 15b C, CONNECTING FROM A RUNNING WINDOW, BUILT** on branch `connect-running`
+(from `main` `06405df`; NOT pushed, NOT merged). Spec
+`docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`, plan
+`docs/superpowers/plans/2026-11-30-connect-from-running-window.md`, run inline. 4280 tests (168
+files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `disconnect` ours;
+`recent-hosts` partial).
+- **What changed:** core `Session.disconnect()` aborts an attempt in flight (an `AbortSignal` per
+  attempt to the socket factory; `ConnectCancelledError`, `connection attempt cancelled`; a factory
+  that ignores the signal has its late connection closed); frontend `tcpConnect`'s sixth parameter
+  `signal`, passed by `defaultSession`, so every front end can cancel. GUI: File -> Connect…,
+  Recent, Disconnect (`menu.ts` `fileMenuStates`/`FileMenu`; a File menu of its own on macOS);
+  Disconnect LEFT the Model menu; `recentHosts.ts` (`recent-hosts.json` in userData, 5, re-read
+  before each write, recorded on SUCCESS for the last ATTEMPT's host, so reconnects count);
+  `GuiArgs.hostSpec` and `withoutHost`; the `connect:` IPC handlers registered once and dispatched
+  to a `DialogOwner` ('startup' or 'running'); the page's Quit is Cancel when running, with a
+  `<datalist>` of recent hosts; `startSession` builds the connector in both modes; the menu is
+  rebuilt after each recorded host.
+- **Witness:** `connect.mjs` 13/13 (six new cases; `docs/live-testing.md`, *File → Connect… from a
+  running window, under Xvfb — 2026-11-30*); every harness launch now has its own
+  `--user-data-dir`. Control: abort removed -> 10/12, the two cancel cases.
+- **Mutation:** 12 run, 9 killed after one test fix (M6 `withoutHost` first-vs-last was vacuous);
+  M10/M11 equivalent (the abort listener is removed on settle, so the `settled` guard is never
+  read); **M12 is a PRE-EXISTING gap:** removing `settled = true` after the TLS handshake passes
+  the whole frontend suite, so a mid-session TLS socket error is untested.
+- **Independent review (2026-11-30), fixed in `1ed3d7e`:** (1) `--terminal-type` emits no
+  `geometry`, so File -> Disconnect stayed disabled for a whole attempt: core now emits
+  `connecting` when an attempt commits its target, and the menus refresh on it (connect.mjs case
+  added; control 12/13 on exactly it); (2) an attempt refused before its target (`setGeometry`)
+  left the recent host pointing at a host never dialled: the host is promoted only on `connecting`;
+  (3) `withoutHost` by value -> `withoutIndex` by `GuiArgs.hostIndex`; (4) mid-run TLS failures
+  worded for the dialog; stale web comments. **Not fixed, recorded:** on macOS the app menu stays
+  usable under the sheet-style dialog (harmless: `already connecting`); a closing-but-not-destroyed
+  dialog can swallow one Connect… click; PRE-EXISTING TLS-trap gap now reachable mid-run:
+  `connectAttempt.ts` writes `tls.current` before `session.connect()`, whose `resolveGeometry` can
+  throw before the target is recorded, pairing a new TLS choice with the old target.
+- **HOST GATE PASSED (2026-11-30)** on VM/370 and TK5 (`docs/live-testing.md`, *File → Connect… against VM/370 and TK5, from the GUI*): VM -> Disconnect -> Connect… to TK5 with a TLS retry; Recent from a relaunch to TK5; TK5 -> Recent to VM.
+- **macOS LOOK PASSED (2026-11-30, the user):** everything works; Escape closes the Connect dialog.
+- **Owed:** nothing for the merge;
+  cancelling a command-line launch's own first attempt is not witnessed (the keys seam runs only
+  after it), though it is the same `disconnect()` path.
+- **Not in scope:** `host-list` (ibm_hosts), `maxRecent`/`connectFileName` flags, quit
+  confirmation while connected, TUI/web.
+
 
 **2026-11-27, LATEST: 15b B2 PART 2b, THE VIEW MENU, MERGED** to `main` `--no-ff` as `efff002` and pushed (branch `view-menu`, from `d73b892`; local branch deleted). B2 is complete. The macOS Dock and menu bar say "Electron" on a run from the checkout (the bundle is `Electron.app`); the packaged app is TN3270, and the user does not need the npm run fixed.
 Plan `docs/superpowers/plans/2026-11-27-view-menu-part2b.md` (on main as `27abe49`). Bigger

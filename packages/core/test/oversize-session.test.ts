@@ -742,6 +742,23 @@ describe('Session wire: a resolve that throws mid-connect leaves a live connecti
     firstConn.close();
     size = { rows: 40, cols: 100 };
     await session.reconnect();
-    expect(connect).toHaveBeenLastCalledWith('h', 23);
+    expect(connect).toHaveBeenLastCalledWith('h', 23, expect.any(AbortSignal));
+  });
+
+  it("emits 'connecting' only for an attempt that committed its target (15b C)", async () => {
+    let size: Size | undefined = { rows: 40, cols: 100 };
+    const measure = (): Size | undefined => {
+      if (size === undefined) throw new Error('font atlas not loaded');
+      return size;
+    };
+    const { session } = newSession({ oversize: { kind: 'auto' } }, { measure });
+    const hosts: (string | undefined)[] = [];
+    session.on('connecting', () => { hosts.push(session.connectionInfo().host); });
+    size = undefined;
+    await expect(session.connect('other', 24)).rejects.toThrow(/font atlas not loaded/);
+    expect(hosts).toEqual([]);
+    size = { rows: 40, cols: 100 };
+    await session.connect('h', 23);
+    expect(hosts).toEqual(['h']);
   });
 });

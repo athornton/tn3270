@@ -12,6 +12,11 @@
   A REAL <form>: Connect is its submit button, so Enter in any field submits through the one
   listener a click uses. Escape and Quit go to `bridge.quit()` in the boot file.
 
+  TWO MODES (15b C, spec 2026-11-30-connect-from-running-window): 'startup', as above, and
+  'running', opened by File -> Connect... over a live window, where the left button reads Cancel
+  and it and Escape go to `bridge.cancel()` (cancel an attempt in flight, close; never quit). The
+  `#recent` datalist offers the recent hosts in both.
+
   NO `autofocus` ATTRIBUTE, though Host is focused on open: `connectBoot.ts` focuses it, and does
   so again after every refusal. With both, Chromium logs "Autofocus processing was blocked because
   a document already has a focused element" -- measured -- which lands in the harness's stdout.
@@ -22,7 +27,8 @@
   <form id="connect-form" autocomplete="off">
     <div class="row">
       <label for="host">Host</label>
-      <input id="host" type="text" placeholder="host:port" spellcheck="false">
+      <input id="host" type="text" placeholder="host:port" spellcheck="false" list="recent">
+      <datalist id="recent"></datalist>
     </div>
     <div class="row">
       <label for="model">Model</label>
