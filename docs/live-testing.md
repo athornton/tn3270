@@ -930,8 +930,8 @@ and the Recording log says what happened when they were run.
 ## File → Connect… from a running window, under Xvfb — 2026-11-30
 
 **15b C** (spec `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`), branch
-`connect-running`. `node packages/gui/scripts/connect.mjs` gained five cases, **12/12** with the
-seven startup-dialog cases. Each launch has its own throwaway `--user-data-dir`. The servers are
+`connect-running`. `node packages/gui/scripts/connect.mjs` gained six cases, **13/13** with the
+seven startup-dialog cases (12/12 before the review fixes; the sixth is the review's). Each launch has its own throwaway `--user-data-dir`. The servers are
 plain TCP listeners from `smoke-lib.mjs` that open with `IAC DO TERMINAL-TYPE`. The keys seam's
 `menu:ID` steps click File's items, and the step now logs `(DISABLED)` when the item was disabled,
 since `MenuItem.click()` runs a disabled item's handler anyway. The connect seam types into the
@@ -950,7 +950,10 @@ first running dialog of a command-line launch.
   then Disconnect 1.5 s later (enabled while connecting), ended the attempt as cancelled, not by
   the 30 s deadline; Connect… was enabled again after it.
 - **`--terminal-type IBM-3278-2`** (no Model menu): File → Disconnect worked, and the running
-  dialog connected to a second host.
+  dialog connected to a second host. **And during a Recent attempt** (the review's finding: that
+  mode emits no `geometry`, so Disconnect stayed disabled for the attempt): enabled, and it
+  cancelled. **Its control:** with `connecting` dropped from the File menu's refresh events, 12/13,
+  failing exactly `Disconnect during the attempt was ENABLED` in that case.
 - **The control:** with `this.attemptAbort?.abort()` removed from core's `disconnect()`, the
   harness scored 10/12, failing exactly the two cancel cases.
 - **Not witnessed here:** cancelling a COMMAND-LINE launch's own first attempt (the keys seam runs
