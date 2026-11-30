@@ -7,6 +7,17 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 
 ## START HERE — LATEST FIRST; NEXT: 15b's host list, B3, or the deferred list (15b C merged)
 
+**2026-11-30, FOUND DURING THE README AUDIT: CI ON `main` HAS BEEN RED SINCE AT LEAST 2026-11-24**
+(`0739ec6`, the B2 spec; every push since, all of B1/B2/About/the funnel/15b C). Unnoticed. Three
+failures in run 46468945765: (1) ubuntu: the TUI pty harness's `showed the Model prompt` and
+`round 2's Model prompt` (the connect prompt's model line, probably the 3279 default change);
+(2) windows: `packages/tui/test/main.test.ts` *the preferences file (tui.json)* expects
+`/x/tn3270/tui.json` and gets `\x\tn3270\tui.json` (a path-separator test bug, B1); (3)
+macos-26-intel: install-smoke's GUI golden `synthetic-ispf` is captured 1440x700 and not a scaled
+match ("golden colour 0,0,0 became both 0,0,0 and 36,216,48"). Because the ubuntu job dies at the
+pty step, the GUI harnesses -- `connect.mjs` among them, whose cancel cases need `10.255.255.1`
+to hang -- have NOT RUN IN CI since. Fix CI first next session.
+
 **2026-11-30, LATEST: 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED** to `main` `--no-ff` as `866b13a`
 and pushed (branch `connect-running`, from `06405df`; deleted local and remote). Spec
 `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`, plan
