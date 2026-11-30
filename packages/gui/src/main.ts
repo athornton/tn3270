@@ -2468,7 +2468,16 @@ async function startSession(
       await exitOnSeamFileError('replay', 'read', SEAM.replay, err);
       return;
     }
-    session.replay(trace);
+    // CAUGHT FOR THE SAME REASON as the read above: `parseTrace` throws on a readable trace it
+    // cannot parse (bad hex, a `+` line with nothing before it), and uncaught that was the same
+    // unhandled rejection and the same hang. MEASURED: `0.000 < zz` sat until seam-errors.mjs
+    // killed it at 10 s. A trace is a test input, so it fails like one: one line, exit 1.
+    try {
+      session.replay(trace);
+    } catch (err) {
+      await exitOnSeamFileError('replay', 'parse', SEAM.replay, err);
+      return;
+    }
     send();
     // The session is passed so a `wait:` step works here too -- a replay paints synchronously, so
     // every wait in a replay run matches on its first poll. That is what makes the seam's own

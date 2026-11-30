@@ -58,6 +58,9 @@ const unreadable = join(scratch, 'unreadable.trace');
 writeFileSync(unreadable, 'x');
 chmodSync(unreadable, 0o000);
 const shotInMissingDir = join(scratch, 'no-such-dir', 'shot.png');
+// READABLE, so the read succeeds and the throw comes from `parseTrace` -- bad hex on line 2.
+const malformed = join(scratch, 'malformed.trace');
+writeFileSync(malformed, '# a trace whose second line is not hex\n0.000 < zz\n');
 
 const CASES = [
   // The CI run's own env, PROBE and SHOT included, with the path swapped for one that is missing.
@@ -68,6 +71,9 @@ const CASES = [
   // As root `chmod 000` is ignored and the read succeeds, so this case would test nothing.
   ...(process.getuid?.() === 0 ? [] : [{ name: 'replay-eacces', env: { TN3270_GUI_REPLAY: unreadable },
     want: `replay: cannot read ${unreadable}: EACCES ` }]),
+  // Read fine, refused by the parser: the third hang shape `fc5e988`'s review found.
+  { name: 'replay-malformed', env: { TN3270_GUI_REPLAY: malformed },
+    want: `replay: cannot parse ${malformed}: ` },
   // A readable trace, so the run reaches the capture and fails at its write.
   { name: 'shot-enoent', env: { TN3270_GUI_REPLAY: trace, TN3270_GUI_SHOT: shotInMissingDir },
     want: `shot: cannot write ${shotInMissingDir}: ENOENT ` },
