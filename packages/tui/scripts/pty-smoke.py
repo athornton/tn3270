@@ -82,6 +82,12 @@ E = {c: b for c, b in zip(
 )}
 
 
+
+# The no-host prompt's model line, with core's default model (TERMINAL_TYPE, IBM-3279-2-E since
+# 15b B2 Part 1, 2026-11-25). A literal here went stale when the default changed and failed CI
+# from then on, unread; packages/core/src/constants.ts is the source of truth.
+MODEL_PROMPT = b"Model [3279-2-E]: "
+
 def ebcdic(text):
     return bytes(E[ch] for ch in text.upper())
 
@@ -533,7 +539,7 @@ def _open_pty(rows=25, cols=80):
 def _wait_count(main_fd, captured, pattern, min_count, seconds):
     """Reads from `main_fd` into `captured` (mutated in place) until `pattern` has appeared at
     least `min_count` times or `seconds` elapses. A plain substring check against the whole
-    buffer is not enough for `--prompt`: `Model [3278-2-E]: ` and `TLS [Y/n]: ` each appear once
+    buffer is not enough for `--prompt`: `Model [3279-2-E]: ` and `TLS [Y/n]: ` each appear once
     per round, so the SECOND round's prompt must be counted, not merely found."""
     end = time.time() + seconds
     while time.time() < end:
@@ -657,7 +663,7 @@ def prompt_mode():
         raw_seen = not (termios.tcgetattr(main_fd)[3] & termios.ECHO)
         check("raw mode was in effect (ECHO off) once Host: appeared", raw_seen)
         send(main_fd, f"127.0.0.1:{host.port}\r")
-        check("showed the Model prompt", _wait_count(main_fd, captured, b"Model [3278-2-E]: ", 1, 5))
+        check("showed the Model prompt", _wait_count(main_fd, captured, MODEL_PROMPT, 1, 5))
         send(main_fd, "\r")
         check("showed the TLS prompt", _wait_count(main_fd, captured, b"TLS [Y/n]: ", 1, 5))
         send(main_fd, "\r")                  # TLS on (default): stalls against a plaintext host
@@ -669,7 +675,7 @@ def prompt_mode():
         check("started round 2 with round 1's host as the default",
               _wait_count(main_fd, captured, host2, 1, 3))
         send(main_fd, "\r")
-        check("round 2's Model prompt", _wait_count(main_fd, captured, b"Model [3278-2-E]: ", 2, 3))
+        check("round 2's Model prompt", _wait_count(main_fd, captured, MODEL_PROMPT, 2, 3))
         send(main_fd, "\r")
         check("round 2's TLS prompt", _wait_count(main_fd, captured, b"TLS [Y/n]: ", 2, 3))
         send(main_fd, "n\r")                  # TLS off: round 2 negotiates in plaintext
@@ -771,7 +777,7 @@ def prompt_mode():
         check("sub-run 3: raw mode was in effect (ECHO off) once Host: appeared", raw_seen3)
         send(main_fd3, f"127.0.0.1:{listen_port}\r")
         check("sub-run 3: showed the Model prompt",
-              _wait_count(main_fd3, captured3, b"Model [3278-2-E]: ", 1, 5))
+              _wait_count(main_fd3, captured3, MODEL_PROMPT, 1, 5))
         send(main_fd3, "\r")
         check("sub-run 3: showed the TLS prompt", _wait_count(main_fd3, captured3, b"TLS [Y/n]: ", 1, 5))
         send(main_fd3, "\r")                  # TLS on: the handshake against the silent listener waits

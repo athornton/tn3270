@@ -173,9 +173,11 @@ export async function drawsGolden(r, work) {
   // THE USER'S ARGUMENTS COME FIRST, AND `-model` LEADS, ON PURPOSE. A packaged app's argv is
   // [exe, ...args], and main.ts once sliced at 2 regardless, dropping the first argument. With a
   // Chromium switch first, the switch was the casualty and this check passed. With `-model` first,
-  // losing it makes `3278-2-E` the host and `127.0.0.1:1` a second one, and the launch fails.
-  // (gui/src/electronSwitches.ts, userArgv.)
-  const p = await start(r, ['-model', '3278-2-E', '-insecure', '127.0.0.1:1', ...switches(userData)],
+  // losing it makes `3279-2-E` the host and `127.0.0.1:1` a second one, and the launch fails.
+  // (gui/src/electronSwitches.ts, userArgv.) A 3279, COLOR, model: the golden is a color drawing,
+  // and since 15b B2 Part 1 a 3278 draws mono -- with 3278-2-E here every golden check failed on
+  // every OS from 2026-11-25, unread (shot.mjs's note).
+  const p = await start(r, ['-model', '3279-2-E', '-insecure', '127.0.0.1:1', ...switches(userData)],
     { TN3270_GUI_REPLAY: trace, TN3270_GUI_SHOT: shot, TN3270_GUI_SHOT_MS: '2500' }, dir);
   p.child.stdin.end();
   const exited = await exitedWithin(p, LAUNCH_MS);
