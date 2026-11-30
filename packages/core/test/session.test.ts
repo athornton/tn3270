@@ -462,6 +462,23 @@ describe('cancelling a connect in flight (15b C)', () => {
     expect(session.isConnecting()).toBe(false);
   });
 
+  it("'connecting' fires on every attempt, legacy mode too, once the target is committed", async () => {
+    // A --terminal-type session has no geometry, so 'geometry' never fires there: before this
+    // event the GUI's File -> Disconnect stayed disabled for a whole attempt in that mode.
+    const { session, release } = hanging();
+    const seen: string[] = [];
+    session.on('connecting', () => { seen.push(`${String(session.isConnecting())} ${session.connectionInfo().host}`); });
+    const attempt = session.connect('vm.example', 3270);
+    expect(seen).toEqual(['true vm.example']);
+    release();
+    await attempt;
+    session.disconnect();
+    const again = session.reconnect();
+    release();
+    await again;
+    expect(seen).toEqual(['true vm.example', 'true vm.example']);
+  });
+
   it('an ordinary failure is not reported as cancelled', async () => {
     const session = new Session({
       connect: async () => { throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); },

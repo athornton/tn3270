@@ -52,9 +52,10 @@
  *
  * Before it the picker could be used only after the HOST dropped the line (a LOGOFF): nothing in
  * the browser could disconnect. It sends `{kind:'disconnect'}`, and the gateway's resulting
- * 'disconnect' event refreshes this picker. ENABLED ONLY WHILE CONNECTED: not while connecting,
- * because `Session.disconnect()` does nothing to an attempt in flight (a known core limitation),
- * so `CONNECTING_LINE` stays the honest remedy; not when free (nothing to drop); not once the
+ * 'disconnect' event refreshes this picker. ENABLED ONLY WHILE CONNECTED: not while connecting --
+ * written when `Session.disconnect()` could not cancel an attempt; since 15b C (2026-11-30) it can,
+ * so enabling it while connecting is open work, not a limit -- `CONNECTING_LINE` is the remedy
+ * shown meanwhile; not when free (nothing to drop); not once the
  * gateway socket closed. A BUTTON, so arrows do nothing to it: a pointer click (`detail >= 1`) or
  * Enter/Space activate it, claimed on its own `keydown` and STOPPED THERE -- `renderer.ts` skips
  * keydowns aimed at INPUTs but not at buttons, so a bubbling Enter would also reach the host as

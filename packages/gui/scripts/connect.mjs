@@ -401,8 +401,10 @@ const CASES = [
       return { r: second, srv: a, checks };
     },
   },
-  {
-    name: 'File: Disconnect cancels a Recent attempt in flight',
+  ...[[], ['--terminal-type', 'IBM-3278-2']].map((mode) => ({
+    // THE --terminal-type VARIANT is the review's finding (2026-11-30): that mode emits no
+    // 'geometry', so before core's 'connecting' event Disconnect stayed disabled for the attempt.
+    name: `File: Disconnect cancels a Recent attempt in flight${mode.length > 0 ? ' (--terminal-type)' : ''}`,
     async run() {
       const ud = freshUserData();
       // The only way a blackhole gets into the list is by hand: we record successes only.
@@ -410,7 +412,7 @@ const CASES = [
         JSON.stringify({ version: 1, recent: [{ host: BLACKHOLE, tls: false, time: 1 }] }));
       const dead = await deadPort();
       const r = launch({ host: '127.0.0.1:1', model: '3278-2-E', tls: false },
-        ['-insecure', `127.0.0.1:${dead}`],
+        [...mode, '-insecure', `127.0.0.1:${dead}`],
         { TN3270_GUI_KEYS: 'menu:file-recent:0,menu:file-disconnect,menu:file-connect' }, ud);
       await until(() => r.exited, 30_000);
       const clicks = r.stdout.split('\n').filter((l) => l.startsWith('keys: clicked menu'));
@@ -424,7 +426,7 @@ const CASES = [
       ];
       return { r, srv: undefined, checks };
     },
-  },
+  })),
   {
     name: 'a --terminal-type session can Disconnect and Connect... (it has no Model menu)',
     async run() {

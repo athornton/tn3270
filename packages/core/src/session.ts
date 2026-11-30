@@ -157,17 +157,6 @@ export interface SessionOptions {
 }
 
 /**
- * Settings that belong to ONE connection rather than to the session.
- *
- * In s3270 these are properties of a HOST — they are written in the host argument
- * (`N:`, `LUname@`), and `Connect()` can name a different host every time. Passing
- * them to the constructor alone would make them properties of the process, so a CLI
- * script that connects to a plain host and then to a TN3270E one could only be right
- * about one of them. Each field falls back to the `SessionOptions` value.
- *
- * Lives on the connection, and so is discarded with it: see `handleClose`.
- */
-/**
  * A connect attempt ended by `disconnect()` before its transport was up (15b C). Thrown by
  * `connect()` and `reconnect()`, and by frontend's `tcpConnect` when its signal aborts, so a front
  * end can tell a cancel the operator asked for from a failure.
@@ -180,6 +169,17 @@ export class ConnectCancelledError extends Error {
   }
 }
 
+/**
+ * Settings that belong to ONE connection rather than to the session.
+ *
+ * In s3270 these are properties of a HOST — they are written in the host argument
+ * (`N:`, `LUname@`), and `Connect()` can name a different host every time. Passing
+ * them to the constructor alone would make them properties of the process, so a CLI
+ * script that connects to a plain host and then to a TN3270E one could only be right
+ * about one of them. Each field falls back to the `SessionOptions` value.
+ *
+ * Lives on the connection, and so is discarded with it: see `handleClose`.
+ */
 export interface ConnectOptions {
   /** Offer TN3270E on this connection. The `N:` host prefix passes `false`. */
   tn3270e?: boolean;
@@ -209,6 +209,12 @@ export interface ConnectOptions {
  * front end can print `lastGeometryNotice` (an `auto` that fell back to the model) before
  * anything the host sends. Never in legacy mode, where nothing is resolved.
  *
+ * `connecting` fires on EVERY attempt, geometry mode or not (15b C), at the moment `connect()` (or
+ * `reconnect()`) COMMITS ITS TARGET -- after the geometry is resolved and applied, before the socket
+ * is opened -- with `isConnecting()` already true. Not before: an attempt refused earlier (a
+ * geometry `resolveGeometry` throws on) has no target and emits only `connectSettled`. A front end
+ * enables a Disconnect (cancel) control on it, and learns which attempt `reconnect()` will replay.
+ *
  * `connectSettled` fires once when the last connection attempt in flight ENDS, succeeded or
  * failed, with `isConnecting()` already false -- the counterpart of 'geometry' for a front end
  * that disables controls while an attempt is in flight. A failed attempt emits nothing else.
@@ -217,7 +223,7 @@ export interface ConnectOptions {
  * `emit`, so widening it has no blast radius (checked 2026-09-25, re-checked 2026-10-02).
  */
 export type SessionEvent =
-  | 'screen' | 'connect' | 'disconnect' | 'alarm' | 'transferEnd' | 'transferProgress'
+  | 'screen' | 'connect' | 'connecting' | 'disconnect' | 'alarm' | 'transferEnd' | 'transferProgress'
   | 'geometry' | 'connectSettled'
   /** `connectionInfo()` changed, other than its counters: connect, TN3270E up or down, disconnect. */
   | 'connection';
@@ -947,6 +953,7 @@ export class Session {
     this.since = new Date();
     this.tn3270eUp = false;
     this.oia.reconnectable = true;
+    this.emit('connecting');
 
     // CANCELLABLE (15b C): `disconnect()` aborts this attempt's signal. A rejection after the
     // abort is reported as the cancel it is, whatever the factory threw; and a factory that

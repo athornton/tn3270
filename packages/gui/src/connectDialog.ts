@@ -25,17 +25,12 @@ export function connectModels(preferred?: string): { readonly models: readonly s
 }
 
 /**
- * The command line minus its positional host (15b C). A mid-run Connect parses the dialog's form
- * against the startup command line, as the startup dialog does (`dialogToArgv`); a launch that
- * HAD a host would otherwise give two, which `parseGuiArgs` refuses. The LAST matching token goes:
- * the host is the one positional argument, and a flag's value equal to it (unlikely) comes before.
+ * The command line minus the token at `index` -- its positional host (`GuiArgs.hostIndex`), so a
+ * mid-run Connect does not give two hosts, which `parseGuiArgs` refuses (15b C). By POSITION, not
+ * by value: `tn3270-gui vm -devname vm` has the host first and an equal flag value after it.
  */
-export function withoutHost(argv: readonly string[], hostSpec: string | undefined): string[] {
-  const out = [...argv];
-  if (hostSpec === undefined) return out;
-  const i = out.lastIndexOf(hostSpec);
-  if (i >= 0) out.splice(i, 1);
-  return out;
+export function withoutIndex(argv: readonly string[], index: number | undefined): string[] {
+  return index === undefined ? [...argv] : argv.filter((_t, i) => i !== index);
 }
 
 /**
