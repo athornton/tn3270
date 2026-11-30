@@ -742,6 +742,6 @@ describe('Session wire: a resolve that throws mid-connect leaves a live connecti
     firstConn.close();
     size = { rows: 40, cols: 100 };
     await session.reconnect();
-    expect(connect).toHaveBeenLastCalledWith('h', 23);
+    expect(connect).toHaveBeenLastCalledWith('h', 23, expect.any(AbortSignal));
   });
 });
