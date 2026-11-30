@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { KNOWN_MODELS } from '@tn3270/core';
 import {
-  CONNECT_DEFAULT_MODEL, connectModels, parseConnectSeam, planStartup, submitConnect, withoutHost,
+  CONNECT_DEFAULT_MODEL, connectModels, parseConnectSeam, planStartup, submitConnect, withoutHost, modelKey,
 } from '../src/connectDialog.js';
 import { MissingHostError, parseGuiArgs, USAGE, UsageError } from '../src/args.js';
 import { dialogToArgv } from '@tn3270/frontend';
@@ -200,5 +200,25 @@ describe('withoutHost and the host spec (15b C)', () => {
     const r = submitConnect({ host: 'tk5:3271', model: '3279-2-E', tls: false }, withoutHost(argv, spec));
     expect(r.ok && r.args.host).toBe('tk5');
     expect(r.ok && r.args.port).toBe(3271);
+  });
+});
+
+describe('modelKey and the seam\'s cancelAfterMs (15b C)', () => {
+  it('modelKey is the KNOWN_MODELS key core resolves to', () => {
+    expect(modelKey('3279-2-E')).toBe('3279-2-E');
+    expect(modelKey('ibm-3278-5-e')).toBe('3278-5-E');
+    expect(Object.keys(KNOWN_MODELS)).toContain(modelKey(undefined));
+    expect(modelKey('9999-1')).toBeUndefined();
+  });
+
+  it('parseConnectSeam keeps cancelAfterMs and refuses a bad one', () => {
+    expect(parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":500}'))
+      .toEqual([{ host: 'h', model: '3279-2-E', tls: false, cancelAfterMs: 500 }]);
+    expect(parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false}'))
+      .toEqual([{ host: 'h', model: '3279-2-E', tls: false }]);
+    expect(() => parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":"soon"}'))
+      .toThrow(/cancelAfterMs/);
+    expect(() => parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":-1}'))
+      .toThrow(/TN3270_GUI_CONNECT/);
   });
 });
