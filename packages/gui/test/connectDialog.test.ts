@@ -182,7 +182,8 @@ describe('withoutHost and the host spec (15b C)', () => {
   });
 
   it('removes only the LAST match', () => {
-    expect(withoutHost(['-devname', 'vm', 'vm'], 'vm')).toEqual(['-devname', 'vm']);
+    // A flag's value equal to the host comes first; first-match removal would take it instead.
+    expect(withoutHost(['-devname', 'vm', '-mono', 'vm'], 'vm')).toEqual(['-devname', 'vm', '-mono']);
   });
 
   it('leaves the argv alone without a host, and does not alias it', () => {
