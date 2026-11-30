@@ -6,7 +6,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import {
-  resolve, OversizeError, TerminalTypeError, KNOWN_MODELS, DEFAULT_CODE_PAGE, isColorModel, withColorMode,
+  resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS, DEFAULT_CODE_PAGE, isColorModel, withColorMode,
   type GeometrySetting, type Session, type Size,
 } from '@tn3270/core';
 import {
@@ -344,6 +344,12 @@ const SCREEN_DUMP_CHARS = 1900;
  * and it is read ONLY by the quit helpers, so nothing about the product path depends on it.
  */
 let transferScenarioRunning = false;
+/**
+ * TRUE WHILE THE CONNECT SEAM DRIVES A RUNNING DIALOG (15b C), for `transferScenarioRunning`'s
+ * reason: a `menu:file-connect` key step opens it and the keys end long before its connect does,
+ * so `quitIfKeysOnly` waits for this too.
+ */
+let runningDialogDriving = false;
 
 /**
  * Set when a seam has decided to END the process, so nothing starts new async work afterwards.
@@ -411,6 +417,9 @@ function explain(err: unknown, target?: ConnectTarget): string {
   if (err instanceof UsageError) return err.message;
   if (err instanceof TerminalTypeError) return err.message;
   if (err instanceof OversizeError) return err.message;
+  // A CANCEL IS NOT A FAILURE (15b C): the operator asked for it, so no `cannot connect`, and no
+  // TLS remedy either -- `describeTlsError` would word an unknown code as a handshake problem.
+  if (err instanceof ConnectCancelledError) return err.message;
   if (err instanceof Error) {
     const code = (err as { code?: string }).code;
     if (code !== undefined && target !== undefined) {
@@ -1840,11 +1849,10 @@ async function startSession(
         } finally {
           inFlight = false;
         }
+        // stderr for every failure, a cancel included, as the startup dialog does.
+        if (!result.ok) process.stderr.write(`${result.error}\n`);
         if (closeAfter) { close(); return { error: result.ok ? 'connected' : result.error }; }
-        if (!result.ok) {
-          process.stderr.write(`${result.error}\n`);
-          return { error: result.error, modelLocked: result.modelLocked };
-        }
+        if (!result.ok) return { error: result.error, modelLocked: result.modelLocked };
         close();   // after the reply goes out, as the startup dialog does
         return { ok: true };
       },
@@ -1863,12 +1871,13 @@ async function startSession(
     runningDialog = cw;
     const forms = seamForRunning;
     seamForRunning = '';
+    if (forms !== '') runningDialogDriving = true;
     cw.loadFile(layout.document('connect.html')).then(async () => {
       process.stdout.write('connect: running dialog shown\n');
       if (forms !== '') await driveConnectDialog(cw, parseConnectSeam(forms) ?? []);
     }).catch((err: unknown) => {
       process.stdout.write(`connect window failed to open: ${explain(err)}\n`);
-    });
+    }).finally(() => { runningDialogDriving = false; });
   }
 
   const menuHandlers: MenuHandlers = {
@@ -3642,7 +3651,7 @@ async function quitIfKeysOnly(): Promise<void> {
    * `done ->` line never printed. `driveTransferWindow` does its own quit when it finishes, which
    * is why waiting here is enough and no second quit is needed.
    */
-  while (transferScenarioRunning) await new Promise((r) => { setTimeout(r, 200); });
+  while (transferScenarioRunning || runningDialogDriving) await new Promise((r) => { setTimeout(r, 200); });
   await new Promise<void>((resolve) => { process.stdout.write('', () => { resolve(); }); });
   app.quit();
 }
