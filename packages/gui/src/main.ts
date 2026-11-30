@@ -1563,9 +1563,6 @@ async function startSession(
       // has already resolved the setting it will advertise.
       models: Object.keys(KNOWN_MODELS), current,
       connected: session.isConnected() || session.isConnecting(),
-      // For the Disconnect item only, and the web gateway's spelling for its reason: `isConnecting()`
-      // is still true during the 'connect' event itself (`web/src/geometryChoices.ts`).
-      connecting: session.isConnecting() && !session.isConnected(),
       ...(startupFixed !== undefined ? { startupFixed } : {}),
     };
   };
