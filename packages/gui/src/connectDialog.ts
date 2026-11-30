@@ -24,6 +24,33 @@ export function connectModels(preferred?: string): { readonly models: readonly s
   return { models, default: preferred !== undefined && models.includes(preferred) ? preferred : CONNECT_DEFAULT_MODEL };
 }
 
+/**
+ * The command line minus its positional host (15b C). A mid-run Connect parses the dialog's form
+ * against the startup command line, as the startup dialog does (`dialogToArgv`); a launch that
+ * HAD a host would otherwise give two, which `parseGuiArgs` refuses. The LAST matching token goes:
+ * the host is the one positional argument, and a flag's value equal to it (unlikely) comes before.
+ */
+export function withoutHost(argv: readonly string[], hostSpec: string | undefined): string[] {
+  const out = [...argv];
+  if (hostSpec === undefined) return out;
+  const i = out.lastIndexOf(hostSpec);
+  if (i >= 0) out.splice(i, 1);
+  return out;
+}
+
+/**
+ * What the dialog page is told when it opens (`connect:models`): the models and the default as
+ * `connectModels` gives them, which mode it is in, where its TLS box starts, and the recent hosts
+ * for its suggestions. 'running' is File -> Connect... (15b C): Cancel instead of Quit.
+ */
+export interface DialogInit {
+  readonly models: readonly string[];
+  readonly default: string;
+  readonly mode: 'startup' | 'running';
+  readonly tls: boolean;
+  readonly recent: readonly string[];
+}
+
 /** What startup does with the command line it was given. */
 export type StartupPlan =
   | { readonly kind: 'session'; readonly args: GuiArgs }
