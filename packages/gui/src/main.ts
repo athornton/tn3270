@@ -13,18 +13,22 @@ import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
   applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
-  type Action, type ConnectForm, type GeometryChoice, type TlsRemedy,
+  type Action, type GeometryChoice, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import { drawList, blankColumns, extractText, readAtlas } from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
-import { connectModels, parseConnectSeam, planStartup, submitConnect } from './connectDialog.js';
+import {
+  connectModels, modelKey, parseConnectSeam, planStartup, submitConnect, withoutHost,
+  type DialogInit, type SeamForm,
+} from './connectDialog.js';
+import { readRecent, recordRecent, RECENT_FILE, type RecentHost } from './recentHosts.js';
 import { makeConnector, type DialogConnector } from './connectAttempt.js';
 import { measureAuto, windowScale } from './measure.js';
 import { parseKeySpec, type KeySpec } from './keyspec.js';
 import {
-  buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates,
-  type GeometryMenu, type OptionsMenu, type ViewMenu,
+  buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
+  type FileMenu, type GeometryMenu, type MenuHandlers, type OptionsMenu, type ViewMenu,
 } from './menu.js';
 import { currentScale, maxScale, stepScale, targetScale, type Appearance } from './viewScale.js';
 import { createTransferController, saveDialogOptions, suggestedNameFrom } from './transferWindow.js';
@@ -583,15 +587,15 @@ app.whenReady().then(async () => {
  * line (beside the TLS checkbox that `Untick TLS in the Connect dialog` names) and on stderr, NOT
  * on the window's status line, and the next press retries the SAME session with whatever the user
  * changed. Once connected the dialog closes and is never used again: drops go through the
- * ordinary reconnect path, and switching host mid-session is File > Connect... (roadmap item 15).
+ * ordinary reconnect path, and switching host mid-session is File > Connect... (15b C).
  * A SETUP failure (no atlas, args the session cannot be built from) is the exception: there is
  * nothing to retry, so it goes to the window, as for a command-line launch, and the dialog closes.
  *
- * ## REGISTERED ONCE, ON THIS PATH ONLY
+ * ## THE HANDLERS ARE SHARED SINCE 15b C
  *
- * The two `connect:` handlers are registered here and nowhere else, and this function runs at most
- * once per process -- from `app.whenReady()`, which nothing re-enters. `ipcMain.handle` THROWS on a
- * second registration, which is the rule `startSession`'s own handlers live under too.
+ * The `connect:` handlers are registered once (`registerConnectHandlers`) and dispatch to the
+ * dialog open now -- this one, the 'startup' owner, or File -> Connect...'s 'running' one in
+ * `startSession`. This function still runs at most once per process, from `app.whenReady()`.
  *
  * `start` IS THE ONE-SESSION GUARD. `startSession` registers handlers and an `app.on('before-quit')`
  * hook and must run once, however many presses it takes to connect: the first press that parses
@@ -637,8 +641,144 @@ async function openConnectDialog(
   // The ONE `startSession`, begun by the first press that parses and never again: a second call
   // would re-register its `ipcMain.handle` channels, which throws. While it is pending, a press is
   // `already connecting`; if it rejects, `startFailed` answers every later press.
-  let start: Promise<{ connector: DialogConnector; afterConnect: () => Promise<void> } | undefined> | undefined;
-  let started: { connector: DialogConnector; afterConnect: () => Promise<void> } | undefined;
+  let start: Promise<SessionHooks | undefined> | undefined;
+  let started: SessionHooks | undefined;
+  // eslint-disable-next-line prefer-const -- assigned once below, read by the owner's closures
+  let cw: BrowserWindow;
+  const owner: DialogOwner = {
+    mode: 'startup',
+    init: () => ({
+      ...connectModels(startupModel(commandLine)), mode: 'startup', tls: true,
+      recent: readRecent(recentPath(), nodePrefsFs).map((e) => e.host),
+    }),
+    submit: async (form) => {
+      if (handedOver) return { error: 'already connected' };
+      if (startFailed) return { error: 'the session could not start; see stderr -- quit and relaunch' };
+      const r = submitConnect(form, commandLine);
+      if (!r.ok) return { error: r.error };
+      if (started === undefined) {
+        if (start !== undefined) return { error: 'already connecting' };
+        // The terminal window can be gone by now: nothing to start a session in, and the app is
+        // quitting (closing it closes this modal child, whose `closed` quits).
+        if (win.isDestroyed()) return { error: 'the terminal window has closed' };
+        // `remedy: 'dialog'`: a plaintext host reached with TLS ticked reads `Untick TLS in the
+        // Connect dialog: ...`, shown in this dialog beside the checkbox it names.
+        start = startSession(win, fail, r.args, 'dialog', 'dialog');
+        try {
+          started = await start;
+        } catch (err) {
+          startFailed = true;
+          process.stderr.write(`the session could not start: ${explain(err)}\n`);
+          throw err;   // a rejected `invoke`: the page shows it
+        }
+        if (started === undefined) {
+          // A setup failure (no atlas, a session the args cannot build): fail() put it in the
+          // window, as for a command-line launch; there is nothing to retry, so the dialog goes.
+          handedOver = true;   // so this close does not quit
+          setImmediate(() => { if (!cw.isDestroyed()) cw.close(); });
+          return { ok: true };
+        }
+      }
+      // What a success records in the recent list (15b C): the host as typed, this press's TLS.
+      attemptHost = recentOf(form);
+      const result = await started.connector.attempt(r.args);
+      if (!result.ok) {
+        // stderr, as for every failure; the dialog's error line, NOT the window's status line, is
+        // where the user sees it -- `fail()` is not called (spec, "The behaviour").
+        process.stderr.write(`${result.error}\n`);
+        return { error: result.error, modelLocked: result.modelLocked };
+      }
+      if (quitting) return { ok: true };   // the dialog was closed mid-attempt: the app is going
+      handedOver = true;
+      // AFTER the reply, not before it: closing the window that is awaiting this `invoke` would
+      // leave its promise to a destroyed renderer. `setImmediate` lets the reply go out first.
+      // Then the session goes live and the post-connect seams run, once -- unless the terminal
+      // window closed in the gap.
+      const { afterConnect } = started;
+      setImmediate(() => {
+        if (!cw.isDestroyed()) cw.close();
+        if (!quitting && !win.isDestroyed()) afterConnect().catch((err: unknown) => { fail(explain(err)); });
+      });
+      return { ok: true };
+    },
+    // The startup page has no Cancel: its button is Quit (`connect:quit`).
+    cancel: () => {},
+  };
+  cw = connectWindow(win, owner, () => {
+    if (handedOver) return;
+    quitting = true;
+    app.quit();
+  });
+  await cw.loadFile(layout.document('connect.html'));
+  process.stdout.write('connect: dialog shown\n');
+  if (seamForms !== undefined) await driveConnectDialog(cw, seamForms);
+}
+
+/** What `startSession` hands back: the dialog's connector, and the post-connect seams. */
+interface SessionHooks { readonly connector: DialogConnector; readonly afterConnect: () => Promise<void> }
+
+/** A recent-list entry's identity from a Connect form: the host as typed, the form's TLS. */
+const recentOf = (form: unknown): { host: string; tls: boolean } | undefined => {
+  if (typeof form !== 'object' || form === null) return undefined;
+  const f = form as Record<string, unknown>;
+  return typeof f['host'] === 'string' && typeof f['tls'] === 'boolean'
+    ? { host: f['host'].trim(), tls: f['tls'] } : undefined;
+};
+
+/**
+ * THE HOST THE LAST CONNECT ATTEMPT WAS FOR, as typed, with its TLS choice (15b C): set before
+ * every attempt (the dialogs, File -> Recent, the command line) and recorded in the recent list by
+ * the session's 'connect' event. The LAST ATTEMPT and not the last success, because that is what
+ * `reconnect()` replays (core `session.ts`, `this.target`): Enter or Clear after a failed attempt
+ * to B dials B, and must not record A.
+ */
+let attemptHost: { host: string; tls: boolean } | undefined;
+
+const recentPath = (): string => join(app.getPath('userData'), RECENT_FILE);
+
+/**
+ * WHOEVER OWNS THE CONNECT DIALOG THAT IS OPEN (15b C): the startup dialog (`openConnectDialog`),
+ * or File -> Connect... over a running window (`startSession`). At most one at a time -- each is
+ * modal over the terminal window, and File -> Connect... focuses an open one.
+ */
+interface DialogOwner {
+  readonly mode: 'startup' | 'running';
+  init(): DialogInit;
+  submit(form: unknown): Promise<{ ok?: true; error?: string; modelLocked?: boolean }>;
+  /** 'running' mode's Cancel and Escape: cancel an attempt in flight, then close. */
+  cancel(): void;
+}
+let dialogOwner: DialogOwner | undefined;
+let connectHandlersRegistered = false;
+
+/**
+ * THE `connect:` HANDLERS, REGISTERED ONCE and dispatching to the dialog open now. Before 15b C
+ * they were registered by the startup dialog, which ran at most once per process, and
+ * `ipcMain.handle` THROWS on a second registration -- so a second dialog could not exist.
+ */
+function registerConnectHandlers(): void {
+  if (connectHandlersRegistered) return;
+  connectHandlersRegistered = true;
+  ipcMain.handle('connect:models', () => {
+    if (dialogOwner === undefined) throw new Error('no Connect dialog is open');
+    return dialogOwner.init();
+  });
+  ipcMain.handle('connect:submit', async (_e, form: unknown) => {
+    if (dialogOwner === undefined) return { error: 'no Connect dialog is open' };
+    return dialogOwner.submit(form);
+  });
+  // Quit only from the startup dialog: a running window's dialog never quits (its page sends
+  // `connect:cancel`; this guards a page that has not had its mode yet).
+  ipcMain.on('connect:quit', () => { if (dialogOwner?.mode === 'startup') app.quit(); });
+  ipcMain.on('connect:cancel', () => { dialogOwner?.cancel(); });
+}
+
+/**
+ * The Connect dialog's window, modal over the terminal window, owned by `owner` until it closes;
+ * `onClosed` runs after the owner is released. The caller loads the page (so it can await it).
+ */
+function connectWindow(win: BrowserWindow, owner: DialogOwner, onClosed: () => void): BrowserWindow {
+  registerConnectHandlers();
   const cw = new BrowserWindow({
     icon: layout.icon,
     width: 420,
@@ -665,66 +805,12 @@ async function openConnectDialog(
     process.stdout.write(`connect window failed to load ${url}: ${code} ${desc}\n`);
   });
   cw.setMenu(null);
+  dialogOwner = owner;
   cw.on('closed', () => {
-    if (handedOver) return;
-    quitting = true;
-    app.quit();
+    if (dialogOwner === owner) dialogOwner = undefined;
+    onClosed();
   });
-
-  ipcMain.handle('connect:models', () => connectModels(startupModel(commandLine)));
-  ipcMain.handle('connect:submit', async (_e, form: unknown) => {
-    if (handedOver) return { error: 'already connected' };
-    if (startFailed) return { error: 'the session could not start; see stderr -- quit and relaunch' };
-    const r = submitConnect(form, commandLine);
-    if (!r.ok) return { error: r.error };
-    if (started === undefined) {
-      if (start !== undefined) return { error: 'already connecting' };
-      // The terminal window can be gone by now: nothing to start a session in, and the app is
-      // quitting (closing it closes this modal child, whose `closed` quits).
-      if (win.isDestroyed()) return { error: 'the terminal window has closed' };
-      // `remedy: 'dialog'`: a plaintext host reached with TLS ticked reads `Untick TLS in the
-      // Connect dialog: ...`, shown in this dialog beside the checkbox it names.
-      start = startSession(win, fail, r.args, 'dialog', 'dialog');
-      try {
-        started = await start;
-      } catch (err) {
-        startFailed = true;
-        process.stderr.write(`the session could not start: ${explain(err)}\n`);
-        throw err;   // a rejected `invoke`: the page shows it
-      }
-      if (started === undefined) {
-        // A setup failure (no atlas, a session the args cannot build): fail() put it in the
-        // window, as for a command-line launch; there is nothing to retry, so the dialog goes.
-        handedOver = true;   // so this close does not quit
-        setImmediate(() => { if (!cw.isDestroyed()) cw.close(); });
-        return { ok: true };
-      }
-    }
-    const result = await started.connector.attempt(r.args);
-    if (!result.ok) {
-      // stderr, as for every failure; the dialog's error line, NOT the window's status line, is
-      // where the user sees it -- `fail()` is not called (spec, "The behaviour").
-      process.stderr.write(`${result.error}\n`);
-      return { error: result.error, modelLocked: result.modelLocked };
-    }
-    if (quitting) return { ok: true };   // the dialog was closed mid-attempt: the app is going
-    handedOver = true;
-    // AFTER the reply, not before it: closing the window that is awaiting this `invoke` would
-    // leave its promise to a destroyed renderer. `setImmediate` lets the reply go out first.
-    // Then the session goes live and the post-connect seams run, once -- unless the terminal
-    // window closed in the gap.
-    const { afterConnect } = started;
-    setImmediate(() => {
-      if (!cw.isDestroyed()) cw.close();
-      if (!quitting && !win.isDestroyed()) afterConnect().catch((err: unknown) => { fail(explain(err)); });
-    });
-    return { ok: true };
-  });
-  ipcMain.on('connect:quit', () => { app.quit(); });
-
-  await cw.loadFile(layout.document('connect.html'));
-  process.stdout.write('connect: dialog shown\n');
-  if (seamForms !== undefined) await driveConnectDialog(cw, seamForms);
+  return cw;
 }
 
 /**
@@ -748,7 +834,7 @@ async function openConnectDialog(
  *
  * A THROW HERE WOULD BE A HANG, so it is caught: this runs inside `app.whenReady()`'s promise.
  */
-async function driveConnectDialog(cw: BrowserWindow, forms: readonly ConnectForm[]): Promise<void> {
+async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[]): Promise<void> {
   const until = async (expr: string, ms: number): Promise<boolean> => {
     const deadline = Date.now() + ms;
     while (Date.now() < deadline) {
@@ -774,6 +860,19 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly ConnectForm
         document.querySelector('#connect').click();
       })()`);
       process.stdout.write('connect: submitted\n');
+      // `cancelAfterMs` (15b C): press Cancel (or Quit) mid-attempt, then say whether it closed.
+      if (form.cancelAfterMs !== undefined) {
+        await new Promise((r) => setTimeout(r, form.cancelAfterMs));
+        if (cw.isDestroyed()) break;
+        const pressed = Date.now();
+        await cw.webContents.executeJavaScript("document.querySelector('#quit').click()");
+        process.stdout.write('connect: cancel pressed\n');
+        const deadline = Date.now() + 10_000;
+        while (!cw.isDestroyed() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+        process.stdout.write(cw.isDestroyed()
+          ? `connect: closed ${Date.now() - pressed} ms after cancel\n` : 'connect: still open after cancel\n');
+        break;
+      }
       // Settled = the window closed (connected) or Connect came back (refused or failed).
       const settled = await until("document.querySelector('#connect').disabled === false", 45_000);
       if (cw.isDestroyed()) break;
@@ -867,7 +966,7 @@ async function startSession(
    */
   let live = mode === 'connect';
   const ifLive = <A extends unknown[]>(f: (...a: A) => void) => (...a: A): void => { if (live) f(...a); };
-  let session;
+  let session: Session;
   try {
     session = buildSession(args, measure, () => tlsChoice.current);
   } catch (err) {
@@ -875,6 +974,10 @@ async function startSession(
     await maybeCapture(win, 1);
     return;
   }
+  // THE CONNECTOR, IN BOTH MODES since 15b C: the dialog's presses, and File -> Connect... and
+  // Recent in a running window, all go through it (`connectAttempt.ts`), so the model, the TLS
+  // trap's ordering and the failure wording are one path.
+  const connector = makeConnector(session, tlsChoice, (err, target) => explain(err, { ...target, remedy }));
   // Before any connect, so the first connect's notice is printed too -- see the function.
   printGeometryNotices(session, process.stderr);
   const modelNote = monoModelNotice(args.model);
@@ -1653,8 +1756,128 @@ async function startSession(
   // unchanged; after the first successful connect in 'dialog' mode. Building a menu has no effect
   // until it is installed: its accelerators are registered by `setApplicationMenu`. Every handler
   // is also `ifLive`-gated, as a backstop -- see `live`.
-  const appMenu = Menu.buildFromTemplate(
-    [...buildMenuTemplate(process.platform, {
+  /**
+   * THE FILE MENU'S CONNECTION ITEMS (15b C), read off the session and the recent list, refreshed by
+   * id on the same four events as the other menus.
+   */
+  let recentList: RecentHost[] = readRecent(recentPath(), nodePrefsFs);
+  const fileMenu = (): FileMenu => ({
+    connected: session.isConnected(), connecting: session.isConnecting(), recent: recentList,
+  });
+  // A FUNCTION DECLARATION, hoisted, for the reason `refreshViewMenu` gives.
+  function refreshFileMenu(): void {
+    const menu = Menu.getApplicationMenu();
+    if (menu === null) return;
+    const f = fileMenu();
+    applyChoiceStates(fileMenuStates(f, f.recent.length), (id) => menu.getMenuItemById(id));
+  }
+  for (const ev of ['geometry', 'connect', 'connectSettled', 'disconnect'] as const) {
+    session.on(ev, refreshFileMenu);
+  }
+  /**
+   * RECORD A SUCCESS in the recent list (15b C, spec "The behaviour" 6-7): the host the last attempt
+   * was for (`attemptHost`), whichever path made it, reconnects included. A failed write is said on
+   * stderr and changes nothing else. The menu is rebuilt only once live.
+   */
+  session.on('connect', () => {
+    const h = attemptHost;
+    if (h === undefined || h.host === '') return;
+    const r = recordRecent(recentPath(), { ...h, time: Date.now() }, nodePrefsFs);
+    recentList = r.recent;
+    if (r.error !== undefined) process.stderr.write(`recent hosts: could not save ${recentPath()}: ${r.error}\n`);
+    if (SEAM_ACTIVE || SEAM.connect !== '') process.stdout.write(`recent: ${h.host}\n`);
+    if (live) installMenu();
+  });
+
+  /** The model the running dialog's dropdown starts on, and a Recent pick connects with. */
+  const currentModel = (): string => connectModels(modelKey(session.geometrySetting?.model)).default;
+  /** A mid-run form, parsed against the startup command line minus its host (`withoutHost`). */
+  const parseForm = (form: unknown) => submitConnect(form, withoutHost(startupArgv, args.hostSpec));
+
+  /** File -> Recent: one attempt, its failure on the status line as a command-line connect's is. */
+  const connectRecent = async (e: RecentHost): Promise<void> => {
+    if (session.isConnected() || session.isConnecting()) return;
+    const form = { host: e.host, model: currentModel(), tls: e.tls };
+    const r = parseForm(form);
+    if (!r.ok) { fail(r.error); return; }
+    attemptHost = recentOf(form);
+    const result = await connector.attempt(r.args);
+    if (!result.ok) fail(result.error);
+  };
+
+  /**
+   * FILE -> CONNECT... (15b C): the Connect dialog over this window, in 'running' mode -- Cancel, not
+   * Quit, and closing it never quits. Cancel, Escape or the close box during an attempt cancel the
+   * attempt (`Session.disconnect()`); the dialog is modal, so File -> Disconnect cannot be reached
+   * while it is up. A second Connect... focuses the open one.
+   *
+   * THE CONNECT SEAM drives it too, on a command-line launch, where no startup dialog consumed the
+   * forms: the first running dialog types them (Task 8's witness).
+   */
+  let runningDialog: BrowserWindow | undefined;
+  let seamForRunning = mode === 'connect' ? SEAM.connect : '';
+  function openRunningDialog(): void {
+    if (runningDialog !== undefined && !runningDialog.isDestroyed()) { runningDialog.focus(); return; }
+    if (win.isDestroyed() || session.isConnected() || session.isConnecting()) return;
+    let inFlight = false;
+    let closeAfter = false;
+    const close = (): void => { setImmediate(() => { if (cw !== undefined && !cw.isDestroyed()) cw.close(); }); };
+    const owner: DialogOwner = {
+      mode: 'running',
+      init: () => ({
+        ...connectModels(modelKey(session.geometrySetting?.model)), mode: 'running',
+        tls: tlsChoice.current.kind !== 'plaintext', recent: recentList.map((e) => e.host),
+      }),
+      submit: async (form) => {
+        const r = parseForm(form);
+        if (!r.ok) return { error: r.error };
+        if (session.isConnected() || session.isConnecting()) return { error: 'already connected; disconnect first' };
+        attemptHost = recentOf(form);
+        inFlight = true;
+        let result;
+        try {
+          result = await connector.attempt(r.args);
+        } finally {
+          inFlight = false;
+        }
+        if (closeAfter) { close(); return { error: result.ok ? 'connected' : result.error }; }
+        if (!result.ok) {
+          process.stderr.write(`${result.error}\n`);
+          return { error: result.error, modelLocked: result.modelLocked };
+        }
+        close();   // after the reply goes out, as the startup dialog does
+        return { ok: true };
+      },
+      cancel: () => {
+        // An attempt in flight: cancel it, and close once its answer is back (closing first would
+        // leave the page's `invoke` to a destroyed renderer). Otherwise just close.
+        if (inFlight) { closeAfter = true; session.disconnect(); return; }
+        close();
+      },
+    };
+    const cw: BrowserWindow = connectWindow(win, owner, () => {
+      runningDialog = undefined;
+      // The close box during an attempt: the attempt goes too.
+      if (inFlight) session.disconnect();
+    });
+    runningDialog = cw;
+    const forms = seamForRunning;
+    seamForRunning = '';
+    cw.loadFile(layout.document('connect.html')).then(async () => {
+      process.stdout.write('connect: running dialog shown\n');
+      if (forms !== '') await driveConnectDialog(cw, parseConnectSeam(forms) ?? []);
+    }).catch((err: unknown) => {
+      process.stdout.write(`connect window failed to open: ${explain(err)}\n`);
+    });
+  }
+
+  const menuHandlers: MenuHandlers = {
+      /** File -> Connect... (15b C): the Connect dialog over this running window. */
+      onConnect: ifLive(() => { openRunningDialog(); }),
+      /** File -> Recent (15b C): connect at once, as the dialog would with that host and TLS. */
+      onRecent: ifLive((e: RecentHost) => {
+        connectRecent(e).catch((err: unknown) => { fail(explain(err)); });
+      }),
       /**
        * ONE MODEL-MENU CHOICE, applied at the next connect. NOT gated on focus: it changes a
        * setting, not the screen, so it is the same harmless request from any window.
@@ -1685,12 +1908,10 @@ async function startSession(
         refreshModelMenu();
       }),
       /**
-       * THE MODEL MENU'S DISCONNECT, 2026-11-05: drop the host session so the choices free up,
-       * rather than waiting for the host to drop the line. Enabled only while connected (menu.ts);
-       * the 'disconnect' it emits runs `refreshModelMenu` and repaints, like a host-side close.
-       * Enter or Clear then reconnects with the new choice (`reconnectInstead`). A
-       * `--terminal-type` session has no Model menu and so no Disconnect item: accepted, since it
-       * has no choices to free.
+       * FILE -> DISCONNECT (15b C; the Model menu's from 2026-11-05 until then), in every mode:
+       * drop the host session, or CANCEL AN ATTEMPT IN FLIGHT (core `disconnect()` aborts it). The
+       * 'disconnect' it emits refreshes the menus and repaints, like a host-side close; Enter or
+       * Clear then reconnects (`reconnectInstead`), and File -> Connect... picks another host.
        */
       onDisconnect: ifLive(() => { session.disconnect(); }),
       /** OPTIONS -> COLOR SCHEME, live: the next frame is drawn with it. */
@@ -1825,8 +2046,25 @@ async function startSession(
           process.stdout.write(`paste failed: ${String(err)}\n`);
         });
       }),
-    }, geometryMenu(), optionsMenu(), viewMenu())],
+    };
+  /** The template with every menu's state as it is now. Rebuilt when the recent list changes. */
+  const buildAppMenu = (): Menu => Menu.buildFromTemplate(
+    [...buildMenuTemplate(process.platform, menuHandlers, geometryMenu(), optionsMenu(), viewMenu(), fileMenu())],
   );
+  let appMenu = buildAppMenu();
+  /**
+   * INSTALL A FRESH MENU, for a recent-list change: Electron cannot relabel a built item, so File ->
+   * Recent's entries need a rebuild. The by-id refreshes then write the live states, as at goLive.
+   * Never while the startup dialog is up (`live`): its menu is deliberately absent.
+   */
+  const installMenu = (): void => {
+    appMenu = buildAppMenu();
+    Menu.setApplicationMenu(appMenu);
+    refreshModelMenu();
+    refreshOptionsMenu();
+    refreshViewMenu();
+    refreshFileMenu();
+  };
   /**
    * THE SESSION'S CONTROLS GO LIVE: the application menu (and its accelerators) installed, and the
    * `action` channel opened. Once, idempotent.
@@ -1834,10 +2072,9 @@ async function startSession(
   const goLive = (): void => {
     if (live) return;
     live = true;
-    Menu.setApplicationMenu(appMenu);
-    refreshModelMenu();   // the template's states were read at build time; the connect changed them
-    refreshOptionsMenu();
-    refreshViewMenu();
+    // Rebuilt, not the one built at startup: the first connect recorded a recent host since.
+    // The by-id refreshes inside write the states the connect changed.
+    installMenu();
   };
   if (mode === 'connect') Menu.setApplicationMenu(appMenu);
   /**
@@ -2235,10 +2472,11 @@ async function startSession(
     // The Connect dialog connects, as often as it takes (spec 2026-11-08-connect-dialog-retry).
     // Every listener above is already registered, so the first attempt's `geometry` event and
     // first frames are seen exactly as a command-line connect's are.
-    const connector = makeConnector(session, tlsChoice, (err, target) => explain(err, { ...target, remedy }));
     return { connector, afterConnect };
   }
 
+  attemptHost = args.hostSpec !== undefined
+    ? { host: args.hostSpec, tls: tlsChoice.current.kind !== 'plaintext' } : undefined;
   try {
     await session.connect(args.host!, args.port ?? 23,
       args.lus !== undefined && args.lus.length > 0 ? { lus: args.lus } : {});
@@ -2452,11 +2690,15 @@ async function maybeSendKeys(
         process.stdout.write(`keys: NO MENU ITEM ${JSON.stringify(step.id)}\n`);
         return;
       }
+      // READ BEFORE THE CLICK, whose handler may change it. `click()` RUNS A DISABLED ITEM'S
+      // HANDLER TOO, so the log says when it was disabled: a witness for the File menu's enabling
+      // rule (15b C), which a user could not click past.
+      const disabled = item.enabled ? '' : ' (DISABLED)';
       item.click();
       // A checkbox's or radio's state AFTER our handler's refresh wrote it: the witness for the
       // Electron checked-write quirk (`menu.ts` `applyChoiceStates`), and for what a click left.
       const state = item.type === 'checkbox' || item.type === 'radio' ? ` checked=${String(item.checked)}` : '';
-      process.stdout.write(`keys: clicked menu ${step.id}${state}\n`);
+      process.stdout.write(`keys: clicked menu ${step.id}${disabled}${state}\n`);
       await new Promise((r) => setTimeout(r, 1500));
       continue;
     }
