@@ -7,16 +7,22 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 
 ## START HERE — LATEST FIRST; NEXT: 15b's host list, B3, or the deferred list (15b C merged)
 
-**2026-11-30, FOUND DURING THE README AUDIT: CI ON `main` HAS BEEN RED SINCE AT LEAST 2026-11-24**
-(`0739ec6`, the B2 spec; every push since, all of B1/B2/About/the funnel/15b C). Unnoticed. Three
-failures in run 46468945765: (1) ubuntu: the TUI pty harness's `showed the Model prompt` and
-`round 2's Model prompt` (the connect prompt's model line, probably the 3279 default change);
-(2) windows: `packages/tui/test/main.test.ts` *the preferences file (tui.json)* expects
-`/x/tn3270/tui.json` and gets `\x\tn3270\tui.json` (a path-separator test bug, B1); (3)
-macos-26-intel: install-smoke's GUI golden `synthetic-ispf` is captured 1440x700 and not a scaled
-match ("golden colour 0,0,0 became both 0,0,0 and 36,216,48"). Because the ubuntu job dies at the
-pty step, the GUI harnesses -- `connect.mjs` among them, whose cancel cases need `10.255.255.1`
-to hang -- have NOT RUN IN CI since. Fix CI first next session.
+**2026-11-30, LATEST: CI ON `main` GREEN AGAIN (run 46482751657 on `bdd1257`, all six jobs), after
+being red from the 15b A merge `2d71193` (2026-11-24) on, unread.** Four causes, fixed in `5ebaf6d`,
+`ea64c74` and `bdd1257`:
+- **EVERY INSTALLER DIED AT STARTUP** ("Cannot find module '../package.json'"): frontend's
+  `identity.ts` reads its version through `createRequire(import.meta.url)`, which esbuild's bundle
+  resolves next to `app/main.js` -- outside `app.asar` in a package (in the checkout it found
+  packages/gui/package.json, so local runs passed). `bundle.mjs` now inlines the version (exact-line
+  plugin, refuses on drift) and `bundleVerify.mjs` refuses a relative package.json require in the
+  bundle. No release was affected (0.1.4 predates it). package-smoke 4/4 locally on AppImage + deb.
+- the golden harnesses (`shot.mjs`, install-smoke, package-checks) launched `-model 3278-2-E`,
+  which draws mono since B2 Part 1; with `3279-2-E` both goldens match byte for byte.
+- `pty-smoke.py` expected the old default `Model [3278-2-E]: `.
+- `tuiPrefsPath` used the host's `path.join` whatever platform it was given (Windows).
+Also two stale pins: packageChecks' argv, and bundleAssets' document list (no about.html), a test CI
+never runs because vitest runs before `bundle:gui`. `connect.mjs` 13/13 on a GitHub runner too,
+blackhole cancel cases included.
 
 **2026-11-30, LATEST: 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED** to `main` `--no-ff` as `866b13a`
 and pushed (branch `connect-running`, from `06405df`; deleted local and remote). Spec
