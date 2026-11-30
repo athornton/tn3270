@@ -443,10 +443,13 @@ check, and its PR names the entitlement or capability.** The identity values (`T
   harness loop's list from `packages/gui/scripts/`, so a new harness can't be left out of CI
   again. `44284b8`: package-smoke and the probe no longer idle ~2 minutes at exit (a race's losing
   timer kept Node alive); package-smoke's step went from 121/127 s to 8/16 s.
-- **STILL OPEN: three hang shapes found in `fc5e988`'s review, not fixed.** Each would sit until a
+- **STILL OPEN: two of the three hang shapes found in `fc5e988`'s review.** Each would sit until a
   harness kills it, not fail fast: the transfer window's load (`tw.loadFile('transfer.html')` in
-  `openTransferWindow`), `capturePage()` in `maybeCapture` (awaited before the seam's `try`), and
-  a trace that is readable but malformed (`session.replay(trace)`, after the read's `try`).
+  `openTransferWindow`) and `capturePage()` in `maybeCapture` (awaited before the seam's `try`).
+  Neither has been witnessed hanging; both need a fault no ordinary build produces. The third, a
+  trace that is readable but malformed, is FIXED (2026-11-30): it hung 10 s+ on an unhandled
+  rejection, and now exits 1 in ~0.5 s with `replay: cannot parse <path>: ...`, pinned by
+  `seam-errors.mjs`'s `replay-malformed` case (5/5).
 
 **2026-11-11, PREVIOUS: macOS CODE SIGNING IS PROVEN; WINDOWS CI SIGNING IS DROPPED. Branch
 `signing`, pushed; MERGED 2026-11-11 as `db5a93d`.** Spec `docs/superpowers/specs/2026-11-10-code-signing-design.md`
