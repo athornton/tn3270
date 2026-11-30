@@ -927,6 +927,67 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
+## File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30
+
+**The 15b C host gate**, branch `connect-running` at `cbba56f`, against the user's local Hercules
+(VM/370 Community Edition on :3270, TK5 on :3271), under Xvfb with the keys and connect seams and a
+throwaway `--user-data-dir` shared by the three runs. No logon was typed (the reconnect trap).
+
+1. **VM, then TK5 through the running dialog, with a TLS mistake on the way.** `-insecure
+   127.0.0.1:3270`; keys `wait:VM/370|CP READ,menu:file-connect,menu:file-disconnect,menu:file-connect`;
+   connect forms TK5 with TLS ticked, then unticked. Logged: `recent: 127.0.0.1:3270`; Connect…
+   while connected `(DISABLED)`; Disconnect; the running dialog; the TLS press answered AT ONCE
+   with `Untick TLS in the Connect dialog: 127.0.0.1:3271 answered with something that is not TLS`
+   (the dialog's wording on a COMMAND-LINE launch, the review fix); the plaintext press recorded
+   `127.0.0.1:3271` and closed the dialog. File: TK5, then VM.
+2. **Recent from a relaunch.** `-insecure 127.0.0.1:1` (refused); keys
+   `menu:file-recent:0,wait:Logon|LOGON`: TK5's logon screen drew (`Logon ===>`, `RUNNING TK5`,
+   screenshot checked by eye).
+3. **The other way.** `-insecure 127.0.0.1:3271`; keys `wait:Logon|LOGON,menu:file-disconnect,
+   menu:file-recent:1,wait:VM/370|CP READ`: the rebuilt menu's second entry was VM, which drew its
+   `VM/370 Online` logo (`RUNNING VM370CE`); the file became VM, then TK5.
+
+Not driven live: a cancel against a real host (both answer at once, so there is nothing to
+cancel; the blackhole cases above cover it).
+
+**Then on macOS, by the user, 2026-11-30**, from the pushed branch at `5ac8b06`: everything works:
+the File menu after the app menu, the enabling rule, the running dialog's Cancel, the host
+suggestions and Recent. Escape closes the Connect dialog (with the suggestion list open too).
+
+## File → Connect… from a running window, under Xvfb — 2026-11-30
+
+**15b C** (spec `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`), branch
+`connect-running`. `node packages/gui/scripts/connect.mjs` gained six cases, **13/13** with the
+seven startup-dialog cases (12/12 before the review fixes; the sixth is the review's). Each launch has its own throwaway `--user-data-dir`. The servers are
+plain TCP listeners from `smoke-lib.mjs` that open with `IAC DO TERMINAL-TYPE`. The keys seam's
+`menu:ID` steps click File's items, and the step now logs `(DISABLED)` when the item was disabled,
+since `MenuItem.click()` runs a disabled item's handler anyway. The connect seam types into the
+first running dialog of a command-line launch.
+
+- **Disconnect, then Connect… to another host.** `menu:file-connect` while connected logged
+  `(DISABLED)` and opened nothing. Disconnect was enabled; Connect… after it opened the running
+  dialog, which connected to B (plaintext, `IAC WILL TERMINAL-TYPE` back) and closed.
+  `recent-hosts.json` held B then A.
+- **Cancel during an attempt.** A form to `10.255.255.1:3270` (no answer here, no RST, no ICMP)
+  with `cancelAfterMs: 1500`: the dialog closed 28 ms after Cancel, stderr said `connection attempt
+  cancelled`, and the blackhole was not recorded.
+- **Recent from a relaunch.** A run that connected to A, then a relaunch with the same userData at
+  a refused port: `menu:file-recent:0` was enabled and connected to A again.
+- **Disconnect cancels a Recent attempt.** A recent file written by hand with the blackhole: Recent,
+  then Disconnect 1.5 s later (enabled while connecting), ended the attempt as cancelled, not by
+  the 30 s deadline; Connect… was enabled again after it.
+- **`--terminal-type IBM-3278-2`** (no Model menu): File → Disconnect worked, and the running
+  dialog connected to a second host. **And during a Recent attempt** (the review's finding: that
+  mode emits no `geometry`, so Disconnect stayed disabled for the attempt): enabled, and it
+  cancelled. **Its control:** with `connecting` dropped from the File menu's refresh events, 12/13,
+  failing exactly `Disconnect during the attempt was ENABLED` in that case.
+- **The control:** with `this.attemptAbort?.abort()` removed from core's `disconnect()`, the
+  harness scored 10/12, failing exactly the two cancel cases.
+- **Not witnessed here:** cancelling a COMMAND-LINE launch's own first attempt (the keys seam runs
+  only after it settles; the same `disconnect()` path as the Recent case); the datalist's
+  suggestions drawn and picked; the macOS File menu; a live host. **Owed: the host gate**
+  (VM/370 and TK5 when Hercules is up), and a desktop look by the user.
+
 ## The action funnel's guard, under Xvfb — 2026-11-27
 
 Branch `action-funnel`. `keys.mjs` passed with the guard (25 chords, 23 actions). Then, with the

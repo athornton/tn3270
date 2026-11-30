@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { KNOWN_MODELS } from '@tn3270/core';
 import {
-  CONNECT_DEFAULT_MODEL, connectModels, parseConnectSeam, planStartup, submitConnect,
+  CONNECT_DEFAULT_MODEL, connectModels, parseConnectSeam, planStartup, submitConnect, withoutIndex, modelKey,
 } from '../src/connectDialog.js';
 import { MissingHostError, parseGuiArgs, USAGE, UsageError } from '../src/args.js';
+import { dialogToArgv } from '@tn3270/frontend';
 
 /**
  * The decidable half of the startup Connect dialog (spec 2026-11-05-packaging-design.md section 2).
@@ -165,5 +166,58 @@ describe('parseConnectSeam', () => {
     ['[{"host":"a","model":"3278-2-E","tls":true},"x"]'],
   ])('refuses %s by name rather than driving a half-filled form', (raw) => {
     expect(() => parseConnectSeam(raw)).toThrow(/TN3270_GUI_CONNECT/);
+  });
+});
+
+describe('withoutIndex and the host spec (15b C)', () => {
+  it('parseGuiArgs keeps the host as typed', () => {
+    const a = parseGuiArgs(['-model', '3279-2-E', 'N:LU1@vm.example:3270']);
+    expect(a.hostSpec).toBe('N:LU1@vm.example:3270');
+    expect(a.host).toBe('vm.example');
+  });
+
+  it('withoutIndex removes the host by POSITION, even with an equal flag value after it', () => {
+    const argv = ['vm', '-devname', 'vm'];
+    const a = parseGuiArgs(argv);
+    expect(a.hostIndex).toBe(0);
+    expect(withoutIndex(argv, a.hostIndex)).toEqual(['-devname', 'vm']);
+    expect(withoutIndex(['-model', '3279-2-E', 'vm:3270', '-mono'], 2)).toEqual(['-model', '3279-2-E', '-mono']);
+  });
+
+  it('withoutIndex leaves the argv alone without an index, and does not alias it', () => {
+    const argv = ['-mono'];
+    const out = withoutIndex(argv, undefined);
+    expect(out).toEqual(['-mono']);
+    expect(out).not.toBe(argv);
+  });
+
+  it('lets a mid-run Connect parse against a command line that had a host', () => {
+    const argv = ['-insecure', 'vm:3270'];
+    const at = parseGuiArgs(argv).hostIndex;
+    expect(() => parseGuiArgs(dialogToArgv({ host: 'tk5:3271', model: '3279-2-E', tls: false }, argv)))
+      .toThrow(/more than one host/);
+    const r = submitConnect({ host: 'tk5:3271', model: '3279-2-E', tls: false }, withoutIndex(argv, at));
+    expect(r.ok && r.args.host).toBe('tk5');
+    expect(r.ok && r.args.port).toBe(3271);
+  });
+});
+
+describe('modelKey and the seam\'s cancelAfterMs (15b C)', () => {
+  it('modelKey is the KNOWN_MODELS key core resolves to', () => {
+    expect(modelKey('3279-2-E')).toBe('3279-2-E');
+    expect(modelKey('ibm-3278-5-e')).toBe('3278-5-E');
+    expect(Object.keys(KNOWN_MODELS)).toContain(modelKey(undefined));
+    expect(modelKey('9999-1')).toBeUndefined();
+  });
+
+  it('parseConnectSeam keeps cancelAfterMs and refuses a bad one', () => {
+    expect(parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":500}'))
+      .toEqual([{ host: 'h', model: '3279-2-E', tls: false, cancelAfterMs: 500 }]);
+    expect(parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false}'))
+      .toEqual([{ host: 'h', model: '3279-2-E', tls: false }]);
+    expect(() => parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":"soon"}'))
+      .toThrow(/cancelAfterMs/);
+    expect(() => parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":-1}'))
+      .toThrow(/TN3270_GUI_CONNECT/);
   });
 });

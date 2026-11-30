@@ -82,7 +82,7 @@ export function defaultSession(
   mono?: boolean,
 ): Session {
   return new Session({
-    connect: (h, p) => tcpConnect(h, p, typeof tls === 'function' ? tls() : tls),
+    connect: (h, p, signal) => tcpConnect(h, p, typeof tls === 'function' ? tls() : tls, undefined, undefined, signal),
     ...(terminalType ? { terminalType } : {}),
     ...(tn3270e === undefined ? {} : { tn3270e }),
     ...(alternate !== undefined

@@ -24,6 +24,41 @@ export function connectModels(preferred?: string): { readonly models: readonly s
   return { models, default: preferred !== undefined && models.includes(preferred) ? preferred : CONNECT_DEFAULT_MODEL };
 }
 
+/**
+ * The command line minus the token at `index` -- its positional host (`GuiArgs.hostIndex`), so a
+ * mid-run Connect does not give two hosts, which `parseGuiArgs` refuses (15b C). By POSITION, not
+ * by value: `tn3270-gui vm -devname vm` has the host first and an equal flag value after it.
+ */
+export function withoutIndex(argv: readonly string[], index: number | undefined): string[] {
+  return index === undefined ? [...argv] : argv.filter((_t, i) => i !== index);
+}
+
+/**
+ * What the dialog page is told when it opens (`connect:models`): the models and the default as
+ * `connectModels` gives them, which mode it is in, where its TLS box starts, and the recent hosts
+ * for its suggestions. 'running' is File -> Connect... (15b C): Cancel instead of Quit.
+ */
+export interface DialogInit {
+  readonly models: readonly string[];
+  readonly default: string;
+  readonly mode: 'startup' | 'running';
+  readonly tls: boolean;
+  readonly recent: readonly string[];
+}
+
+/**
+ * A session's model as a `KNOWN_MODELS` key, for the mid-run dialog's default (15b C): core's own
+ * resolution, so `ibm-3278-5-e` is `3278-5-E` and an absent model is the product default.
+ * Undefined for a model core refuses, which `connectModels` then answers with its own default.
+ */
+export function modelKey(model: string | undefined): string | undefined {
+  try {
+    return resolveTerminalType(model !== undefined ? { model } : {}).replace(/^IBM-/, '');
+  } catch {
+    return undefined;
+  }
+}
+
 /** What startup does with the command line it was given. */
 export type StartupPlan =
   | { readonly kind: 'session'; readonly args: GuiArgs }
@@ -68,6 +103,13 @@ export type SubmitResult =
   | { readonly ok: false; readonly error: string };
 
 /** The form's shape, checked: it arrived over IPC, so nothing about it is a type yet. */
+/**
+ * One `TN3270_GUI_CONNECT` form: the dialog's three fields, and optionally `cancelAfterMs`, which
+ * presses the dialog's Cancel (or Quit) that long after Connect -- the witness for cancelling an
+ * attempt in flight (15b C).
+ */
+export interface SeamForm extends ConnectForm { readonly cancelAfterMs?: number }
+
 function isConnectForm(form: unknown): form is ConnectForm {
   if (typeof form !== 'object' || form === null) return false;
   const f = form as Record<string, unknown>;
@@ -114,7 +156,7 @@ export function submitConnect(
  * read as a dialog that ignores its input. An empty list is malformed too: it would open a dialog
  * nobody answers, which under a harness is a hang.
  */
-export function parseConnectSeam(raw: string): readonly ConnectForm[] | undefined {
+export function parseConnectSeam(raw: string): readonly SeamForm[] | undefined {
   if (raw === '') return undefined;
   let value: unknown;
   try {
@@ -122,11 +164,16 @@ export function parseConnectSeam(raw: string): readonly ConnectForm[] | undefine
   } catch {
     value = undefined;
   }
-  const forms: readonly unknown[] | undefined = isConnectForm(value) ? [value]
+  const isSeamForm = (f: unknown): f is SeamForm => isConnectForm(f)
+    && (!('cancelAfterMs' in f) || (typeof f.cancelAfterMs === 'number' && f.cancelAfterMs >= 0));
+  const forms: readonly unknown[] | undefined = isSeamForm(value) ? [value]
     : Array.isArray(value) && value.length > 0 ? value : undefined;
-  if (forms === undefined || !forms.every(isConnectForm)) {
-    throw new Error('TN3270_GUI_CONNECT must be JSON {"host": string, "model": string, "tls": boolean} '
-      + `or a non-empty list of them, not ${JSON.stringify(raw)}`);
+  if (forms === undefined || !forms.every(isSeamForm)) {
+    throw new Error('TN3270_GUI_CONNECT must be JSON {"host": string, "model": string, "tls": boolean'
+      + ', "cancelAfterMs"?: number} or a non-empty list of them, not ' + JSON.stringify(raw));
   }
-  return forms.map((f) => ({ host: f.host, model: f.model, tls: f.tls }));
+  return forms.map((f) => ({
+    host: f.host, model: f.model, tls: f.tls,
+    ...(f.cancelAfterMs !== undefined ? { cancelAfterMs: f.cancelAfterMs } : {}),
+  }));
 }

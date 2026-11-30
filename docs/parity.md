@@ -8,15 +8,15 @@ Design: `docs/superpowers/specs/2026-11-17-x3270-parity-checklist-design.md`.
 
 | status | rows |
 |---|---|
-| ours | 24 |
-| partial | 30 |
-| missing | 63 |
+| ours | 26 |
+| partial | 29 |
+| missing | 62 |
 | proposed-deferred | 0 |
 | proposed-skipped | 0 |
 | deferred | 16 |
 | skipped | 25 |
 
-Passing the gate: 59 of 158 rows
+Passing the gate: 61 of 158 rows
 
 ## connection
 
@@ -25,12 +25,12 @@ Passing the gate: 59 of 158 rows
 | auto-reconnect | missing |  | Reconnect automatically when the host disconnects, and retry a failed connect | none | Options → Toggles → Reconnect and Retry; -reconnect; retry resource |
 | bind-limit | ours | unwitnessed, not accepted | Range-check a TN3270E BIND's screen size against the model | flag: -bind-limit on\|off | bindLimit resource (on by default) |
 | bind-unlock | missing |  | Unlock the keyboard on a TN3270E BIND | none | bindUnlock resource (off by default) |
-| connect-host | partial | the Connect dialog opens only at a launch with no host; a running or disconnected session cannot connect to a different host (no Connect menu or File → Connect… item, README *What is not implemented*), and only Enter/Clear reconnects to the same one | Connect to a host, from the command line or a Connect dialog | positional [prefix:][LU,LU@]host[:port]; dialog: Connect, only at a launch with no host | Connect menu → Other… dialog (whenever disconnected); Connect()/Open() actions; positional host or the hostname resource |
+| connect-host | ours |  | Connect to a host, from the command line or a Connect dialog | positional [prefix:][LU,LU@]host[:port]; the Connect dialog at a launch with no host, and File → Connect… whenever disconnected (disabled while connected or connecting, as x3270 hides its Connect menu then, x3270/menubar.c:668); the running dialog's Cancel cancels an attempt in flight | Connect menu → Other… dialog (whenever disconnected); Connect()/Open() actions; positional host or the hostname resource |
 | connect-timeout | partial | the deadline is fixed at 30 s; there is no flag or preference to change it | Connect timeout | none: a fixed 30 s TCP deadline (CONNECT_TIMEOUT_MS) and 10 s TLS handshake deadline | -connecttimeout <seconds> (no timeout by default) |
 | contention-resolution | partial | always requested, as x3270's default does; no flag or preference turns it off | Turn off the TN3270E CONTENTION-RESOLUTION request | none: always requested | contentionResolution resource (on by default) |
 | default-port | partial | no -port flag: the default port is always 23 and another port must be written into each host argument | Default telnet port | host:port in the host argument or the Connect dialog; the default is fixed at 23 | -port |
 | devname | ours | unwitnessed, not accepted | Device name (workstation ID) over NEW-ENVIRON, with a counter template | flag: -devname | -devname <name> |
-| disconnect | partial | the Disconnect item lives in the Model menu, not File, so a --terminal-type session, which has no Model menu, has no way to disconnect; and it cannot cancel a connect in flight (x3270's Disconnect is enabled whenever PCONNECTED, including resolving/pending; x3270/menubar.c:650, include/globals.h:282) | Disconnect from the host | menu: Model → Disconnect | File menu → Disconnect; Disconnect()/Close() actions |
+| disconnect | ours |  | Disconnect from the host | menu: File → Disconnect, in every mode (--terminal-type included), enabled while connected or connecting, so it cancels an attempt in flight as x3270's does (enabled whenever PCONNECTED, x3270/menubar.c:650) | File menu → Disconnect; Disconnect()/Close() actions |
 | host-list | missing |  | Host list (ibm_hosts) in the Connect menu | none | Connect menu entries from the hosts file; -hostsfile; confDir locates ibm_hosts; noOther hides Other… |
 | ip-family-preference | missing |  | Prefer IPv4 or IPv6 addresses | none | -4, -6 |
 | login-macro | missing |  | Run a macro at login | none | -loginmacro Action(...) ... |
@@ -38,12 +38,12 @@ Passing the gate: 59 of 158 rows
 | nvt-mode | missing |  | NVT (ANSI) mode, line and character mode, and their line-editing characters | none | Options → Toggles → Line Mode / Character Mode (NVT only); -nvt; line-mode resources; noTelnetInputMode (T: hosts) |
 | once | missing |  | Exit when the host disconnects | none | -once |
 | proxy | missing |  | Connect through a proxy (HTTP, SOCKS4/4a, SOCKS5/5d, telnet, passthru) | none | -proxy type:host[:port] |
-| recent-hosts | missing |  | Recently used hosts | none | Connect menu → Recent submenu; maxRecent; connectFileName (shared across instances) |
+| recent-hosts | partial | no maxRecent or connectFileName setting (the list is always 5, the file always userData's); a host is recorded when its connect succeeds, not when it starts as x3270 does (deliberate: a typo stays out); the TLS choice is stored beside the host rather than as an L: prefix | Recently used hosts | File → Recent (connects at once) and the Connect dialog's host suggestions; recent-hosts.json in userData, 5 kept, re-read before each write so other instances' entries survive (as x3270's save_recent, Common/host.c:910) | Connect menu → Recent submenu; maxRecent; connectFileName (shared across instances) |
 | reconnect | ours |  | Reconnect to the last host | key: Enter or Clear while disconnected (a deliberate divergence: x3270 binds no key). Live from the GUI on VM 2026-11-17: Enter after a dropped line opened a second connection and VM repainted; the control without Enter stayed disconnected | Reconnect() action (keymap or script; no menu item) |
 | starttls | missing |  | Negotiated TLS (telnet START_TLS) | none | startTls resource (on by default) |
 | telnet-nop | missing |  | Send telnet NOPs to keep an idle connection alive | none | nopSeconds resource |
 | telnet-timing-mark | partial | we always answer WONT TIMING-MARK, which matches x3270's default; there is no switch to accept it as bsdTm does | Answer a host's DO TIMING-MARK (BSD telnetd compatibility) | none: DO TIMING-MARK is always refused | bsdTm resource (off by default: DO TIMING-MARK is refused; Common/telnet.c:1918) |
-| terminal-name | partial | --terminal-type also discards -model's screen size (24x80 only) and the Model/Disconnect menu, refuses -oversize, and replaces the TN3270E DEVICE-TYPE, where x3270's -tn changes only TERMINAL-TYPE (Common/telnet.c:2121-2122). | Send a given string as the telnet TERMINAL-TYPE | flag: --terminal-type (spelled differently from x3270's -tn); its live witness was a CLI run | -tn <name> |
+| terminal-name | partial | --terminal-type also discards -model's screen size (24x80 only) and the Model menu (Disconnect is under File, in every mode, since 15b C), refuses -oversize, and replaces the TN3270E DEVICE-TYPE, where x3270's -tn changes only TERMINAL-TYPE (Common/telnet.c:2121-2122). | Send a given string as the telnet TERMINAL-TYPE | flag: --terminal-type (spelled differently from x3270's -tn); its live witness was a CLI run | -tn <name> |
 | tls-accept-hostname | missing |  | Accept a different host name in the server certificate | none | -accepthostname [DNS:]name |
 | tls-ca-dir | missing |  | TLS CA certificate directory | none | -cadir |
 | tls-client-cert | missing |  | TLS client certificates and private keys | none | -certfile, -certfiletype, -chainfile, -clientcert, -keyfile, -keyfiletype, -keypasswd |

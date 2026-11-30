@@ -49,6 +49,13 @@ export interface GuiArgs {
   terminalType?: string;
   /** The bare hostname: prefixes and the LU list are stripped by `resolveHostSpec`. */
   host?: string;
+  /**
+   * The positional host argument AS TYPED -- prefixes, LUs and port -- for the recent-host list
+   * (15b C). Absent only when no host was given.
+   */
+  hostSpec?: string;
+  /** Where in the argv that was parsed the host argument sat, for `withoutIndex` (15b C). */
+  hostIndex?: number;
   /** Resolved and range-checked. Absent only when no host was given at all. */
   port?: number;
   /** LU names from the host argument, in the order written. Empty if none. */
@@ -240,6 +247,7 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
             `more than one host given: ${JSON.stringify(args.host)} and ${JSON.stringify(flag)}`);
         }
         args.host = flag;
+        args.hostIndex = i;
         break;
     }
   }
@@ -266,6 +274,7 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
   if (args.host === undefined) throw new MissingHostError();
 
   const raw = args.host;
+  args.hostSpec = raw;
   const spec = resolveHostSpec(raw, (m) => new UsageError(m));
   args.host = spec.host;
   args.port = spec.port;

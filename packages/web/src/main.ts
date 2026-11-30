@@ -477,9 +477,9 @@ export function buildServer(args: WebArgs) {
         listeners above already repaint (the OIA's `X Disconnected`) and refresh the choices
         (connected:false). With no connection there is nothing to change and nothing is sent.
 
-        A CONNECT IN FLIGHT IS NOT CANCELLED: `Session.disconnect()` closes `this.conn`, which an
-        attempt has not set yet -- a known limitation in core, so the picker disables its button
-        while connecting rather than offer one that does nothing.
+        A CONNECT IN FLIGHT: since 15b C (2026-11-30) core's `Session.disconnect()` cancels one
+        too, but the picker still disables its button while connecting (`geometryOverlay.ts`), so
+        only a browser that leaves reaches that path, through the bridge's `close`.
       */
       if (msg.kind === 'disconnect') {
         session.disconnect();

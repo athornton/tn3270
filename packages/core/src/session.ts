@@ -45,7 +45,12 @@ export interface Connection {
 }
 
 export interface SessionOptions {
-  connect: (host: string, port: number) => Connection | Promise<Connection>;
+  /**
+   * Opens the transport. `signal` aborts when `disconnect()` cancels this attempt (15b C, spec
+   * 2026-11-30-connect-from-running-window): a factory should then give up and reject. One that
+   * ignores it still works -- `connectNow` closes whatever it resolves with and rejects anyway.
+   */
+  connect: (host: string, port: number, signal?: AbortSignal) => Connection | Promise<Connection>;
   /** The DEFAULT (Erase/Write) screen size. Always 24x80 on a real model. */
   rows?: number;
   cols?: number;
@@ -152,6 +157,19 @@ export interface SessionOptions {
 }
 
 /**
+ * A connect attempt ended by `disconnect()` before its transport was up (15b C). Thrown by
+ * `connect()` and `reconnect()`, and by frontend's `tcpConnect` when its signal aborts, so a front
+ * end can tell a cancel the operator asked for from a failure.
+ */
+export class ConnectCancelledError extends Error {
+  readonly code = 'CONNECT_CANCELLED';
+  constructor() {
+    super('connection attempt cancelled');
+    this.name = 'ConnectCancelledError';
+  }
+}
+
+/**
  * Settings that belong to ONE connection rather than to the session.
  *
  * In s3270 these are properties of a HOST — they are written in the host argument
@@ -191,6 +209,12 @@ export interface ConnectOptions {
  * front end can print `lastGeometryNotice` (an `auto` that fell back to the model) before
  * anything the host sends. Never in legacy mode, where nothing is resolved.
  *
+ * `connecting` fires on EVERY attempt, geometry mode or not (15b C), at the moment `connect()` (or
+ * `reconnect()`) COMMITS ITS TARGET -- after the geometry is resolved and applied, before the socket
+ * is opened -- with `isConnecting()` already true. Not before: an attempt refused earlier (a
+ * geometry `resolveGeometry` throws on) has no target and emits only `connectSettled`. A front end
+ * enables a Disconnect (cancel) control on it, and learns which attempt `reconnect()` will replay.
+ *
  * `connectSettled` fires once when the last connection attempt in flight ENDS, succeeded or
  * failed, with `isConnecting()` already false -- the counterpart of 'geometry' for a front end
  * that disables controls while an attempt is in flight. A failed attempt emits nothing else.
@@ -199,7 +223,7 @@ export interface ConnectOptions {
  * `emit`, so widening it has no blast radius (checked 2026-09-25, re-checked 2026-10-02).
  */
 export type SessionEvent =
-  | 'screen' | 'connect' | 'disconnect' | 'alarm' | 'transferEnd' | 'transferProgress'
+  | 'screen' | 'connect' | 'connecting' | 'disconnect' | 'alarm' | 'transferEnd' | 'transferProgress'
   | 'geometry' | 'connectSettled'
   /** `connectionInfo()` changed, other than its counters: connect, TN3270E up or down, disconnect. */
   | 'connection';
@@ -418,6 +442,12 @@ export class Session {
    * host -- and a front end would show it as the current geometry all the same.
    */
   private connecting = 0;
+  /**
+   * The attempt in flight's abort, between `connectNow`'s dial and its answer; `disconnect()`
+   * fires it (15b C). x3270's Disconnect is enabled whenever PCONNECTED, resolving and pending
+   * included (`x3270/menubar.c:650`), so it can end an attempt; before this, ours could not.
+   */
+  private attemptAbort: AbortController | undefined;
   /**
    * THE PENDING AID: which key the operator last pressed, for the host to learn about on
    * its own schedule rather than ours.
@@ -923,8 +953,27 @@ export class Session {
     this.since = new Date();
     this.tn3270eUp = false;
     this.oia.reconnectable = true;
+    this.emit('connecting');
 
-    const conn = await this.opts.connect(host, port);
+    // CANCELLABLE (15b C): `disconnect()` aborts this attempt's signal. A rejection after the
+    // abort is reported as the cancel it is, whatever the factory threw; and a factory that
+    // ignored the signal and resolved anyway has its connection closed here -- its callbacks are
+    // not wired yet, so closing it cannot reach `handleClose`.
+    const abort = new AbortController();
+    this.attemptAbort = abort;
+    let conn: Connection;
+    try {
+      conn = await this.opts.connect(host, port, abort.signal);
+    } catch (err) {
+      if (abort.signal.aborted) throw new ConnectCancelledError();
+      throw err;
+    } finally {
+      if (this.attemptAbort === abort) this.attemptAbort = undefined;
+    }
+    if (abort.signal.aborted) {
+      conn.close();
+      throw new ConnectCancelledError();
+    }
     this.conn = conn;
     this.error = undefined;
     this.oia.connected = true;
@@ -989,6 +1038,8 @@ export class Session {
   }
 
   disconnect(): void {
+    // An attempt in flight first: it has no `conn` yet, so nothing below would reach it.
+    this.attemptAbort?.abort();
     this.conn?.close();
     this.handleClose();
   }
