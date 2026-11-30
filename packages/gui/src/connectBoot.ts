@@ -9,10 +9,14 @@
 declare global {
   interface Window {
     tn3270connect?: {
-      models(): Promise<{ models: readonly string[]; default: string }>;
+      models(): Promise<{
+        models: readonly string[]; default: string; mode?: 'startup' | 'running'; tls?: boolean;
+        recent?: readonly string[];
+      }>;
       submit(form: { host: string; model: string; tls: boolean }):
         Promise<{ ok?: true; error?: string; modelLocked?: boolean }>;
       quit(): void;
+      cancel(): void;
     };
   }
 }
@@ -25,8 +29,9 @@ const tls = document.querySelector<HTMLInputElement>('#tls');
 const connect = document.querySelector<HTMLButtonElement>('#connect');
 const quit = document.querySelector<HTMLButtonElement>('#quit');
 const error = document.querySelector<HTMLDivElement>('#connect-error');
+const recent = document.querySelector<HTMLDataListElement>('#recent');
 if (form === null || host === null || model === null || tls === null || connect === null
-  || quit === null || error === null) {
+  || quit === null || error === null || recent === null) {
   throw new Error('connect.html is missing one of its controls');
 }
 if (bridge === undefined) {
@@ -45,7 +50,25 @@ const setBusy = (b: boolean): void => {
 };
 setBusy(true);
 
-void bridge.models().then(({ models, default: chosen }) => {
+/**
+ * 'running' (File -> Connect..., 15b C): the left button is Cancel, and it and Escape cancel an
+ * attempt in flight and close the dialog. 'startup' (the default, so an older main still works):
+ * Quit. Set from main's answer below; until it arrives, Escape and the button quit as before --
+ * main ignores a quit from a running dialog anyway (`connect:quit`).
+ */
+let leave = (): void => { bridge.quit(); };
+
+void bridge.models().then(({ models, default: chosen, mode, tls: tlsOn, recent: hosts }) => {
+  if (mode === 'running') {
+    quit.textContent = 'Cancel';
+    leave = () => { bridge.cancel(); };
+  }
+  if (tlsOn !== undefined) tls.checked = tlsOn;
+  for (const h of hosts ?? []) {
+    const o = document.createElement('option');
+    o.value = h;
+    recent.append(o);
+  }
   for (const m of models) {
     const o = document.createElement('option');
     o.value = m;
@@ -92,11 +115,11 @@ form.addEventListener('submit', (e) => {
   });
 });
 
-quit.addEventListener('click', () => { bridge.quit(); });
+quit.addEventListener('click', () => { leave(); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
-    bridge.quit();
+    leave();
   }
 });
 

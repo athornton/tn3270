@@ -8,15 +8,21 @@ import { contextBridge, ipcRenderer } from 'electron';
  * `tn3270connect` AND NOT AN ADDITION TO `tn3270`: `exposeInMainWorld` defines a NON-WRITABLE
  * property, and two bridges sharing a name is a measured failure recorded in `main.ts`.
  *
- * THREE FUNCTIONS, all of them main's: the model list (so the page imports nothing from core), the
- * submit (whose answer is the parser's own words, or the connect failure's), and quit.
+ * FOUR FUNCTIONS, all of them main's: the page's start (so it imports nothing from core), the
+ * submit (whose answer is the parser's own words, or the connect failure's), quit, and cancel.
  */
 type SubmitAnswer = { ok?: true; error?: string; modelLocked?: boolean };
+/** `DialogInit` in connectDialog.ts, restated: a preload imports no ESM. */
+type DialogInit = {
+  models: readonly string[]; default: string; mode: 'startup' | 'running'; tls: boolean; recent: readonly string[];
+};
 
 contextBridge.exposeInMainWorld('tn3270connect', {
-  /** The dropdown's models and its default, from `KNOWN_MODELS` in main. */
-  models: (): Promise<{ models: readonly string[]; default: string }> =>
-    ipcRenderer.invoke('connect:models') as Promise<{ models: readonly string[]; default: string }>,
+  /**
+   * What the page starts from: the dropdown's models and default (`KNOWN_MODELS` in main), the
+   * mode, the TLS box's start, and the recent hosts for the Host field's suggestions (15b C).
+   */
+  models: (): Promise<DialogInit> => ipcRenderer.invoke('connect:models') as Promise<DialogInit>,
   /**
    * `invoke`, not `send`: a refusal or a failed connect is the ANSWER, shown in the dialog, which
    * stays open. It resolves only once main's connect attempt has: up to the 10-second handshake
@@ -28,4 +34,6 @@ contextBridge.exposeInMainWorld('tn3270connect', {
     ipcRenderer.invoke('connect:submit', form) as Promise<SubmitAnswer>,
   /** Quit the application: there is nothing to show without a host. */
   quit: (): void => { ipcRenderer.send('connect:quit'); },
+  /** 'running' mode's Cancel and Escape: cancel an attempt in flight and close; never quits. */
+  cancel: (): void => { ipcRenderer.send('connect:cancel'); },
 });
