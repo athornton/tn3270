@@ -5,7 +5,7 @@ then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: REVIEW AND MERGE `connect-running` (15b C), THEN THE HOST GATE
+## START HERE — LATEST FIRST; NEXT: MERGE `connect-running` (15b C; host gate passed)
 
 **2026-11-30, LATEST: 15b C, CONNECTING FROM A RUNNING WINDOW, BUILT** on branch `connect-running`
 (from `main` `06405df`; NOT pushed, NOT merged). Spec
@@ -42,7 +42,8 @@ files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `di
   dialog can swallow one Connect… click; PRE-EXISTING TLS-trap gap now reachable mid-run:
   `connectAttempt.ts` writes `tls.current` before `session.connect()`, whose `resolveGeometry` can
   throw before the target is recorded, pairing a new TLS choice with the old target.
-- **Owed:** the host gate on VM/370 and TK5; a desktop look (the macOS File menu, the datalist);
+- **HOST GATE PASSED (2026-11-30)** on VM/370 and TK5 (`docs/live-testing.md`, *File → Connect… against VM/370 and TK5, from the GUI*): VM -> Disconnect -> Connect… to TK5 with a TLS retry; Recent from a relaunch to TK5; TK5 -> Recent to VM.
+- **Owed:** a desktop look (the macOS File menu, the datalist);
   cancelling a command-line launch's own first attempt is not witnessed (the keys seam runs only
   after it), though it is the same `disconnect()` path.
 - **Not in scope:** `host-list` (ibm_hosts), `maxRecent`/`connectFileName` flags, quit
