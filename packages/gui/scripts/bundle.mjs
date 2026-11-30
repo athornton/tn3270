@@ -123,6 +123,32 @@ function importMap(doc, html) {
   return { map, block: blocks[0][0] };
 }
 
+/**
+ * THE VERSION AS A LITERAL in the main-process bundle. `frontend/src/identity.ts` reads it with
+ * `createRequire(import.meta.url)('../package.json')`, which is right for `dist/` and WRONG once
+ * esbuild has inlined it: `import.meta.url` is then `app/main.js`'s, so it resolves `app/../package.json`.
+ * In the checkout that is packages/gui/package.json (same version, so every local run passed); in a
+ * package it is outside `app.asar`, and every installer died at startup with "Cannot find module
+ * '../package.json'" -- a modal error dialog on macOS and Windows, so their CI runs just hung -- from
+ * the 15b A merge (2d71193, 2026-11-24) until 2026-11-30, unread. The line is matched exactly and a
+ * miss REFUSES the bundle, so a rewrite of identity.ts cannot silently bring the require back.
+ */
+const IDENTITY_REQUIRE = "const pkg = createRequire(import.meta.url)('../package.json');";
+function inlineVersion(version) {
+  return {
+    name: 'inline-version',
+    setup(b) {
+      b.onLoad({ filter: /[\\/]frontend[\\/]dist[\\/]identity\.js$/ }, (args) => {
+        const src = readFileSync(args.path, 'utf8');
+        if (!src.includes(IDENTITY_REQUIRE)) {
+          throw new BundleError(`${args.path} no longer has ${JSON.stringify(IDENTITY_REQUIRE)}: update inlineVersion in bundle.mjs`);
+        }
+        return { contents: src.replace(IDENTITY_REQUIRE, `const pkg = ${JSON.stringify({ version })};`), loader: 'js' };
+      });
+    },
+  };
+}
+
 /** An esbuild plugin that resolves bare specifiers through ONE document's import map, and only it. */
 function importMapPlugin(doc, map) {
   return {
@@ -179,6 +205,7 @@ async function main() {
     bundle: true, platform: 'node', format: 'esm', target: NODE_TARGET,
     external: ['electron'],
     sourcemap: true, logLevel: 'warning',
+    plugins: [inlineVersion(JSON.parse(readFileSync(join(packagesRoot, 'frontend', 'package.json'), 'utf8')).version)],
   });
 
   // --- preloads: whatever tsc compiled to `.cjs`, so a new preload cannot be forgotten here.

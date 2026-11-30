@@ -65,6 +65,13 @@ export function verify(outDir) {
       else if (!existsSync(resolve(outDir, ref))) problems.push(`${doc}: ${ref} is not in app/`);
     }
   }
+  // NO RELATIVE package.json REQUIRE IN THE MAIN BUNDLE: resolved against app/main.js it points
+  // outside app.asar, and every installer died at startup that way from 2026-11-24 to 2026-11-30
+  // (bundle.mjs, inlineVersion). Checked on the output, so it holds whatever put the require there.
+  const mainJs = join(outDir, 'main.js');
+  if (existsSync(mainJs) && /createRequire\([^)]*\)\(\s*["']\.\.?\/package\.json["']/.test(readFileSync(mainJs, 'utf8'))) {
+    problems.push('main.js requires a relative package.json, which a package does not have next to app.asar');
+  }
   // Every file main.ts hands Electron, read from its source so a new window cannot be missed.
   const mainSrc = readFileSync(join(gui, 'src', 'main.ts'), 'utf8');
   const asked = [...mainSrc.matchAll(/layout\.(?:document|preload)\('([^']+)'\)/g)].map((m) => m[1]);
