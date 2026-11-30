@@ -10,21 +10,30 @@ import { parseGuiArgs } from '../src/args.js';
  * only by the in-flight test, which releases it with `release()`. Running OUT of outcomes is a
  * test bug, not a hang to wait out: it throws, so a mutant that calls `connect()` an extra time
  * (e.g. the in-flight guard removed) fails on a clean assertion instead of timing out.
+ *
+ * LIKE CORE, every connect that gets as far as dialling emits `connecting` first (that is where
+ * `connectNow` records the target). `{ early }` is the exception: a refusal BEFORE the target is
+ * recorded, as core's own geometry resolve would be, so it throws WITHOUT emitting.
  */
-function fakeSession(geometry: GeometrySetting | undefined, outcomes: Array<Error | 'ok' | 'hang'>) {
+type Outcome = Error | 'ok' | 'hang' | { early: Error };
+function fakeSession(geometry: GeometrySetting | undefined, outcomes: Outcome[]) {
   const log: string[] = [];
   const tls = { current: DEFAULT_TLS as TlsOptions };
   let pending: (() => void) | undefined;
+  const onConnecting: Array<() => void> = [];
   const session: AttemptSession & { setting: GeometrySetting | undefined } = {
     setting: geometry,
     get geometrySetting() { return this.setting; },
     setGeometry(next) { log.push(`setGeometry ${next.model}`); this.setting = next; },
+    on(_event, fn) { onConnecting.push(fn); },
     async connect(host, port, per) {
       log.push(
         `connect ${host}:${port} ${tls.current.kind} tn3270e=${per?.tn3270e} lus=${(per?.lus ?? []).join(',')}`,
       );
       const o = outcomes.shift();
       if (o === undefined) throw new Error('unexpected connect');
+      if (typeof o === 'object' && 'early' in o) throw o.early;
+      for (const fn of onConnecting) fn();
       if (o === 'hang') { await new Promise<void>((r) => { pending = r; }); return; }
       if (o !== 'ok') throw o;
     },
@@ -147,6 +156,42 @@ describe('makeConnector', () => {
     expect(r.ok).toBe(false);
     expect(f.tls.current).toEqual({ kind: 'plaintext' });
     expect(f.log.some((l) => l.startsWith('connect'))).toBe(false);
+  });
+
+  // THE OTHER HALF OF THE TRAP: `connect()` resolves its geometry BEFORE recording the target,
+  // so a throw there leaves `reconnect()` aimed at the OLD host. The choice written for the new
+  // host must be taken back, or the old host is redialled with it -- and a plaintext Hercules
+  // hangs on a TLS handshake rather than refusing it.
+  it('puts the previous TLS choice back when connect() refuses before recording its target', async () => {
+    const f = fakeSession(geo, [{ early: new Error('oversize refused') }]);
+    f.tls.current = { kind: 'plaintext' };
+    const r = await makeConnector(f.session, f.tls, describeAs)
+      .attempt(parseGuiArgs(['-model', '3278-2-E', 'other:992']));
+    // Worded for THIS attempt's choice, which was TLS...
+    expect(r).toEqual({ ok: false, error: 'TLS other:992 oversize refused', modelLocked: false });
+    // ...but that choice is not left in force for the old target.
+    expect(f.tls.current).toEqual({ kind: 'plaintext' });
+  });
+
+  it('judges each attempt by its own connect: an earlier attempt\'s recorded target does not count', async () => {
+    // First press reaches the dial (target recorded, then refused); the second is refused early.
+    // Without a per-attempt reset the first press's `connecting` would vouch for the second.
+    const f = fakeSession(geo, [new Error('refused'), { early: new Error('oversize refused') }]);
+    const c = makeConnector(f.session, f.tls, describeAs);
+    await c.attempt(parseGuiArgs(['-insecure', '-model', '3278-2-E', 'herc:3270']));
+    expect(f.tls.current).toEqual({ kind: 'plaintext' });
+    await c.attempt(parseGuiArgs(['-model', '3278-2-E', 'other:992']));
+    expect(f.tls.current).toEqual({ kind: 'plaintext' });
+  });
+
+  it('keeps the new TLS choice when connect() fails AFTER recording its target', async () => {
+    // A refused socket: the target IS the new host now, so reconnect retries it with its choice.
+    const f = fakeSession(geo, [new Error('refused')]);
+    f.tls.current = { kind: 'plaintext' };
+    const r = await makeConnector(f.session, f.tls, describeAs)
+      .attempt(parseGuiArgs(['-model', '3278-2-E', 'other:992']));
+    expect(r.ok).toBe(false);
+    expect(f.tls.current).toEqual(DEFAULT_TLS);
   });
 
   it('REJECTS for args without a host -- our bug, not an answer -- and leaves no in-flight flag', async () => {

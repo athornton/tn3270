@@ -25,6 +25,13 @@ export interface AttemptSession {
   readonly geometrySetting: GeometrySetting | undefined;
   setGeometry(next: GeometrySetting): void;
   connect(host: string, port: number, per?: { tn3270e?: boolean; lus?: readonly string[] }): Promise<void>;
+  /**
+   * Core emits `connecting` at the moment `connect()` RECORDS ITS TARGET (`connectNow`, after the
+   * geometry resolve and the teardown, before the dial). The connector listens so it can tell a
+   * failure that happened after that point -- the new target and the new TLS choice now belong
+   * together -- from one that happened before it, when the target is still the OLD one.
+   */
+  on(event: 'connecting', fn: () => void): void;
 }
 
 export type AttemptResult =
@@ -50,6 +57,12 @@ export function makeConnector(
   // Terminal-type mode has no geometry setting, and setGeometry would throw: the model is fixed.
   const modelLocked = session.geometrySetting === undefined;
   let inFlight = false;
+  // Set by core's `connecting`, cleared before each attempt's connect: whether THIS attempt got as
+  // far as recording its target. Only one attempt runs at a time (`inFlight`), and the dialog is
+  // the only connect path while one is running (see the module comment), so the flag is this
+  // attempt's.
+  let targetRecorded = false;
+  session.on('connecting', () => { targetRecorded = true; });
   return {
     async attempt(args) {
       if (inFlight) return { ok: false, error: 'already connecting', modelLocked };
@@ -68,6 +81,9 @@ export function makeConnector(
       // wording is right even if the write below never happens) and, if we get that far, to
       // write `tls.current`.
       const chosenTls = args.tls ?? DEFAULT_TLS;
+      // What was in force before this attempt: put back if the attempt fails before `connect()`
+      // records its target (see the `catch`).
+      const previousTls = tls.current;
       try {
         const now = session.geometrySetting;
         if (now !== undefined && args.model !== undefined) session.setGeometry({ ...now, model: args.model });
@@ -78,6 +94,7 @@ export function makeConnector(
         // target through whichever choice is in force. `setGeometry` is the one thing above that
         // can throw, so the write happens here, after it.
         tls.current = chosenTls;
+        targetRecorded = false;
         // `tn3270e` is a CONNECTION override (core `ConnectOptions`), not a session-wide one: the
         // session is built ONCE, from the first press's args, so its constructor-level
         // `tn3270e` is that first press's choice. Without passing it here too, every later
@@ -92,6 +109,13 @@ export function makeConnector(
         });
         return { ok: true };
       } catch (err) {
+        // THE OTHER HALF OF THE RULE: a `connect()` that throws BEFORE recording its target (its
+        // own geometry resolve runs first) leaves `reconnect()` aimed at the OLD target, so the
+        // new choice is taken back -- otherwise the old host is redialled with a choice made for
+        // a different one, and a plaintext Hercules does not refuse a TLS handshake, it hangs.
+        // Not reachable today (that resolve repeats rules `setGeometry` and the constructor have
+        // already checked, and the GUI's measure cannot throw), so this does not rely on it.
+        if (!targetRecorded) tls.current = previousTls;
         return {
           ok: false,
           error: describe(err, { host, port, tls: chosenTls.kind !== 'plaintext' }),
