@@ -201,29 +201,33 @@ npm run build                                           # or from a checkout
 **The window title names the host first**, for example `vm.example:3270 [LU01] — TN3270 3279-2-E`,
 or `TN3270 — not connected`, so several windows stay distinguishable in a taskbar that truncates.
 **Help → About TN3270** (the app menu's About on macOS) shows the version, the configuration (model,
-terminal type, code page and CGCSGID, scheme) and the live connection status (host, LU, TLS,
-TN3270E, bytes and records), with a Copy button for bug reports. **`tn3270-gui --help`** prints
+terminal type, color mode, code page and CGCSGID, scheme, font, keymap) and the live connection
+status (host, LU, TLS, TN3270E, connected since, bytes and records), with a Copy button for bug reports. **`tn3270-gui --help`** prints
 the usage and **`--version`** (or `-v`) the version block, each only as the lone argument, as
 x3270 does; the TUI, CLI and web gateway take the same two flags.
 
 **Preferences.** File → Save Changed Options (the app menu on macOS) writes the current settings
-to `preferences.json` in the app's data directory (`~/.config/TN3270/` on Linux,
-`~/Library/Application Support/TN3270/` on macOS, `%APPDATA%\TN3270\` on Windows), and the next
+to `preferences.json` in the app's data directory (for the native installers `~/.config/TN3270/`
+on Linux, `~/Library/Application Support/TN3270/` on macOS, `%APPDATA%\TN3270\` on Windows; an npm
+or checkout launch, which starts Electron on a file, uses Electron's own, e.g. `~/.config/Electron/`
+-- measured, `packages/gui/scripts/bundle.mjs`), and the next
 launch starts from them. That includes a model chosen in the Model menu, which the Connect dialog
 then offers as its default. It's a flat JSON object keyed by flag name, e.g.
 `{"model": "3279-4-E", "scheme": "green", "codepage": "cp037", "visualbell": true}`. The stored
-keys are `model`, `oversize`, `scheme`, `codepage`, `visualbell`, `tn3270e`, `bind-image`,
-`bind-limit`, `ddm` and `cafile`. A flag on the command line beats the file. **`-insecure`,
-`-noverifycert`, the host and `-devname` are never stored**: a saved TLS weakening would apply to
+keys are `model`, `oversize`, `scheme`, `codepage`, `visualbell`, `mono`, `highlightbold`,
+`tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `cursorcolor`, `scale` and `appearance`. A
+flag on the command line beats the file. **`-insecure`, `-noverifycert`, the host, `-devname` and
+`--terminal-type` are never stored**: a saved TLS weakening would apply to
 every connection. A bad value stops startup with the file's name; an unknown key is a warning.
 
 With no host it opens the Connect dialog (see *Installing*). The flags are the TUI's —
 `-model`, `--terminal-type`, `-oversize`, `-tn3270e on|off`, `-bind-image`, `-bind-limit`, `-ddm`,
-`-devname`, `-codepage`, `-scheme`, `-visualbell`, the TLS set, and the full `[prefix:][LU,LU@]host[:port]`
-shape — except `--colors`, since a canvas draws 24-bit RGB straight from the scheme. That is not a
-coincidence: the front ends parse them with the same code in `packages/frontend`. `-scheme` is the
-one flag not shared with the CLI, since a script-driven client has nothing to render; see *Using
-the TUI* for what it picks between. (`-oversize auto` measures the display here; see *Oversize*.)
+`-devname`, `-codepage`, `-scheme`, `-mono`, `-highlightbold`, `-visualbell`, the TLS set, and the
+full `[prefix:][LU,LU@]host[:port]` shape — except `--colors`, since a canvas draws 24-bit RGB
+straight from the scheme — plus three of the GUI's own, `-cursorcolor`, `-scale` and `-appearance`.
+That is not a coincidence: the front ends parse them with the same code in `packages/frontend`.
+`-scheme` and `-highlightbold` are not shared with the CLI, since a script-driven client has nothing
+to render; see *Using the TUI* for what `-scheme` picks between. (`-oversize auto` measures the display here; see *Oversize*.)
 The web gateway takes a smaller set; see *Using the web gateway*.
 
 **The host's alarm rings as the system beep (`shell.beep()`); `-visualbell` flashes the canvas
@@ -280,8 +284,10 @@ There is no click-to-place-cursor and no light pen, and text selection is delibe
 on the light pen (see *What is not implemented*). The keypad, the keyboard and the transfer form
 are real HTML controls in their own windows, so the mouse works on them as in any window.
 
-**The menu bar.** Edit has Copy and Paste; View has Keypad and Keyboard; Options has the
-appearance (below); Model chooses the model and oversize.
+**The menu bar.** File has Connect…, Recent, Disconnect, Save Changed Options and Quit (on macOS
+the connection items make a File menu of their own, and the app menu has About, Save and Quit);
+Edit has Copy and Paste; View has Keypad, Keyboard, the scale items and Appearance; Options has the
+appearance (below); Model chooses the model and oversize; Help has About.
 
 **The Options menu** (since 2026-11-25), as x3270's: **Color Scheme** switches the palette live
 (enabled only in 3279 color mode); **Color Mode** chooses 3279 color or 3278 mono by swapping the
@@ -374,13 +380,14 @@ reappears unbidden costs window space to someone who did not want it this sessio
 it is explicitly not on the list of things a preferences store should bring.
 
 **Every button carries a tooltip** naming what the key does, from the `BINDING_INTENT` table of
-binding notes. 22 of the 48 keys have no prose entry there and 15 more have an entry
+binding notes. 23 of the 48 keys have no prose entry there and 15 more have an entry
 with no note, so the tooltip falls back to the key's short name — which means nothing is ever
 blank, and no description had to be invented for a PF key whose meaning is the host's business.
 
-**No keypad button has been clicked at a live host.** Dup, Field Mark, Sys Req and Newline are
-live-verified on both Hercules hosts, but from the CLI, which shares `applyAction` with the button
-and not its click handler (*Verification*).
+**One keypad button has been clicked at a live host: Sys Req**, from the GUI against VM/370 and
+TK5 on 2026-11-17 (`docs/live-testing.md`, *The four keys and reconnect*). Dup, Field Mark and
+Newline are live-verified as keypresses and from the CLI, which shares `applyAction` with the
+buttons but not their click handler (*Verification*).
 
 The TUI has no mouse, so `Ctrl-K` there opens a **keyboard-navigable list** of the same 48 keys
 instead — arrows move (`k`/`w` and `j`/`s` too), Enter fires, `Esc` closes — with each key's chord
@@ -536,7 +543,7 @@ a send, and `add` also strips them on a receive, because x3270 has one flag, not
 
 **It is a second `BrowserWindow` with real HTML controls, not a canvas view** — so inside it the
 mouse and the keyboard behave as they do in any window, which is the whole reason it is not drawn on
-the 3270 canvas. The canvas window's preload stays at four functions, so `renderer.ts` goes on being
+the 3270 canvas. The canvas window's preload stays at five functions, so `renderer.ts` goes on being
 shared with the browser gateway unchanged.
 
 The host decides which protocol is used — CUT or DFT — and the window drives both, **reporting a
@@ -581,16 +588,17 @@ window and `Cmd-Q` end the process, so they are covered only by the fake-transfe
 ```sh
 node packages/tui/dist/main.js [-model M] [--terminal-type T] [--colors N] [-scheme S] \
     [-tn3270e on|off] [-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] \
-    [-codepage|-charset NAME] [-visualbell] [-save] [-oversize <cols>x<rows>|auto|none] [-insecure] [-noverifycert] \
+    [-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-save] [-oversize <cols>x<rows>|auto|none] [-insecure] [-noverifycert] \
     [-verifycert] [-cafile FILE] [prefix:][LU,LU@]host[:port]
 ```
 
 **Preferences: `-save`** writes this run's settings (the file's plus the flags') to
 `$XDG_CONFIG_HOME/tn3270/tui.json` (`~/.config/tn3270/tui.json`; `%APPDATA%\tn3270\tui.json` on
-Windows), and later runs start from them. It has the same keys and rules as the GUI's
-`preferences.json` (see *Using the GUI*), plus `colors`.
+Windows), and later runs start from them. It has the GUI's `preferences.json` keys and rules (see
+*Using the GUI*), less the GUI-only `cursorcolor`, `scale` and `appearance`, plus `colors`.
 
-`-model 3279-2-E` is usually what you want: TSO rejects a plain `IBM-3279-2`. Port
+`-model 3279-2-E` is usually what you want: TSO rejects a plain `IBM-3279-2` (an IKT message on
+TK5, checked 2026-11-30). Port
 defaults to 23. Models 2–5 are accepted, with or without `-E`; see *Screen models*.
 `--colors` takes `0|8|16|256|16m|auto`, where `auto` asks terminfo and
 `0` is monochrome because you said so — the distinction matters, since it is how the
@@ -718,7 +726,8 @@ blue and turquoise both land nearest ANSI cyan and would collide.
 
 ## Screen models
 
-`-model 3278-N` and `-model 3278-N-E` accept N of 2, 3, 4 or 5.
+`-model 3279-N` and `-model 3278-N`, each optionally with `-E`, or a bare `N`, accept N of 2, 3, 4
+or 5; an `IBM-` prefix and any letter case are accepted too.
 
 | Model | Alternate size |
 |---|---|
@@ -1021,8 +1030,9 @@ Two things worth knowing:
   records — reachable in a long session, not theoretical.
 
 **The TN3270E DEVICE-TYPE follows `-model`.** `-model 3278-2` sends the bare `IBM-3278-2`
-there, where s3270 appends `-E` whatever the model. With no `-model` flag both clients send
-`IBM-3278-2-E`.
+there, where s3270 appends `-E` whatever the model. With no `-model` flag we send `IBM-3279-2-E`
+(`IBM-3278-2-E` with `-mono`); x3270's own default model, 3279-4, goes out as `IBM-3278-4-E`
+(`Common/model.c`; the `screen-model` parity row).
 
 Design and every measurement:
 `docs/superpowers/specs/2026-08-27-stage2b-tn3270e-design.md`.
@@ -1082,9 +1092,10 @@ the pair does not fit — give both in one call instead, e.g. `Set(model,3279-5-
 **`Reconnect()` takes no argument and dials the last host again**, and it is the CLI's only route
 to that: **`Enter()` here does NOT reconnect**, unlike the interactive front ends' Enter key,
 because a script that types Enter into a dead session must not silently open a socket to a
-mainframe. s3270 has the action under this name, so a script written for it works; both refusals
-are s3270's own words — `Reconnect(): Already connected` and `Reconnect(): No previous host to
-connect to`.
+mainframe. s3270 has the action under this name, so a script written for it works. Two of its
+three refusals are s3270's own words — `Reconnect(): Already connected` and `Reconnect(): No
+previous host to connect to` — and the third, `Reconnect(): a connection attempt is already in
+progress`, is ours, for a connect still in flight.
 
 `Dup`, `FieldMark` and `SysReq` are conformance rather than symmetry: s3270 has all three by
 these names (`Common/kybd.c:223`, `:230`, `:254`), so a script written for it should not fail
@@ -1234,7 +1245,8 @@ Its own options are double-dashed (`--listen`, `--bind`, `--auth`, `--token`, `-
 `--max-sessions`, `--allow-origin`, `--tls-cert`, `--tls-key`, `--tls-chain`, and the harness
 flags `--replay` and `--log-actions`); the client options it inherits keep s3270's single dash
 (`-insecure`, `-cafile`, `-noverifycert`, `-verifycert`, `-model`, `-oversize`, `-scheme`,
-`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`, `-visualbell`; the gateway's
+`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-mono`,
+`-highlightbold`, `-cursorcolor`, `-visualbell`; the gateway's
 `-codepage` applies to every session it serves). `-oversize auto`
 measures each browser's viewport, separately for each session; see *Oversize*. **`--scheme` is refused as an
 unknown flag** — that asymmetry is deliberate, since those flags mean the same thing in every
@@ -1305,19 +1317,22 @@ packages/core        protocol: telnet framing, 3270 parse/execute, screen, keybo
                      color resolution, Query Reply, IND$FILE (CUT and DFT), trace
 packages/frontend    rules every front end shares: host argument, TLS flags, session factory,
                      keymap, action dispatch, binding intent, keypad and 3279 keyboard tables,
-                     transfer form and driver, paste
+                     transfer form and driver, paste, the preferences store, the connect form,
+                     model/oversize choice, --help/--version
 packages/node-files  Node file and process helpers (isMain, IND$FILE file I/O) for the front ends
 packages/canvas      canvas renderer, glyph atlas, keymap-to-action layer, and the HTML views
                      (keypad, 122-key keyboard, transfer form) shared by the GUI and the gateway
 packages/cli         s3270-style scripting CLI
 packages/gui         Electron GUI: canvas renderer over a 3270 bitmap-font atlas, plus HTML
-                     child windows for connect, keypad, keyboard and IND$FILE transfer
+                     child windows for connect, About, keypad, keyboard and IND$FILE transfer
 packages/tui         c3270-style terminal front end, plus the live/pty harnesses
 packages/web         browser gateway: the same renderer and views over a WebSocket, with
                      IND$FILE and copy/paste carried on the socket
 packages/fixtures    recorded traces, golden screens, x3270 reference captures
-scripts/             packing, publishing, release notes, package smoke and store probe
-docs/                spec, plans, live-host runbook, releasing, GOCA notes, handoff
+scripts/             packing, versioning, publishing, release notes, package and install smoke,
+                     signature verification, store probe, the x3270 parity gate
+docs/                spec, plans, live-host runbook, releasing, GOCA notes, handoff, the x3270
+                     parity checklist, README history, ideas
 ```
 
 Start with `docs/HANDOFF.md`. The design spec is
@@ -1603,9 +1618,11 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
 - **Sys Req over TN3270E (`IAC AO`) has no witness**: neither Hercules system offers TN3270E.
   The classic path (a TEST REQUEST READ heading, not AID `0xf0`) is live-verified on both hosts;
   see *Verification*. On an inhibited keyboard the key is refused, where x3270 would queue it.
-- **No keypad button has been clicked at a host, and Dup's TAB is unwitnessed.** All four special
-  keys are live-verified from the CLI, which shares `applyAction` with the button but not the HTML
-  button's click handler and its IPC hop; Dup's TAB needs a multi-field panel, which needs a logon.
+- **Only Sys Req's keypad button has been clicked at a host, and Dup's TAB is unwitnessed.** On
+  2026-11-17 the GUI clicked the Sys Req button against VM/370 and TK5, and sent Dup and Field Mark
+  as real keypresses (`docs/live-testing.md`, *The four keys and reconnect*). No other button, and
+  no browser button, has been clicked at a host. Dup's TAB needs a multi-field panel, which needs a
+  logon.
 - **`IND$FILE` works in every front end, but a host's refusal still takes 30 s to report.** `Ctrl-T`
   opens a form in the TUI, a transfer window in the GUI and an overlay in the browser; the
   browser's bytes travel over the WebSocket, so its local file is on the operator's machine, not
@@ -1678,7 +1695,7 @@ The TUI has three limits worth knowing before you run it:
 ones against real systems, because most of the defects this project has found were only
 visible there.
 
-CI (`.github/workflows/package.yml`) runs on pushes to `main`, release tags and pull requests.
+CI (`.github/workflows/package.yml`) runs on pushes to `main` and `packaging`, release tags, pull requests and manual dispatch.
 Every leg runs `npm run build`, `npm run typecheck`, vitest and `install-smoke.mjs`.
 `ubuntu-latest` and the Node 20.19 leg run `pty-smoke.py` in all three modes. `ubuntu-latest` runs
 the GUI harnesses `shot keys clicks select transfer connect seam-errors`, each on `dist/` and on
@@ -1703,9 +1720,9 @@ live-host row below are run by hand, not in CI.
 | `transfer.mjs` — the GUI's transfer window under Xvfb | **pass** — **10 of 10 checks**: the window opens, the form draws its 7 applicable rows, a local path and a host file reach the model, submit is refused with `not in 3270 mode`, **the form still takes an edit after that refusal** — the 10th, added 2026-10-01 because a form frozen by a mis-ordered IPC completion passed all nine others — every step was understood, no load failure, no renderer throw, and the client exits on its own. Replay mode with the **native dialog stubbed** — a real modal under Xvfb has nobody to click it and would stall rather than fail. **This is not a live-host check and must not be read as one** |
 | `clicks.mjs` — real mouse events at real keypad buttons | **pass** — 9 buttons clicked by label in the GUI's keypad window, 10 actions in order (the `Ctrl-K` toggle plus one per button). No unit test reaches the HTML button's click handler and its IPC hop. The mutation once recorded for this row (a dead canvas `mousedown` listener, 2026-09-16) was measured on the canvas keypad deleted on 2026-10-06 and has not been re-measured on the HTML one |
 | `select.mjs` — a real drag on the GUI canvas | **runs in CI** — a real `mouseDown`/`mouseMove`/`mouseUp` through Chromium, the renderer's `cellAt`, the IPC hop and `clipboard.writeText`, then the OS clipboard read back and compared with the exact expected text of a replayed screen. Making the `mousedown` selection branch return early leaves build, typecheck and vitest clean and fails only here |
-| `connect.mjs` — the GUI's startup Connect dialog | **runs in CI** — the form is filled through the DOM and submitted with the page's own button; each case gets its own throwaway server, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send. Every Electron PID it started is asserted gone afterwards |
+| `connect.mjs` — the GUI's Connect dialog, at startup and from a running window | **13/13 locally (2026-11-30); in CI's harness list** — 7 cases at a launch with no host, and 6 driving File → Disconnect, Connect… and Recent, including cancelling an attempt in flight (to `10.255.255.1`, which must not answer; a runner whose network refuses it at once would fail those cases) in both modes. The form is filled through the DOM and submitted with the page's own button; servers are throwaway, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send. Each launch gets a throwaway userData and `recent-hosts.json` is checked. Every Electron PID it started is asserted gone afterwards |
 | `seam-errors.mjs` — a test seam whose file cannot be read or written | **runs in CI** (added 2026-11-12) — each case must exit non-zero, within a time bound, with one stderr line naming the path and the error code. It guards the CI failure where an unreadable `TN3270_GUI_REPLAY` trace left the sandboxed client hanging until the job killed it |
-| `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass** — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **20 of 20** phase-two checks (measured 2026-11-05): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), seven on the transfer form, **four on the keyboard**, and **seven on copy and paste**. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centred PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centred between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
+| `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass** — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **24** phase-two checks (20 of 20 measured 2026-11-05; four added since: three on the transfer form 2026-11-12 and one 2026-11-13): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), eleven on the transfer form, **four on the keyboard**, and **seven on copy and paste**. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centred PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centred between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
 | `browser-lan-copy.mjs` — copy at a plain-`http` LAN address | **pass** — **2 of 2** (measured 2026-11-03): the page is loaded at the machine's own LAN address, where `isSecureContext` is false and there is no `navigator.clipboard`, and a drag then `Ctrl+Shift+C`, and a drag then Meta+C with the `copy` command, each put the text on the OS clipboard, read back from a separate Electron. Chromium only; Firefox and Safari there are a live-pass item. With no LAN IPv4 it exits 77, **SKIPPED, which is not a pass** |
 | web gateway vs VM/370, live | **pass** — 42 of 43 rows agree with the CLI; the 43rd is the cursor, at exactly 9x3 ink pixels |
 | web gateway vs MVS 3.8j TK5, live | **pass** — 24 of 24 rows agree |
@@ -1727,7 +1744,7 @@ live-host row below are run by hand, not in CI.
 | Sys Req vs both hosts, live | **pass, classic path — 2026-09-21** — both predicted forms appeared, one per host: VM's unformatted screen sent the heading plus modified buffer data (`01 6c 61 02 / 11 5b 60`), TK5's formatted panel the heading alone, **no `f0` in either** and no ETX. **VM/370 acts on it** (`RUNNING` → `CP READ`, a second Read Partition, a repaint) where MVS ignores it. The TN3270E `IAC AO` path is still unwitnessed and unobtainable here. **The control run matters: a first attempt ended at 0.003s against the real run's 0.457s and would have credited Sys Req with a transition it could not have caused** |
 | Dup vs MVS 3.8j TK5, live | **partial — 2026-09-21** — `0x1c` reached the host with the MDT set (an unmodified field is not transmitted at all) and TSO answered `INPUT NOT RECOGNIZED`, i.e. it read the field and rejected it. **The TAB half is NOT witnessed**: that panel has one unprotected field, where plain `Tab` does not move either — measured in the same session, not assumed |
 | Field Mark, Newline vs both hosts, live | **pass — 2026-09-24** — each against a matched control. `docs/live-testing.md`, *Field Mark and Newline against VM/370 and TK5* |
-| any keypad **button** vs a live host | **NOT DONE** — the live runs drove the CLI, which shares `applyAction` with the button but not the HTML button's click handler and its IPC hop. The click path is offline-only (`clicks.mjs`, `browser-clicks.mjs`) |
+| a keypad **button** vs a live host | **pass, one button — 2026-11-17** — the GUI's Sys Req button clicked against VM/370 and TK5 (`docs/live-testing.md`, *The four keys and reconnect*); inbound records identical to the CLI's. No other button, and no browser button, has been clicked at a host |
 | TN3270E vs real s3270 + in-repo server | **pass, but NOT against a live host** — 10 configurations via `drive-e.py` (7 pre-existing plus 3 for BIND-IMAGE: a granted BIND-IMAGE followed by a size-code BIND, a granted BIND-IMAGE with no BIND — the only end-to-end exercise of the 5s timeout — and `-bind-image off` omitting the function from FUNCTIONS REQUEST). Our `DEVICE-TYPE REQUEST` is byte-identical to s3270's; `FUNCTIONS REQUEST` is now byte-identical too, BIND-IMAGE included |
 | TN3270E vs **recorded sessions**, via x3270's `playback -b` | **pass — 10 of 10 traces**, host-free, by `drive-playback.py`. Replays ten recordings: five against other hosts (two commercial VTAM systems among them) and five against x3270's own test target (`Common/Test/target/target.py`) and asserts our replies byte for byte: `WILL TN3270E`, `DEVICE-TYPE REQUEST` with the right model, `FUNCTIONS REQUEST` including BIND-IMAGE, and the full backoff where the host answers `WONT`. Mutation-verified — corrupting the device type or reversing the DEVICE-TYPE operand order reddened all six original traces, and **that operand-order bug is one real s3270 accepts silently**. **Four of those six stop at FUNCTIONS** (a scripted keystroke this harness's short script never drives, or a BID reply we do not implement — see `docs/live-testing.md` for which reason applies to which trace), matching 3 blocks each. **Two get further, and both are new.** `sscp-lu-data.trc` reaches a **real BIND** — 4 blocks (3, 19, 11, 8 bytes), PLU name `IBM0SMAA` — giving BIND parsing its first witness from a recording rather than our own server (the recording is of x3270's test target). `wont-tn3270e.trc` reaches **5 blocks** (3, 19, 11, 3, 3): its host withdraws TN3270E with `WONT` rather than `DONT`, and since `e789b4f` we answer `WONT` and fall back to classic TN3270 as real s3270 does, so that trace is the witness for **that** fix. It stops on a `wrongTerminalName` color-digit divergence that is not our defect. **And since NEW-ENVIRON landed, FOUR MORE traces are drivable and each matches NINE blocks** — `devname_success.trc`, `devname_failure.trc`, `devname_change1.trc`, `devname_change2.trc` — further than every other case here, because option 39's per-request `DEVNAME` exchanges interleave with TN3270E's own steps. `devname_success.trc` was the trace this project originally wanted as its BIND witness and could not drive at all; it now reaches a real BIND with PLU `IBM0SMAJ`. **Mutation-verified to cover the iteration mechanism, not merely the negotiation:** disabling the device-name counter's increment reddens all four with values like `bar0` for `bar1` |
 | TN3270E vs a real host (z/VM 4.4, `evievm.pubvm.org:23`), live | **PARTIAL, 2026-09-17 — and the refusal is the HOST's fault** — the host offers option 40 unprompted and sends `SEND DEVICE-TYPE` itself, then answers our request with `IAC DONT TN3270E`; **our backoff reached its logon screen, which is the first live witness for that path.** ~~With no s3270 available for comparison we cannot say which side is wrong.~~ **s3270 4.5ga6 was built here and refused identically in all four recorded device-type variants after a byte-identical request; the host sends no TN3270E subnegotiation at all where RFC 2355 §7.1.5 requires a `DEVICE-TYPE REJECT`. So our client is EXONERATED — and NOT verified:** the negotiation does not complete, so FUNCTIONS, responses and BIND remain untried against any host, and this host cannot try them |
