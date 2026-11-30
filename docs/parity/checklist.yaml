@@ -176,7 +176,7 @@
   x3270: "-tn <name>"
   gui: "flag: --terminal-type (spelled differently from x3270's -tn); its live witness was a CLI run"
   status: partial
-  gap: "--terminal-type also discards -model's screen size (24x80 only) and the Model/Disconnect menu, refuses -oversize, and replaces the TN3270E DEVICE-TYPE, where x3270's -tn changes only TERMINAL-TYPE (Common/telnet.c:2121-2122)."
+  gap: "--terminal-type also discards -model's screen size (24x80 only) and the Model menu (Disconnect is under File, in every mode, since 15b C), refuses -oversize, and replaces the TN3270E DEVICE-TYPE, where x3270's -tn changes only TERMINAL-TYPE (Common/telnet.c:2121-2122)."
   evidence:
     code: [packages/core/src/termtype.ts:115, packages/core/src/termtype.ts:104, packages/gui/src/args.ts:136, packages/gui/src/main.ts:1380, packages/gui/src/menu.ts:417, packages/core/src/session.ts:1297]
     tests: [packages/core/test/termtype.test.ts, packages/gui/test/args.test.ts]
