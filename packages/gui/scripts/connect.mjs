@@ -28,6 +28,9 @@
  *     TN3270_GUI_MAIN=app node packages/gui/scripts/connect.mjs     # against the bundle
  */
 import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { descendants, sleep, startHost, startServer, until } from '../../../scripts/smoke-lib.mjs';
 import { electron, guiEnv, guiMain, guiMainLabel, staleness } from './xvfb.mjs';
 
@@ -55,6 +58,31 @@ const ARGV = ['--no-sandbox', '--disable-gpu'];
  * TLS remedy case, and the retry case's first (TLS) attempt.
  */
 const HANDSHAKE_BOUND_MS = 20_000;
+
+/**
+ * A THROWAWAY userData PER LAUNCH unless a case passes its own (15b C): every successful connect
+ * now records the host in `recent-hosts.json` there, and a harness must not write the developer's
+ * own list. A case that relaunches passes the same directory twice.
+ */
+function freshUserData() {
+  return mkdtempSync(join(tmpdir(), 'tn3270-connect-'));
+}
+
+/** The recent list a run left, or `undefined` if it wrote none. */
+function recentIn(userData) {
+  try {
+    return JSON.parse(readFileSync(join(userData, 'recent-hosts.json'), 'utf8')).recent.map((e) => e.host);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * An address that never answers a SYN, for the cancel cases. 10.255.255.1 hangs here (measured
+ * 2026-11-30: no RST, no ICMP), but that is the network's choice, so each case checks the attempt
+ * was still in flight when it cancelled (no `cannot connect` before the cancel line).
+ */
+const BLACKHOLE = '10.255.255.1:3270';
 
 /** A port with nothing listening: bound, read, released. */
 async function deadPort() {
@@ -90,8 +118,8 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
  * appended to argv; `seams` overrides the cleared seams below, one at a time, for the case that
  * needs one.
  */
-function launch(form, extra = [], seams = {}) {
-  const child = spawn(electron, [main, ...ARGV, ...extra], {
+function launch(form, extra = [], seams = {}, userData = freshUserData()) {
+  const child = spawn(electron, [main, ...ARGV, `--user-data-dir=${userData}`, ...extra], {
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: guiEnv({
@@ -287,6 +315,133 @@ const CASES = [
         ['no connect: dialog shown', !r.stdout.includes('connect: dialog shown')],
       ];
       return { r, srv, checks };
+    },
+  },
+  /*
+    15b C: CONNECTING FROM A RUNNING WINDOW (spec 2026-11-30-connect-from-running-window). The keys
+    seam's `menu:ID` steps click File's items; the connect seam types into the first running dialog
+    of a command-line launch. The servers and the recent file are the oracles.
+  */
+  {
+    name: 'File: Disconnect, then Connect... to another host; both recorded, newest first',
+    async run() {
+      const a = await tracked(startServer());
+      const b = await tracked(startServer());
+      const ud = freshUserData();
+      const r = launch({ host: `127.0.0.1:${b.port}`, model: '3278-2-E', tls: false },
+        ['-insecure', `127.0.0.1:${a.port}`],
+        { TN3270_GUI_KEYS: 'menu:file-connect,menu:file-disconnect,menu:file-connect' }, ud);
+      await until(() => r.stdout.includes('connect: dialog closed') || r.exited, 30_000);
+      await until(() => b.willTtype(), 5_000);
+      const clicks = r.stdout.split('\n').filter((l) => l.startsWith('keys: clicked menu'));
+      const checks = [
+        ['A connected first, plaintext', a.willTtype()],
+        ['Connect... while connected is DISABLED and opens nothing',
+          clicks[0] === 'keys: clicked menu file-connect (DISABLED)'
+          && r.stdout.indexOf('connect: running dialog shown') > r.stdout.indexOf(clicks[1] ?? '\u0000')],
+        ['Disconnect while connected is enabled', clicks[1] === 'keys: clicked menu file-disconnect'],
+        ['Connect... after it is enabled', clicks[2] === 'keys: clicked menu file-connect'],
+        ['the running dialog was shown and submitted',
+          r.stdout.includes('connect: running dialog shown') && r.stdout.includes('connect: submitted')],
+        ['B got a plaintext connection from the dialog', b.willTtype()],
+        ['the dialog closed on success', r.stdout.includes('connect: dialog closed')],
+        ['recent-hosts.json is B then A',
+          JSON.stringify(recentIn(ud)) === JSON.stringify([`127.0.0.1:${b.port}`, `127.0.0.1:${a.port}`])],
+      ];
+      return { r, srv: a, checks };
+    },
+  },
+  {
+    name: 'Cancel in a running dialog ends an attempt in flight at once',
+    async run() {
+      const a = await tracked(startServer());
+      const ud = freshUserData();
+      const r = launch({ host: BLACKHOLE, model: '3278-2-E', tls: false, cancelAfterMs: 1500 },
+        ['-insecure', `127.0.0.1:${a.port}`],
+        { TN3270_GUI_KEYS: 'menu:file-disconnect,menu:file-connect' }, ud);
+      await until(() => /connect: (closed \d+ ms after cancel|still open after cancel)/.test(r.stdout) || r.exited, 40_000);
+      const closed = /connect: closed (\d+) ms after cancel/.exec(r.stdout);
+      const cancelAt = r.stdout.indexOf('connect: cancel pressed');
+      const checks = [
+        ['the attempt was still in flight at the cancel (no connect failure before it)',
+          cancelAt >= 0 && !r.stderr.includes('cannot connect')],
+        ['the dialog closed within 2 s of Cancel', closed !== null && Number(closed[1]) < 2000],
+        ['stderr says the attempt was cancelled', r.stderr.includes('connection attempt cancelled')],
+        ['the blackhole was not recorded', JSON.stringify(recentIn(ud)) === JSON.stringify([`127.0.0.1:${a.port}`])],
+      ];
+      return { r, srv: a, checks };
+    },
+  },
+  {
+    name: 'File: Recent, from a relaunch, connects at once',
+    async run() {
+      const a = await tracked(startServer());
+      const ud = freshUserData();
+      // First run: connect to A (recorded), then quit. Second run, same userData, launched at a
+      // dead port (refused at once, so the keys find it disconnected): Recent's first entry is A.
+      const first = launch({ host: '127.0.0.1:1', model: '3278-2-E', tls: false },
+        ['-insecure', `127.0.0.1:${a.port}`], { TN3270_GUI_KEYS: 'menu:file-disconnect' }, ud);
+      await until(() => first.exited, 30_000);
+      const recordedA = JSON.stringify(recentIn(ud)) === JSON.stringify([`127.0.0.1:${a.port}`]);
+      const before = a.seen.connections;
+      const dead = await deadPort();
+      const second = launch({ host: '127.0.0.1:1', model: '3278-2-E', tls: false },
+        ['-insecure', `127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: 'menu:file-recent:0,menu:file-disconnect' }, ud);
+      await until(() => second.exited, 30_000);
+      const clicks = second.stdout.split('\n').filter((l) => l.startsWith('keys: clicked menu'));
+      const checks = [
+        ['the first run recorded A', recordedA],
+        ['Recent while disconnected is enabled', clicks[0] === 'keys: clicked menu file-recent:0'],
+        ['Recent connected to A again', a.seen.connections > before],
+        ['Disconnect after it is enabled', clicks[1] === 'keys: clicked menu file-disconnect'],
+        ['the list is still just A, now re-recorded',
+          JSON.stringify(recentIn(ud)) === JSON.stringify([`127.0.0.1:${a.port}`])],
+      ];
+      return { r: second, srv: a, checks };
+    },
+  },
+  {
+    name: 'File: Disconnect cancels a Recent attempt in flight',
+    async run() {
+      const ud = freshUserData();
+      // The only way a blackhole gets into the list is by hand: we record successes only.
+      writeFileSync(join(ud, 'recent-hosts.json'),
+        JSON.stringify({ version: 1, recent: [{ host: BLACKHOLE, tls: false, time: 1 }] }));
+      const dead = await deadPort();
+      const r = launch({ host: '127.0.0.1:1', model: '3278-2-E', tls: false },
+        ['-insecure', `127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: 'menu:file-recent:0,menu:file-disconnect,menu:file-connect' }, ud);
+      await until(() => r.exited, 30_000);
+      const clicks = r.stdout.split('\n').filter((l) => l.startsWith('keys: clicked menu'));
+      const checks = [
+        ['Recent (the blackhole) was enabled', clicks[0] === 'keys: clicked menu file-recent:0'],
+        ['Disconnect during the attempt was ENABLED', clicks[1] === 'keys: clicked menu file-disconnect'],
+        ['the attempt ended as cancelled, not by the 30 s deadline',
+          r.stderr.includes('connection attempt cancelled') && !r.stderr.includes('no answer within')],
+        ['Connect... after the cancel is enabled again', clicks[2] === 'keys: clicked menu file-connect'],
+        ['nothing new was recorded', JSON.stringify(recentIn(ud)) === JSON.stringify([BLACKHOLE])],
+      ];
+      return { r, srv: undefined, checks };
+    },
+  },
+  {
+    name: 'a --terminal-type session can Disconnect and Connect... (it has no Model menu)',
+    async run() {
+      const a = await tracked(startServer());
+      const b = await tracked(startServer());
+      const r = launch({ host: `127.0.0.1:${b.port}`, model: '3278-2-E', tls: false },
+        ['--terminal-type', 'IBM-3278-2', '-insecure', `127.0.0.1:${a.port}`],
+        { TN3270_GUI_KEYS: 'menu:file-disconnect,menu:file-connect' });
+      await until(() => r.stdout.includes('connect: dialog closed') || r.exited, 30_000);
+      await until(() => b.willTtype(), 5_000);
+      const checks = [
+        ['A connected first', a.willTtype()],
+        ['Disconnect was there and enabled', r.stdout.includes('keys: clicked menu file-disconnect\n')],
+        ['B got a connection from the running dialog', b.willTtype()],
+        ['the dialog closed on success', r.stdout.includes('connect: dialog closed')],
+      ];
+      return { r, srv: a, checks };
     },
   },
 ];
