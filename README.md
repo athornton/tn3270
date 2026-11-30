@@ -79,8 +79,8 @@ A failure is shown on that same line, never in the terminal window (the wordings
 *Connecting over TLS*), and the fields keep what you typed, so pressing Connect again **retries the
 SAME session** with whatever you changed. **Quit, Escape and closing the dialog all quit the app
 until a connect has succeeded**, including mid-attempt. Once connected the dialog closes for the
-rest of the run: a dropped connection goes through the ordinary reconnect, and switching host
-mid-session (`File` → `Connect…`) is not built (*Staging*, item 15b). With `--terminal-type` on the
+rest of the run: a dropped connection goes through the ordinary reconnect, and another host is
+`File` → `Connect…` once disconnected (*Using the GUI*). With `--terminal-type` on the
 command line the terminal type is fixed for the run, so after the first attempt the dialog's Model
 control is disabled (its title says why). A launch given a host takes it from the command line,
 exactly as the other front ends do.
@@ -298,10 +298,21 @@ whole work area; Fit returns to the default, the largest that fits 80% of it. **
 resizes the window to exactly the scale it is drawing at, removing the border a resize by hand
 leaves. **Appearance** is System, Light or Dark for the GUI's own windows; the terminal keeps its
 scheme's colors. The flags are `-scale N` (absent means Fit) and `-appearance system|light|dark`,
-and Save Changed Options saves both, GUI only. The Model menu (`Alt-M` pops it up) starts with **Disconnect**, enabled only while
-connected, which drops the host session so a choice can be made without waiting for the host to
-drop the line; `Enter` or `Clear` then reconnects with it. A connect attempt in flight cannot be
-cancelled, so the item stays disabled until it settles. Then come the eight models, then oversize
+and Save Changed Options saves both, GUI only.
+
+**The File menu connects** (as x3270's Connect menu and File → Disconnect do). **Disconnect** is
+enabled while connected *or connecting*: it drops the host session, or cancels an attempt in flight
+(`connection attempt cancelled`), in every mode, `--terminal-type` included. **Connect…** and
+**Recent** are enabled only once disconnected, as x3270 shows its Connect menu only then. Connect…
+opens the Connect dialog over the window; there its left button is **Cancel**, and Cancel, Escape
+or closing it cancel an attempt in flight and never quit. **Recent** lists the last 5 hosts that
+connected, newest first, as typed (with ` (no TLS)` when TLS was off), and picking one connects at
+once with the current model; the dialog's Host field suggests the same hosts. They are kept in
+`recent-hosts.json` in the app's userData directory, written on every successful connect (Save
+Changed Options is not needed) and merged with what other running windows wrote. Unlike x3270, a
+host is recorded only when its connect succeeds, so a typo never enters the list.
+
+The Model menu (`Alt-M` pops it up) has the sixteen models, then oversize
 None, Auto and the `-oversize` size given at startup, if any. The choices are disabled while
 connected or connecting, and apply at the next connect. **A model choice can reset the oversize to
 None** when the oversize cannot go with that model (a non-`-E` model, or a fixed size smaller than
@@ -309,8 +320,8 @@ the model), and the window says so; pick a model the size fits and then the size
 back. **A `--terminal-type` session has no Model menu**: its terminal type is fixed. The browser
 has the same choices as an `Alt-M` overlay (see `packages/web/README.md`).
 
-**What it does not have yet:** a preferences store, and `File` → `Connect…` for a session already
-running.
+**What it does not have yet:** a host list (x3270's `ibm_hosts`), and settings for the recent
+list's length and file.
 
 **Implemented but not yet verified against a live host:** the PF and Clear keys (they travel the
 same path as ordinary typing, which *is* verified end to end), the `Ctrl-]` quit, and the
@@ -785,8 +796,8 @@ The GUI and the gateway apply it silently at the next connect. **In the TUI, res
 reconnecting is how you change size while running**: it has no Model menu and no key for one, and
 its model is set by `-model` only. The other front ends can also change model and oversize while
 disconnected: the GUI's Model menu and the browser's `Alt-M` picker (see *Using the GUI*, and
-`packages/web/README.md`), and the CLI's `Set()` (see *Using the CLI*). The menu and the picker
-each have a **Disconnect** to get there without the host's help.
+`packages/web/README.md`), and the CLI's `Set()` (see *Using the CLI*). The GUI's File menu and the
+picker each have a **Disconnect** to get there without the host's help.
 
 **When `auto` cannot apply, the session falls back to the model and says so on stderr.** That
 covers a window smaller than the model, no window size known, or a window too wide to keep the
@@ -1403,7 +1414,10 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      browser's Alt-M panel (not a parity gate: the gateway has no x3270 counterpart); free scaling
      with vector fonts, for the Super-Terminal; a color picker for each 3279 color and the
      background, built-in light and dark terminal themes (which View → Appearance should then switch too, the user, 2026-11-27), and saving a set of colors as a named
-     theme; x3270's `wrongTerminalName`; fixed-size windows; **C, connecting from a running window**. See *What is not implemented*.
+     theme; x3270's `wrongTerminalName`; fixed-size windows. **C, connecting from a running window:
+     done** (spec `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`): File →
+     Connect…, Recent and Disconnect, which cancels an attempt in flight; the host list
+     (`host-list`) is still missing. See *What is not implemented*.
    - **15c. Code pages.** Only `bracket` and `cp037` exist (`packages/core/src/codepages/`), which is
      wrong for any host outside the US: 273 (Germany/Austria), 285 (UK), 297 (France), 500
      (international), 1047 (z/OS Unix), the 1140-family euro pages, and so on. The canvas draws
@@ -1608,9 +1622,9 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   end: *Verification*.
 - **The GUI is a first slice, not a finished app.** `packages/gui` renders live 3270
   screens from both Hercules systems and takes typed input (see *Verification*). It has a menu
-  bar and a Connect dialog for a launch with no host, but still **no preferences store** and no
-  `File` → `Connect…` for a session already running — a launch given a host still takes it, and
-  every flag, from the command line, exactly as the TUI does. Packaging exists: npm and native
+  bar, a preferences store, a Connect dialog at a launch with no host and `File` → `Connect…` once
+  disconnected, but no host list; a launch given a host still takes it, and every flag, from the
+  command line, exactly as the TUI does. Packaging exists: npm and native
   installers, with signing status under *Installing*.
 - **The web gateway is a first slice too, and shares fewer flags.** It renders live screens
   from both Hercules systems and takes typed input (see *Verification*), but it has **no connect

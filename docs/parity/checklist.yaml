@@ -5,13 +5,12 @@
   title: Connect to a host, from the command line or a Connect dialog
   covers: [action:Connect, action:Open, menu:otherHostOption, resource:hostname]
   x3270: "Connect menu → Other… dialog (whenever disconnected); Connect()/Open() actions; positional host or the hostname resource"
-  gui: "positional [prefix:][LU,LU@]host[:port]; dialog: Connect, only at a launch with no host"
-  status: partial
-  gap: "the Connect dialog opens only at a launch with no host; a running or disconnected session cannot connect to a different host (no Connect menu or File → Connect… item, README *What is not implemented*), and only Enter/Clear reconnects to the same one"
+  gui: "positional [prefix:][LU,LU@]host[:port]; the Connect dialog at a launch with no host, and File → Connect… whenever disconnected (disabled while connected or connecting, as x3270 hides its Connect menu then, x3270/menubar.c:668); the running dialog's Cancel cancels an attempt in flight"
+  status: ours
   evidence:
-    code: [packages/gui/src/connectDialog.ts:45, packages/gui/src/connectDialog.ts:84, packages/frontend/src/hostspec.ts:140]
-    tests: [packages/gui/test/connectDialog.test.ts, packages/gui/test/connectAttempt.test.ts, packages/frontend/test/hostspec.test.ts]
-    live: "Connect dialog retry and the TUI prompt — verified live 2026-11-09, branch `connect-retry`"
+    code: [packages/gui/src/connectDialog.ts:33, packages/gui/src/main.ts:1828, packages/gui/src/menu.ts:296, packages/frontend/src/hostspec.ts:140]
+    tests: [packages/gui/test/connectDialog.test.ts, packages/gui/test/connectAttempt.test.ts, packages/gui/test/menu.test.ts, packages/frontend/test/hostspec.test.ts]
+    live: "File → Connect… from a running window, under Xvfb — 2026-11-30"
   browser: "the gateway's own command line picks the host (host:port only); the page has no connect dialog"
   others: {tui: "positional host, or the no-host connect prompt", cli: "Connect(host)"}
 - id: disconnect
@@ -19,13 +18,12 @@
   title: Disconnect from the host
   covers: [action:Disconnect, action:Close, menu:disconnectOption]
   x3270: "File menu → Disconnect; Disconnect()/Close() actions"
-  gui: "menu: Model → Disconnect"
-  status: partial
-  gap: "the Disconnect item lives in the Model menu, not File, so a --terminal-type session, which has no Model menu, has no way to disconnect; and it cannot cancel a connect in flight (x3270's Disconnect is enabled whenever PCONNECTED, including resolving/pending; x3270/menubar.c:650, include/globals.h:282)"
+  gui: "menu: File → Disconnect, in every mode (--terminal-type included), enabled while connected or connecting, so it cancels an attempt in flight as x3270's does (enabled whenever PCONNECTED, x3270/menubar.c:650)"
+  status: ours
   evidence:
-    code: [packages/gui/src/menu.ts:304, packages/gui/src/main.ts:1472, packages/core/src/session.ts:903]
-    tests: [packages/gui/test/menu.test.ts, packages/core/test/session.test.ts]
-    live: unwitnessed
+    code: [packages/gui/src/menu.ts:285, packages/core/src/session.ts:1033, packages/frontend/src/tls.ts:285]
+    tests: [packages/gui/test/menu.test.ts, packages/core/test/session.test.ts, packages/frontend/test/connectAbort.test.ts]
+    live: "File → Connect… from a running window, under Xvfb — 2026-11-30"
   browser: "the Alt-M picker has a Disconnect button (witnessed by the user on a Mac, 2026-11-05)"
   others: {cli: "Disconnect()"}
 - id: reconnect
@@ -67,8 +65,13 @@
   title: Recently used hosts
   covers: [menu:recentOption, resource:maxRecent, resource:connectFileName]
   x3270: "Connect menu → Recent submenu; maxRecent; connectFileName (shared across instances)"
-  gui: none
-  status: missing
+  gui: "File → Recent (connects at once) and the Connect dialog's host suggestions; recent-hosts.json in userData, 5 kept, re-read before each write so other instances' entries survive (as x3270's save_recent, Common/host.c:910)"
+  status: partial
+  gap: "no maxRecent or connectFileName setting (the list is always 5, the file always userData's); a host is recorded when its connect succeeds, not when it starts as x3270 does (deliberate: a typo stays out); the TLS choice is stored beside the host rather than as an L: prefix"
+  evidence:
+    code: [packages/gui/src/recentHosts.ts:84, packages/gui/src/menu.ts:296]
+    tests: [packages/gui/test/recentHosts.test.ts, packages/gui/test/menu.test.ts]
+    live: "File → Connect… from a running window, under Xvfb — 2026-11-30"
   browser: "none"
 - id: default-port
   area: connection
