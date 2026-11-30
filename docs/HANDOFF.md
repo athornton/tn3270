@@ -43,7 +43,8 @@ files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `di
   `connectAttempt.ts` writes `tls.current` before `session.connect()`, whose `resolveGeometry` can
   throw before the target is recorded, pairing a new TLS choice with the old target.
 - **HOST GATE PASSED (2026-11-30)** on VM/370 and TK5 (`docs/live-testing.md`, *File → Connect… against VM/370 and TK5, from the GUI*): VM -> Disconnect -> Connect… to TK5 with a TLS retry; Recent from a relaunch to TK5; TK5 -> Recent to VM.
-- **Owed:** a desktop look (the macOS File menu, the datalist);
+- **macOS LOOK PASSED (2026-11-30, the user):** everything works; Escape closes the Connect dialog.
+- **Owed:** nothing for the merge;
   cancelling a command-line launch's own first attempt is not witnessed (the keys seam runs only
   after it), though it is the same `disconnect()` path.
 - **Not in scope:** `host-list` (ibm_hosts), `maxRecent`/`connectFileName` flags, quit
