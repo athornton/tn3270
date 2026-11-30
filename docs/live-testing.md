@@ -950,6 +950,10 @@ throwaway `--user-data-dir` shared by the three runs. No logon was typed (the re
 Not driven live: a cancel against a real host (both answer at once, so there is nothing to
 cancel; the blackhole cases above cover it).
 
+**Then on macOS, by the user, 2026-11-30**, from the pushed branch at `5ac8b06`: everything works:
+the File menu after the app menu, the enabling rule, the running dialog's Cancel, the host
+suggestions and Recent. Escape closes the Connect dialog (with the suggestion list open too).
+
 ## File → Connect… from a running window, under Xvfb — 2026-11-30
 
 **15b C** (spec `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`), branch
