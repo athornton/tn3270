@@ -1765,6 +1765,15 @@ traces, copied verbatim from suite3270-4.5, and its notice is reproduced in full
 else in `packages/fixtures/` was made by this project (recordings by this client or by s3270 against
 hosts the author runs, and synthetic traces) and is covered by the MIT licence.
 
+**The seven bitmap fonts are x3270's, not ours.** `packages/canvas/assets/*.bdf` (`3270`,
+`3270gt8`, `3270-12`, `3270gt16`, `3270-20`, `3270gt24`, `3270gt32`) are copied byte for byte from
+suite3270-4.5's `x3270/`, and each carries its own notice: BSD-3-Clause terms from Paul Mattes, with
+Jeff Sparkes and GTRC on some; a permission notice from Paul Mattes on `3270-12.bdf`; and on
+`3270-20.bdf`, which is Network Computing Devices' `10x20`, NCD's permission notice as well. Every
+one is reproduced verbatim, under a line naming the files it covers, in
+[`packages/canvas/assets/LICENSE-3270-font.txt`](packages/canvas/assets/LICENSE-3270-font.txt), and
+`packages/canvas/test/fontLicence.test.ts` checks each BDF's notice against it.
+
 The rest of the reference material this project was built against is **not** redistributed here:
-IBM's GA23-0059 3270 Data Stream Programmer's Reference, x3270's source (Paul Mattes,
-BSD-3-Clause), tnz/zti, and the host-side `IND$FILE` implementations.
+IBM's GA23-0059 3270 Data Stream Programmer's Reference, x3270's source beyond those fonts and
+fixtures (Paul Mattes, BSD-3-Clause), tnz/zti, and the host-side `IND$FILE` implementations.
