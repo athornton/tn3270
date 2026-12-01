@@ -2,12 +2,14 @@
  * Fit a glyph from one font's cell into another's: how a font without APL borrows `3270`'s.
  *
  * WHY THIS EXISTS. Only `3270.bdf` has APL and pages 1-2 (431 codes); the other six x3270 fonts
- * have 312 or 314 and lack the rest. x3270 draws those codes in such a font through
- * `apl_display_char` (x3270/screen.c:1442), which for an 8-bit font calls `apl_to_ldisplay`
- * (screen.c:2586): a line-drawing approximation or a SPACE. We borrow
- * `3270`'s own glyph instead, at bake time, so every atlas carries the same 431 codes and the
- * renderer needs no per-font logic. The bake (`scripts/build-atlas.mjs`) calls this for each
- * code a font lacks.
+ * have 312 or 314 and lack the rest. x3270 treats each of the six as an extended 3270 font,
+ * because it has codes above 255 (x3270/screen.c:5283), so `apl_display_char`
+ * (screen.c:1442) draws GE at page 1 in it, and a code the font lacks shows as the X server's
+ * default character, a stipple. (Its `apl_to_ldisplay` line-drawing fallback is only for fonts
+ * with no codes above 255, which none of these is.) We borrow `3270`'s own glyph instead, at
+ * bake time: a deliberate improvement on x3270's stipple, so every atlas carries the same 431
+ * codes and the renderer needs no per-font logic. The bake (`scripts/build-atlas.mjs`) calls
+ * this for each code a font lacks.
  *
  * THE RULE (spec 2026-11-30, Amendment 2026-12-01 item 1), chosen after a rendered comparison:
  *
