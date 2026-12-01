@@ -10,7 +10,7 @@
  * caller (packaging, 2026-11-06): pack asks the same question of every published workspace before
  * `npm pack` ships their `dist/`, and a helper the whole repo uses does not belong to one package.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Newest mtime among files under `dir` (recursive) whose name ends with one of `suffixes`. */
@@ -51,6 +51,82 @@ export function distStaleness(packagesRoot, pkgs) {
           `npx tsc --build --force packages/${pkg})`,
       };
     }
+    if (pkg === 'canvas') {
+      const baked = bakeStaleness(packagesRoot);
+      if (baked !== undefined) return baked;
+    }
   }
   return undefined;
+}
+
+/** The bake's stamp, relative to `packages/canvas`: `build-atlas.mjs` writes it after everything else. */
+const BAKE_STAMP = 'dist/atlas-3270.bin';
+const BAKE_SCRIPT = 'scripts/build-atlas.mjs';
+
+/**
+ * Whether canvas's BAKED atlases are older than what they are baked from: `{ why, forceHint }`,
+ * or `undefined`. `distStaleness` calls it for `canvas`, so every caller (the harnesses'
+ * `staleness()`, `bundle.mjs`, `bundleStaleness`, `pack.mjs`) gets it without naming it.
+ *
+ * WHY: the check above compares `.ts` with `.js` and nothing else. `scripts/build-atlas.mjs` bakes
+ * `dist/atlas-*.bin` from `assets/*.bdf` through `fillGlyph`, so before B3 a changed BDF, a
+ * changed bake script, or a bare `tsc --build` after a change to the fill rule left the atlases
+ * stale and every check passing. A harness then measured the OLD atlases (spec 2026-11-30,
+ * Amendment item 7).
+ *
+ * THE STAMP IS `dist/atlas-3270.bin`, written LAST by the bake, so a bake that dies part way
+ * leaves it older than its inputs.
+ *
+ * THE INPUTS ARE READ FROM THE SCRIPT: the script itself, every file in `assets/`, and each
+ * `../dist/<module>.js` it imports, found by `bakeImports` (whole import lines only). A retyped
+ * list of the bake's imports would miss the next one. Cost: this tsc (7.0.2) re-emits EVERY
+ * canvas `dist/*.js` when a core or frontend `.d.ts` changes, even when the canvas output is
+ * byte-identical, so a scoped build (`npm run build -w @tn3270/gui`) or `npm run typecheck` run
+ * after such a change, before `npm run build`, reports the atlases stale although no bake input
+ * changed (measured 2026-12-01). An `assets.ts` edit only `tsc --build` compiled is reported
+ * stale the same way. `npm run build` is the fix either way.
+ *
+ * A TREE WITHOUT THE BAKE SCRIPT IS NOT CHECKED, which keeps `xvfbStaleness.test.ts`'s temp trees
+ * out of it unless they ask for it.
+ */
+export function bakeStaleness(packagesRoot) {
+  const canvas = join(packagesRoot, 'canvas');
+  const script = join(canvas, ...BAKE_SCRIPT.split('/'));
+  if (!existsSync(script)) return undefined;
+  const stamp = join(canvas, ...BAKE_STAMP.split('/'));
+  if (!existsSync(stamp)) {
+    return {
+      why: `there is no packages/canvas/${BAKE_STAMP}, so the glyph atlases were never baked `
+        + '(a scoped build compiles canvas without baking it)',
+      forceHint: '',
+    };
+  }
+  const bakedAt = statSync(stamp).mtimeMs;
+  const assets = join(canvas, 'assets');
+  const inputs = [
+    BAKE_SCRIPT,
+    ...(existsSync(assets) ? readdirSync(assets).sort().map((f) => `assets/${f}`) : []),
+    ...bakeImports(readFileSync(script, 'utf8')).map((f) => `dist/${f}`),
+  ];
+  for (const rel of inputs) {
+    const p = join(canvas, ...rel.split('/'));
+    if (existsSync(p) && statSync(p).mtimeMs > bakedAt) {
+      return {
+        why: `packages/canvas/${rel} is NEWER than packages/canvas/${BAKE_STAMP}, so the baked atlases are stale`,
+        forceHint: '',
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The `../dist/<module>.js` files a bake script imports, from its text: `['bdf.js', ...]` in
+ * source order. ONLY WHOLE `import ... from '../dist/...';` LINES COUNT. A looser
+ * `/from '\.\.\/dist\/([^']+)'/g` also matched the bake's own docblock, which quoted such a
+ * clause, and yielded a fifth "input" named `<module>.js` (review, 2026-12-01). One reader, used by
+ * `bakeStaleness` and by `xvfbStaleness.test.ts`, so the two cannot drift.
+ */
+export function bakeImports(text) {
+  return [...text.matchAll(/^import\s[^\n]*\sfrom '\.\.\/dist\/([^']+)';?\s*$/gm)].map((m) => m[1]);
 }

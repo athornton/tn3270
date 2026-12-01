@@ -24,7 +24,10 @@
  *
  * AND AFTER PACKING, each tarball must contain `package/LICENSE`: npm takes a LICENSE only from the
  * package directory, so before the tracked copies (2026-11-08) all eight packed without one and
- * `npm pack` said nothing. Read from the tarball itself, the thing that gets published.
+ * `npm pack` said nothing. Read from the tarball itself, the thing that gets published. canvas
+ * and gui must ALSO carry every font atlas and `LICENSE-3270-font.txt` beside them (`dist/` and
+ * `app/`): the fonts' notices require it in every copy, and before B3 no tarball had it
+ * (`requiredEntries`).
  *
  * `artifacts/npm` IS DELETED FIRST, so a tarball from an earlier run can never be installed as if
  * it were this one's.
@@ -33,6 +36,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALL_ATLAS_FILES, FONT_LICENCE_FILE } from '@tn3270/canvas';
 import { distStaleness } from './freshness.mjs';
 import { readTar } from './tarball.mjs';
 // MOVED to `workspaces.mjs`, dependency-free for `publish.mjs`; re-exported for `install-smoke.mjs`.
@@ -49,6 +53,18 @@ export { publishedPackages, tarballName };
 function die(message) {
   process.stderr.write(`pack: ${message}\n`);
   process.exit(1);
+}
+
+/**
+ * The entries a published tarball must hold, beyond what npm decides: `package/LICENSE` for all,
+ * and for the two packages that ship the fonts' atlases, every atlas plus the fonts' licence in
+ * the directory they ship from (canvas `dist/`, gui `app/`).
+ */
+export function requiredEntries(name) {
+  const fonts = [...ALL_ATLAS_FILES, FONT_LICENCE_FILE];
+  if (name === '@tn3270/canvas') return ['package/LICENSE', ...fonts.map((f) => `package/dist/${f}`)];
+  if (name === '@tn3270/gui') return ['package/LICENSE', ...fonts.map((f) => `package/app/${f}`)];
+  return ['package/LICENSE'];
 }
 
 /** Every entry path in a .tgz: `readTar`'s keys, in archive order. */
@@ -128,8 +144,14 @@ function main() {
     }
     const name = tarballName(m);
     if (!existsSync(join(out, name))) die(`npm pack in packages/${dir} succeeded but wrote no ${name}`);
-    if (!tarEntries(join(out, name)).includes('package/LICENSE')) {
+    const entries = tarEntries(join(out, name));
+    if (!entries.includes('package/LICENSE')) {
       die(`${name} has no package/LICENSE: copy the root LICENSE into packages/${dir}/`);
+    }
+    const missing = requiredEntries(m.name).filter((e) => !entries.includes(e));
+    if (missing.length > 0) {
+      die(`${name} is missing ${missing.join(', ')}: run npm run build (the canvas bake writes them) `
+        + 'and npm run bundle:gui');
     }
     process.stdout.write(`${name}\n`);
   }
