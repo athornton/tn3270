@@ -1,4 +1,5 @@
 import { FONT_NAMES, type FontName } from '@tn3270/canvas';
+import { currentScale } from './viewScale.js';
 
 /**
  * THE FONT LADDER (B3), pure and out of main.ts because vitest cannot load `electron`. Bigger and
@@ -67,4 +68,51 @@ export function stepFrom(ladder: readonly Step[], cells: Readonly<Record<FontNam
   return dir === 1
     ? ladder.find((s) => order(drawn(cells, s), here) > 0)
     : ladder.findLast((s) => order(drawn(cells, s), here) < 0);
+}
+
+/** A font's atlas geometry, as far as the ladder needs it: the cell at scale 1. */
+type CellGeometry = { readonly cellWidth: number; readonly cellHeight: number };
+
+/**
+ * Every font's cell, from its own atlas geometry (`readAtlas(name).geometry`), so the ladder steps
+ * through the cells the renderer will really draw. The bake writes each atlas's cellWidth and
+ * cellHeight from its BDF's FONTBOUNDINGBOX (canvas `scripts/build-atlas.mjs`).
+ */
+export function atlasCells(geometryOf: (font: FontName) => CellGeometry): Record<FontName, Cell> {
+  const cells = {} as Record<FontName, Cell>;
+  for (const font of FONT_NAMES) {
+    const g = geometryOf(font);
+    cells[font] = { width: g.cellWidth, height: g.cellHeight };
+  }
+  return cells;
+}
+
+/**
+ * What the window draws now: the font, the size of its draw list at scale 1 (`lastList` in
+ * main.ts, laid out in that font), and the window's content size.
+ */
+export interface Drawn {
+  readonly font: FontName;
+  readonly list: Area;
+  readonly content: Area;
+}
+
+/**
+ * WHERE BIGGER (1) OR SMALLER (-1) GOES from what the window draws, against the WHOLE work area
+ * (Bigger's bound since B2 Part 2b; Fit's 80% is `windowArea`). Undefined before the first frame
+ * (`drawn` undefined) and at either end of the ladder, which is also the menu items' enabled
+ * state (Task 8's `canBigger`/`canSmaller`).
+ *
+ * The grid is read off the list: `drawList`'s width is cols x cellWidth and its height counts
+ * the OIA row, which is the row count `fontLadder` takes. The scale is read off the window, as
+ * the renderer draws it (`currentScale`, bestScale's floor), so after a resize by hand the step
+ * is from the size the user sees, not from the last scale chosen.
+ */
+export function viewStep(cells: Readonly<Record<FontName, Cell>>, drawn: Drawn | undefined, workArea: Area,
+  dir: 1 | -1): Step | undefined {
+  if (drawn === undefined) return undefined;
+  const cell = cells[drawn.font];
+  const grid = { cols: drawn.list.width / cell.width, rows: drawn.list.height / cell.height };
+  const at: Step = { font: drawn.font, scale: currentScale(drawn.list, drawn.content) };
+  return stepFrom(fontLadder(cells, grid, workArea), cells, at, dir);
 }

@@ -1,4 +1,5 @@
 import type { ConnectionInfo } from '@tn3270/core';
+import { FONT_LABELS, type FontName } from '@tn3270/canvas';
 
 /** What the About window's Configuration section shows. Gathered in main from what it holds. */
 export interface AboutConfig {
@@ -57,4 +58,13 @@ export function aboutText(
     );
   }
   return lines.join('\n');
+}
+
+/**
+ * About's Font line (B3): the font being drawn, by x3270's own menu label and by the name `-efont`
+ * and the preferences file take, so a pasted report says both. Every font is baked into the
+ * package, hence "built in". Main passes the CURRENT font, so the line follows View -> Font.
+ */
+export function aboutFont(font: FontName): string {
+  return `${FONT_LABELS[font]}, ${font} (built in)`;
 }
