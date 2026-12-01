@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { CASES } from '../scripts/goldens.mjs';
 
 /**
  * Guards the screenshot harness's invocation, which `npm test` cannot run.
@@ -50,8 +51,11 @@ describe('the screenshot harness', () => {
   it('takes its goldens from a REPLAYED TRACE, never from a live logon', () => {
     // Goldens live in git forever. A live capture can contain a typed password, and cannot
     // be reproducible if the host paints a clock -- TK5's VTAM panel does exactly that.
-    expect(shot).toContain('TN3270_GUI_REPLAY');
-    expect(shot).toContain('synthetic-ispf-like.trace');
+    expect(shot).toContain('TN3270_GUI_REPLAY: kase.trace');
+    // The trace paths moved with CASES into goldens.mjs (B3 Task 12); goldens.test.ts pins that each
+    // one is a committed file under packages/fixtures/traces.
+    expect(CASES.length).toBeGreaterThan(0);
+    expect(CASES.every((k) => k.trace.endsWith('.trace'))).toBe(true);
   });
 
   it('refuses to accept a blank capture as a pass', () => {
@@ -79,10 +83,9 @@ describe('the screenshot harness', () => {
     // quietly re-baseline to the wrong palette on the next --update. `npm test` cannot see
     // that; this file is the only thing standing between it and a silent wrong baseline.
     expect(shot).toMatch(/\.\.\.\(kase\.extraArgv \?\? \[\]\)/);
-    // `\s*` AFTER the bracket too, so reformatting the array across lines does not fail a
-    // guard on a purely cosmetic edit. A test that cries wolf gets deleted by the next
-    // person, which is worse than not having it.
-    expect(shot).toMatch(/extraArgv:\s*\[\s*['"]-scheme['"]/);
+    // The cases moved to goldens.mjs (B3 Task 12), so this reads the green case's argv from the
+    // module itself rather than matching text.
+    expect(CASES.find((k) => k.name === 'synthetic-ispf-green')?.extraArgv).toEqual(['-scheme', 'green']);
   });
 
   it('defaults a case s keys to empty rather than inheriting the shell s', () => {
@@ -103,5 +106,35 @@ describe('the screenshot harness', () => {
      * of the two, is unchanged.
      */
     expect(shot).toMatch(/TN3270_GUI_KEYS:\s*kase\.keys \?\? ''/);
+  });
+
+  it('gives every run a fresh private --user-data-dir, and removes it', () => {
+    // MEASURED 2026-12-01: a preferences.json of {"scheme":"green"} in the profile turned the
+    // default case's hash into the green golden's. Without a private profile, the operator's own
+    // saved scheme, scale or efont would be photographed into every golden on --update.
+    expect(shot).toContain('const profile = mkdtempSync(join(tmpdir(), `tn3270-shot-${kase.name}-`));');
+    expect(shot).toMatch(/spawnSync\(electron, \[main, \.\.\.ARGV, `--user-data-dir=\$\{profile\}`,/);
+    // Retried and caught: Chromium helpers can still be writing into the profile just after
+    // spawnSync returns, and a cleanup race must not crash the harness instead of printing FAIL.
+    expect(shot).toMatch(/rmSync\(profile, \{ recursive: true, force: true/);
+    expect(shot).toContain('note: could not remove ${profile}');
+  });
+
+  it('FAILS on a missing golden instead of writing it, unless --update', () => {
+    // It used to write a missing golden and report `updated`, so a golden left uncommitted was
+    // written fresh on the CI runner and passed without comparing anything.
+    expect(shot).not.toMatch(/update \|\| !existsSync/);
+    expect(shot).toContain('no golden at ${goldenHash}');
+    expect(shot.match(/copyFileSync\(shot, goldenPng\)/g)).toHaveLength(1);
+    expect(shot).toMatch(/if \(update\) \{\s*copyFileSync\(shot, goldenPng\);/);
+  });
+
+  it('judges blankness and size from the decoded PNG, not from its byte count', () => {
+    // MEASURED: blank captures are 723 bytes at 400x200 and 5,210 at 1440x800; the real 3270gt8
+    // screen is 1,114. No byte floor separates those; one colour versus several does.
+    expect(shot).toContain('pngShape(shot)');
+    expect(shot).toContain('shape.colours < 2');
+    expect(shot).toContain('!== kase.size');
+    expect(shot).not.toMatch(/statSync\(shot\)\.size/);
   });
 });
