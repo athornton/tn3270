@@ -416,6 +416,29 @@ describe('the gateway end to end', () => {
     ws.close();
   });
 
+  it('-efont 3270gt16: the atlas message and the frame carry the 9x16 cell', async () => {
+    const { url } = await start(['-efont', '3270gt16']);
+    const ws = new WebSocket(url);
+    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+    const messages = collect(ws, 4);
+    ws.send(JSON.stringify({ kind: 'hello' }));
+    const got = await messages;
+    expect(got.map((m) => m['kind'])).toEqual(['session', 'atlas', 'geometryChoices', 'frame']);
+    const geometry = got[1]!['geometry'] as { cellWidth: number; cellHeight: number; cols: number };
+    // 3270gt16.bdf's FONTBOUNDINGBOX is 9 16; the default 3270 is 9 14.
+    expect([geometry.cellWidth, geometry.cellHeight]).toEqual([9, 16]);
+    // Every atlas holds 3270's 431 codes (Task 4's bake fills the rest).
+    expect(geometry.cols).toBe(431);
+    // One row of 431 cells of 9x16 coverage bytes: 431 * 144 = 62064 (the 9x14 atlas is 54306),
+    // so the coverage came from the same atlas as the geometry.
+    expect(Buffer.from(String(got[1]!['coverage']), 'base64').length).toBe(62064);
+    // The frame is laid out in the same cell: 80 columns * 9 = 720 wide, and 24 rows plus the OIA
+    // row * 16 = 400 high. The default font's frame for this trace is 720x350.
+    const list = got[3]!['list'] as { width: number; height: number };
+    expect([list.width, list.height]).toEqual([720, 400]);
+    ws.close();
+  });
+
   it('-cursorcolor and -highlightbold reach the frame (B2 Part 2a)', async () => {
     const frame = async (extra: string[]) => {
       const { url } = await start(extra);
@@ -1642,8 +1665,10 @@ describe('socket-carried file transfer', () => {
  * A REAL LISTENER STANDS IN FOR THE HOST, because the measure runs only inside `Session.connect()`
  * -- `--replay` never connects, so it never measures. The listener says nothing; geometry is
  * resolved and applied before the socket opens, so `resolvedGeometry` is what the host WOULD be
- * told, which is what each case reads. The atlas cell is 9x14 (`measureViewport`'s own test), so
- * 1350x980 is 150 columns by 69 rows and 900x700 is 100 by 49.
+ * told, which is what each case reads. With no `-efont` the atlas cell is the default `3270`
+ * font's 9x14 (`measureViewport`'s own test), so 1350x980 is 150 columns by 69 rows and 900x700
+ * is 100 by 49. Those numbers hold for the default font ONLY: the `-efont 3270-20` case below
+ * measures the same viewport in a 10x20 cell and gets 135 by 48.
  */
 describe('-oversize auto, from the browser viewport', () => {
   const hosts: Array<{ close(): void }> = [];
@@ -1691,6 +1716,19 @@ describe('-oversize auto, from the browser viewport', () => {
     await until(() => session.resolvedGeometry !== undefined);
     expect(session.resolvedGeometry?.terminalType).toBe('IBM-DYNAMIC');
     expect(session.resolvedGeometry?.alternate).toEqual({ rows: 69, cols: 150 });
+    ws.close();
+  });
+
+  it('-efont 3270-20 measures the viewport in that font\'s 10x20 cell, not 9x14', async () => {
+    // The same 1350x980 viewport as the case above, which gives 150x69 in the default 9x14 cell.
+    // In 10x20: floor(1350 / 10) = 135 columns; floor(980 / 20) - 1 (the OIA row) = 48 rows.
+    const { url, registry } = await gateway(['-efont', '3270-20']);
+    const { ws, got } = await tab(url, { viewport: { width: 1350, height: 980 } });
+    const id = got[0]!['id'] as string;
+    const session = registry.peek(id)!;
+    await until(() => session.resolvedGeometry !== undefined);
+    expect(session.resolvedGeometry?.terminalType).toBe('IBM-DYNAMIC');
+    expect(session.resolvedGeometry?.alternate).toEqual({ rows: 48, cols: 135 });
     ws.close();
   });
 
