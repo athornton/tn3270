@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BROWSER_MODULES } from '@tn3270/canvas';
+import { ALL_ATLAS_FILES, BROWSER_MODULES, FONT_LICENCE_FILE, assetDir } from '@tn3270/canvas';
 import { resolveAsset, assetPaths, tokenCookie, parseCookies } from '../src/httpstatic.js';
 
 /**
@@ -37,7 +37,7 @@ describe('resolveAsset', () => {
   });
 
   it('refuses everything else, including traversal attempts', () => {
-    for (const p of ['/../package.json', '/../../etc/passwd', '/main.js', '/atlas.bin',
+    for (const p of ['/../package.json', '/../../etc/passwd', '/main.js', '/atlas-3270.bin',
                      '/index.html/../secret', '//etc/passwd', '/drawlist.js']) {
       expect(resolveAsset(p), `for ${p}`).toBeUndefined();
     }
@@ -56,10 +56,17 @@ describe('resolveAsset', () => {
     }
   });
 
-  it('does NOT serve the atlas, which travels over the socket instead', () => {
+  it('does NOT serve any atlas, which travels over the socket instead, nor the font licence', () => {
     // Keeping the renderer's contract identical to the IPC path is the reason; a served atlas
-    // would be a second way to get it and a second thing to keep in step.
-    expect(resolveAsset('/atlas.json')).toBeUndefined();
+    // would be a second way to get it and a second thing to keep in step. EACH NAME IS FIRST SHOWN
+    // TO EXIST in canvas's dist: refusing a file nobody has (the pre-B3 `/atlas.json`, after the
+    // rename) passes whatever the table holds.
+    const files = [...ALL_ATLAS_FILES, FONT_LICENCE_FILE];
+    expect(files).toHaveLength(15);
+    for (const f of files) {
+      expect(existsSync(join(assetDir(), f)), `${f} is not in canvas's dist: run npm run build`).toBe(true);
+      expect(resolveAsset(`/${f}`), `for /${f}`).toBeUndefined();
+    }
   });
 
   it('serves every module `canvas` declares a browser needs', () => {
