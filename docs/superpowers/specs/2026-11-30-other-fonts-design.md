@@ -122,3 +122,42 @@ Each check gets a control that shows it failing on the defect it is for.
 - **Parity:** `emulator-font` → partial (gap: no Other…, `SetFont()`, `suppressFontMenu`);
   `window-size-and-font-scale` stays partial, its gap shrinking to "no fixed-size setting; Snap
   is under View, not Options". Edited in `checklist.yaml` and rendered, never in `parity.md` by hand.
+
+## Amendment 2026-12-01: corrections from reading the code before planning
+
+Five readers mapped the code this touches (canvas atlas pipeline, renderer caches, GUI view and
+scale, web gateway, harnesses). Where the design above is wrong, this section wins.
+
+1. **The APL rule, stated exactly.** "A whole-number scale fills the cell's height" was not what
+   the comparison showed (14 rows do not fill 16). The rule: **exact when some whole k gives
+   9k = the cell's width and 14k ≤ its height**, placed on the target's baseline; otherwise
+   nearest-neighbour stretch to the whole cell. It selects the same two fonts (9×16 at k=1,
+   18×32 at k=2).
+2. **Licences.** Every new font carries its OWN notice in its BDF comments, not only `3270-20`:
+   Paul Mattes and GTRC notices on `3270gt8`, `3270gt16`, `3270gt24`, `3270gt32` and `3270-20`
+   (BSD text); NCD's permission notice on `3270-20`; and a different, permission-style Paul
+   Mattes notice on `3270-12`. **And `LICENSE-3270-font.txt` does not ship today**: canvas's
+   `files` is `["dist", "README.md"]` and the GUI bundle omits it. So: the licence file carries
+   every font's notice verbatim, the bake copies it into `dist/`, the GUI bundle copies it into
+   `app/`, and a test pins both (and that each font's notice is in the file).
+3. **`3270-12` has 314 glyphs** (it has codes 364-365), missing 117 of `3270`'s codes; the other
+   five have 312 and miss 119. No font has a code `3270` lacks, so the filled atlases do share
+   `3270`'s 431-code index.
+4. **`readAtlas` takes a directory today** (`readAtlas(dir = here)`), which the GUI bundle needs
+   (`layout.atlasDir`). The new form is `readAtlas(name = '3270', dir = here)`, and the fixed
+   `ATLAS_FILES` object becomes a name-taking `atlasFiles(name)`; the bundle copies and verifies
+   all seven pairs.
+5. **The renderer does NOT handle a second atlas today.** Its tinted-glyph cache is keyed by colour
+   only and never cleared, so a switch would keep drawing the old font's bitmaps. `onAtlas` must
+   clear it, ignore tint builds still in flight from the old atlas, and the main process must send
+   a fresh frame (laid out in the new cell size) right after the new atlas.
+6. **The ladder needs an explicit fit test**: `bestScale` never returns below 1, so "fits the work
+   area" cannot be read off it. When no step fits (a display smaller than every font at 1×),
+   Bigger and Smaller are disabled and the window draws as today.
+7. **Test infrastructure the design assumed but does not exist:** no fixture contains APL (a
+   synthetic trace with GE orders is added, with its screen golden); `shot.mjs` CREATES a missing
+   golden and passes, so new goldens are committed and the case list is pinned; the Xvfb screen
+   is 1280×1024, too narrow for `3270gt32` at 1× (1440 px), so the font goldens need a larger
+   screen; nothing scripts the View menu today, so the ladder harness is new; the staleness check
+   ignores BDFs and the bake script, so it is extended.
+8. **About** names the font in a hard-coded string; it shows the font in use.
