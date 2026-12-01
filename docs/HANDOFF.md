@@ -1,11 +1,60 @@
-# Handoff — state as of 2026-11-30 (15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-01 (15b B3, OTHER FONTS, BUILT on branch `other-fonts`, not yet merged; gate still 97; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: build B3 (other fonts) from its plan
+## START HERE — LATEST FIRST; NEXT: review and merge B3 (other fonts), then 15b's host list or the deferred list
+
+**2026-12-01, LATEST: 15b B3, OTHER FONTS, BUILT** on branch `other-fonts` (not merged). Spec
+`docs/superpowers/specs/2026-11-30-other-fonts-design.md`, whose *Amendment 2026-12-01* wins where it
+disagrees with the body; plan `docs/superpowers/plans/2026-12-01-other-fonts.md`. 4511 tests (180
+files), build and typecheck clean; parity gate stays **97** (`emulator-font` missing -> partial,
+and partial blocks; `window-size-and-font-scale`'s gap shrank to the fixed size and Snap's menu).
+- **What changed:** canvas vendors x3270's six other BDFs byte for byte, and
+  `LICENSE-3270-font.txt` now holds every font's own notice (NCD's for `3270-20`; a
+  permission-style Paul Mattes notice for `3270-12`) and ships in `dist/` and `app/`. The bake writes
+  `atlas-<font>.{bin,json}` for all seven (`atlasFiles(name)`, `ALL_ATLAS_FILES`,
+  `readAtlas(name, dir)`; `ATLAS_FILES` gone) and fills the 117-119 codes a font lacks from `3270`
+  by `fillGlyph` (exact when 9k = width and 14k <= height, so 9x16 and 18x32; otherwise a
+  nearest-neighbour stretch), so every atlas has `3270`'s 431-code index. The renderer drops its
+  tint cache on a new atlas and ignores tints still building for the old one. GUI:
+  `fontLadder.ts` (`fontLadder`, `stepFrom`, plus Task 9's `atlasCells`/`viewStep`), View → Font
+  (radios `font:<name>`, x3270's labels), Bigger/Smaller enabled by the ladder, `-efont` and the
+  `efont` key, About's font line, and the seam line `view: font=<name> scale=<N> content=<W>x<H>`.
+  Gateway: `-efont`, read once for every browser.
+- **Graphic Escape cells (Task 10b, spec Amendment item 9):** a GE character was stored as a plain
+  byte and drew, copied and read back as the code page's character for that byte (alpha `b0` as
+  `^`), so no host's APL could reach the borrowed glyphs. Core now marks it (`Cell.ge`, set by
+  `GE` and `RA` with GE, cleared wherever x3270's `ctlr_add` clears `CS_GE`, kept by Erase EOF
+  and the insert/delete shifts), the snapshot carries it, Read Buffer and Read Modified send it
+  behind `GE`, `resolve()` and `rowText` decode it through x3270's `apl2uc` (`core/src/apl.ts`),
+  and `drawlist.ts`'s `glyphFor` draws it at CG `0x100 | ebc2cg0[byte]` from the raw byte, with
+  514 (the stipple) for a missing page-1 code. A DECLARED difference: a GE null draws blank, where
+  x3270 draws the stipple. Not done: SA/SFE character set `F1` (still dropped), typing or pasting
+  GE (`apl-mode`, still missing; its row text now says what works).
+- **Witness:** `font-ladder.mjs` (new, in CI's harness loop) 4/4, its last case APL in `3270gt24`
+  after a switch, through GE cells; `shot.mjs` 12/12 on dist and app (seven fonts, two schemes,
+  APL in `3270`, `3270gt16` and `3270gt24`, the APL goldens also checked cell by cell against the
+  BDFs); `browser-shot.mjs` 2/2 (the second with `-efont 3270-20`). `docs/live-testing.md`, *Other fonts: Bigger, Smaller and View → Font,
+  under Xvfb with a replayed trace — 2026-12-01* and *Other fonts: the per-font goldens on the
+  1280x1024 screen, under Xvfb — 2026-12-01*.
+- **Departures from the plan, kept:** the shared Xvfb screen and CI stay at 1280x1024. A window
+  wider than the screen captures whole, and a larger screen would have changed the existing
+  goldens. `xvfb.mjs` gained `privateDisplay`, which only `font-ladder.mjs` uses, for its own
+  1280x1024 server (Task 13, as the plan's file table gives it; spec Amendment item 7 had
+  expected a larger shared screen instead). `shot.mjs`'s
+  1500-byte blank floor became "fewer than 2 colours", and each run gets a fresh profile, because
+  a saved `{"scheme":"green"}` had reached the default golden. `viewScale.ts`'s `maxScale` and
+  `stepScale` are still exported and tested, but `main.ts` no longer calls them. Delete them, or
+  keep them for a reason, in review.
+- **Owed before merge (the user, on a desktop and on macOS):** View → Font drawn with one radio
+  checked; `Ctrl-=`/`Ctrl--` across a font boundary; Retina sharpness in every font; APL by eye in
+  all seven; a switch during a live VM/370 or TK5 session; the gateway's `-efont` in a real browser;
+  a real host screen with GE characters, which none of the committed host traces has (find one
+  with the CLI's `Trace(on)`: `GE(0x..)` in the decoded notes; see the live-testing section's
+  *Owed* list for what to look for).
 
 **2026-12-01, LATEST: B3 OTHER FONTS IS PLANNED, NOT STARTED.** Spec
 `docs/superpowers/specs/2026-11-30-other-fonts-design.md` (with Amendment items 1-11, which win),
