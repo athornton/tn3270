@@ -2,13 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join } from 'node:path';
 import type { AtlasGeometry } from './geometry.js';
+import { DEFAULT_FONT, FONT_NAMES, parseFontName, type FontName } from './fonts.js';
 
 /**
  * Where this package's BUILT assets live, and how to read the atlas.
  *
- * WHY THIS EXISTS: two consumers now need `atlas.json`, `atlas.bin` and -- for the web front
- * end -- the three browser modules as static files. Both previously lived beside `gui`'s own
- * `dist`, so `main.ts` could say `join(here, 'atlas.json')`. A second consumer guessing a
+ * WHY THIS EXISTS: two consumers need the baked atlases (one pair per font, `atlasFiles`) and --
+ * for the web front end -- the browser modules as static files. Both previously lived beside
+ * `gui`'s own `dist`, so `main.ts` could say `join(here, 'atlas.json')`. A second consumer guessing a
  * relative path into a sibling package's `dist` is how that breaks silently when either
  * package moves, so the package that OWNS the assets answers where they are.
  *
@@ -106,14 +107,50 @@ export const BROWSER_MODULES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * The two files `readAtlas` reads, by name. EXPORTED so the GUI bundle (`gui/scripts/bundle.mjs`)
- * copies and verifies exactly these rather than a retyped list: a third atlas file added here
- * would otherwise be read by the app and missing from the bundle, which the bundle's self-check
- * then could not notice -- a reviewer reproduced a bundle without `atlas.bin` exiting 0 before
- * this constant existed. `build-atlas.mjs` writes them; it is a build-time script and does not
- * import this compiled module, so it keeps its own spelling.
+ * The two files ONE font's atlas is baked into: `atlas-<name>.json` (geometry) and
+ * `atlas-<name>.bin` (coverage).
+ *
+ * ONE RULE FOR EVERY FONT, `3270` INCLUDED. Before B3 there was one atlas, `atlas.{json,bin}`.
+ * Keeping those names for the default font would be a special case that every reader and the
+ * bundle must remember, so they went (spec 2026-11-30, section 1).
+ *
+ * THE BAKE IMPORTS THIS. `scripts/build-atlas.mjs` names what it writes through the compiled
+ * `../dist/assets.js` (the canvas build is `tsc --build && node scripts/build-atlas.mjs`, so it
+ * exists by then), so the writer and every reader share one spelling. Its predecessor
+ * `ATLAS_FILES` was retyped in the script and kept in step by a test that grepped the script's
+ * text for quoted literals.
+ *
+ * VALIDATED AT RUN TIME. A `FontName` is a compile-time promise, and a name can still arrive as an
+ * unchecked string (a preference file, an IPC message, a cast). A bad one must throw naming the
+ * seven, not become a read of `atlas-big.bin`.
  */
-export const ATLAS_FILES = Object.freeze({ geometry: 'atlas.json', coverage: 'atlas.bin' } as const);
+export function atlasFiles(name: FontName): { readonly geometry: string; readonly coverage: string } {
+  const font = parseFontName(name, 'atlasFiles');
+  return Object.freeze({ geometry: `atlas-${font}.json`, coverage: `atlas-${font}.bin` });
+}
+
+/**
+ * Every font's atlas files, fourteen, in `FONT_NAMES` order (geometry, then coverage, per font).
+ * EXPORTED so the GUI bundle (`gui/scripts/bundle.mjs`) copies, and its self-check
+ * (`bundleVerify.mjs`) verifies, exactly these rather than a retyped list. A reviewer reproduced
+ * a bundle without `atlas.bin` exiting 0 before the first such constant existed.
+ */
+export const ALL_ATLAS_FILES: readonly string[] = Object.freeze(FONT_NAMES.flatMap((name) => {
+  const files = atlasFiles(name);
+  return [files.geometry, files.coverage];
+}));
+
+/**
+ * The fonts' licence: `assets/LICENSE-3270-font.txt`, which the bake copies into `dist/`.
+ *
+ * IT MUST TRAVEL WITH THE ATLASES. The atlases are the fonts' bitmaps in another container, and
+ * the fonts' notices (x3270's BSD text, the `3270-12` permission notice, NCD's for `3270-20`)
+ * require the notice in all copies. Before B3 the file sat in `assets/`, outside canvas's
+ * `files: ["dist", "README.md"]`, and reached no tarball. So: the bake copies it into `dist/`,
+ * the GUI bundle copies it into `app/`, and `scripts/pack.mjs` refuses a canvas or gui tarball
+ * without it.
+ */
+export const FONT_LICENCE_FILE = 'LICENSE-3270-font.txt';
 
 /**
  * Read the baked atlas. Throws NAMING THE BUILD when the package was not built.
@@ -173,11 +210,21 @@ export function isCanvasSourceDist(dir: string): boolean {
   }
 }
 
-export function readAtlas(dir: string = here): { geometry: AtlasGeometry; coverage: Uint8Array } {
+/**
+ * Read one font's baked atlas from `dir`: `3270` from canvas's own `dist` when neither is given.
+ *
+ * NAME FIRST, DIRECTORY SECOND. The directory parameter predates fonts, and the GUI bundle needs
+ * it (`layout.atlasDir`, see above). An unknown name throws naming the seven fonts before
+ * anything is read.
+ */
+export function readAtlas(
+  name: FontName = DEFAULT_FONT,
+  dir: string = here,
+): { geometry: AtlasGeometry; coverage: Uint8Array } {
+  const files = atlasFiles(parseFontName(name, 'readAtlas'));
   try {
-    const geometry = JSON.parse(
-      readFileSync(join(dir, ATLAS_FILES.geometry), 'utf8')) as AtlasGeometry;
-    const coverage = new Uint8Array(readFileSync(join(dir, ATLAS_FILES.coverage)));
+    const geometry = JSON.parse(readFileSync(join(dir, files.geometry), 'utf8')) as AtlasGeometry;
+    const coverage = new Uint8Array(readFileSync(join(dir, files.coverage)));
     return { geometry, coverage };
   } catch (err) {
     if ((err as { code?: string }).code === 'ENOENT') {

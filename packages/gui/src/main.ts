@@ -16,7 +16,7 @@ import {
   type Action, type GeometryChoice, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
-import { drawList, blankColumns, extractText, readAtlas } from '@tn3270/canvas';
+import { drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT } from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
 import {
   connectModels, modelKey, parseConnectSeam, planStartup, submitConnect, withoutIndex,
@@ -1027,7 +1027,8 @@ async function startSession(
   try {
     // `layout.atlasDir` is undefined unbundled (canvas's own `assetDir()`), and `app/` in the bundle
     // -- stated, not left to `assetDir()` landing there by coincidence. See `appRoot.ts`.
-    atlas = readAtlas(layout.atlasDir);
+    // The default font until Task 9 makes the font a choice. Name first, directory second.
+    atlas = readAtlas(DEFAULT_FONT, layout.atlasDir);
   } catch (err) {
     fail(explain(err));
     await maybeCapture(win, 1);
