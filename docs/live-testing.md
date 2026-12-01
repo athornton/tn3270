@@ -927,6 +927,163 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
+## Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01
+
+**15b B3, witnessed without a host** (display only, so the gate is Xvfb, as for B2 Part 2b).
+Spec `docs/superpowers/specs/2026-11-30-other-fonts-design.md` with its amendment of 2026-12-01,
+plan `docs/superpowers/plans/2026-12-01-other-fonts.md`, branch `other-fonts`. `node
+packages/gui/scripts/font-ladder.mjs` (in CI's harness loop) replays `synthetic-ispf-like.trace`
+(24x80 plus the OIA row: an 80x25-cell draw list, 720x350 in `3270` at 1x) on the harnesses'
+1280x1024 Xvfb screen, with a throwaway `--user-data-dir` per launch, and drives the View menu
+through the keys seam's `menu:ID` steps (`view-bigger`, `view-smaller`, `view-fit`,
+`font:<name>`). Under a seam a View command now logs `view: font=<name> scale=<N>
+content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-27).
+
+- **The ladder on this screen**, worked by hand from the BDF cells and pinned by
+  `fontLadder.test.ts`: eight steps, `3270gt8`@1 5x8, `3270-12`@1 7x12, `3270`@1 9x14,
+  `3270gt16`@1 9x16, `3270gt8`@2 10x16, `3270-20`@1 10x20, `3270gt24`@1 14x24, `3270gt8`@3
+  15x24. `3270-12`@2 is 14x24 too and gives way to `3270gt24`@1, the lower scale. `3270gt32`@1
+  is 1440 wide and is not on it. So from the default `3270`@1, **Bigger is a font switch at the
+  very first step** (`3270gt16`, 720x400), and the next Bigger changes the font and the scale
+  together (`3270gt8`@2, 800x400).
+- **What the harness drove** (from `font-ladder.mjs`'s `CASES`; each launch is a fresh window
+  in `3270`@1). The ladder case's keys are `menu:view-bigger` six times, `menu:view-smaller` eight
+  times, then `menu:view-fit`, `menu:font:3270gt16`, `menu:font:3270-20`, `menu:view-bigger` and
+  `menu:font:3270`. Its `view:` lines, in order:
+
+  ```
+  view: font=3270gt16 scale=1 content=720x400
+  view: font=3270gt8 scale=2 content=800x400
+  view: font=3270-20 scale=1 content=800x500
+  view: font=3270gt24 scale=1 content=1120x600
+  view: font=3270gt8 scale=3 content=1200x600
+  view: font=3270gt24 scale=1 content=1120x600
+  view: font=3270-20 scale=1 content=800x500
+  view: font=3270gt8 scale=2 content=800x400
+  view: font=3270gt16 scale=1 content=720x400
+  view: font=3270 scale=1 content=720x350
+  view: font=3270-12 scale=1 content=560x300
+  view: font=3270gt8 scale=1 content=400x200
+  view: font=3270gt8 scale=2 content=800x400
+  view: font=3270gt16 scale=1 content=720x400
+  view: font=3270-20 scale=1 content=800x500
+  view: font=3270gt24 scale=1 content=1120x600
+  view: font=3270 scale=1 content=720x350
+  ```
+
+  The sixth Bigger and the eighth Smaller log `keys: clicked menu view-bigger (DISABLED)` and
+  `... view-smaller (DISABLED)` with no `view:` line: at either end there is no step. The harness
+  asserts the whole `view:`/`keys:` transcript line for line, so a step that kept the old font
+  fails even when its size is right (`3270-12`@2 is also 1120x600). The three shot cases are one
+  Bigger (`view: font=3270gt16 scale=1 content=720x400`), one Font `3270-20` (`view:
+  font=3270-20 scale=1 content=800x500`), and one Font `3270gt24` on
+  `synthetic-apl-glyphs.trace` (`view: font=3270gt24 scale=1 content=1120x600`). Each is
+  photographed after the switch and hash-equal to Task 12's golden of that font drawn from
+  startup (`synthetic-ispf-font-3270gt16`, `synthetic-ispf-font-3270-20`,
+  `synthetic-apl-font-3270gt24`): the tint cache and the fresh frame both followed the switch.
+  Result: `4/4` on `dist/` and on the bundle.
+- **APL after a switch, through Graphic Escape cells.** The APL trace writes alpha, rho, iota,
+  omega, epsilon and quad behind `GE` orders inside a GE box (row 4, addresses 243-248; CG 314
+  313 285 464 284 312). `3270gt24` has none of those six codes, so they are the bake's stretched
+  fill from `3270`. A GE cell reaches them only because core marks it (`Cell.ge`) and the draw list
+  draws it at CG `0x100 | ebc2cg0[byte]`, as x3270's `apl_display_char` does
+  (x3270/screen.c:1442-1446). Before B3 the same screen drew `^` for alpha and cp037's `E`, `s`,
+  `N`, `e`, `D` and `M` for the box. With that page-1 branch deleted (control 5 below), only this
+  case fails, with its transcript and size still right: the window was correct and the glyphs
+  were page 0's.
+- **Fit keeps the font**: after Smaller reaches `3270gt8`@1, Fit gives `3270gt8`@2 (800x400),
+  that font's own Fit, not `3270`'s. View → Font draws the chosen font at its Fit, and Bigger
+  from a font the menu chose steps from that font (`3270-20` to `3270gt24`).
+- **Controls** (Task 13 Step 11, each a mutation of the built tree, run on `dist/` and restored):
+  - Task 5's `tints.reset();` removed: `1/4`; the three shot cases fail, each with one line,
+    `pixels differ from synthetic-ispf-font-3270gt16: golden 9d279ee7d6595485, actual 8c98dad26ac4e815; ...` (and
+    `synthetic-ispf-font-3270-20`, `synthetic-apl-font-3270gt24`), with transcripts and sizes
+    matching. Only the ladder case, which takes no shot, passes;
+  - Task 9's `send();` after the new atlas removed: `0/4`; the ladder case's first problem is
+    `line 1 of 37: wanted "view: font=3270gt16 scale=1 content=720x400", got "view: font=3270gt16 scale=1 content=720x350"`,
+    and each shot case's is its own line 1 with `content=720x350` (the APL case's
+    `line 1 of 3: wanted "view: font=3270gt24 scale=1 content=1120x600", got "view: font=3270gt24 scale=1 content=720x350"`);
+  - the ladder's collision rule reversed: `3/4`; only the ladder case fails,
+    `line 7 of 37: wanted "view: font=3270gt24 scale=1 content=1120x600", got "view: font=3270-12 scale=2 content=1120x600"`;
+  - a golden removed: `3/4`; `no golden synthetic-ispf-font-3270-20.{png,sha256} in packages/gui/test/golden: ...`,
+    and the harness wrote none;
+  - Task 10b's page-1 draw deleted (`glyphFor`'s GE branch): `3/4`; only the APL case fails,
+    `pixels differ from synthetic-apl-font-3270gt24: golden ff35aa5591c1c9dc, actual 8fba0399f58e4f00; ...`, with
+    its transcript and its `shot: ... 1120x600` matching.
+- **Owed, not witnessed** (a real desktop, Linux and macOS, by the user):
+  - the View → Font submenu drawn, with exactly one radio checked after each choice (Electron 44's
+    `checked=false` rule; `menu.test.ts` covers the template, and no desktop has seen it);
+  - the chords `Ctrl-=` and `Ctrl--` crossing a font boundary (`sendInputEvent` cannot trigger
+    accelerators, as on 2026-11-27);
+  - **Retina** (device pixel ratio 2): every font sharp at every step, with no smearing from a
+    fractional backing scale;
+  - **APL in each of the seven fonts by eye**, from `synthetic-apl-glyphs.trace` or a host screen
+    with GE orders. Only `3270`, `3270gt16` and `3270gt24` have APL goldens; `3270gt8`'s 5x8 APL
+    is rough by design (spec Decision 2);
+  - **a REAL host screen with GE characters.** Every GE witness here is the synthetic trace. No
+    screen known on VM/370 or TK5 sends a GE order: 10b counted 0 GE and 0 RA-with-GE in all four
+    committed traces, three of them from the hosts (`vm370-logon-logoff` and `mvs-tk5-vtam-logon`,
+    live captures, and `mvs-tk5-tso-ispf`, derived from one: VM logon to CMS, VTAM, TSO and ISPF).
+    Candidates are an APL interpreter, if either host has one installed, a panel that draws boxes
+    with GE line-drawing characters, and the GDDM-licensed host's panels. Find one first, from the
+    CLI with `Trace(on)` and `TraceText`: the decoded `=` notes name each one as `GE(0x..)` or
+    `RA(->N,GE 0x..)` (`core/src/stream/parse.ts`). On such a screen, look for: the APL or box
+    glyph where B3's predecessor drew the cp037 character with the same byte (`b0` alpha was
+    `^`, `c5` corner `E`, `a2` bar `s`); the same character in the TUI and in a copy (Unicode,
+    `⍺`, `┌`, `─`; a byte with no Unicode equivalent copies as a space); a stipple (the font's
+    default character, 514) for a GE byte outside CP310's assigned set; and, in an input field
+    that holds GE characters, Enter sending each behind `08` in the trace's `>` record, with an
+    erased GE character (Erase EOF keeps the mark) sent as nothing. If no host has one, record
+    that here, and the synthetic trace stays the only witness;
+  - a font switch during a LIVE session against VM/370 or TK5, with the connection kept (the
+    harness replays a trace, so no run here could show a connection surviving a switch);
+  - the gateway's `-efont` by eye in a desktop browser (`browser-shot.mjs` compares pixels under
+    Xvfb only);
+  - scale 5 and above: still no witness (2026-11-27), and `capturePage` returns 0x0 there under
+    Xvfb.
+
+## Other fonts: the per-font goldens on the 1280x1024 screen, under Xvfb — 2026-12-01
+
+**15b B3, Task 12's measurements**, made at `37b3d22` on a throwaway copy of the tree whose
+`canvas/dist/atlas.{bin,json}` were re-baked from each x3270 BDF, under a private Xvfb with no
+window manager, as the harness and CI's `xvfb-run` have. The raw-bitmap sha256 is truncated to 16
+hex digits.
+
+| screen | argv | capture | raw-bitmap sha256 (16) |
+|---|---|---|---|
+| 1280x1024 | `3270gt32` atlas, `-scale 1` | 1440x800 | `92e29fb77ca63997` |
+| 1440x900, 1600x900, 1600x1000 | same | 1440x800 | `92e29fb77ca63997` |
+| 1280x1024 | `3270` (real dist), Fit | 720x350 | `0e327b1504bc1f6f` (= the committed golden) |
+| 1600x900, 1680x1050 | same | 720x350 | `0e327b1504bc1f6f` |
+| 1920x1080, 1920x1200, 2560x1600 | same | **1440x700** | `413be2127f6fa47e` |
+
+- **A window wider than the screen is captured whole and byte-identical**, so `3270gt32` at 1x
+  needs no larger screen, and `xvfb.mjs` and CI keep 1280x1024. From 1920 wide up, Fit draws the
+  existing goldens at 2x, so a larger screen would have changed them.
+- **The 1500-byte blank floor was wrong both ways at the new sizes.** A renderer that throws on
+  load captured 723 bytes at 400x200 and 5,210 bytes at 1440x800. The real `3270gt8` screen is
+  1,114 bytes and the real `3270gt32` screen is 6,335. Both blank captures decode to 1 colour,
+  and the real screens to 3-5. `shot.mjs` and `browser-shot.mjs` now call fewer than 2 colours
+  blank, and each case states the capture size it must produce (`drew WxH, the case expects WxH`).
+- **Saved preferences reached the goldens.** A `preferences.json` of `{"scheme":"green"}` in the
+  `--user-data-dir` turned the default case's hash into the green golden's (`f1d7850620cbfcd1`).
+  Each `shot.mjs` run now gets a fresh private profile.
+- **Result:** `shot.mjs` **12/12 goldens matched** on `dist/` and on the bundled app. The cases
+  are the default and `green` schemes, `synthetic-ispf-font-<name>` for each of the seven fonts
+  at 1x (720x350, 400x200, 560x300, 720x400, 800x500, 1120x600, 1440x800), and three replays of
+  `synthetic-apl-glyphs.trace`: `synthetic-apl-font-3270` (720x350, the native APL),
+  `synthetic-apl-font-3270gt16` (720x400, APL copied exactly onto the baseline) and
+  `synthetic-apl-font-3270gt24` (1120x600, APL stretched from `3270`). `browser-shot.mjs`
+  **2/2**: the plain screen, and a gateway started with `-efont 3270-20` against
+  `synthetic-ispf-font-3270-20`.
+- **The APL goldens are checked pixel by pixel, not only by hash**, because a hash accepts
+  whatever the first run drew. `goldens.test.ts` (*the APL goldens draw GE cells from page 1,
+  filled from 3270 where the font lacks APL*) reads three cells of row 4 from each APL golden and
+  compares their ink with the BDFs: a plain space is blank; GE `85` is the font's own
+  `apl_midvbar` (CG 388, which every font has); GE `b0` is `3270`'s `apl_alpha` (CG 314) in
+  `3270`, and `fillGlyph` of it in `3270gt16` and `3270gt24`, which lack it. So the goldens show
+  GE cells drawn from page 1 and the fill rule's two halves, computed apart from the renderer.
+
 ## File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30
 
 **The 15b C host gate**, branch `connect-running` at `cbba56f`, against the user's local Hercules
