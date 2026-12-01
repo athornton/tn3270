@@ -773,7 +773,7 @@
   title: Choose the emulator font
   covers: [option:-efont, action:SetFont, menu:fontsOption, menu:otherFontOption, menu:entry, resource:emulatorFontList, resource:suppressFontMenu]
   x3270: "Options → Font menu, built from emulatorFontList, with Other… to type a font name (x3270/menubar.c:2111, :2364-2400; menu:entry is the font menu's template item); -efont; SetFont() action (x3270/screen.c:4631); suppressFontMenu hides the menu"
-  gui: "View → Font, a radio submenu of x3270's seven bitmap fonts in emulatorFontList's order with its labels (x3270/fb-x3270:151-158: 3270 Font (14 point), then the 8-, 12-, 16-, 20-, 24- and 32-point Fonts), each baked into its own atlas; the glyphs a font lacks (APL and the rest of CG pages 1 and 2) are borrowed from 3270 at bake time, exact on the baseline at 9x16 and 18x32 and stretched to the cell otherwise (canvas/src/fillGlyph.ts); a host's Graphic Escape characters draw from page 1 in every font, as x3270 draws them (x3270/screen.c:1442-1446; canvas/src/drawlist.ts glyphFor), so the borrowed APL is what a GE alpha shows; choosing one draws it at its Fit; -efont NAME, saved as efont by Save Changed Options; About names the font in use"
+  gui: "View → Font, a radio submenu of x3270's seven bitmap fonts in emulatorFontList's order with its labels (x3270/fb-x3270:151-158: 3270 Font (14 point), then the 8-, 12-, 16-, 20-, 24- and 32-point Fonts), each baked into its own atlas; the glyphs a font lacks (APL and the other 117-119 CG page-1 and page-2 codes it does not have; the six have 56-58 there, the GE box-drawing set among them) are borrowed from 3270 at bake time, exact on the baseline at 9x16 and 18x32 and stretched to the cell otherwise (canvas/src/fillGlyph.ts); a host's Graphic Escape characters draw from page 1 in every font, as x3270 draws them (x3270/screen.c:1442-1446; canvas/src/drawlist.ts glyphFor), so the borrowed APL is what a GE alpha shows; choosing one draws it at its Fit; -efont NAME, saved as efont by Save Changed Options; About names the font in use"
   status: partial
   gap: "no Other… (any X font name); no SetFont() action; no suppressFontMenu; the seven fonts are fixed (no emulatorFontList resource); the menu is under View, not Options"
   evidence:
@@ -790,7 +790,7 @@
   status: partial
   gap: "no fixed-size setting; Snap is under View, not Options"
   evidence:
-    code: [packages/canvas/src/renderer.ts:266, packages/canvas/src/blit.ts:104, packages/gui/src/viewScale.ts, packages/gui/src/fontLadder.ts, packages/gui/src/menu.ts, packages/gui/scripts/font-ladder.mjs]
+    code: [packages/canvas/src/renderer.ts:275, packages/canvas/src/blit.ts:104, packages/gui/src/viewScale.ts, packages/gui/src/fontLadder.ts, packages/gui/src/menu.ts, packages/gui/scripts/font-ladder.mjs]
     tests: [packages/canvas/test/blit.test.ts, packages/gui/test/measure.test.ts, packages/gui/test/viewScale.test.ts, packages/gui/test/fontLadder.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/font-ladder-harness-flags.test.ts]
     live: "Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01"
   browser: "the page redraws at the largest whole-number scale for the viewport, in the gateway's -efont font"
@@ -980,7 +980,7 @@
   status: partial
   gap: "a click does not move the cursor, double and triple clicks select nothing, and a selection is copied only by Edit → Copy (no PRIMARY selection on Linux)"
   evidence:
-    code: [packages/canvas/src/renderer.ts:603, packages/canvas/src/selection.ts:105, packages/gui/src/main.ts:1752, packages/gui/src/menu.ts:340]
+    code: [packages/canvas/src/renderer.ts:613, packages/canvas/src/selection.ts:105, packages/gui/src/main.ts:1752, packages/gui/src/menu.ts:340]
     tests: [packages/canvas/test/selection.test.ts, packages/gui/test/menu.test.ts]
     live: unwitnessed
   browser: "the same drag, with the browser's Edit → Copy, Cmd-C or Ctrl-Shift-C"

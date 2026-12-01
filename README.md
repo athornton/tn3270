@@ -279,8 +279,9 @@ than a terminal in a window, and it is also why screenshots of it can be compare
 byte (`packages/gui/scripts/shot.mjs`, with a golden for each font). There are x3270's seven,
 under x3270's names: `3270` (9x14, the default), `3270gt8` (5x8), `3270-12` (7x12), `3270gt16`
 (9x16), `3270-20` (10x20), `3270gt24` (14x24) and `3270gt32` (18x32). Choose one with **View →
-Font** or `-efont NAME`. **Only `3270` has APL.** The other six lack APL and the other glyphs
-`3270` has above its first 256 (character generator pages 1 and 2), so their atlases borrow those
+Font** or `-efont NAME`. **Only `3270` has APL.** Above their first 256 (character generator pages 1
+and 2) the other six have 56 glyphs each (58 in `3270-12`), among them the GE box-drawing set,
+where `3270` has 175. So they lack APL and 117-119 codes in all, and their atlases borrow those
 glyphs from `3270` when they are baked. In `3270gt16` they are drawn exactly, on the baseline,
 and in `3270gt32` exactly at twice the size. In the other four they are stretched to the cell,
 and APL at `3270gt8`'s 5x8 is rough. (x3270 draws the X server's stipple for the glyphs a font
@@ -294,7 +295,7 @@ in the browser, whatever the code page. Before, it drew as the code page's chara
 byte, so APL alpha showed as `^`. The TUI shows it as its Unicode character (`⍺`, `┌`, `─`), as
 c3270 does. A GE byte outside the APL character set draws the font's stipple, as in x3270. One
 difference is deliberate: a GE position the operator erases (Erase EOF keeps it a GE position)
-draws blank here, where x3270 draws that stipple across the whole erased field.
+draws blank here, where x3270 draws that stipple at each erased GE position.
 
 **The mouse.** On the 3270 canvas, a primary-button drag selects a rectangle of text for copying
 (*Copy and paste*); a press off the screen region, and the right and middle buttons, do nothing.
@@ -334,7 +335,7 @@ leaves. **Appearance** is System, Light or Dark for the GUI's own windows; the t
 scheme's colors. The flags are `-scale N` (absent means Fit), `-efont NAME` (absent means `3270`;
 any other name is a usage error listing the seven) and `-appearance system|light|dark`, and Save
 Changed Options saves all three, GUI only. It saves `efont` when the font is not `3270`, or when
-the command line named one. Unlike x3270, the font list is under View, beside the sizes it is
+the command line or `preferences.json` named one (so choosing `3270` replaces a saved font). Unlike x3270, the font list is under View, beside the sizes it is
 part of, and has no Other… for an arbitrary font.
 
 **The File menu connects** (as x3270's Connect menu and File → Disconnect do). **Disconnect** is
@@ -1785,7 +1786,7 @@ live-host row below are run by hand, not in CI.
 | model 4 (43×80) vs VM/370, live | **pass** — host sends `f5` (Erase/Write, 24×80) then `7e` (Erase/Write **Alternate**, 43×80); 41 fields, no program checks |
 | GUI vs VM/370 and MVS 3.8j, live | **pass** — renders both; ink compared row-by-row against the CLI's own view of the same host (42/43 and 24/24, the one difference being the cursor); typed input proved end to end through real key events |
 | GUI screenshot goldens under Xvfb | **pass** — **12 of 12** (2026-12-01) from replayed synthetic traces, reproducible across consecutive runs; raw-bitmap hash, not the PNG. The cases are the default scheme and the `green` scheme, each of the seven fonts at 1x (`synthetic-ispf-font-<name>`), and APL written behind Graphic Escapes in `3270`, in `3270gt16` and in `3270gt24`, the last two borrowing it (`synthetic-apl-font-*`; `goldens.test.ts` also checks three of their cells pixel by pixel against the BDFs). Each case states the capture size it must produce, and a capture of fewer than 2 colours is refused as blank. (This row has been out of date in both directions: it said "1 case" while there were three, then "3 of 3" after the keypad case was **deleted** on 2026-10-06 — the keypad became HTML controls, and a capture of system fonts is not a pixel the canvas owns — and it held two cases until 2026-12-01) |
-| `font-ladder.mjs` — Bigger, Smaller and View → Font under Xvfb | **pass, 4 of 4, in CI's harness list** (2026-12-01) — the View menu driven through the keys seam's `menu:` steps on replayed traces, each step's `view: font=… scale=… content=…` line checked against the 1280x1024 ladder, so a step that kept the old font or the old cell size fails, and three screens photographed after a switch and compared with the golden of the font switched to, one of them APL in `3270gt24` drawn through Graphic Escape cells. `docs/live-testing.md`, *Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace* |
+| `font-ladder.mjs` — Bigger, Smaller and View → Font under Xvfb | **pass, 5 of 5, in CI's harness list** (2026-12-01) — the View menu driven through the keys seam's `menu:` steps on replayed traces, each step's `view: font=… scale=… content=…` line checked against the 1280x1024 ladder, so a step that kept the old font or the old cell size fails, and three screens photographed after a switch and compared with the golden of the font switched to, one of them APL in `3270gt24` drawn through Graphic Escape cells; and a fifth case with Save Changed Options' notice up, where Bigger, a Font radio and Snap are each refused (`view-refused: a message is shown`, no `view:` line, the radio's check back on the font drawn), after Snap kept the chosen font, About named it and Save wrote it as `efont`. `docs/live-testing.md`, *Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace* |
 | Sys Req vs both hosts, live | **pass, classic path — 2026-09-21** — both predicted forms appeared, one per host: VM's unformatted screen sent the heading plus modified buffer data (`01 6c 61 02 / 11 5b 60`), TK5's formatted panel the heading alone, **no `f0` in either** and no ETX. **VM/370 acts on it** (`RUNNING` → `CP READ`, a second Read Partition, a repaint) where MVS ignores it. The TN3270E `IAC AO` path is still unwitnessed and unobtainable here. **The control run matters: a first attempt ended at 0.003s against the real run's 0.457s and would have credited Sys Req with a transition it could not have caused** |
 | Dup vs MVS 3.8j TK5, live | **partial — 2026-09-21** — `0x1c` reached the host with the MDT set (an unmodified field is not transmitted at all) and TSO answered `INPUT NOT RECOGNIZED`, i.e. it read the field and rejected it. **The TAB half is NOT witnessed**: that panel has one unprotected field, where plain `Tab` does not move either — measured in the same session, not assumed |
 | Field Mark, Newline vs both hosts, live | **pass — 2026-09-24** — each against a matched control. `docs/live-testing.md`, *Field Mark and Newline against VM/370 and TK5* |
