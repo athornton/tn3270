@@ -19,10 +19,13 @@
  * the result to `Menu.buildFromTemplate`. That is the same split the transfer window used to stay
  * testable. `@tn3270/core` IS imported, by the Model menu below: it is plain data and pure
  * functions, and the model list and the size wording must come from the one place a connect
- * reads them, not from a copy here. `@tn3270/frontend` only for a type.
+ * reads them, not from a copy here. `@tn3270/frontend` only for a type. `@tn3270/canvas` for
+ * View -> Font's list and labels (`FONT_NAMES`, `FONT_LABELS`), the one list `-efont` and the
+ * atlas bake also read; `viewScale.ts` already imports that barrel.
  */
 
 import { APPEARANCES, type Appearance } from './viewScale.js';
+import { FONT_LABELS, FONT_NAMES, type FontName } from '@tn3270/canvas';
 import { recentLabel, type RecentHost } from './recentHosts.js';
 import {
   KNOWN_MODELS, describeSize, resolveTerminalType,
@@ -171,49 +174,77 @@ export interface MenuHandlers {
   readonly onHighlightBold?: () => void;
   /** Options -> Fixed Cursor Color, toggled. */
   readonly onCursorColor?: () => void;
-  /** View -> Bigger: one whole-number scale up, and the window resized to it (B2 Part 2b). */
+  /**
+   * View -> Bigger: one step up the font ladder (B3; `fontLadder.ts`), switching the font when the
+   * next step is in another one, and the window resized to it. Was one whole-number scale (B2 2b).
+   */
   readonly onBigger?: () => void;
-  /** View -> Smaller: one scale down. */
+  /** View -> Smaller: one ladder step down. */
   readonly onSmaller?: () => void;
-  /** View -> Fit Window: back to the largest scale that fits 80% of the work area. */
+  /** View -> Fit Window: the current font at the largest scale that fits 80% of the work area. */
   readonly onFit?: () => void;
   /** View -> Snap Window: the window resized to exactly the scale it is drawing at. */
   readonly onSnap?: () => void;
+  /**
+   * View -> Font (B3): draw in this font, the scale choice cleared, so it draws at that font's Fit
+   * (spec §2). A switch of atlas only: the session and the connection are untouched.
+   */
+  readonly onFont?: (font: FontName) => void;
   /** View -> Appearance: the GUI's own windows' theme. */
   readonly onAppearance?: (appearance: Appearance) => void;
 }
 
-/** The View menu's scale and Appearance inputs (B2 Part 2b), read off the window each refresh. */
+/**
+ * The View menu's inputs (B2 Part 2b; B3 the font ladder), read off the window each refresh.
+ *
+ * THE LADDER'S ANSWERS, NOT ITS INPUTS. `main.ts` asks `fontLadder.ts`'s `stepFrom` whether a step
+ * exists each way from the step being drawn and passes the two booleans, so this file needs no cell
+ * sizes and no work area, and its states stay a pure function a test can enumerate. (It took
+ * `current`/`max` scale integers until B3; a ladder end is not "scale 1" or "max" any more.)
+ */
 export interface ViewMenu {
-  /** The scale the window is drawing at now (`currentScale`). */
-  readonly current: number;
-  /** Bigger's bound (`maxScale`). */
-  readonly max: number;
+  /** Bigger has a step to go to: `stepFrom(ladder, cells, at, 1) !== undefined`. */
+  readonly canBigger: boolean;
+  /** Smaller has a step to go to: `stepFrom(ladder, cells, at, -1) !== undefined`. */
+  readonly canSmaller: boolean;
+  /** The font being drawn; its View -> Font radio is the checked one. */
+  readonly font: FontName;
   readonly appearance: Appearance;
 }
 
 const APPEARANCE_LABELS: Readonly<Record<Appearance, string>> = { system: 'System', light: 'Light', dark: 'Dark' };
 
 /**
- * The View menu's scale and Appearance states, as `optionsMenuStates` is for Options. Bigger is
- * enabled below `max` and Smaller above 1; Fit and Snap always. The Appearance radios carry
- * `checked` both ways, and `applyChoiceStates` writes only the true one (the radio quirk).
+ * The View menu's states, as `optionsMenuStates` is for Options, in menu order. Bigger and Smaller
+ * are enabled when the ladder has a step that way; Fit, Snap and every font always (choosing a font
+ * draws it at its Fit, which exists even when no ladder step fits the work area). The Font and
+ * Appearance radios carry `checked` both ways, and `applyChoiceStates` writes only the true one
+ * (the radio quirk). NO `checkbox` ON THE FONTS: that flag writes `false` too, which on a radio
+ * selects the item, and the last font would end up checked after every refresh.
  */
 export function viewMenuStates(v: ViewMenu): ChoiceState[] {
   return [
-    { id: 'view-bigger', enabled: v.current < v.max },
-    { id: 'view-smaller', enabled: v.current > 1 },
+    { id: 'view-bigger', enabled: v.canBigger },
+    { id: 'view-smaller', enabled: v.canSmaller },
     { id: 'view-fit', enabled: true },
     { id: 'view-snap', enabled: true },
+    ...FONT_NAMES.map((f) => ({ id: `font:${f}`, checked: f === v.font, enabled: true })),
     ...APPEARANCES.map((a) => ({ id: `appearance-${a}`, checked: a === v.appearance, enabled: true })),
   ];
 }
 
 /**
- * The View menu's scale items and Appearance submenu. CTRL ON EVERY PLATFORM, as Ctrl+K and Ctrl+B
- * are: none of `= - 0` is bound in the 3270 keyboard (`canvas/src/keys.ts` CTRL). Bigger is `Ctrl+=`,
- * not `Ctrl+Plus`: on a US layout `+` needs Shift, and `=` is the key marked `+`, which is what
- * browsers bind for zoom in.
+ * The View menu's scale items, Font submenu and Appearance submenu. CTRL ON EVERY PLATFORM, as
+ * Ctrl+K and Ctrl+B are: none of `= - 0` is bound in the 3270 keyboard (`canvas/src/keys.ts` CTRL).
+ * Bigger is `Ctrl+=`, not `Ctrl+Plus`: on a US layout `+` needs Shift, and `=` is the key marked
+ * `+`, which is what browsers bind for zoom in.
+ *
+ * FONT IS IN THIS GROUP, AFTER SNAP, NOT UNDER OPTIONS WHERE x3270 PUTS IT (`menubar.c:2365-2398`).
+ * The B3 ladder makes x3270's font list part of the same size control as Bigger and Smaller
+ * (choosing a font is a jump to its Fit, as Fit Window is for the current one), and that control
+ * is under View here. Last in the group, so Bigger..Snap keep their places. Labels and order are
+ * x3270's (`fb-x3270:151-158`; the item's own label `Font` is `fb-x3270:979`). No accelerators:
+ * x3270 has none for fonts.
  */
 function viewScaleItems(v: ViewMenu, handlers: MenuHandlers | undefined): MenuItemTemplate[] {
   const states = new Map(viewMenuStates(v).map((st) => [st.id, st]));
@@ -222,6 +253,7 @@ function viewScaleItems(v: ViewMenu, handlers: MenuHandlers | undefined): MenuIt
     return { id, enabled: st.enabled, ...(st.checked !== undefined ? { checked: st.checked } : {}) };
   };
   const click = (fn: (() => void) | undefined) => (fn !== undefined ? { click: fn } : {});
+  const onFont = handlers?.onFont;
   const onAppearance = handlers?.onAppearance;
   return [
     { type: 'separator' },
@@ -229,6 +261,13 @@ function viewScaleItems(v: ViewMenu, handlers: MenuHandlers | undefined): MenuIt
     { label: 'Smaller', accelerator: 'Ctrl+-', ...state('view-smaller'), ...click(handlers?.onSmaller) },
     { label: 'Fit Window', accelerator: 'Ctrl+0', ...state('view-fit'), ...click(handlers?.onFit) },
     { label: 'Snap Window', ...state('view-snap'), ...click(handlers?.onSnap) },
+    {
+      label: 'Font',
+      submenu: FONT_NAMES.map((f) => ({
+        label: FONT_LABELS[f], type: 'radio' as const, ...state(`font:${f}`),
+        ...click(onFont !== undefined ? () => { onFont(f); } : undefined),
+      })),
+    },
     { type: 'separator' },
     {
       label: 'Appearance',
