@@ -94,7 +94,9 @@ describe('resolveAsset', () => {
     // a renderer-graph entry like `forwardKeys.js`, and the closure case below caught its removal.
     // TEN since `blinker.js` joined on 2026-11-17, the renderer's 500 ms blink-phase timer -- a
     // renderer-graph entry the same way, and the same closure case below would catch its removal.
-    expect(BROWSER_MODULES.length).toBe(10);
+    // ELEVEN since `tintCache.js` joined on 2026-12-01 (B3), the renderer's per-atlas tint cache --
+    // a renderer-graph entry again, and the closure case below catches its removal.
+    expect(BROWSER_MODULES.length).toBe(11);
     for (const m of BROWSER_MODULES) expect(resolveAsset(`/${m}`), `for ${m}`).toBeDefined();
   });
 

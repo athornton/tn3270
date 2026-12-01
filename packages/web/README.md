@@ -233,7 +233,8 @@ it has a fifth, OPTIONAL member, `fetchSelection`, which prefetches a selection'
 ends so the browser's copy can write it synchronously; it is optional precisely because Electron's
 `preload.cts` does not implement it, and `renderer.ts` tests for it before calling it, so the one
 renderer stays shared. Its runtime imports are all relative (`blit.js`, `keys.js`, `selection.js`,
-`forwardKeys.js`, `copyCache.js`), and each is served from `BROWSER_MODULES` in
+`forwardKeys.js`, `copyCache.js`, `blinker.js`, `tintCache.js`), and each is served from
+`BROWSER_MODULES` in
 `canvas/src/assets.ts`, for exactly that reason: a runtime import of a workspace package here
 blanks the window with no error anywhere, and a module missing from that list blacks out the canvas.
 Electron supplies that bridge over IPC from `preload.cts`; here `bridge.js` supplies the same four

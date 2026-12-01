@@ -17,7 +17,14 @@ import { contextBridge, ipcRenderer } from 'electron';
  * that, which is why it is two functions and not an object graph.
  */
 contextBridge.exposeInMainWorld('tn3270', {
-  /** Receive the glyph atlas once: geometry, coverage bytes and the blank-column set. */
+  /**
+   * Receive a glyph atlas: geometry, coverage bytes and the blank-column set.
+   *
+   * NOT ONCE, since B3 (2026-12-01; the sender is B3 Task 9): main sends a new atlas on every
+   * font switch (View -> Font, or Bigger/Smaller crossing into another font), followed by a fresh
+   * frame. The listener is persistent for that reason, and the renderer's `onAtlas` drops its tint
+   * cache each time.
+   */
   onAtlas: (fn: (atlas: unknown) => void) => {
     ipcRenderer.on('atlas', (_e, atlas) => { fn(atlas); });
   },
