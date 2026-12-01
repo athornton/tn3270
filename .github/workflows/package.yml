@@ -208,11 +208,12 @@ jobs:
         run: rm -rf tarballs && cp -r artifacts/npm tarballs && node scripts/publish.mjs --dry-run tarballs
       - run: ${{ matrix.xvfb }} node scripts/install-smoke.mjs
       # The harnesses have never run in CI before. Under xvfb-run DISPLAY is set, so
-      # xvfb.mjs ensureDisplay() returns it and starts no Xvfb of its own.
+      # xvfb.mjs ensureDisplay() returns it and starts no Xvfb of its own -- except font-ladder,
+      # which starts a private 1280x1024 Xvfb (xvfb.mjs privateDisplay) whatever DISPLAY is.
       - if: matrix.parity
         name: GUI harnesses on dist/ and on the bundle
         run: |
-          for h in shot keys clicks select transfer connect seam-errors; do
+          for h in shot keys clicks select transfer connect seam-errors font-ladder; do
             echo "::group::$h on dist"
             ${{ matrix.xvfb }} node "packages/gui/scripts/$h.mjs"
             echo "::endgroup::"
