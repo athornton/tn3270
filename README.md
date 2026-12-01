@@ -283,7 +283,8 @@ Font** or `-efont NAME`. **Only `3270` has APL.** The other six lack APL and the
 `3270` has above its first 256 (character generator pages 1 and 2), so their atlases borrow those
 glyphs from `3270` when they are baked. In `3270gt16` they are drawn exactly, on the baseline,
 and in `3270gt32` exactly at twice the size. In the other four they are stretched to the cell,
-and APL at `3270gt8`'s 5x8 is rough. (x3270 draws a line-drawing approximation or a space instead.)
+and APL at `3270gt8`'s 5x8 is rough. (x3270 draws the X server's stipple for the glyphs a font
+lacks: borrowing them is a deliberate improvement.)
 The fonts and their notices are x3270's; see *License*.
 
 **A character the host sends behind a Graphic Escape draws from those glyphs** (since 2026-12-01).
