@@ -1,7 +1,7 @@
 {
   "name": "@tn3270/canvas",
   "version": "0.1.4",
-  "description": "Canvas renderer, glyph atlas, hit-testing and the keypad/keyboard/transfer UI, shared byte-for-byte by the GUI and the web gateway.",
+  "description": "Canvas renderer, glyph atlases, hit-testing and the keypad/keyboard/transfer UI, shared byte-for-byte by the GUI and the web gateway.",
   "license": "MIT",
   "author": "Adam Thornton <athornton@gmail.com>",
   "type": "module",

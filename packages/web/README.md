@@ -275,14 +275,17 @@ Not in `npm test` — they need Xvfb and a real browser. Run them like `packages
 
 ```bash
 node packages/web/scripts/browser-keys.mjs       # 14 chords, 10 actions in order, 4 absences (Ctrl+K, Alt+M, Ctrl+Z, F13)
-node packages/web/scripts/browser-shot.mjs       # 1 case of served pixels vs the GUI's own golden
+node packages/web/scripts/browser-shot.mjs       # 2 cases of served pixels vs the GUI's own goldens
 node packages/web/scripts/browser-clicks.mjs     # keypad clicks, then 20 checks incl. the Alt-M picker
 node packages/web/scripts/browser-lan-copy.mjs   # 2 copy checks at a plain-http LAN address
 ```
 
-(Counts measured 2026-11-05 at `eabe45b`.) `browser-shot.mjs` runs **one** case, the plain screen.
-It was two until 2026-10-06, when the keypad became HTML buttons: a window of system-font controls
-is not a pixel the canvas owns, so the keypad case went. The case that is left still says the
+(Counts measured 2026-11-05 at `eabe45b`; `browser-shot.mjs`'s on 2026-12-01.) `browser-shot.mjs`
+runs **two** cases, each against a gateway of its own: the plain screen, and the same screen from a
+gateway started with `-efont 3270-20`, compared with the GUI's `synthetic-ispf-font-3270-20`
+golden. 3270-20's 10x20 cell differs from 3270's 9x14 on both axes, so a gateway that ignored the
+flag would fail. Until 2026-10-06 the second case was the keypad's. It went when the keypad became
+HTML buttons: a window of system-font controls is not a pixel the canvas owns. Both cases say the
 renderer is shared: the served page is pixel-identical to the GUI's own golden.
 
 Both need `--no-proxy-server`, which they pass: with `HTTP_PROXY` set, Chromium routes even a
