@@ -502,10 +502,12 @@ function applyToken(
     }
 
     case 'ge':
-      // Stage 1 has no loadable character sets, so a graphic-escaped character
-      // is stored as an ordinary byte. When Programmed Symbol Sets land, this
-      // is where the cell becomes {kind:'ps',...} instead.
-      screen.setChar(addr, token.ebcdic);
+      // A graphic-escaped character is the byte plus the cell's GE mark, which
+      // is how x3270 stores it: `ctlr_add(buffer_addr, *cp, CS_GE)`
+      // (Common/ctlr.c:1738). The mark is what draws it from the font's page 1
+      // and decodes it as APL text; see `Cell.ge`. (Programmed Symbol Sets,
+      // when they land, are a different thing: a loaded set, `{kind:'ps',...}`.)
+      screen.setChar(addr, token.ebcdic, true);
       // A GE character carries the running attributes like any other character;
       // x3270 stamps default_fg/bg/gr on it identically (ctlr.c:1739-1741).
       applySa(screen, addr, sa);
@@ -515,14 +517,12 @@ function applyToken(
     case 'ra': {
       requireOnScreen(screen, token.stop, 'RA');
       // do-while: stop === addr fills the whole buffer, matching x3270.
-      // token.ge is deliberately carried and not acted on here: stage 1 has no
-      // loadable character sets, so a graphic-escaped fill is stored as the
-      // ordinary byte it is. Programmed Symbol Sets (planned -- README
-      // *Staging*) is where the cell would become {kind:'ps',...} instead,
-      // and the flag exists so that change stays local to this case.
+      // A GE fill marks every filled cell, as x3270's
+      // `if (ra_ge) ctlr_add(buffer_addr, add_c1, CS_GE)` does inside its own
+      // loop (Common/ctlr.c:1661-1662); a plain fill clears the mark (:1666).
       let a = addr;
       do {
-        screen.setChar(a, token.fill);
+        screen.setChar(a, token.fill, token.ge);
         // RA-filled positions are "subsequently interpreted characters" and take
         // the running attributes; x3270 stamps them per fill iteration inside its
         // own do-while (ctlr.c:1669-1671).

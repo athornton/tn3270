@@ -329,7 +329,12 @@ export class Keyboard {
     let a = firstNull;
     while (a !== from) {
       const prev = s.dec(a);
-      s.setChar(a, s.cellAt(prev).ebcdic);
+      // The GE mark travels with its character: `ins_prep` shifts whole
+      // `struct ea` entries with `ctlr_wrapping_memmove` (kybd.c:1114, :1134),
+      // `cs` included (ctlr.c:2934-2936, "the character set ... is considered
+      // part of the characters here").
+      const moved = s.cellAt(prev);
+      s.setChar(a, moved.ebcdic, moved.ge === true);
       a = prev;
     }
     return true;
@@ -436,10 +441,18 @@ export class Keyboard {
   eraseEOF(): void {
     const s = this.screen;
     const f = s.fieldAt(s.cursor);
+    // KEEPS each cell's GE mark while it nulls the character. x3270 nulls with
+    // `ctlr_add(baddr, EBC_null, ctlr_mutable_cs() ? 0 : ea_buf[baddr].cs)`
+    // (kybd.c:3031, :3037), and `ctlr_mutable_cs()` is true only in character
+    // reply mode with a character-set attribute (ctlr.c:3336-3339), which this
+    // codebase never enters. Read Modified skips a GE null and Read Buffer sends
+    // it as `GE 00`, as x3270's do. The canvas draws it blank (drawlist.ts
+    // glyphFor: x3270 draws a stipple there, a declared difference).
+    const nullKeepingGe = (a: number): void => s.setChar(a, 0x00, s.cellAt(a).ge === true);
     if (f === null) {
       let a = s.cursor;
       do {
-        s.setChar(a, 0x00);
+        nullKeepingGe(a);
         a = s.inc(a);
       } while (a !== 0);
       return;
@@ -450,7 +463,7 @@ export class Keyboard {
     }
     let a = s.cursor;
     while (!s.isFieldAttribute(a)) {
-      s.setChar(a, 0x00);
+      nullKeepingGe(a);
       a = s.inc(a);
       if (a === s.cursor) break; // wrapped the whole buffer
     }
@@ -530,7 +543,7 @@ export class Keyboard {
       let a = s.cursor;
       while (a !== end) {
         const next = s.inc(a);
-        s.setChar(a, s.cellAt(next).ebcdic);
+        this.moveCell(next, a);
         a = next;
       }
       s.setChar(end, 0x00);
@@ -547,10 +560,23 @@ export class Keyboard {
         s.setChar(a, 0x00);
         break;
       }
-      s.setChar(a, s.cellAt(next).ebcdic);
+      this.moveCell(next, a);
       a = next;
     }
     s.setMDT(f.attrAddr);
+  }
+
+  /**
+   * Copy one cell's character to another, GE mark included: `do_delete` shifts
+   * whole `struct ea` entries with `ctlr_bcopy` (kybd.c:2230-2236), `cs` and all.
+   * It passes `move_ea` = 0, but `ctlr_bcopy` ignores that and `memmove`s the
+   * whole struct (ctlr.c:2942-2945, `XXX: What about move_ea?` :2957).
+   * The null it then writes at the end takes no mark (`ctlr_add(..., EBC_null, 0)`,
+   * kybd.c:2241), which is the plain `setChar(end, 0x00)` its callers write.
+   */
+  private moveCell(from: number, to: number): void {
+    const c = this.screen.cellAt(from);
+    this.screen.setChar(to, c.ebcdic, c.ge === true);
   }
 
   reset(): void {
