@@ -981,7 +981,7 @@ content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-
   photographed after the switch and hash-equal to Task 12's golden of that font drawn from
   startup (`synthetic-ispf-font-3270gt16`, `synthetic-ispf-font-3270-20`,
   `synthetic-apl-font-3270gt24`): the tint cache and the fresh frame both followed the switch.
-  Result: `4/4` on `dist/` and on the bundle.
+  Result: `4/4` on `dist/` and on the bundle; `5/5` since the refusal case below was added.
 - **APL after a switch, through Graphic Escape cells.** The APL trace writes alpha, rho, iota,
   omega, epsilon and quad behind `GE` orders inside a GE box (row 4, addresses 243-248; CG 314
   313 285 464 284 312). `3270gt24` has none of those six codes, so they are the bake's stretched
@@ -1010,6 +1010,44 @@ content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-
   - Task 10b's page-1 draw deleted (`glyphFor`'s GE branch): `3/4`; only the APL case fails,
     `pixels differ from synthetic-apl-font-3270gt24: golden ff35aa5591c1c9dc, actual 8fba0399f58e4f00; ...`, with
     its transcript and its `shot: ... 1120x600` matching.
+  (These five controls were run with the four cases above; the fifth case came later.)
+- **Spec item 10's refusal rule, a fifth case, added after the final review (2026-12-01).** Keys
+  `menu:font:3270-20`, `menu:view-snap`, `menu:about`, `menu:save-options`, `menu:view-bigger`,
+  `menu:font:3270gt16`, `menu:view-snap`, on `synthetic-ispf-like.trace`. Save Changed Options'
+  notice goes through `fail` like any error, so it is the message; it is written to the launch's
+  throwaway userData. The compared transcript (`view:`, `view-refused:`, `keys:` and `prefs:` lines):
+
+  ```
+  view: font=3270-20 scale=1 content=800x500
+  keys: clicked menu font:3270-20 checked=true
+  view: font=3270-20 scale=1 content=800x500
+  keys: clicked menu view-snap
+  keys: clicked menu about
+  prefs: saved 3 settings to /tmp/tn3270-font-ladder-oupxYr/preferences.json
+  keys: clicked menu save-options
+  view-refused: a message is shown
+  keys: clicked menu view-bigger
+  view-refused: a message is shown
+  keys: clicked menu font:3270gt16 checked=false (font:3270-20 checked)
+  view-refused: a message is shown
+  keys: clicked menu view-snap
+  ```
+
+  The keys seam now names the checked radio beside a radio left unchecked, so the last Font line
+  says the check went back to the font still drawn. The case also reads About's `  Font:` line
+  (`..., 3270-20 (built in)`) from the About window's DOM and `preferences.json`'s `efont`
+  (`3270-20`) before the userData is removed. Controls, each a mutation of `main.ts`, built, run on
+  `dist/` and restored: `applyView`'s `if (messageUp)` branch deleted, `4/5`, only this case,
+  `line 8 of 14: wanted "view-refused: a message is shown", got "view: font=3270gt24 scale=1 content=1120x600"`;
+  Save given `args.efont ?? DEFAULT_FONT` for `chosenFont`, `4/5`, `preferences.json has
+  efont=undefined, wanted "3270-20"`; About given `args.efont ?? DEFAULT_FONT`, `4/5`, `no stdout
+  line matches /^ {2}Font: .+, 3270-20 \(built in\)$/m`; Snap given `DEFAULT_FONT` for the font
+  drawn, `4/5`, `line 3 of 14: wanted "view: font=3270-20 scale=1 content=800x500", got "view:
+  font=3270 scale=1 content=720x350"`. **Not driven:** a resize by hand while the message is up.
+  The renderer now repaints the message, re-wrapped, on a resize (it used to paint the screen over
+  it and leave `errored` set), but the keys seam has no resize step and `TN3270_GUI_SIZE` applies
+  only with `TN3270_GUI_URL`. Owed on a desktop: put a message up (Save Changed Options), drag the
+  window, and see the message stay.
 - **Owed, not witnessed** (a real desktop, Linux and macOS, by the user):
   - the View → Font submenu drawn, with exactly one radio checked after each choice (Electron 44's
     `checked=false` rule; `menu.test.ts` covers the template, and no desktop has seen it);

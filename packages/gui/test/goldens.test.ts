@@ -83,7 +83,7 @@ describe('pngShape (smoke-lib decodePng, counted)', () => {
     expect(() => pngShape(gif)).toThrow('is not a PNG (no IHDR)');
   });
 
-  it('reads real Chromium captures: the two committed goldens, colours pinned', () => {
+  it('reads real Chromium captures: the two default-font ISPF goldens, colours pinned', () => {
     // MEASURED 2026-12-01 with decodePng: 5 and 3 colours. Pinned EXACTLY, because a bound (>= 2)
     // passes a decoder that mis-unfilters real rows: with Paeth predicting 0 these read 9 and 5,
     // with Up predicting 0 they read 14 and 15.

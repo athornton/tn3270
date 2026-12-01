@@ -11,13 +11,13 @@
  *  - the renderer keeping the OLD font's tinted glyphs after a switch (`tints.reset()` gone from
  *    `onAtlas`): old glyphs in new cells. Every shot case fails on it.
  *  - main sending no fresh frame after the new atlas (`send()` gone from `switchFont`): the window
- *    and the drawing stay in the old cell size. Every case fails on it.
+ *    and the drawing stay in the old cell size. Each of the first four cases fails on it.
  * Both were run as controls when this harness was written (see docs/live-testing.md, B3's
  * font-ladder entry, written by Task 14).
  *
  * ## APL AFTER A SWITCH
  *
- * The last case replays `synthetic-apl-glyphs.trace` (APL behind Graphic Escapes) and switches to
+ * The fourth case replays `synthetic-apl-glyphs.trace` (APL behind Graphic Escapes) and switches to
  * 3270gt24, which has no APL: its alpha, rho and the rest are the bake's stretched fill from 3270,
  * and a GE cell reaches them only by drawing at page 1 (`drawlist.ts` `glyphFor`, B3 Task 10b;
  * x3270/screen.c:1442-1446). The shot must equal shot.mjs's `synthetic-apl-font-3270gt24`, so the
@@ -32,7 +32,8 @@
  * Before the save it checks what only Electron shows: Snap keeps the font View -> Font chose,
  * About's Font line names it, and preferences.json gets it as `efont`. Controls, run when the case
  * was written (2026-12-01): `applyView`'s `if (messageUp)` branch deleted, Save given `args.efont`
- * for `chosenFont`, and About given the startup font each fail this case and only this case. A
+ * for `chosenFont`, About given the startup font, and Snap given `3270` for the font drawn each fail
+ * this case and only this case. A
  * resize by hand while the message is up is NOT driven: the keys seam has no resize step.
  *
  * ## WHY ITS OWN XVFB

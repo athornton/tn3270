@@ -9,7 +9,7 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 
 **2026-12-01, LATEST: 15b B3, OTHER FONTS, BUILT** on branch `other-fonts` (not merged). Spec
 `docs/superpowers/specs/2026-11-30-other-fonts-design.md`, whose *Amendment 2026-12-01* wins where it
-disagrees with the body; plan `docs/superpowers/plans/2026-12-01-other-fonts.md`. 4511 tests (180
+disagrees with the body; plan `docs/superpowers/plans/2026-12-01-other-fonts.md`. 4512 tests (180
 files), build and typecheck clean; parity gate stays **97** (`emulator-font` missing -> partial,
 and partial blocks; `window-size-and-font-scale`'s gap shrank to the fixed size and Snap's menu).
 - **What changed:** canvas vendors x3270's six other BDFs byte for byte, and
@@ -34,8 +34,10 @@ and partial blocks; `window-size-and-font-scale`'s gap shrank to the fixed size 
   514 (the stipple) for a missing page-1 code. A DECLARED difference: a GE null draws blank, where
   x3270 draws the stipple. Not done: SA/SFE character set `F1` (still dropped), typing or pasting
   GE (`apl-mode`, still missing; its row text now says what works).
-- **Witness:** `font-ladder.mjs` (new, in CI's harness loop) 4/4, its last case APL in `3270gt24`
-  after a switch, through GE cells; `shot.mjs` 12/12 on dist and app (seven fonts, two schemes,
+- **Witness:** `font-ladder.mjs` (new, in CI's harness loop) 5/5: its fourth case APL in `3270gt24`
+  after a switch, through GE cells, and its fifth (added after the final review) spec item 10's
+  refusal rule with Save Changed Options' notice up, plus Snap keeping the chosen font, About naming
+  it and Save writing it as `efont`; `shot.mjs` 12/12 on dist and app (seven fonts, two schemes,
   APL in `3270`, `3270gt16` and `3270gt24`, the APL goldens also checked cell by cell against the
   BDFs); `browser-shot.mjs` 2/2 (the second with `-efont 3270-20`). `docs/live-testing.md`, *Other fonts: Bigger, Smaller and View → Font,
   under Xvfb with a replayed trace — 2026-12-01* and *Other fonts: the per-font goldens on the
@@ -46,9 +48,15 @@ and partial blocks; `window-size-and-font-scale`'s gap shrank to the fixed size 
   1280x1024 server (Task 13, as the plan's file table gives it; spec Amendment item 7 had
   expected a larger shared screen instead). `shot.mjs`'s
   1500-byte blank floor became "fewer than 2 colours", and each run gets a fresh profile, because
-  a saved `{"scheme":"green"}` had reached the default golden. `viewScale.ts`'s `maxScale` and
-  `stepScale` are still exported and tested, but `main.ts` no longer calls them. Delete them, or
-  keep them for a reason, in review.
+  a saved `{"scheme":"green"}` had reached the default golden. `viewScale.ts`'s `stepScale` is
+  still exported and tested, but nothing outside its test calls it since Bigger and Smaller walk the
+  font ladder: delete it, or keep it for a reason, in review. `maxScale` is NOT dead: `targetScale`,
+  which `main.ts`'s `fit()` calls on every frame and View command, clamps a chosen `-scale` with it.
+- **Fixed after the final review:** the renderer's `resize` listener painted the screen over an
+  error message and left `errored` set (the bug the planning entry below lists), so main's
+  `messageUp` refused every View command with no message left on screen. A resize now repaints the
+  message, re-wrapped to the new size, while one is up (`canvas/src/renderer.ts`, `messageText`).
+  Not driven by a harness: the keys seam has no window-resize step.
 - **Owed before merge (the user, on a desktop and on macOS):** View → Font drawn with one radio
   checked; `Ctrl-=`/`Ctrl--` across a font boundary; Retina sharpness in every font; APL by eye in
   all seven; a switch during a live VM/370 or TK5 session; the gateway's `-efont` in a real browser;

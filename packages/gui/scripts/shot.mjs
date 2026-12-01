@@ -68,9 +68,10 @@ console.log(`entry: ${guiMainLabel()}`);
  * `--no-sandbox --disable-gpu` are Electron's: there is no GL on this box, and without
  * --disable-gpu a hidden window HANGS rather than failing.
  */
-// A 3279, COLOR, model: both goldens are color drawings. Since 15b B2 Part 1 (2026-11-25) a 3278
-// model draws mono, as x3270's does, and with 3278-2-E here both goldens failed from that day on --
-// in CI too, where nobody read the run. With 3279-2-E they match byte for byte: nothing drawn changed.
+// A 3279, COLOR, model: every golden is a color drawing. Since 15b B2 Part 1 (2026-11-25) a 3278
+// model draws mono, as x3270's does, and with 3278-2-E here the two goldens of that day both failed
+// from then on -- in CI too, where nobody read the run. With 3279-2-E they matched byte for byte:
+// nothing drawn changed. The other ten (B3's fonts and APL) were taken with this argv.
 const ARGV = ['--no-sandbox', '--disable-gpu', '-insecure', '-model', '3279-2-E'];
 
 const update = process.argv.includes('--update');

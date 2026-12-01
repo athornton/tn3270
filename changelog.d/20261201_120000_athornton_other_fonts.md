@@ -22,6 +22,10 @@
   their Unicode characters (`⍺`, `┌`, `─`), and a byte with no Unicode equivalent is a space.
 - Read Buffer and Read Modified send a Graphic Escape character back behind its `GE` order, so the
   host reads the character it wrote, not a different one.
+- Resizing the GUI or browser window while an error message is shown keeps the message up,
+  re-wrapped to the new size, instead of drawing the old screen over it. In the GUI the View size
+  commands are refused while a message is shown, so before this a resize could leave them doing
+  nothing with no message left to say why.
 
 ### Other changes
 
