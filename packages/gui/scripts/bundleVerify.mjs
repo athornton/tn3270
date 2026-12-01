@@ -138,7 +138,13 @@ export function bundleStaleness(packagesRoot) {
   if (distProblem !== undefined) return distProblem;
   const bundledAt = statSync(marker).mtimeMs;
   for (const pkg of BUNDLE_PACKAGES) {
-    if (newest(join(packagesRoot, pkg, 'dist'), '.js', '.cjs') > bundledAt) {
+    // `.bin` and `.txt` too: a rebake (a BDF changed) moves canvas's atlases and the copied font
+    // licence without touching one `.js`, and `app/` holds copies of both. The bake rewrites all
+    // fourteen atlases and the licence on EVERY `npm run build`, so after any build an app-mode
+    // run (TN3270_GUI_MAIN=app) or `pack:npm` refuses until `npm run bundle:gui`. Before B3 a no-op
+    // rebuild left the bundle fresh. Do not make the bake skip unchanged writes to avoid this: the
+    // stamp would then freeze, and a touched-but-unchanged BDF would read as stale forever.
+    if (newest(join(packagesRoot, pkg, 'dist'), '.js', '.cjs', '.bin', '.txt') > bundledAt) {
       return { why: `packages/${pkg}/dist is NEWER than app/BUNDLED, so the bundle is stale`, forceHint: '' };
     }
   }
