@@ -362,7 +362,8 @@ describe('package.yml release wiring', () => {
   it('the GUI harness loop runs every harness in packages/gui/scripts (a new one cannot be left out)', () => {
     // Harnesses are the .mjs scripts there that launch the app, minus the build tools. seam-errors
     // was added on 2026-11-12 with the replay-hang fix and was not in the loop until this test.
-    const NOT_HARNESSES = new Set(['bundle', 'bundleVerify', 'render-icon', 'xvfb']);
+    // goldens: the shot harnesses' case list and PNG-shape wrapper (Task 12 of B3), imported, never run.
+    const NOT_HARNESSES = new Set(['bundle', 'bundleVerify', 'goldens', 'render-icon', 'xvfb']);
     const dir = fileURLToPath(new URL('../../gui/scripts/', import.meta.url));
     const harnesses = readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).filter((n) => !NOT_HARNESSES.has(n)).sort();
     const loop = /for h in ([a-z -]+); do/.exec(jobBlock('package'));
