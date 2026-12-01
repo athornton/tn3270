@@ -5,7 +5,21 @@ then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: 15b's host list, B3, or the deferred list (15b C merged)
+## START HERE — LATEST FIRST; NEXT: build B3 (other fonts) from its plan
+
+**2026-12-01, LATEST: B3 OTHER FONTS IS PLANNED, NOT STARTED.** Spec
+`docs/superpowers/specs/2026-11-30-other-fonts-design.md` (with Amendment items 1-11, which win),
+plan `docs/superpowers/plans/2026-12-01-other-fonts.md` (Tasks 1-10, 10b, 11-14). x3270's seven
+bitmap fonts as a size ladder behind View's Bigger/Smaller plus View → Font and `-efont` (GUI and
+web gateway); APL borrowed from `3270` at bake time. **Scope grew while planning, with the user:
+Task 10b draws Graphic Escape characters at page 1 as x3270 does** -- today core stores a GE byte
+as ordinary data and every front end draws the unrelated page-0 glyph (`stream/execute.ts:504`).
+Found while planning, NOT fixed by B3: a paste warning is erased at once by the next frame
+(`gui/src/main.ts:2071`); a manual resize repaints over an error message without clearing
+`errored` (`canvas/src/renderer.ts:800`); SA/SFE character set F1 (APL) is dropped. No real host
+screen with GE is known (0 GE orders in the four committed traces); the user is looking for one.
+NEXT: execute the plan (subagent-driven recommended), on a branch from `origin/main`.
+
 
 **2026-11-30, LATEST: CI ON `main` GREEN AGAIN (run 46482751657 on `bdd1257`, all six jobs), after
 being red from the 15b A merge `2d71193` (2026-11-24) on, unread.** Four causes, fixed in `5ebaf6d`,
