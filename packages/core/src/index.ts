@@ -5,6 +5,7 @@ export * from './devname.js';
 export * from './newenviron.js';
 export * from './address.js';
 export * from './codepage.js';
+export * from './apl.js';
 export * from './palette.js';
 export * from './render.js';
 export * from './trace.js';

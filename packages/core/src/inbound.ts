@@ -92,8 +92,11 @@ function modifiedData(screen: Screen, all: boolean): number[] {
   // first formatted panel is silently dropped and LOGON never reaches CP.
   if (!screen.isFormatted()) {
     for (let a = 0; a < screen.size; a++) {
-      const ebcdic = screen.cellAt(a).ebcdic;
-      if (ebcdic !== 0x00) out.push(ebcdic);
+      const cell = screen.cellAt(a);
+      // A GE character goes back behind its GE order, or the host reads a
+      // different character from the one it wrote: x3270's
+      // `if (ea_buf[baddr].cs & CS_GE) { *obptr++ = ORDER_GE; }` (ctlr.c:921-924).
+      if (cell.ebcdic !== 0x00) out.push(...(cell.ge === true ? [Order.GE] : []), cell.ebcdic);
     }
     return out;
   }
@@ -104,14 +107,19 @@ function modifiedData(screen: Screen, all: boolean): number[] {
     const data: number[] = [];
     let a = field.start;
     for (let n = 0; n < field.length; n++) {
-      const ebcdic = screen.cellAt(a).ebcdic;
+      const cell = screen.cellAt(a);
+      const ebcdic = cell.ebcdic;
       // NO NULL IS TRANSMITTED, embedded or trailing: "A major feature of the read modified
       // operation is null suppression. Only non-null character data ... [is] transmitted"
       // (GA23-0059, ~/3270/ref/pages.txt:2174-2177), and x3270 sends a cell only
       // `if (send_data && ea_buf[baddr].ec)` (Common/ctlr.c:831). Until 2026-11-19 this kept
       // embedded NULs, a rule from the stage-1 plan that TK5's TSO logon showed on the wire as
       // 57 `00` bytes between a field's start and the typed text.
-      if (ebcdic !== 0x00) data.push(ebcdic);
+      //
+      // A GE character goes back behind its GE order (ctlr.c:844-849, the
+      // `(cs & CS_GE)` arm; the other two arms need a character-set attribute,
+      // which this codebase drops). A GE NULL is suppressed like any null.
+      if (ebcdic !== 0x00) data.push(...(cell.ge === true ? [Order.GE] : []), ebcdic);
       a = screen.inc(a);
     }
 
@@ -154,7 +162,12 @@ export function encodeAttribute(attr: number): number {
 /**
  * Read Buffer: the entire buffer, with each field attribute rendered as an SF
  * order followed by the attribute value, and every other position as its
- * character byte.
+ * character byte -- behind a GE order when the cell is a GE character.
+ *
+ * Every GE cell gets its GE, a GE null included: Read Buffer sends nulls, and
+ * x3270 tests the mark, not the byte (`if (ea_buf[baddr].cs & CS_GE)`,
+ * Common/ctlr.c:1067-1072, reached in field reply mode because `insert_sa`
+ * returns at once outside character mode, :715-717).
  */
 export function buildReadBuffer(screen: Screen, aid: number): Uint8Array {
   const out: number[] = [aid, ...encodeAddress(screen.cursor, screen.size)];
@@ -163,7 +176,9 @@ export function buildReadBuffer(screen: Screen, aid: number): Uint8Array {
     if (attr !== null) {
       out.push(Order.SF, encodeAttribute(attr));
     } else {
-      out.push(screen.cellAt(a).ebcdic);
+      const cell = screen.cellAt(a);
+      if (cell.ge === true) out.push(Order.GE);
+      out.push(cell.ebcdic);
     }
   }
   return Uint8Array.from(out);
