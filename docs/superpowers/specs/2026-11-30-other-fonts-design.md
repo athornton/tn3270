@@ -161,3 +161,38 @@ scale, web gateway, harnesses). Where the design above is wrong, this section wi
    screen; nothing scripts the View menu today, so the ladder harness is new; the staleness check
    ignores BDFs and the bake script, so it is extended.
 8. **About** names the font in a hard-coded string; it shows the font in use.
+9. **GE characters are drawn at page 1, as x3270 does** (the user, 2026-12-01, chosen over
+   narrowing B3 and leaving GE for later). Found while planning: core stores a Graphic Escape
+   character as an ordinary byte (`stream/execute.ts:504-513`, and `ra`'s GE flag is ignored at
+   :515-522), `Cell` has no GE mark, and the canvas maps every cell through page 0
+   (`drawlist.ts:150`), so any APL or GE character a host sends draws as the unrelated page-0
+   glyph with the same byte, and the APL fill above could never be seen. x3270 draws GE byte `e` at
+   CG `0x100 | ebc2cg0[e]` (`x3270/screen.c:1442-1446`). So: core marks GE cells (set by `ge` and
+   by `ra` with GE; cleared wherever x3270 clears its GE character set on a cell), the snapshot
+   carries the mark, and the draw list maps a GE cell to page 1. Copy text for a GE cell follows
+   x3270's cut path. The TUI keeps drawing GE cells as today unless x3270's behaviour makes that
+   wrong; the task states which.
+10. **Decided with the user, 2026-12-01, while planning:**
+    - **A GE null (`0x00`) draws blank**, a declared deviation: x3270 draws its default stipple
+      there, so an Erase EOF over an APL field leaves a row of stipples.
+    - **While an error message is on screen, all five View size commands are refused** (Bigger,
+      Smaller, Fit, Snap, Font): even a same-font resize repaints over the message. The items stay
+      enabled; the refusal keeps the message visible.
+    - **No real host screen with GE is known yet** (0 GE and 0 RA-with-GE orders in the four
+      committed traces); the synthetic trace is the witness until the user finds one.
+11. **Corrections found while writing the plan (2026-12-01):**
+    - **What x3270 does with APL in the six fonts** (this spec's first section was wrong):
+      `apl_to_ldisplay` is only for fonts with no codes above 255. x3270 sets `extended_3270font`
+      for any font with codes above 255 (`x3270/screen.c:5283`), which all six have, so it draws GE
+      at page 1 in every one of them, and the APL glyphs they lack show as the X server's default
+      character (a stipple). Decision 2 (borrow from `3270`) is therefore a deliberate improvement
+      on x3270, not a different fallback. A GE byte with no page-1 glyph in ANY font (113 of 256)
+      draws the font's DEFAULT_CHAR, 514, as x3270 shows, not the solid box.
+    - **Copy text for a GE cell** is x3270's `apl2uc` with the underscored alphabet folded, except
+      that a byte with no translation copies as a space, as s3270 and c3270 do, not as x3270's
+      private-use `UPRIV_GE_00 + byte`, which only x3270's paste reads back.
+    - **The larger Xvfb screen of item 7 is withdrawn:** a 1440×800 window is captured whole on
+      the 1280×1024 screen (measured at `37b3d22`), and a screen 1920 or more wide would move Fit
+      for the existing goldens.
+    - **Out of scope, its own parity row later:** an SA or SFE character-set attribute of F1 (APL),
+      which x3270 also draws from page 1 (`ctlr.c:1863`, `:1926`); we drop that attribute today.
