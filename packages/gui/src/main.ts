@@ -1750,23 +1750,30 @@ async function startSession(
     session.on(ev, refreshOptionsMenu);
   }
   /**
-   * THE VIEW MENU (B2 Part 2b), read off the window: `current` is what the renderer draws at in
-   * this content size, so a resize by hand moves it. Before the first frame there is no list, and
-   * Bigger and Smaller are both disabled.
+   * THE WINDOW'S SCALE AND BIGGER'S BOUND, read off the window: `current` is what the renderer
+   * draws at in this content size, so a resize by hand moves it. Before the first frame there is
+   * no list, and both are 1, so Bigger and Smaller are both disabled.
+   *
+   * A BRIDGE, B3 TASK 8 -> TASK 9. `ViewMenu` now takes the ladder's `canBigger`/`canSmaller`, and
+   * this keeps the one-font, whole-scale behaviour until Task 9 replaces it with `fontLadder.ts`.
    */
-  const viewMenu = (): ViewMenu => {
-    if (lastList === undefined) return { current: 1, max: 1, appearance };
+  const scaleNow = (): { current: number; max: number } => {
+    if (lastList === undefined) return { current: 1, max: 1 };
     const [w, h] = win.getContentSize();
     return {
       current: currentScale(lastList, { width: w!, height: h! }),
       max: maxScale(lastList, screen.getPrimaryDisplay().workAreaSize),
-      appearance,
     };
   };
+  /** THE VIEW MENU (B2 Part 2b): Bigger below `max`, Smaller above 1, and the one font drawn. */
+  const viewMenu = (): ViewMenu => {
+    const { current, max } = scaleNow();
+    return { canBigger: current < max, canSmaller: current > 1, font: DEFAULT_FONT, appearance };
+  };
   /** A View scale command: pick the scale from the window as it is now, then resize to it. */
-  const rescale = (pick: (v: ViewMenu) => number | undefined): void => {
+  const rescale = (pick: (v: { current: number; max: number }) => number | undefined): void => {
     if (lastList === undefined || win.isDestroyed()) return;
-    chosenScale = pick(viewMenu());
+    chosenScale = pick(scaleNow());
     fit(lastList, true);
   };
   win.on('resize', () => { refreshViewMenu(); });

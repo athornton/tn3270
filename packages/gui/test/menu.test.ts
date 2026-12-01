@@ -6,7 +6,7 @@ import type { GeometryChoice } from '@tn3270/frontend';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
   type FileMenu,
-  type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate,
+  type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate, type ViewMenu,
 } from '../src/menu.js';
 import { SCHEME_NAMES } from '@tn3270/frontend';
 
@@ -422,6 +422,21 @@ describe('applyChoiceStates', () => {
     ], (id) => (id === 'a' ? a : id === 'b' ? b : null));
     expect([a.enabled, b.enabled]).toEqual([false, false]);
   });
+
+  it('leaves exactly the current font and Appearance checked, on View radios where false means select', () => {
+    // B3: View -> Font is a SECOND radio group in the View menu, refreshed by id like Appearance.
+    // The ids are written out, not derived from FONT_NAMES, so a renamed or reordered id fails here.
+    const fontIds = ['font:3270', 'font:3270gt8', 'font:3270-12', 'font:3270gt16', 'font:3270-20',
+      'font:3270gt24', 'font:3270gt32'];
+    const items = electronLikeRadios([fontIds, ['appearance-system', 'appearance-light', 'appearance-dark']]);
+    items.get('font:3270gt32')!.checked = true;    // what a click on 32-point Font leaves behind
+    items.get('appearance-dark')!.checked = true;
+    applyChoiceStates(
+      viewMenuStates({ canBigger: true, canSmaller: true, font: '3270-12', appearance: 'light' }),
+      (id) => items.get(id) ?? null);
+    expect([...items].filter(([, i]) => i.checked).map(([id]) => id))
+      .toEqual(['font:3270-12', 'appearance-light']);
+  });
 });
 
 describe('About TN3270', () => {
@@ -568,25 +583,42 @@ describe('optionsMenuStates', () => {
   });
 });
 
-/** B2 Part 2b: the View menu's scale items and Appearance, present only with a `ViewMenu`. */
-describe('the View menu scale and Appearance items', () => {
+/**
+ * B2 Part 2b: the View menu's scale items and Appearance, present only with a `ViewMenu`.
+ * B3: the ladder's two answers drive Bigger and Smaller, and View -> Font sits after Snap Window.
+ */
+describe('the View menu scale, Font and Appearance items', () => {
   type Item = {
     label?: string; id?: string; type?: string; accelerator?: string; checked?: boolean;
     enabled?: boolean; click?: () => void; submenu?: Item[];
   };
-  const view = (current: number, max: number, appearance: 'system' | 'light' | 'dark' = 'system') =>
-    ({ current, max, appearance });
+  const view = (o: Partial<ViewMenu> = {}): ViewMenu =>
+    ({ canBigger: true, canSmaller: true, font: '3270', appearance: 'system', ...o });
   const viewItems = (t: readonly MenuItemTemplate[]) => (t.find((m) => m.label === 'View')!.submenu as Item[]);
 
-  it('lays out Keypad, Keyboard, the four scale items, then Appearance', () => {
-    const items = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined, view(2, 3)));
+  it('lays out Keypad, Keyboard, the four scale items, Font, then Appearance', () => {
+    const items = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined, view()));
     expect(items.map((i) => i.type === 'separator' ? '-' : i.label)).toEqual(
-      ['Keypad', 'Keyboard', '-', 'Bigger', 'Smaller', 'Fit Window', 'Snap Window', '-', 'Appearance']);
+      ['Keypad', 'Keyboard', '-', 'Bigger', 'Smaller', 'Fit Window', 'Snap Window', 'Font', '-', 'Appearance']);
     expect(items.slice(3, 7).map((i) => [i.id, i.accelerator])).toEqual([
       ['view-bigger', 'Ctrl+='], ['view-smaller', 'Ctrl+-'], ['view-fit', 'Ctrl+0'], ['view-snap', undefined]]);
-    expect(items[8]!.submenu!.map((i) => [i.label, i.id, i.type])).toEqual([
+    expect(items[9]!.submenu!.map((i) => [i.label, i.id, i.type])).toEqual([
       ['System', 'appearance-system', 'radio'], ['Light', 'appearance-light', 'radio'],
       ['Dark', 'appearance-dark', 'radio']]);
+  });
+
+  it('View -> Font: x3270\'s seven fonts, its labels and its order (fb-x3270:151-158), one radio group', () => {
+    const items = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined, view()));
+    expect(items[7]!.label).toBe('Font');
+    expect(items[7]!.submenu!.map((i) => [i.label, i.id, i.type, i.accelerator])).toEqual([
+      ['3270 Font (14 point)', 'font:3270', 'radio', undefined],
+      ['8-point Font', 'font:3270gt8', 'radio', undefined],
+      ['12-point Font', 'font:3270-12', 'radio', undefined],
+      ['16-point Font', 'font:3270gt16', 'radio', undefined],
+      ['20-point Font', 'font:3270-20', 'radio', undefined],
+      ['24-point Font', 'font:3270gt24', 'radio', undefined],
+      ['32-point Font', 'font:3270gt32', 'radio', undefined],
+    ]);
   });
 
   it('without a ViewMenu, View is exactly Keypad and Keyboard, as before', () => {
@@ -602,26 +634,48 @@ describe('the View menu scale and Appearance items', () => {
           if (i.submenu !== undefined) walk(i.submenu);
         }
       };
-      walk(buildMenuTemplate(platform, undefined, undefined, undefined, view(1, 3)) as Item[]);
+      walk(buildMenuTemplate(platform, undefined, undefined, undefined, view()) as Item[]);
       expect(accels.length, platform).toBeGreaterThanOrEqual(3);
       expect(new Set(accels).size, `${platform}: ${accels.join(' ')}`).toBe(accels.length);
     }
   });
 
-  it('Bigger stops at max, Smaller at 1; Fit and Snap are always enabled', () => {
-    const en = (c: number, m: number) =>
-      Object.fromEntries(viewMenuStates(view(c, m)).map((s) => [s.id, s.enabled]));
-    expect(en(1, 3)).toMatchObject({ 'view-bigger': true, 'view-smaller': false, 'view-fit': true, 'view-snap': true });
-    expect(en(2, 3)).toMatchObject({ 'view-bigger': true, 'view-smaller': true });
-    expect(en(3, 3)).toMatchObject({ 'view-bigger': false, 'view-smaller': true });
-    expect(en(1, 1)).toMatchObject({ 'view-bigger': false, 'view-smaller': false });
+  it('Bigger and Smaller follow canBigger and canSmaller; Fit and Snap are always enabled', () => {
+    const en = (canBigger: boolean, canSmaller: boolean) =>
+      Object.fromEntries(viewMenuStates(view({ canBigger, canSmaller })).map((s) => [s.id, s.enabled]));
+    // The two ASYMMETRIC rows are the ones a swapped wiring fails; the symmetric rows catch a constant.
+    expect(en(true, false)).toMatchObject({ 'view-bigger': true, 'view-smaller': false, 'view-fit': true, 'view-snap': true });
+    expect(en(false, true)).toMatchObject({ 'view-bigger': false, 'view-smaller': true, 'view-fit': true, 'view-snap': true });
+    expect(en(true, true)).toMatchObject({ 'view-bigger': true, 'view-smaller': true });
+    expect(en(false, false)).toMatchObject({ 'view-bigger': false, 'view-smaller': false, 'view-fit': true, 'view-snap': true });
+    // And the template agrees (it reads the same states).
+    const items = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined,
+      view({ canBigger: false, canSmaller: true })));
+    expect(items.slice(3, 7).map((i) => i.enabled)).toEqual([false, true, true, true]);
+  });
+
+  it('checks exactly the current font, keeps every font enabled, and the template agrees', () => {
+    const cases = [
+      ['3270', true, true, 'font:3270'],
+      ['3270gt16', false, false, 'font:3270gt16'],
+      ['3270gt32', false, true, 'font:3270gt32'],
+    ] as const;
+    for (const [font, canBigger, canSmaller, id] of cases) {
+      const fonts = viewMenuStates(view({ font, canBigger, canSmaller })).filter((s) => s.id.startsWith('font:'));
+      expect(fonts.length, font).toBe(7);
+      expect(fonts.filter((s) => s.checked === true).map((s) => s.id), font).toEqual([id]);
+      expect(fonts.every((s) => s.enabled), font).toBe(true);
+      const sub = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined,
+        view({ font, canBigger, canSmaller })))[7]!.submenu!;
+      expect(sub.filter((i) => i.checked === true).map((i) => i.id), font).toEqual([id]);
+    }
   });
 
   it('checks exactly the current Appearance, and the template agrees', () => {
     for (const a of ['system', 'light', 'dark'] as const) {
-      const checked = viewMenuStates(view(1, 2, a)).filter((s) => s.checked === true).map((s) => s.id);
-      expect(checked).toEqual([`appearance-${a}`]);
-      const sub = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined, view(1, 2, a)))[8]!.submenu!;
+      const checked = viewMenuStates(view({ appearance: a })).filter((s) => s.checked === true).map((s) => s.id);
+      expect(checked).toEqual(['font:3270', `appearance-${a}`]);
+      const sub = viewItems(buildMenuTemplate('linux', undefined, undefined, undefined, view({ appearance: a })))[9]!.submenu!;
       expect(sub.filter((i) => i.checked).map((i) => i.id)).toEqual([`appearance-${a}`]);
     }
   });
@@ -632,13 +686,26 @@ describe('the View menu scale and Appearance items', () => {
       onCopy: () => {}, onPaste: () => {}, onKeypad: () => {}, onKeyboard: () => {},
       onBigger: () => calls.push('bigger'), onSmaller: () => calls.push('smaller'),
       onFit: () => calls.push('fit'), onSnap: () => calls.push('snap'),
+      onFont: (f: string) => calls.push(`font:${f}`),
       onAppearance: (a: string) => calls.push(`appearance:${a}`),
     };
-    const items = viewItems(buildMenuTemplate('linux', h, undefined, undefined, view(2, 3)));
+    const items = viewItems(buildMenuTemplate('linux', h, undefined, undefined, view()));
     for (const i of items.slice(3, 7)) i.click!();
-    for (const i of items[8]!.submenu!) i.click!();
+    for (const i of items[7]!.submenu!) i.click!();
+    for (const i of items[9]!.submenu!) i.click!();
     expect(calls).toEqual(['bigger', 'smaller', 'fit', 'snap',
+      'font:3270', 'font:3270gt8', 'font:3270-12', 'font:3270gt16', 'font:3270-20', 'font:3270gt24', 'font:3270gt32',
       'appearance:system', 'appearance:light', 'appearance:dark']);
+  });
+
+  it('omits the Font items\' click with no onFont, as every optional handler does', () => {
+    // exactOptionalPropertyTypes: an absent handler leaves `click` ABSENT, not present-and-undefined.
+    const noop = (): void => {};
+    const items = viewItems(buildMenuTemplate('linux',
+      { onCopy: noop, onPaste: noop, onKeypad: noop, onKeyboard: noop }, undefined, undefined, view()));
+    for (const i of items[7]!.submenu!) {
+      expect(Object.prototype.hasOwnProperty.call(i, 'click'), i.id).toBe(false);
+    }
   });
 });
 
