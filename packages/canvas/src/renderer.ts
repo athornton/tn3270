@@ -197,6 +197,16 @@ let errored = false;
  * message is never painted over by a copy or a click.
  */
 let noticeOnly = false;
+/**
+ * The text `paintMessage` last drew, so a window resize can repaint THE MESSAGE, re-wrapped to the
+ * new size, instead of the screen under it. 2026-12-01 (B3 final review): the `resize` listener
+ * used to `paint(last)` unconditionally, which erased a message while `errored` stayed set -- and
+ * the GUI's main process, which refuses View commands while it believes a message is shown (spec
+ * item 10, `messageUp`), kept refusing them with nothing left on screen to say why. Only read while
+ * `errored` is true, and every path that clears `errored` paints the screen, so a stale value here
+ * is never drawn.
+ */
+let messageText: string | undefined;
 
 /**
  * The tinted atlases, one per colour, for the CURRENT atlas only -- `onAtlas` resets it. See
@@ -233,9 +243,8 @@ function tintOf(color: Rgb): ImageBitmap | undefined {
  * is pure and timer-injected (see `blinker.ts`); here it is wired to the DOM's own `setInterval`
  * (the default) and to a repaint.
  *
- * GATED ON `!errored`, and that is NOT the same gate the `resize` listener below gets away without
- * (`window.addEventListener('resize', () => { if (last !== undefined) paint(last); });`): comparing
- * the tick to resize is what this comment used to do, and it was wrong. `paint(last)` draws the
+ * GATED ON `!errored`, as the `resize` listener below now is too (it repaints the MESSAGE while one
+ * is up, 2026-12-01; before that it painted `last` over it). `paint(last)` draws the
  * SCREEN, which is `last` -- and `onError`/`onCopyFailed` paint their message over the canvas
  * WITHOUT touching `last` (see `errored`'s own docstring above, and `paintMessage`), so a tick that
  * fires while one is up would paint the stale screen right back over it, on a two-per-second clock,
@@ -395,6 +404,7 @@ window.tn3270.onFrame((list) => { errored = false; noticeOnly = false; clearSele
 function paintMessage(message: string): void {
   if (canvas === null || real === null) return;
   errored = true;
+  messageText = message;
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
   real.fillStyle = '#000';
@@ -823,7 +833,15 @@ window.addEventListener('mousemove', (e) => {
   paint(list);
 });
 
-window.addEventListener('resize', () => { if (last !== undefined) paint(last); });
+// A RESIZE REDRAWS WHAT IS SHOWN. While a message is up (`errored`) that is the MESSAGE, re-wrapped
+// to the new size, and `noticeOnly` is left as it was (`paintMessage` does not touch it), so a copy
+// notice stays a notice and a real error stays an error. Painting `last` here instead erased the
+// message with `errored` still set: the click guard stayed up over a visible screen, and the GUI's
+// main kept refusing View commands (`messageUp`) with no message left to explain it. 2026-12-01.
+window.addEventListener('resize', () => {
+  if (errored && messageText !== undefined) paintMessage(messageText);
+  else if (last !== undefined) paint(last);
+});
 
 /**
  * Copy the current selection, or do nothing and say so.

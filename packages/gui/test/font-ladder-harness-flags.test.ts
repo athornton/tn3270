@@ -73,6 +73,15 @@ describe('the font-ladder harness', () => {
     expect(code).toContain('this harness never creates one');
   });
 
+  it('witnesses spec item 10: a message up refuses the View commands, and Save writes the chosen font', () => {
+    expect(code).toContain("'menu:save-options'");
+    expect(code).toContain("'view-refused: a message is shown'");
+    expect(code).toContain("'keys: clicked menu font:3270gt16 checked=false (font:3270-20 checked)'");
+    // The refusal line is in the compared transcript, not only echoed.
+    expect(code).toContain('/^(view|view-refused|keys|prefs): /');
+    expect(code).toContain("prefs: { efont: '3270-20' }");
+  });
+
   it('kills by process group and checks it is empty, never by name', () => {
     expect(code).toMatch(/detached: true/);
     expect(code).toMatch(/process\.kill\(-child\.pid, 'SIGKILL'\)/);
