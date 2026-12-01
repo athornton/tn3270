@@ -3,7 +3,7 @@ import { createServer as createHttp } from 'node:http';
 import { createServer as createHttps } from 'node:https';
 import { createReadStream, readFileSync } from 'node:fs';
 import type { Session } from '@tn3270/core';
-import { readAtlas, drawList, blankColumns, extractText } from '@tn3270/canvas';
+import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@tn3270/canvas';
 import { resolve } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, resolveScheme, resolveTls, startTransfer,
@@ -34,11 +34,16 @@ import { applyPick, geometryChoices } from './geometryChoices.js';
  * startup says so out loud rather than burying it in a doc.
  */
 export function buildServer(args: WebArgs) {
-  const atlas = readAtlas();
+  // `-efont`'s atlas, or the default font's. ONE per gateway: every browser gets this atlas in its
+  // `atlas` message, and `blank`, `cell` and every frame's `drawList` below all derive from it, so
+  // they cannot disagree about the cell size.
+  const atlas = readAtlas(args.efont ?? DEFAULT_FONT);
   const blank = [...blankColumns(atlas.coverage, atlas.geometry)];
   // `resolveScheme` already treats `undefined` as "the default", so no conditional is needed.
   const scheme = resolveScheme(args.scheme);
-  // The atlas cell, which `-oversize auto` divides each browser's viewport by (scale 1).
+  // The atlas cell, which `-oversize auto` divides each browser's viewport by (scale 1). It is
+  // `-efont`'s font's cell, read from the atlas just loaded and never a literal: a 9x14 here
+  // would size a 10x20 gateway's hosts for a font it does not draw.
   const cell = { width: atlas.geometry.cellWidth, height: atlas.geometry.cellHeight };
   const secure = args.tls !== undefined;
   // THE `-oversize <cols>x<rows>` GIVEN AT STARTUP, if that is what was given: the only fixed size

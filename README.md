@@ -1245,10 +1245,11 @@ Its own options are double-dashed (`--listen`, `--bind`, `--auth`, `--token`, `-
 `--max-sessions`, `--allow-origin`, `--tls-cert`, `--tls-key`, `--tls-chain`, and the harness
 flags `--replay` and `--log-actions`); the client options it inherits keep s3270's single dash
 (`-insecure`, `-cafile`, `-noverifycert`, `-verifycert`, `-model`, `-oversize`, `-scheme`,
-`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-mono`,
+`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-efont`, `-mono`,
 `-highlightbold`, `-cursorcolor`, `-visualbell`; the gateway's
-`-codepage` applies to every session it serves). `-oversize auto`
-measures each browser's viewport, separately for each session; see *Oversize*. **`--scheme` is refused as an
+`-codepage` applies to every session it serves, and its `-efont` font is the one every browser
+draws). `-oversize auto`
+measures each browser's viewport, separately for each session, in that font's cell; see *Oversize*. **`--scheme` is refused as an
 unknown flag** — that asymmetry is deliberate, since those flags mean the same thing in every
 front end.
 

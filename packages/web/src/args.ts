@@ -6,6 +6,7 @@ import {
   codePageFlag, defaultSession, resolveHostSpec, takeOversizeFlag, takeTlsFlag, OVERSIZE_USAGE, TLS_USAGE,
   type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
+import { FONT_NAMES, parseFontName, type FontName } from '@tn3270/canvas';
 import { measureViewport } from './viewport.js';
 
 /**
@@ -124,6 +125,17 @@ export interface WebArgs {
    * the `visual` field of the `alarm` server message (`protocol.ts`).
    */
   readonly visualBell?: boolean;
+  /**
+   * `-efont NAME`: the emulator font, one of canvas's `FONT_NAMES` (x3270's `-efont`, the same
+   * spelling the GUI takes). Absent means `DEFAULT_FONT`, `3270`, which is what the gateway drew
+   * before the flag existed.
+   *
+   * ONE FONT FOR THE WHOLE GATEWAY PROCESS, like `-codepage`: `buildServer` reads this atlas once
+   * at startup and sends it to every browser in its `atlas` message, and `-oversize auto` measures
+   * every browser's viewport with this font's cell. The page has no font control; that is the
+   * GUI's View menu only (spec Decision 3).
+   */
+  readonly efont?: FontName;
 }
 
 /** One flag that takes a value, or throw naming the flag rather than the index. */
@@ -156,7 +168,7 @@ function nonNegativeInt(raw: string, flag: string): number {
 export const USAGE = 'usage: tn3270-web [--bind ADDR] [--listen PORT] [--token TOKEN] [--auth on|off] '
   + '[--allow-origin ORIGIN]... [--grace SECONDS] [--max-sessions N] [--tls-cert FILE --tls-key FILE '
   + '[--tls-chain FILE]] [--replay TRACE] [--log-actions] [-model M] [-scheme S] [-bind-image on|off] '
-  + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] '
+  + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-efont NAME] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseWebArgs(argv: readonly string[]): WebArgs {
@@ -187,6 +199,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
   let highlightBold: boolean | undefined;
   let cursorColor: boolean | undefined;
   let visualBell: boolean | undefined;
+  let efont: FontName | undefined;
   const geometry: { oversize?: Oversize } = {};
 
   const args = [...argv];
@@ -251,6 +264,22 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
       case '-codepage':
       case '-charset':
         codePage = codePageFlag(a, args[i + 1], (m) => new UsageError(m)); i += 1; continue;
+      case '-efont': {
+        // The missing-value message names the seven, as `-codepage`'s does (codePageFlag) and the
+        // GUI's `-efont` does, rather than `value()`'s bare "needs a value".
+        const v = args[i + 1];
+        if (v === undefined) throw new UsageError(`-efont needs a value: ${FONT_NAMES.join(', ')}`);
+        i += 1;
+        // parseFontName throws a plain Error naming the seven. Rethrown as a UsageError, so `run()`
+        // prints the message alone and exits 2, as for every other bad flag. A plain Error would
+        // print as `Error: -efont takes ...` (`run()`'s `String(err)`).
+        try {
+          efont = parseFontName(v, a);
+        } catch (err) {
+          throw new UsageError(err instanceof Error ? err.message : String(err));
+        }
+        continue;
+      }
       // Bare, like the GUI's own `-visualbell` -- no `on`/`off` value, unlike the mainframe-client
       // flags just above. See `WebArgs.visualBell` for why this is one flag across every front end.
       case '-visualbell': visualBell = true; continue;
@@ -353,6 +382,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
     ...(cursorColor === undefined ? {} : { cursorColor }),
     ...(oversize === undefined ? {} : { oversize }),
     ...(visualBell === undefined ? {} : { visualBell }),
+    ...(efont === undefined ? {} : { efont }),
   };
 }
 

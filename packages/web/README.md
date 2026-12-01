@@ -104,6 +104,7 @@ with a single dash, exactly as the other front ends do — so `-insecure`, not `
 | `-model NAME` | `IBM-3278-2-E` | screen model, e.g. `3278-4-E` |
 | `-oversize <cols>x<rows>\|auto\|none` | `none` | a screen past the model, advertised as `IBM-DYNAMIC`; needs a `-E` model. **Columns first**, x3270's order: `160x62` is 62 rows by 160 columns. See below |
 | `-scheme NAME` | `default` | color scheme: `default`, `3279`, `x3270`, `green` |
+| `-efont NAME` | `3270` | the font every browser draws, one of x3270's seven: `3270` (9x14), `3270gt8` (5x8), `3270-12` (7x12), `3270gt16` (9x16), `3270-20` (10x20), `3270gt24` (14x24), `3270gt32` (18x32). `-oversize auto` measures in its cell |
 | `-bind-image on\|off` | `on` | request the TN3270E BIND-IMAGE function |
 | `-bind-limit on\|off` | `on` | range-check a BIND's geometry against `-model` (or the oversize) before honoring it |
 | `-ddm on\|off` | `on` | advertise the DDM Query Reply, so a host can choose DFT for a transfer; `off` forces CUT |
@@ -118,7 +119,8 @@ model's own alternate size, or over 16383 cells (the 14-bit address limit).
 
 `-oversize auto` measures **each browser's viewport, per session**, at scale 1, in whole cells,
 less one row for the OIA. The page sends its viewport in CSS pixels in `hello` and again whenever
-the window resizes, and the gateway turns that into cells with the atlas cell. **It is measured at
+the window resizes, and the gateway turns that into cells with the `-efont` font's cell (9x14 by
+default). **It is measured at
 each connect and reconnect only.** Resizing the window mid-session does not change the live
 screen, since the host already has its Query Reply. The new size applies the next time the
 session reconnects (for example, `Enter` on a disconnected session). A reattaching tab's viewport
