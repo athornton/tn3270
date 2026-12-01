@@ -5,6 +5,7 @@ import type { Session } from '../src/session.js';
 // `replayFixture` used to live here. It moved to helpers/ so render.test.ts could
 // share it rather than reimplement trace parsing; see that file's header.
 import { replayFixture, tracesDir, screensDir } from './helpers/trace.js';
+import { resolve } from '../src/render.js';
 
 /** Render a screen the same way tools/make-golden.mjs does. */
 function render(session: Session): string {
@@ -81,5 +82,86 @@ describe('synthetic panel specifics', () => {
     expect(fields.length).toBeGreaterThanOrEqual(3);
     expect(fields.filter((f) => f.protected).length).toBeGreaterThanOrEqual(2);
     expect(fields.filter((f) => !f.protected).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+/**
+ * `synthetic-apl-glyphs.trace` is the ONLY fixture with Graphic Escape orders. These pin what it
+ * puts in the buffer, by hand-worked address, independently of the golden. A golden is generated
+ * from the code, so it alone would accept any rendering. These tests were written from the
+ * fixture's design (Task 11's table) and fail if the trace or the RA-with-GE parse drifts.
+ * `readBuffer` holds the raw EBCDIC byte; the GE MARK (Task 10b's `Cell.ge`) is pinned separately,
+ * and so is the CP310 text a marked cell decodes to (x3270 `apl2uc`, Common/unicode.c:297-330).
+ */
+describe('synthetic APL panel specifics', () => {
+  const hex = (b: number) => b.toString(16).padStart(2, '0');
+  const bytesAt = (addrs: readonly number[]): string[] => {
+    const buf = replayFixture('synthetic-apl-glyphs.trace').screen.readBuffer();
+    return addrs.map((a) => hex(buf[a]!));
+  };
+  const span = (from: number, to: number): number[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  it('puts the box top on row 3: corner, eight RA-filled bars, corner', () => {
+    expect(bytesAt(span(161, 170))).toEqual(['c5', 'a2', 'a2', 'a2', 'a2', 'a2', 'a2', 'a2', 'a2', 'd5']);
+  });
+
+  it('puts alpha rho iota omega epsilon quad between two bars on row 4', () => {
+    expect(bytesAt(span(241, 250))).toEqual(['85', '40', 'b0', 'b3', 'b2', 'b4', 'b1', '90', '40', '85']);
+  });
+
+  it('puts the box bottom on row 5', () => {
+    expect(bytesAt(span(321, 330))).toEqual(['c4', 'a2', 'a2', 'a2', 'a2', 'a2', 'a2', 'a2', 'a2', 'd4']);
+  });
+
+  it('leaves the cells beside the box empty', () => {
+    // An RA that stored 0x08 as its fill would write the real fill at 170 or 330 as a data byte
+    // and push the closing corner to 171 or 331.
+    expect(bytesAt([160, 171, 240, 251, 320, 331])).toEqual(['00', '00', '00', '00', '00', '00']);
+  });
+
+  it('marks exactly the GE cells: the box and the APL row, not the spaces or the plain text', () => {
+    const s = replayFixture('synthetic-apl-glyphs.trace').screen;
+    const ge = (addrs: readonly number[]): boolean[] => addrs.map((a) => s.cellAt(a).ge === true);
+    // Row 3: GE c5, RA-with-GE a2 at 162-169, GE d5. Every cell is marked, the RA fill included
+    // (x3270 ctlr.c:1661-1662 marks each filled cell).
+    expect(ge(span(161, 170))).toEqual([true, true, true, true, true, true, true, true, true, true]);
+    // Row 4: GE 85, plain space, six GE APL bytes, plain space, GE 85.
+    expect(ge(span(241, 250))).toEqual([true, false, true, true, true, true, true, true, false, true]);
+    expect(ge(span(321, 330))).toEqual([true, true, true, true, true, true, true, true, true, true]);
+    // The heading (1-10), the plain row (481-510) and the six empty cells beside the box: 46 cells.
+    const plain = [...span(1, 10), ...span(481, 510), 160, 171, 240, 251, 320, 331];
+    expect(ge(plain)).toEqual(plain.map(() => false));
+  });
+
+  it('decodes the box and the APL row through CP310, in rowText and in resolve()', () => {
+    const session = replayFixture('synthetic-apl-glyphs.trace');
+    const s = session.screen;
+    // apl2uc: c5 U+250C, a2 U+2500, d5 U+2510, 85 U+2502, b0 U+237A, b3 U+2374, b2 U+2373,
+    // b4 U+2375, b1 U+220A, 90 U+2395, c4 U+2514, d4 U+2518. Written as escapes so a look-alike
+    // character typed into this file cannot pass.
+    const top = ' \u250c' + '\u2500'.repeat(8) + '\u2510';
+    const apl = ' \u2502 \u237a\u2374\u2373\u2375\u220a\u2395 \u2502';
+    const bottom = ' \u2514' + '\u2500'.repeat(8) + '\u2518';
+    expect(s.rowText(3)).toBe(top.padEnd(80));
+    expect(s.rowText(4)).toBe(apl.padEnd(80));
+    expect(s.rowText(5)).toBe(bottom.padEnd(80));
+    // resolve() is the TUI's and copy's text (Task 10b); it must agree with rowText on the APL row.
+    const text = resolve(s.snapshot()).slice(240, 251).map((c) => c.text).join('');
+    expect(text).toBe(apl);
+  });
+
+  it('has an intensified heading field and a normal panel field', () => {
+    const fields = replayFixture('synthetic-apl-glyphs.trace').screen.fields();
+    expect(fields.map((f) => [f.attrAddr, f.protected, f.intensified])).toEqual([
+      [0, true, true],
+      [80, true, false],
+    ]);
+  });
+
+  it('draws the heading and the ordinary text unchanged', () => {
+    const s = replayFixture('synthetic-apl-glyphs.trace').screen;
+    expect(s.rowText(1)).toBe(' APL GLYPHS'.padEnd(80));
+    expect(s.rowText(7)).toBe(' PLAIN ABCXYZ abcxyz 0123456789'.padEnd(80));
   });
 });
