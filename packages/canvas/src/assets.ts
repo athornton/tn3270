@@ -104,6 +104,10 @@ export const BROWSER_MODULES: readonly string[] = Object.freeze([
   // serve: its only import is `import type { DrawList }`, which erases. The same guard catches its
   // absence -- `httpstatic.test.ts`'s graph closure, in `web`.
   'blinker.js',
+  // `tintCache.js` joins 2026-12-01 (B3), the renderer's seventh relative import and inside its
+  // graph like the three above: the per-atlas tinted bitmaps `renderer.ts` blits from. Safe to
+  // serve: it imports nothing. The same closure case in `web` catches its absence.
+  'tintCache.js',
 ]);
 
 /**
