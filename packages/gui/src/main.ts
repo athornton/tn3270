@@ -291,6 +291,22 @@ const SEAM = Object.freeze({
  */
 const SEAM_ACTIVE = SEAM.keys !== '' || SEAM.replay !== '' || SEAM.shot !== '';
 
+/**
+ * The id of the checked radio in the same submenu as the item `id`, for the keys seam's readback of a
+ * refused radio click. Undefined when no submenu holds `id` or none of its radios is checked.
+ */
+function checkedRadioBeside(menu: Menu | null, id: string): string | undefined {
+  if (menu === null) return undefined;
+  if (menu.items.some((i) => i.id === id)) {
+    return menu.items.find((i) => i.type === 'radio' && i.checked)?.id;
+  }
+  for (const i of menu.items) {
+    const hit = i.submenu === undefined ? undefined : checkedRadioBeside(i.submenu, id);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 /** The `wait:` prefix on a `TN3270_GUI_KEYS` step. Exported for the test that pins the seam. */
 export const WAIT_PREFIX = 'wait:';
 
@@ -954,8 +970,12 @@ async function startSession(
    * cleared by `send()` with the frame that paints over it, at the moment the renderer's
    * `onFrame` clears its own `errored`. `applyView` refuses every View command while it is set.
    * A font switch would erase the message twice (the renderer's `onAtlas` and the fresh frame
-   * both repaint `last`), and any resize erases it once (the renderer's `resize` listener). Someone
-   * who double-clicked a `.app` has no console, so that message is the only explanation they get.
+   * both repaint `last`). A resize does NOT erase it: the renderer's `resize` listener repaints the
+   * message, re-wrapped, while its `errored` is set (2026-12-01; it used to paint `last` over it and
+   * leave this flag claiming a message nobody could see). So this flag and the window agree until
+   * the next frame. Notices that come through `fail` (Save's `saved N settings`, the model notice)
+   * set it too, and that is the rule: while one is visible, View is refused so it stays visible.
+   * Someone who double-clicked a `.app` has no console, so that message is the only explanation.
    */
   let messageUp = false;
   /** `startSession`'s every failure and notice: shown in the window, and remembered as up. */
@@ -1825,7 +1845,7 @@ async function startSession(
    * off the window (`viewStep` -> `currentScale`), so a resize by hand moves it, as in B2 Part 2b.
    * Undefined before the first frame, when Bigger and Smaller are both disabled. A DESTROYED
    * window reads the same way, as nothing drawn: `getContentSize` throws on it, and a View click
-   * can still arrive from the macOS app menu during teardown (today's `rescale` has this guard).
+   * can still arrive from the macOS app menu during teardown (`applyView` has the same guard).
    */
   const drawnNow = (): Drawn | undefined => {
     if (lastList === undefined || win.isDestroyed()) return undefined;
@@ -1845,8 +1865,9 @@ async function startSession(
    * changed, and either way ends in exactly one forced fit, so one command prints one `view:` line.
    *
    * REFUSED WHILE A MESSAGE IS UP (`messageUp`): nothing changes, neither the font nor the scale
-   * nor the window, and the message stays where it is. Every View command resizes or switches the
-   * atlas, and either one paints the stale screen over the message (see `messageUp`). The next
+   * nor the window, and the message stays where it is. A font switch paints the stale screen over
+   * the message (see `messageUp`); a size change alone would only re-wrap it, but the rule (spec
+   * item 10) is one rule for all five commands, so the operator reads the message first. The next
    * frame takes the message down, and the command works again from then on. Not deferred: a click
    * that waited for a reconnect and then resized the window would come as a surprise. Under the
    * seams it prints one `view-refused:` line instead of a `view:` line. The prefix is different, so
@@ -2856,7 +2877,12 @@ async function maybeSendKeys(
       item.click();
       // A checkbox's or radio's state AFTER our handler's refresh wrote it: the witness for the
       // Electron checked-write quirk (`menu.ts` `applyChoiceStates`), and for what a click left.
-      const state = item.type === 'checkbox' || item.type === 'radio' ? ` checked=${String(item.checked)}` : '';
+      let state = item.type === 'checkbox' || item.type === 'radio' ? ` checked=${String(item.checked)}` : '';
+      // A RADIO LEFT UNCHECKED (a refused View -> Font, B3) also names the radio of its group that
+      // IS checked, so a harness reads which font the menu went back to, not only that it moved off.
+      if (item.type === 'radio' && !item.checked) {
+        state += ` (${checkedRadioBeside(Menu.getApplicationMenu(), step.id) ?? 'none'} checked)`;
+      }
       process.stdout.write(`keys: clicked menu ${step.id}${disabled}${state}\n`);
       await new Promise((r) => setTimeout(r, 1500));
       continue;

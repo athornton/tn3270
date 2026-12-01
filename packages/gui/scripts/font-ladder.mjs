@@ -24,6 +24,17 @@
  * filled atlas reaches the screen after a switch as well as at startup. With 10b's page-1 branch
  * deleted, only this case fails (measured as a control when this was written).
  *
+ * ## A MESSAGE UP REFUSES THE VIEW COMMANDS (spec item 10)
+ *
+ * The last case raises Save Changed Options' notice (written to the launch's throwaway userData),
+ * then clicks Bigger, a Font radio and Snap: each prints `view-refused: a message is shown` and no
+ * `view:` line, and the Font radio reads back unchecked with the check on the font still drawn.
+ * Before the save it checks what only Electron shows: Snap keeps the font View -> Font chose,
+ * About's Font line names it, and preferences.json gets it as `efont`. Controls, run when the case
+ * was written (2026-12-01): `applyView`'s `if (messageUp)` branch deleted, Save given `args.efont`
+ * for `chosenFont`, and About given the startup font each fail this case and only this case. A
+ * resize by hand while the message is up is NOT driven: the keys seam has no resize step.
+ *
  * ## WHY ITS OWN XVFB
  *
  * The expected lines below are worked BY HAND for one work area, 1280x1024, and never recomputed
@@ -193,6 +204,43 @@ const CASES = [
     ],
     golden: 'synthetic-apl-font-3270gt24',
   },
+  {
+    // SPEC ITEM 10, THE REFUSAL RULE: while a message is shown, all five View commands are refused,
+    // so the message stays up. The cheapest real message under replay is Save Changed Options' own
+    // notice (`saved N settings to ...`), which goes through `fail` like any error and is written to
+    // this launch's throwaway userData. Before it, the wiring the unit tests cannot see: Snap keeps
+    // the font a View -> Font chose, About names that font, and Save writes it as `efont`.
+    //
+    // NOT HERE: a resize by hand while the message is up (the renderer now repaints the message,
+    // not the screen). The keys seam has no window-resize step, and `TN3270_GUI_SIZE` applies only
+    // with `TN3270_GUI_URL`, so nothing in this harness can drag the window.
+    name: 'a message up refuses Bigger, Font and Snap; Snap, About and Save follow the chosen font',
+    trace: ISPF,
+    keys: [
+      'menu:font:3270-20', 'menu:view-snap', 'menu:about', 'menu:save-options',
+      'menu:view-bigger', 'menu:font:3270gt16', 'menu:view-snap',
+    ].join(','),
+    transcript: [
+      'view: font=3270-20 scale=1 content=800x500',
+      'keys: clicked menu font:3270-20 checked=true',
+      'view: font=3270-20 scale=1 content=800x500',      // Snap: the font stays, at the scale drawn
+      'keys: clicked menu view-snap',
+      'keys: clicked menu about',
+      /^prefs: saved \d+ settings? to \S+preferences\.json$/,   // the notice: a message is now up
+      'keys: clicked menu save-options',
+      'view-refused: a message is shown',                // no view: line, the window does not move
+      'keys: clicked menu view-bigger',
+      'view-refused: a message is shown',
+      // Electron checked the clicked radio; the refusal put the check back on the font still drawn.
+      'keys: clicked menu font:3270gt16 checked=false (font:3270-20 checked)',
+      'view-refused: a message is shown',
+      'keys: clicked menu view-snap',
+    ],
+    // About's Font line, read back from the About window's own DOM (aboutFont: label, name).
+    stdout: [/^ {2}Font: .+, 3270-20 \(built in\)$/m],
+    // What Save wrote: the font the menu chose, not the command line's (it named none).
+    prefs: { efont: '3270-20' },
+  },
 ];
 
 /** One launch. Its own userData and shot directory; killed by process group whatever happened. */
@@ -231,14 +279,21 @@ async function launch(kase) {
     try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is empty already */ }
     groupGone = await until(() => groupEmpty(child.pid), 5000);
   }
+  // READ BEFORE THE DIRECTORY GOES: what Save Changed Options wrote, if anything.
+  const prefsFile = join(userData, 'preferences.json');
+  const prefs = existsSync(prefsFile) ? readFileSync(prefsFile, 'utf8') : undefined;
   rmSync(userData, { recursive: true, force: true });
-  return { ...run, finished, groupGone, shot, shotDir };
+  return { ...run, finished, groupGone, shot, shotDir, prefs };
 }
 
-/** The first line where the transcript differs, or undefined when it is exactly as wanted. */
+/**
+ * The first line where the transcript differs, or undefined when it is exactly as wanted. A wanted
+ * line is a string (equal) or a RegExp (matched), for a line that carries a temporary path.
+ */
 function firstMismatch(want, got) {
+  const same = (w, g) => (w instanceof RegExp ? g !== undefined && w.test(g) : w === g);
   for (let i = 0; i < Math.max(want.length, got.length); i++) {
-    if (want[i] !== got[i]) {
+    if (!same(want[i], got[i])) {
       return `line ${i + 1} of ${want.length}: wanted ${JSON.stringify(want[i] ?? '(no more lines)')}, `
         + `got ${JSON.stringify(got[i] ?? '(no more lines)')}`;
     }
@@ -296,9 +351,27 @@ function check(kase, r) {
   const lines = r.stdout.split('\n');
   // Level 3 is 'error' (shot.mjs and keys.mjs filter the same way, with the same deprecation note).
   for (const l of lines.filter((x) => x.startsWith('renderer[3]'))) problems.push(`the renderer threw: ${l}`);
-  const got = lines.filter((l) => /^(view|keys): /.test(l));
+  // `view-refused:` and `prefs:` too, so a refusal or a save no case expects fails it.
+  const got = lines.filter((l) => /^(view|view-refused|keys|prefs): /.test(l));
   const mismatch = firstMismatch([...kase.transcript, `keys: sent ${kase.keys}`], got);
   if (mismatch !== undefined) problems.push(mismatch);
+  for (const re of kase.stdout ?? []) {
+    if (!re.test(r.stdout)) problems.push(`no stdout line matches ${re}`);
+  }
+  if (kase.prefs !== undefined) {
+    let saved;
+    try {
+      saved = r.prefs === undefined ? undefined : JSON.parse(r.prefs);
+    } catch (err) {
+      problems.push(`preferences.json is not JSON: ${err.message}`);
+    }
+    if (r.prefs === undefined) problems.push('nothing wrote preferences.json in the userData');
+    for (const [k, v] of Object.entries(kase.prefs)) {
+      if (saved !== undefined && saved[k] !== v) {
+        problems.push(`preferences.json has ${k}=${JSON.stringify(saved[k])}, wanted ${JSON.stringify(v)}`);
+      }
+    }
+  }
   if (kase.golden !== undefined) problems.push(...checkShot(kase, r, lines));
   if (!r.groupGone) problems.push('a process survived the kill (its process group is not empty)');
   return problems;
@@ -320,7 +393,7 @@ for (const kase of CASES) {
   const r = await launch(kase);
   // The child's seam lines, at column 0, so a log of this run holds the transcript (Task 14 quotes
   // its `view: font=` lines and greps it for connection lines).
-  for (const l of r.stdout.split('\n').filter((s) => /^[a-z]+: /.test(s))) console.log(l);
+  for (const l of r.stdout.split('\n').filter((s) => /^[a-z-]+: /.test(s))) console.log(l);
   const problems = check(kase, r);
   if (problems.length === 0) {
     passed++;
