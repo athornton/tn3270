@@ -3,6 +3,7 @@ import type { GeometrySetting } from '@tn3270/core';
 import { argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs } from '@tn3270/frontend';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { Appearance } from './viewScale.js';
+import { DEFAULT_FONT, type FontName } from '@tn3270/canvas';
 
 /**
  * `parseGuiArgs` for an argv that may have no host (a preferences file never has one; a dialog
@@ -55,6 +56,8 @@ export interface RuntimeOptions {
   readonly scale?: number | undefined;
   /** View -> Appearance. Absent is treated as not set by the menu. */
   readonly appearance?: Appearance;
+  /** View -> Font and Bigger/Smaller's current font (B3). Absent is treated as not set by the menu. */
+  readonly efont?: FontName;
 }
 
 export function guiPrefsToSave(
@@ -77,6 +80,11 @@ export function guiPrefsToSave(
     else delete prefs['scale'];
     if (runtime.appearance !== undefined && (runtime.appearance !== 'system' || 'appearance' in prefs)) {
       prefs['appearance'] = runtime.appearance;
+    }
+    // The font by the scheme's rule: only once it is not the built-in default, or argv had set one,
+    // so a menu choice back to 3270 replaces a saved `3270gt16` instead of leaving it.
+    if (runtime.efont !== undefined && (runtime.efont !== DEFAULT_FONT || 'efont' in prefs)) {
+      prefs['efont'] = runtime.efont;
     }
   }
   if (geometry !== undefined) {

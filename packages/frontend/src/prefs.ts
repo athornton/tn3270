@@ -36,11 +36,14 @@ const COMMON: readonly PrefKey[] = [
 
 // `cursorcolor` is the GUI's alone: a terminal draws its own cursor (the B2 spec's flag table).
 // `scale` and `appearance` likewise (B2 Part 2b): a terminal has no window to size or theme.
+// `efont` likewise (B3): a terminal draws in its own font. A plain string HERE, checked by the
+// GUI's parser (`parseFontName`): this package must not import `@tn3270/canvas`, which depends on it.
 export const GUI_PREF_KEYS: readonly PrefKey[] = [
   ...COMMON,
   { key: 'cursorcolor', flag: '-cursorcolor', type: 'bare' },
   { key: 'scale', flag: '-scale', type: 'number' },
   { key: 'appearance', flag: '-appearance', type: 'string' },
+  { key: 'efont', flag: '-efont', type: 'string' },
 ];
 export const TUI_PREF_KEYS: readonly PrefKey[] = [...COMMON, { key: 'colors', flag: '--colors', type: 'number' }];
 

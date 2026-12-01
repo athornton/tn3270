@@ -449,6 +449,7 @@ describe('a flag beats the preferences file, for every stored key', () => {
     ['bind-limit', false, ['-bind-limit', 'on'], (a) => a.bindLimit, false, true],
     ['ddm', false, ['-ddm', 'on'], (a) => a.ddm, false, true],
     ['cafile', '/file.pem', ['-cafile', '/flag.pem'], (a) => (a.tls as { caFile?: string } | undefined)?.caFile, '/file.pem', '/flag.pem'],
+    ['efont', '3270gt16', ['-efont', '3270'], (a) => a.efont, '3270gt16', '3270'],
   ];
   for (const [key, fileValue, flag, read, fromFile, fromFlag] of rows) {
     it(key, () => {
@@ -515,5 +516,44 @@ describe('-scale and -appearance (B2 Part 2b)', () => {
   it('the usage names both', () => {
     expect(USAGE).toContain('[-scale N]');
     expect(USAGE).toContain('[-appearance system|light|dark]');
+  });
+});
+
+describe('-efont (B3)', () => {
+  it('takes each of the seven font names; absent is no key (the default, 3270)', () => {
+    for (const f of ['3270', '3270gt8', '3270-12', '3270gt16', '3270-20', '3270gt24', '3270gt32']) {
+      expect(parseGuiArgs(['-efont', f, 'vm']).efont).toBe(f);
+    }
+    expect('efont' in parseGuiArgs(['vm'])).toBe(false);
+  });
+  it('the last one wins, as every flag does', () => {
+    expect(parseGuiArgs(['-efont', '3270gt8', '-efont', '3270gt32', 'vm']).efont).toBe('3270gt32');
+  });
+  it('refuses any other name with a UsageError naming all seven, remedy first', () => {
+    let caught: unknown;
+    try { parseGuiArgs(['-efont', '3270GT8', 'vm']); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(UsageError);
+    expect((caught as Error).message).toBe(
+      '-efont takes one of 3270, 3270gt8, 3270-12, 3270gt16, 3270-20, 3270gt24, 3270gt32, not "3270GT8"');
+    expect(() => parseGuiArgs(['-efont', 'atlas', 'vm'])).toThrow(new UsageError(
+      '-efont takes one of 3270, 3270gt8, 3270-12, 3270gt16, 3270-20, 3270gt24, 3270gt32, not "atlas"'));
+    expect(() => parseGuiArgs(['-efont', '', 'vm'])).toThrow(new UsageError(
+      '-efont takes one of 3270, 3270gt8, 3270-12, 3270gt16, 3270-20, 3270gt24, 3270gt32, not ""'));
+  });
+  it('a missing value is its own usage error, before the missing host', () => {
+    let caught: unknown;
+    try { parseGuiArgs(['-efont']); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(UsageError);
+    expect(caught).not.toBeInstanceOf(MissingHostError);
+    expect((caught as Error).message).toBe(
+      '-efont needs a value: 3270, 3270gt8, 3270-12, 3270gt16, 3270-20, 3270gt24, 3270gt32');
+  });
+  it('from the file', () => {
+    const file = prefsToArgv({ efont: '3270gt16' }, GUI_PREF_KEYS).argv;
+    expect(file).toEqual(['-efont', '3270gt16']);
+    expect(parseGuiArgs([...file, 'vm']).efont).toBe('3270gt16');
+  });
+  it('the usage names it', () => {
+    expect(USAGE).toContain('[-efont NAME]');
   });
 });
