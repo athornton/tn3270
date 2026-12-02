@@ -870,11 +870,30 @@ function connectWindow(win: BrowserWindow, owner: DialogOwner, onClosed: () => v
  * A THROW HERE WOULD BE A HANG, so it is caught: this runs inside `app.whenReady()`'s promise.
  */
 async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[]): Promise<void> {
+  /**
+   * `executeJavaScript` IN A WINDOW THAT CLOSES ITSELF. A successful connect closes the dialog, and
+   * a call in flight when it goes can stay pending forever: the drive then never prints its last
+   * line and the harness reports a hang as a failure. MEASURED in CI (run 46776046828, 2026-12-02):
+   * `connect.mjs`'s `--terminal-type` Connect... case got `connect: submitted`, its server got the
+   * connection, and neither `dialog closed` nor `dialog still open` ever came; the re-run passed.
+   * So every call here is raced against `closed`, which answers `undefined`, and the listener is
+   * removed either way so a long drive does not pile them up.
+   */
+  const js = async (code: string): Promise<unknown> => {
+    if (cw.isDestroyed()) return undefined;
+    let onClosed: (() => void) | undefined;
+    const closed = new Promise<undefined>((r) => { onClosed = () => { r(undefined); }; cw.once('closed', onClosed); });
+    try {
+      return await Promise.race([cw.webContents.executeJavaScript(code) as Promise<unknown>, closed]);
+    } finally {
+      if (onClosed !== undefined && !cw.isDestroyed()) cw.removeListener('closed', onClosed);
+    }
+  };
   const until = async (expr: string, ms: number): Promise<boolean> => {
     const deadline = Date.now() + ms;
     while (Date.now() < deadline) {
       if (cw.isDestroyed()) return false;
-      if (await cw.webContents.executeJavaScript(expr) === true) return true;
+      if (await js(expr) === true) return true;
       await new Promise((r) => setTimeout(r, 50));
     }
     return false;
@@ -887,7 +906,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         process.stdout.write('connect: Connect never became enabled\n');
         return;
       }
-      await cw.webContents.executeJavaScript(`(() => {
+      await js(`(() => {
         const f = ${JSON.stringify(form)};
         document.querySelector('#host').value = f.host;
         document.querySelector('#model').value = f.model;
@@ -900,7 +919,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         await new Promise((r) => setTimeout(r, form.cancelAfterMs));
         if (cw.isDestroyed()) break;
         const pressed = Date.now();
-        await cw.webContents.executeJavaScript("document.querySelector('#quit').click()");
+        await js("document.querySelector('#quit').click()");
         process.stdout.write('connect: cancel pressed\n');
         const deadline = Date.now() + 10_000;
         while (!cw.isDestroyed() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
@@ -915,9 +934,9 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         process.stdout.write('connect: submit never settled\n');
         return;
       }
-      const text = await cw.webContents.executeJavaScript(
-        "document.querySelector('#connect-error').textContent") as string;
-      if (text !== '') process.stdout.write(`connect: error ${text}\n`);
+      const text = await js("document.querySelector('#connect-error').textContent");
+      if (cw.isDestroyed()) break;
+      if (typeof text === 'string' && text !== '') process.stdout.write(`connect: error ${text}\n`);
     }
     process.stdout.write(cw.isDestroyed() ? 'connect: dialog closed\n' : 'connect: dialog still open\n');
   } catch (err) {
