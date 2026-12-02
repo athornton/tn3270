@@ -1053,8 +1053,10 @@ content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-
   - ~~the View → Font submenu drawn, with exactly one radio checked after each choice~~
     **WITNESSED on the user's desktop, 2026-12-02** ("Menu is fine"). Not separately reported:
     the chords below;
-  - the chords `Ctrl-=` and `Ctrl--` crossing a font boundary (`sendInputEvent` cannot trigger
-    accelerators, as on 2026-11-27);
+  - ~~the chords `Ctrl-=` and `Ctrl--` crossing a font boundary (`sendInputEvent` cannot trigger
+    accelerators, as on 2026-11-27)~~ **WITNESSED on the user's desktop, 2026-12-02:** `Ctrl-=`
+    and `Ctrl--` up and down the whole ladder "worked fine, although obviously some sizes are
+    better than others";
   - **Retina: WITNESSED on the user's Mac, 2026-12-02.** Nothing blurry at any step; the steps that
     double or triple a smaller font look blocky, as designed, and the steps that draw a font at its
     own size look best. (Which fonts and steps were looked at was not itemised.) The owed wording was:

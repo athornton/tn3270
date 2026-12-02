@@ -14,7 +14,8 @@ the dialog closing; witnessed with an induced 3 s delay: 7/13 before, every clos
 passing after). **Live on the user's desktop and Mac, 2026-12-02:** a resize keeps a message up;
 the View menu is fine; Retina is sharp at every step (scaled-up steps blocky, as designed); APL
 draws in every font, legible at the larger steps but "ugly and kind of unreadable" stretched small.
-**Owed:** `Ctrl-=`/`Ctrl--` across a font boundary on a desktop; a real host screen with GE.
+**Owed:** a real host screen with GE. (`Ctrl-=`/`Ctrl--` up and down the whole ladder: witnessed
+on the user's desktop, 2026-12-02, "worked fine, although obviously some sizes are better than others".)
 **Follow-up idea, not scheduled:** APL glyphs drawn for each font instead of stretched from `3270`.
 
 
