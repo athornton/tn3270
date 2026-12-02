@@ -214,8 +214,13 @@ let messageText: string | undefined;
  *
  * A colour arriving late must not leave a hole: the callback repaints once a bitmap is stored.
  * A build from a replaced atlas stores nothing and does not call it.
+ *
+ * NOT OVER A MESSAGE: like the blink tick and the resize listener, a tint landing while `errored`
+ * is set must not paint `last` over the message (it would leave `errored` set under a visible
+ * screen, and main's View refusal with nothing to explain it). The bitmap is still stored, so the
+ * frame that clears the message draws with it. Found in the B3 final review, 2026-12-01.
  */
-const tints = createTintCache<ImageBitmap>(() => { if (last !== undefined) paint(last); });
+const tints = createTintCache<ImageBitmap>(() => { if (!errored && last !== undefined) paint(last); });
 
 /** One tinted atlas per color: coverage written into the alpha channel. */
 function tintOf(color: Rgb): ImageBitmap | undefined {

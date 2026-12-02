@@ -31,9 +31,10 @@
  * `view:` line, and the Font radio reads back unchecked with the check on the font still drawn.
  * Before the save it checks what only Electron shows: Snap keeps the font View -> Font chose,
  * About's Font line names it, and preferences.json gets it as `efont`. Controls, run when the case
- * was written (2026-12-01): `applyView`'s `if (messageUp)` branch deleted, Save given `args.efont`
- * for `chosenFont`, About given the startup font, and Snap given `3270` for the font drawn each fail
- * this case and only this case. A
+ * was written (2026-12-01), as `docs/live-testing.md` records them: `applyView`'s `if (messageUp)`
+ * branch deleted, Save given `args.efont ?? DEFAULT_FONT` for `chosenFont`, About given
+ * `aboutFont(args.efont ?? DEFAULT_FONT)`, and Snap given `DEFAULT_FONT` for the font drawn each
+ * fail this case and only this case. A
  * resize by hand while the message is up is NOT driven: the keys seam has no resize step.
  *
  * ## WHY ITS OWN XVFB
