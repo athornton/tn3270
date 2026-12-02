@@ -67,6 +67,7 @@ import { FA, XAH } from './constants.js';
 // CodePage is a CLASS, not an interface, so it is a plain import. Its
 // byte-to-string method is `toUnicode(byte)`.
 import { CODE_PAGES, DEFAULT_CODE_PAGE, CodePage } from './codepage.js';
+import { geToUnicode } from './apl.js';
 import { Color, PALETTE_3279, type Color3279 } from './palette.js';
 import type { ScreenSnapshot } from './screen.js';
 
@@ -456,7 +457,14 @@ export function resolve(snap: ScreenSnapshot, opts: ResolveOptions = {}): Resolv
     out[i] = {
       // A field attribute position "displays as a blank" and holds no character
       // (Screen.setFieldAttribute nulls it), and a null is a space.
-      text: attrAddr === i || cell.ebcdic === 0x00 ? ' ' : codePage.toUnicode(cell.ebcdic),
+      //
+      // A GE character is APL text, never the code page's: x3270's copy path
+      // decodes a CS_GE cell through `apl_to_unicode` (x3270/select.c:1562-1570)
+      // and c3270 draws it the same way (`display_ge`, c3270/screen.c:3131-3133).
+      // This one field is what the TUI draws and what every copy path copies.
+      text: attrAddr === i || cell.ebcdic === 0x00
+        ? ' '
+        : cell.ge === true ? geToUnicode(cell.ebcdic) : codePage.toUnicode(cell.ebcdic),
       fg,
       bg,
       // Equality, not a bit test: highlighting is a one-of VALUE ("the field can

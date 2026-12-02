@@ -19,6 +19,11 @@ import { createCopyCache } from './copyCache.js';
 // (`assets.ts`) for the same reason those two were: an omission there 404s and the whole bundle
 // fails to evaluate, which `httpstatic.test.ts`'s graph closure over in `web` is what catches it.
 import { createBlinker } from './blinker.js';
+// The SEVENTH relative import, 2026-12-01 (B3 Task 5), and INSIDE the graph like the three above:
+// `tintCache.ts` imports nothing at all, so it is as safe to serve as `blinker.js`. Listed in
+// `BROWSER_MODULES` (`assets.ts`) for the same reason, and `httpstatic.test.ts`'s graph closure in
+// `web` is what fails on the omission.
+import { createTintCache } from './tintCache.js';
 
 /**
  * The renderer: a canvas, key events, and nothing else.
@@ -30,7 +35,8 @@ import { createBlinker } from './blinker.js';
  * assumed: an earlier version imported `drawList` and died with "Failed to resolve module
  * specifier", leaving a blank window and no clue anywhere. So the draw list arrives finished
  * over IPC, the atlas arrives as bytes over IPC, and the only runtime imports are
- * `./blit.js`, `./keys.js`, `./selection.js`, `./forwardKeys.js` and `./copyCache.js`, whose own
+ * `./blit.js`, `./keys.js`, `./selection.js`, `./forwardKeys.js`, `./copyCache.js`, `./blinker.js`
+ * and `./tintCache.js`, whose own
  * imports are either `import type` and thus erased or (for `forwardKeys.js`) `./keys.js`, already
  * here. EACH ONE IS ALSO LISTED IN `BROWSER_MODULES` (`assets.ts`), without which the web front end
  * serves a 404 for it and the canvas goes black instead -- measured twice now, for
@@ -46,6 +52,12 @@ import { createBlinker } from './blinker.js';
  * The atlas is coverage, not color. Each color gets one pre-tinted copy, built on first
  * use and kept: a 3279 has sixteen colors, so the cache is bounded by the palette rather
  * than by the screen. Tinting per cell would be 1920 composites a frame.
+ *
+ * KEPT PER ATLAS, NOT FOR GOOD, since B3 (2026-12-01): a font switch sends a second atlas, and
+ * the cache is keyed by colour alone, so `onAtlas` must `reset()` it or every colour already drawn
+ * keeps blitting the OLD font's bitmap with the NEW cell rectangles. The reset also makes a build
+ * still in flight from the old atlas unable to store its result. The rule lives in
+ * `tintCache.ts`, DOM-free, so `tintCache.test.ts` can drive that race; this file only wires it.
  */
 
 /** What the preload bridge puts on `window`. See preload.cts. */
@@ -185,35 +197,50 @@ let errored = false;
  * message is never painted over by a copy or a click.
  */
 let noticeOnly = false;
+/**
+ * The text `paintMessage` last drew, so a window resize can repaint THE MESSAGE, re-wrapped to the
+ * new size, instead of the screen under it. 2026-12-01 (B3 final review): the `resize` listener
+ * used to `paint(last)` unconditionally, which erased a message while `errored` stayed set -- and
+ * the GUI's main process, which refuses View commands while it believes a message is shown (spec
+ * item 10, `messageUp`), kept refusing them with nothing left on screen to say why. Only read while
+ * `errored` is true, and every path that clears `errored` paints the screen, so a stale value here
+ * is never drawn.
+ */
+let messageText: string | undefined;
 
-const tints = new Map<string, ImageBitmap>();
-const building = new Set<string>();
+/**
+ * The tinted atlases, one per colour, for the CURRENT atlas only -- `onAtlas` resets it. See
+ * "THE TINT CACHE" above and `tintCache.ts`.
+ *
+ * A colour arriving late must not leave a hole: the callback repaints once a bitmap is stored.
+ * A build from a replaced atlas stores nothing and does not call it.
+ *
+ * NOT OVER A MESSAGE: like the blink tick and the resize listener, a tint landing while `errored`
+ * is set must not paint `last` over the message (it would leave `errored` set under a visible
+ * screen, and main's View refusal with nothing to explain it). The bitmap is still stored, so the
+ * frame that clears the message draws with it. Found in the B3 final review, 2026-12-01.
+ */
+const tints = createTintCache<ImageBitmap>(() => { if (!errored && last !== undefined) paint(last); });
 
 /** One tinted atlas per color: coverage written into the alpha channel. */
 function tintOf(color: Rgb): ImageBitmap | undefined {
-  if (atlas === undefined) return undefined;
-  const key = tintKey(color);
-  const got = tints.get(key);
-  if (got !== undefined) return got;
-  if (building.has(key)) return undefined;
-  building.add(key);
-
-  const w = atlas.geometry.cols * atlas.geometry.cellWidth;
-  const h = atlas.geometry.cellHeight;
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0; i < atlas.coverage.length; i++) {
-    data[i * 4] = color[0];
-    data[i * 4 + 1] = color[1];
-    data[i * 4 + 2] = color[2];
-    data[i * 4 + 3] = atlas.coverage[i]!;
-  }
-  void createImageBitmap(new ImageData(data, w, h)).then((bmp) => {
-    tints.set(key, bmp);
-    building.delete(key);
-    // A color arriving late must not leave a hole: repaint once it is ready.
-    if (last !== undefined) paint(last);
+  // `a`, not `atlas`: TypeScript does not carry a module `let`'s narrowing into the builder closure,
+  // and the snapshot also names the atlas this paint drew with (`get` calls the builder
+  // synchronously on a miss).
+  const a = atlas;
+  if (a === undefined) return undefined;
+  return tints.get(tintKey(color), () => {
+    const w = a.geometry.cols * a.geometry.cellWidth;
+    const h = a.geometry.cellHeight;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < a.coverage.length; i++) {
+      data[i * 4] = color[0];
+      data[i * 4 + 1] = color[1];
+      data[i * 4 + 2] = color[2];
+      data[i * 4 + 3] = a.coverage[i]!;
+    }
+    return createImageBitmap(new ImageData(data, w, h));
   });
-  return undefined;
 }
 
 /**
@@ -221,9 +248,8 @@ function tintOf(color: Rgb): ImageBitmap | undefined {
  * is pure and timer-injected (see `blinker.ts`); here it is wired to the DOM's own `setInterval`
  * (the default) and to a repaint.
  *
- * GATED ON `!errored`, and that is NOT the same gate the `resize` listener below gets away without
- * (`window.addEventListener('resize', () => { if (last !== undefined) paint(last); });`): comparing
- * the tick to resize is what this comment used to do, and it was wrong. `paint(last)` draws the
+ * GATED ON `!errored`, as the `resize` listener below now is too (it repaints the MESSAGE while one
+ * is up, 2026-12-01; before that it painted `last` over it). `paint(last)` draws the
  * SCREEN, which is `last` -- and `onError`/`onCopyFailed` paint their message over the canvas
  * WITHOUT touching `last` (see `errored`'s own docstring above, and `paintMessage`), so a tick that
  * fires while one is up would paint the stale screen right back over it, on a two-per-second clock,
@@ -340,9 +366,22 @@ function paint(list: DrawList): void {
   }
 }
 
+/*
+  A NEW ATLAS MAY BE A NEW FONT, 2026-12-01 (B3). The GUI sends one on every font switch (B3
+  Task 9). The tints built from the previous atlas go, BEFORE the repaint below, so that repaint
+  cannot blit an old-font bitmap: it starts the new atlas's builds instead and `tintCache`'s
+  callback repaints as they land.
+
+  THE REPAINT USES `last`, laid out by main in the OLD atlas's cell size, so on a font switch it is
+  wrong until main's fresh frame arrives (B3 Task 9). BEFORE B3 THIS BRANCH NEVER RAN: the GUI sends
+  its atlas once per process (startSession) and the gateway once per page (one WebSocket per page
+  load), both before any frame. A font switch is the first thing to run it, and like the fresh
+  frame after it (onFrame), it paints over an error message that is up and lifts the click guard.
+*/
 window.tn3270.onAtlas((message) => {
   atlas = message;
   blank = new Set(message.blank);
+  tints.reset();
   // This repaint also PAINTS OVER an error message, so the click guard lifts with it -- inside the
   // `if`, because with no frame yet there is nothing to paint and the message stays up.
   if (last !== undefined) { errored = false; noticeOnly = false; paint(last); }
@@ -370,6 +409,7 @@ window.tn3270.onFrame((list) => { errored = false; noticeOnly = false; clearSele
 function paintMessage(message: string): void {
   if (canvas === null || real === null) return;
   errored = true;
+  messageText = message;
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
   real.fillStyle = '#000';
@@ -575,7 +615,8 @@ forwardCopy({
  * nor the cache, so the clipboard write the browser performs after the handler returns is
  * unaffected by it. Synchronous enough, too: the canvas commits at the next rendering
  * opportunity like any other paint. A glyph whose tint is not built yet is repainted by
- * `tintOf`'s own callback, but every tint was built when the screen was first drawn.
+ * `tintOf`'s own callback, but every tint was built when the screen was first drawn under the
+ * current atlas (`onAtlas` drops them all, and the next paint rebuilds them).
  */
 function copiedFromCache(): void {
   if (!errored || !noticeOnly || last === undefined) return;
@@ -797,7 +838,15 @@ window.addEventListener('mousemove', (e) => {
   paint(list);
 });
 
-window.addEventListener('resize', () => { if (last !== undefined) paint(last); });
+// A RESIZE REDRAWS WHAT IS SHOWN. While a message is up (`errored`) that is the MESSAGE, re-wrapped
+// to the new size, and `noticeOnly` is left as it was (`paintMessage` does not touch it), so a copy
+// notice stays a notice and a real error stays an error. Painting `last` here instead erased the
+// message with `errored` still set: the click guard stayed up over a visible screen, and the GUI's
+// main kept refusing View commands (`messageUp`) with no message left to explain it. 2026-12-01.
+window.addEventListener('resize', () => {
+  if (errored && messageText !== undefined) paintMessage(messageText);
+  else if (last !== undefined) paint(last);
+});
 
 /**
  * Copy the current selection, or do nothing and say so.

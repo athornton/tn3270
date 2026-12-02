@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildSession, parseWebArgs, UsageError } from '../src/args.js';
+import { answerInfoFlag } from '@tn3270/frontend';
+import { buildSession, parseWebArgs, UsageError, USAGE } from '../src/args.js';
 
 /**
  * The gateway's own flags. The HOST-side flags (-insecure, -cafile, -model, -scheme) are
@@ -281,6 +282,40 @@ describe('-codepage', () => {
     const a = parseWebArgs(['-codepage', 'cp037', '127.0.0.1:3270']);
     const { session } = buildSession(a, { kind: 'plain' } as never, { width: 8, height: 16 }, undefined);
     expect(session.screen.snapshot().codePage).toBe('cp037');
+  });
+});
+
+describe('-efont', () => {
+  it('-efont 3270gt16 selects 3270gt16', () => {
+    expect(parseWebArgs(['-efont', '3270gt16', '127.0.0.1:3270']).efont).toBe('3270gt16');
+  });
+  it('takes every one of the seven names', () => {
+    for (const name of ['3270', '3270gt8', '3270-12', '3270gt16', '3270-20', '3270gt24', '3270gt32']) {
+      expect(parseWebArgs(['-efont', name, '127.0.0.1:3270']).efont).toBe(name);
+    }
+  });
+  it('absent leaves it undefined, so the gateway reads the default font', () => {
+    expect(parseWebArgs(['127.0.0.1:3270']).efont).toBeUndefined();
+    expect('efont' in parseWebArgs(['127.0.0.1:3270'])).toBe(false);
+  });
+  it('an unknown name is a usage error naming the seven', () => {
+    const argv = ['-efont', '3270gt99', '127.0.0.1:3270'];
+    expect(() => parseWebArgs(argv)).toThrow(UsageError);
+    expect(() => parseWebArgs(argv)).toThrow(
+      '-efont takes one of 3270, 3270gt8, 3270-12, 3270gt16, 3270-20, 3270gt24, 3270gt32, not "3270gt99"');
+  });
+  it('a case-changed name is refused, not folded', () => {
+    expect(() => parseWebArgs(['-efont', '3270GT16', '127.0.0.1:3270'])).toThrow(UsageError);
+  });
+  it('a missing value is a usage error naming the seven', () => {
+    expect(() => parseWebArgs(['-efont'])).toThrow(UsageError);
+    expect(() => parseWebArgs(['-efont'])).toThrow(
+      '-efont needs a value: 3270, 3270gt8, 3270-12, 3270gt16, 3270-20, 3270gt24, 3270gt32');
+  });
+  it('--help lists it', () => {
+    const out: string[] = [];
+    expect(answerInfoFlag(['--help'], 'web', USAGE, (s) => { out.push(s); })).toBe(0);
+    expect(out.join('')).toContain('[-efont NAME]');
   });
 });
 

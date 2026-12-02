@@ -7,11 +7,11 @@ import type { DrawList } from './drawlist.js';
  *
  * ## THE ATLAS IS COVERAGE, SO EVERY COLOR NEEDS ITS OWN TINTED COPY
  *
- * `atlas.bin` is alpha only. Tinting per CELL would mean a composite operation 1920 times
- * a frame; tinting per COLOR means at most sixteen, because that is how many a 3279 has.
- * So each color gets one pre-tinted `ImageBitmap`-alike, built on demand and cached. The
- * cache is bounded by the palette, not by the screen, which is why it can be unbounded in
- * code without being unbounded in fact.
+ * Each baked `atlas-<name>.bin` is alpha only. Tinting per CELL would mean a composite
+ * operation 1920 times a frame; tinting per COLOR means at most sixteen, because that is
+ * how many a 3279 has. So each color gets one pre-tinted `ImageBitmap`-alike, built on
+ * demand and cached. The cache is bounded by the palette, not by the screen, which is why
+ * it can be unbounded in code without being unbounded in fact.
  *
  * ## SMOOTHING OFF, INTEGER SCALE ONLY
  *

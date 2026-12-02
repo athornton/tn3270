@@ -1,9 +1,11 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
-  mkdtempSync, mkdirSync, writeFileSync, utimesSync, rmSync,
+  mkdtempSync, mkdirSync, readFileSync, writeFileSync, utimesSync, rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bakeImports } from '../../../scripts/freshness.mjs';
 import { staleness } from '../scripts/xvfb.mjs';
 import { BUNDLE_GUI_FILES, BUNDLE_PACKAGES, bundleStaleness } from '../scripts/bundleVerify.mjs';
 
@@ -192,5 +194,111 @@ describe('staleness() -- app mode', () => {
     makeGuiFiles(tmp, 1000);
     const main = makeApp(tmp, { mainAt: 2000, markerAt: 3000 });
     expect(staleness(main, ['gui'], tmp)).toBeUndefined();
+  });
+});
+
+/**
+ * canvas's BAKED atlases (`dist/atlas-*.bin`) go stale through inputs the src-vs-dist check never
+ * looks at: a BDF, the licence, `scripts/build-atlas.mjs`, or a module the bake imports that a
+ * bare `tsc --build` recompiled. `dist/atlas-3270.bin` is the stamp (the bake writes it last).
+ *
+ * The temp tree's bake script is the REAL script's text, because `bakeStaleness` reads the bake's
+ * `../dist/*.js` imports out of the script it finds, through the same `bakeImports` this file
+ * reads them with. A tree with no bake script is not checked,
+ * which is why every case above, whose canvas has none, is unaffected.
+ */
+const BAKE_SCRIPT = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'canvas', 'scripts', 'build-atlas.mjs'), 'utf8');
+const BAKE_IMPORTS: string[] = bakeImports(BAKE_SCRIPT);
+const STALE_BAKE = 'so the baked atlases are stale';
+
+/** canvas's bake inputs at `inputsAt`, and its stamp `dist/atlas-3270.bin` at `stampAt` (none when undefined). */
+function makeBake(pkgRoot: string, inputsAt: number, stampAt: number | undefined): void {
+  const put = (rel: string, body: string, at: number): void => {
+    const p = join(pkgRoot, 'canvas', rel);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, body);
+    utimesSync(p, at, at);
+  };
+  put('scripts/build-atlas.mjs', BAKE_SCRIPT, inputsAt);
+  for (const f of ['3270.bdf', '3270gt16.bdf', 'LICENSE-3270-font.txt']) put(`assets/${f}`, '', inputsAt);
+  for (const f of BAKE_IMPORTS) put(`dist/${f}`, '', inputsAt);
+  if (stampAt !== undefined) put('dist/atlas-3270.bin', '', stampAt);
+}
+const touch = (p: string, at: number): void => { utimesSync(p, at, at); };
+
+describe('staleness() -- the baked atlases', () => {
+  let tmp: string | undefined;
+  afterEach(() => { if (tmp !== undefined) rmSync(tmp, { recursive: true, force: true }); });
+
+  /** A fresh dist-mode tree: gui and canvas compiled at 2000, the bake's inputs at 2000, the stamp at 3000. */
+  const fresh = (): string => {
+    tmp = root();
+    const main = makePackage(tmp, 'gui', 1000, 2000);
+    makePackage(tmp, 'canvas', 1000, 2000);
+    makeBake(tmp, 2000, 3000);
+    return main;
+  };
+
+  it('passes when every bake input is older than dist/atlas-3270.bin', () => {
+    expect(staleness(fresh(), ['gui', 'canvas'], tmp)).toBeUndefined();
+  });
+
+  it('refuses when a BDF is newer than the baked atlases', () => {
+    const main = fresh();
+    touch(join(tmp!, 'canvas', 'assets', '3270gt16.bdf'), 4000);
+    expect(staleness(main, ['gui', 'canvas'], tmp)).toEqual({
+      why: `packages/canvas/assets/3270gt16.bdf is NEWER than packages/canvas/dist/atlas-3270.bin, ${STALE_BAKE}`,
+      fix: 'run: npm run build',
+    });
+  });
+
+  it('refuses when the font licence is newer than the baked atlases', () => {
+    const main = fresh();
+    touch(join(tmp!, 'canvas', 'assets', 'LICENSE-3270-font.txt'), 4000);
+    expect(staleness(main, ['gui', 'canvas'], tmp)?.why).toBe(
+      `packages/canvas/assets/LICENSE-3270-font.txt is NEWER than packages/canvas/dist/atlas-3270.bin, ${STALE_BAKE}`);
+  });
+
+  it('refuses when build-atlas.mjs is newer than the baked atlases', () => {
+    const main = fresh();
+    touch(join(tmp!, 'canvas', 'scripts', 'build-atlas.mjs'), 4000);
+    expect(staleness(main, ['gui', 'canvas'], tmp)?.why).toBe(
+      `packages/canvas/scripts/build-atlas.mjs is NEWER than packages/canvas/dist/atlas-3270.bin, ${STALE_BAKE}`);
+  });
+
+  it('refuses when a module the bake imports was recompiled after the bake (a bare tsc --build)', () => {
+    // The four the bake imports today, typed out: a fifth must be seen here, or this list is stale.
+    expect([...BAKE_IMPORTS].sort()).toEqual(['assets.js', 'bdf.js', 'fillGlyph.js', 'fonts.js']);
+    for (const f of BAKE_IMPORTS) {
+      const main = fresh();
+      touch(join(tmp!, 'canvas', 'dist', f), 4000);
+      expect(staleness(main, ['gui', 'canvas'], tmp)?.why, f).toBe(
+        `packages/canvas/dist/${f} is NEWER than packages/canvas/dist/atlas-3270.bin, ${STALE_BAKE}`);
+      rmSync(tmp!, { recursive: true, force: true });
+    }
+    tmp = undefined;
+  });
+
+  it('refuses when canvas was compiled but never baked (a scoped build)', () => {
+    tmp = root();
+    const main = makePackage(tmp, 'gui', 1000, 2000);
+    makePackage(tmp, 'canvas', 1000, 2000);
+    makeBake(tmp, 2000, undefined);
+    expect(staleness(main, ['gui', 'canvas'], tmp)?.why).toBe(
+      'there is no packages/canvas/dist/atlas-3270.bin, so the glyph atlases were never baked '
+      + '(a scoped build compiles canvas without baking it)');
+  });
+
+  it("app mode: refuses when canvas's atlases were rebaked after app/BUNDLED", () => {
+    tmp = root();
+    for (const pkg of BUNDLE_PACKAGES) makePackage(tmp, pkg, 1000, 2000);
+    makeGuiFiles(tmp, 1000);
+    makeBake(tmp, 2000, 2500);
+    const main = makeApp(tmp, { mainAt: 3000, markerAt: 3000 });
+    expect(staleness(main, ['gui'], tmp)).toBeUndefined();
+    // Rebaked (a BDF changed, `npm run build` ran), never re-bundled: no .js moved, only the atlas.
+    touch(join(tmp, 'canvas', 'dist', 'atlas-3270.bin'), 4000);
+    expect(staleness(main, ['gui'], tmp)?.why).toBe('packages/canvas/dist is NEWER than app/BUNDLED, so the bundle is stale');
   });
 });

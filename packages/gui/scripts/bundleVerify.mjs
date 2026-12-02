@@ -12,7 +12,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ATLAS_FILES } from '@tn3270/canvas';
+import { ALL_ATLAS_FILES, FONT_LICENCE_FILE } from '@tn3270/canvas';
 import { distStaleness, newest } from '../../../scripts/freshness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,8 +42,9 @@ const refsOf = (html) => [...html.matchAll(/\s(?:src|href)\s*=\s*"([^"]*)"/g)].m
 /**
  * Checks that `outDir` (normally `packages/gui/app`) is still self-contained: every document in
  * `DOCUMENTS` carries no import map and references only files inside `outDir`; every
- * `layout.document(...)`/`layout.preload(...)` `src/main.ts` asks for is present; both atlas files
- * named by `@tn3270/canvas`'s `ATLAS_FILES` are present; and `main.js` kept no unresolved `require`
+ * `layout.document(...)`/`layout.preload(...)` `src/main.ts` asks for is present; every atlas file
+ * named by `@tn3270/canvas`'s `ALL_ATLAS_FILES`, and its `FONT_LICENCE_FILE`, are present; and
+ * `main.js` kept no unresolved `require`
  * shim or import outside `node:` builtins and `electron`. Throws `BundleError` naming every problem
  * found, collected rather than reported one at a time; returns nothing on success.
  */
@@ -77,10 +78,15 @@ export function verify(outDir) {
   const asked = [...mainSrc.matchAll(/layout\.(?:document|preload)\('([^']+)'\)/g)].map((m) => m[1]);
   if (asked.length === 0) problems.push('found no layout.document/preload calls in src/main.ts; the pattern drifted');
   for (const f of asked) if (!existsSync(join(outDir, f))) problems.push(`main.ts loads ${f}, which is not in app/`);
-  // The atlas: main reads it with `readAtlas(layout.atlasDir)`, i.e. from app/, by these names. A
-  // bundle missing one starts, opens a window and then shows only the incomplete-install error.
-  for (const f of Object.values(ATLAS_FILES)) {
+  // The atlases: main reads them with `readAtlas(font, layout.atlasDir)`, i.e. from app/, by these
+  // names. A bundle missing one starts, opens a window and then shows only the incomplete-install
+  // error -- for the default font at once, for any other only when the user picks it.
+  for (const f of ALL_ATLAS_FILES) {
     if (!existsSync(join(outDir, f))) problems.push(`readAtlas reads ${f}, which is not in app/`);
+  }
+  // The fonts' notices must be in every copy of the atlases; nothing at run time would notice.
+  if (!existsSync(join(outDir, FONT_LICENCE_FILE))) {
+    problems.push(`${FONT_LICENCE_FILE} is not in app/, and the fonts' notices must ship with their atlases`);
   }
   // Without it every window still opens, with Electron's default icon -- nothing would notice.
   if (!existsSync(join(outDir, basename(ICON_SOURCE)))) {
@@ -132,7 +138,13 @@ export function bundleStaleness(packagesRoot) {
   if (distProblem !== undefined) return distProblem;
   const bundledAt = statSync(marker).mtimeMs;
   for (const pkg of BUNDLE_PACKAGES) {
-    if (newest(join(packagesRoot, pkg, 'dist'), '.js', '.cjs') > bundledAt) {
+    // `.bin` and `.txt` too: a rebake (a BDF changed) moves canvas's atlases and the copied font
+    // licence without touching one `.js`, and `app/` holds copies of both. The bake rewrites all
+    // fourteen atlases and the licence on EVERY `npm run build`, so after any build an app-mode
+    // run (TN3270_GUI_MAIN=app) or `pack:npm` refuses until `npm run bundle:gui`. Before B3 a no-op
+    // rebuild left the bundle fresh. Do not make the bake skip unchanged writes to avoid this: the
+    // stamp would then freeze, and a touched-but-unchanged BDF would read as stale forever.
+    if (newest(join(packagesRoot, pkg, 'dist'), '.js', '.cjs', '.bin', '.txt') > bundledAt) {
       return { why: `packages/${pkg}/dist is NEWER than app/BUNDLED, so the bundle is stale`, forceHint: '' };
     }
   }

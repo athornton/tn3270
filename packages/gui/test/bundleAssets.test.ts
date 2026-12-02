@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { ALL_ATLAS_FILES, FONT_LICENCE_FILE } from '@tn3270/canvas';
 
 /**
  * The bundled `app/` documents reference only files INSIDE `app/`.
@@ -44,8 +45,11 @@ describe.skipIf(!bundled)('the bundled app/ (skipped: no packages/gui/app/BUNDLE
     const pkg = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')) as Record<string, unknown>;
     expect(pkg['type']).toBe('module');
     expect(existsSync(join(app, String(pkg['main'])))).toBe(true);
-    for (const f of ['atlas.json', 'atlas.bin', 'preload.cjs', 'ui.css', 'icon.png']) {
+    for (const f of ['atlas-3270.json', 'atlas-3270gt32.bin', ...ALL_ATLAS_FILES, FONT_LICENCE_FILE,
+      'LICENSE-3270-font.txt', 'preload.cjs', 'ui.css', 'icon.png']) {
       expect(existsSync(join(app, f)), f).toBe(true);
     }
+    // The pre-B3 single atlas must not linger in a bundle.
+    expect(existsSync(join(app, 'atlas.bin')), 'atlas.bin').toBe(false);
   });
 });

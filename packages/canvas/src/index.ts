@@ -25,9 +25,19 @@ export { blit, blankColumns, bestScale, center, rgbCss, tintKey } from './blit.j
 export type { Surface, Ctx2D, BlitOptions } from './blit.js';
 export { actionForKey } from './keys.js';
 export type { KeyLike } from './keys.js';
-export { assetDir, readAtlas, ATLAS_FILES, BROWSER_MODULES } from './assets.js';
+// One atlas per font: `atlasFiles(name)` is the naming rule, `ALL_ATLAS_FILES` the fourteen the
+// GUI bundle copies, and `FONT_LICENCE_FILE` the notice that must travel with them. `ATLAS_FILES`
+// (the single pre-B3 pair) is gone.
+export {
+  assetDir, readAtlas, atlasFiles, ALL_ATLAS_FILES, FONT_LICENCE_FILE, BROWSER_MODULES,
+} from './assets.js';
 export { ebcdicToCg, CG_BOXSOLID } from './cg.js';
 export { parseBdf } from './bdf.js';
+// The ONE font list: names in x3270's menu order, x3270's labels, and the `-efont` value parser.
+// Imports nothing, so it is safe in any graph; it is not in BROWSER_MODULES because no served page
+// imports it (see `fonts.ts`).
+export { FONT_NAMES, DEFAULT_FONT, FONT_LABELS, isFontName, parseFontName } from './fonts.js';
+export type { FontName } from './fonts.js';
 // THE CANVAS-DRAWN KEYPAD WAS HERE AND IS GONE, 2026-10-06: `keypadRegion`,
 // `KEYPAD_ROWS_TALL`, `KeypadRegion`, `hitTest`, `hitTestAt` and `KeypadButton`, with
 // `keypad.ts` and `hittest.ts` deleted outright.

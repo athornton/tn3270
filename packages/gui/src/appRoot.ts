@@ -14,7 +14,7 @@ import { join } from 'node:path';
  *
  * BUNDLED (`scripts/bundle.mjs` -> `packages/gui/app/`, the single input to both the npm package
  * and electron-builder): everything is FLAT beside `main.js` -- documents, preloads, page modules
- * and `atlas.{json,bin}` -- because there is no `node_modules` and no sibling package to reach.
+ * and every font's `atlas-<font>.{json,bin}` -- because there is no `node_modules` and no sibling package to reach.
  *
  * The bundle writes a `BUNDLED` marker file, and this function asks for it. That makes the answer
  * a FACT ON DISK rather than a guess from a directory name: a packaged app runs from

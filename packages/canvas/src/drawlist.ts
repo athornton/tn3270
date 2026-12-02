@@ -48,7 +48,7 @@ import {
   CODE_PAGES, DEFAULT_CODE_PAGE, cp037, Color, type ResolvedCell, type Rgb, type ScreenSnapshot,
 } from '@tn3270/core';
 import { schemeRgb, type Scheme } from '@tn3270/frontend';
-import { ebcdicToCg, column } from './cg.js';
+import { ebcdicToCg, column, CG_PAGE_1, CG_DEFAULT_CHAR } from './cg.js';
 import type { AtlasGeometry, DrawCell } from './geometry.js';
 
 export interface DrawList {
@@ -112,6 +112,36 @@ function cp037Bytes(name: string | undefined): Uint8Array {
   return t;
 }
 
+/**
+ * One cell's atlas column.
+ *
+ * A GE CELL DRAWS FROM PAGE 1, by its RAW byte: x3270 draws GE byte `e` as CG `0x100 |
+ * ebc2cg0[e]` (`apl_display_char`, x3270/screen.c:1442-1446, and the `CS_BASE | CS_GE` case at
+ * :2772-2777), and `ebcdicToCg` is `ebc2cg0` (cg.ts). Not through `toCp037`: a GE byte is a CP310
+ * code, which no session code page reinterprets.
+ *
+ * A PAGE-1 CODE THE FONT LACKS draws `CG_DEFAULT_CHAR` (514, a stipple), as x3270 shows: its X
+ * server draws `3270.bdf`'s `DEFAULT_CHAR` for a missing code. Not `column()`'s solid-box fallback.
+ *
+ * A GE NULL DRAWS AS AN ORDINARY NULL, a DECLARED DIFFERENCE from x3270. x3270 lets a null through
+ * to the draw (x3270/screen.c:3244-3247 excludes only spaces), turns `CS_GE` into `CS_APL`
+ * (:3285-3286) and draws CG 0x100, which `3270.bdf` lacks, so it shows the stipple; Erase EOF keeps
+ * `CS_GE` (kybd.c:3031), so an erased APL field is a row of stipples there. That stipple is an
+ * artefact of a missing glyph, not a designed marker, and a null is no character, so we draw it
+ * blank. A GE space needs no rule: page 1's 0x110 is `apl_space`, blank.
+ *
+ * Every other cell goes through `toCp037`, then page 0, as before.
+ */
+function glyphFor(
+  raw: ScreenSnapshot['cells'][number], toCp037: Uint8Array, atlas: AtlasGeometry,
+): number {
+  if (raw.ge === true && raw.ebcdic !== 0x00) {
+    const cg = CG_PAGE_1 | ebcdicToCg(raw.ebcdic);
+    return column(atlas, atlas.index[cg] === undefined ? CG_DEFAULT_CHAR : cg);
+  }
+  return column(atlas, ebcdicToCg(toCp037[raw.ebcdic ?? EBCDIC_SPACE]!));
+}
+
 // `scheme` comes BEFORE `oiaText`: an existing call passing OIA text positionally would
 // otherwise silently take it as the scheme, with no type error and no failing test.
 //
@@ -147,7 +177,7 @@ export function drawList(
     cells.push({
       x: col * atlas.cellWidth,
       y: row * atlas.cellHeight,
-      glyph: r.hidden ? blank : column(atlas, ebcdicToCg(toCp037[raw.ebcdic ?? EBCDIC_SPACE]!)),
+      glyph: r.hidden ? blank : glyphFor(raw, toCp037, atlas),
       fg,
       bg,
       cursor: i === snapshot.cursor,

@@ -1,5 +1,6 @@
 import { FA, MODEL_2 } from './constants.js';
 import { DEFAULT_CODE_PAGE, type CodePage } from './codepage.js';
+import { geToUnicode } from './apl.js';
 
 /**
  * The 3270 character buffer.
@@ -34,6 +35,14 @@ export type Cell = {
   bg?: number;
   /** Highlighting value (`XAH.*`). Absent means unspecified. */
   gr?: number;
+  /**
+   * The host wrote this character behind a Graphic Escape: the `GE` order, or `RA` with a GE
+   * fill. `ebcdic` is then a byte of the APL/text set (CP310), drawn from the font's page 1 and
+   * decoded by `geToUnicode`, never by the session's code page. ABSENT, not `false`, on every
+   * other cell, so a snapshot of a screen with no GE is unchanged. x3270 keeps the same fact
+   * as the `CS_GE` bit of `struct ea`'s `cs` (include/globals.h:387).
+   */
+  ge?: true;
 };
 
 /** The subset of a cell's attributes a caller may set. See `Screen.setExtended`. */
@@ -170,6 +179,13 @@ export class Screen {
   private fgs = new Uint8Array(0);
   private bgs = new Uint8Array(0);
   private grs = new Uint8Array(0);
+  /**
+   * 1 where the cell's character came behind a Graphic Escape (`Cell.ge`), 0 elsewhere. Parallel
+   * to `chars`. Every write ASSIGNS it, as x3270's `ctlr_add(baddr, c, cs)` assigns `cs`
+   * (Common/ctlr.c:2741-2763): `setChar` takes it as an argument, and the attribute and clearing
+   * paths zero it.
+   */
+  private ges = new Uint8Array(0);
   private readonly codePage: CodePage;
   /** Set by the session from its model and `-mono`; see `ScreenSnapshot.mode3279`. */
   mode3279 = true;
@@ -206,6 +222,7 @@ export class Screen {
     this.fgs = new Uint8Array(this.size);
     this.bgs = new Uint8Array(this.size);
     this.grs = new Uint8Array(this.size);
+    this.ges = new Uint8Array(this.size);
     this.cursor = 0;
   }
 
@@ -312,6 +329,7 @@ export class Screen {
     if (this.fgs[addr]! !== 0) cell.fg = this.fgs[addr]!;
     if (this.bgs[addr]! !== 0) cell.bg = this.bgs[addr]!;
     if (this.grs[addr]! !== 0) cell.gr = this.grs[addr]!;
+    if (this.ges[addr]! !== 0) cell.ge = true;
     return cell;
   }
 
@@ -348,11 +366,22 @@ export class Screen {
    * extended attributes a written character carries (it holds the running SA
    * state) and calls setExtended right after this. Clearing here would
    * discard them a moment later.
+   *
+   * The GE mark IS assigned, every time: `ge` true marks the cell as a Graphic
+   * Escape character, and the default clears it. That is x3270's `ctlr_add`,
+   * whose `cs` argument always replaces the cell's (Common/ctlr.c:2760). The GE
+   * order and RA with GE pass `CS_GE` (:1738, :1662). Plain data passes
+   * `default_cs` (:2140), always 0 here because the SA character-set type is
+   * dropped. EUA, PT, typing and the null a delete leaves at the field's end
+   * pass 0 or CS_BASE (:1714, :1555, kybd.c:1376-1377, kybd.c:2241). A caller
+   * that must KEEP a cell's mark (the insert and delete shifts, EraseEOF) passes
+   * `cellAt(a).ge === true`.
    */
-  setChar(addr: number, ebcdic: number): void {
+  setChar(addr: number, ebcdic: number, ge = false): void {
     this.check(addr);
     this.chars[addr] = ebcdic & 0xff;
     this.attrs[addr] = NOT_ATTR;
+    this.ges[addr] = ge ? 1 : 0;
   }
 
   isFieldAttribute(addr: number): boolean {
@@ -371,6 +400,11 @@ export class Screen {
     this.attrs[addr] = attr & 0xff;
     // An attribute position displays as a blank and holds no character.
     this.chars[addr] = 0x00;
+    // Nor a GE mark: x3270's START_FIELD stores the attribute through
+    // `ctlr_add_fa(buffer_addr, fa, 0)` and then `ctlr_add_cs(buffer_addr, 0)`
+    // (Common/ctlr.c:1391-1394), and SFE's own `ctlr_add_cs` (:1886) can only
+    // set a field character set, never CS_GE.
+    this.ges[addr] = 0;
     // "If the display receives an SF order, it sets the associated extended
     // field attribute to its default value" (p. 4-4, pages.txt:2869-2870). SFE
     // overrides this by calling setExtended AFTER this returns; a plain SF must
@@ -487,6 +521,9 @@ export class Screen {
     this.fgs.fill(0);
     this.bgs.fill(0);
     this.grs.fill(0);
+    // x3270's `ctlr_clear` zeroes the whole `struct ea`, `cs` included
+    // (Common/ctlr.c:2705).
+    this.ges.fill(0);
     this.cursor = 0;
   }
 
@@ -519,6 +556,9 @@ export class Screen {
         this.fgs[a] = 0;
         this.bgs[a] = 0;
         this.grs[a] = 0;
+        // x3270 nulls each cell with `ctlr_add(baddr, EBC_null, 0)`
+        // (Common/ctlr.c:1334), which clears the GE mark with the character.
+        this.ges[a] = 0;
         a = this.inc(a);
       }
       this.attrs[f.attrAddr] = f.attr & ~FA.MODIFY;
@@ -596,7 +636,9 @@ export class Screen {
         continue;
       }
       const b = this.chars[addr]!;
-      out += b === 0x00 ? ' ' : this.codePage.toUnicode(b);
+      // A GE cell is decoded as APL, not through the code page, as s3270's
+      // `Ascii()` does (it passes the cell's `cs`, Common/task.c:2583-2586).
+      out += b === 0x00 ? ' ' : this.ges[addr]! !== 0 ? geToUnicode(b) : this.codePage.toUnicode(b);
     }
     return out;
   }

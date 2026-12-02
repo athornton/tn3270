@@ -1,4 +1,5 @@
 import { APPEARANCES, type Appearance } from './viewScale.js';
+import { FONT_NAMES, parseFontName, type FontName } from '@tn3270/canvas';
 import {
   resolveGeometry, resolveTerminalType, resolveAlternateSize, OversizeError,
   type CodePage, type GeometrySetting, type Oversize, type Session, type Size,
@@ -100,6 +101,11 @@ export interface GuiArgs {
   /** `-appearance`: the GUI's own windows' theme (`nativeTheme.themeSource`). Absent means system. */
   appearance?: Appearance;
   /**
+   * `-efont NAME`: the emulator font, one of canvas's `FONT_NAMES` (x3270's `-efont`). Saved as
+   * `efont`. Absent means `DEFAULT_FONT`, `3270`, drawn as before B3.
+   */
+  efont?: FontName;
+  /**
    * `-oversize <cols>x<rows>|auto|none`. Absent means `none`: the model's own alternate size.
    * `auto` is allowed, as in the TUI: the display is measured at every connect (`measure.ts`).
    * A combination `resolveGeometry` would refuse at connect is refused here instead.
@@ -116,7 +122,7 @@ export interface GuiArgs {
 export const USAGE =
   `usage: tn3270-gui [-model M] [--terminal-type T] [-scheme S] [-tn3270e on|off] `
   + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] `
-  + `[-scale N] [-appearance system|light|dark] `
+  + `[-scale N] [-efont NAME] [-appearance system|light|dark] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseGuiArgs(argv: readonly string[]): GuiArgs {
@@ -223,6 +229,17 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
           throw new UsageError(`-appearance takes system, light or dark, not ${JSON.stringify(value)}`);
         }
         args.appearance = value as Appearance;
+        i++;
+        break;
+      case '-efont':
+        if (value === undefined) throw new UsageError(`-efont needs a value: ${FONT_NAMES.join(', ')}`);
+        // parseFontName throws a plain Error naming the seven; rethrow it as a UsageError so the
+        // front end reports it the way it reports every other bad flag (main's `explain`).
+        try {
+          args.efont = parseFontName(value, flag);
+        } catch (err) {
+          throw new UsageError(err instanceof Error ? err.message : String(err));
+        }
         i++;
         break;
       case '-codepage':

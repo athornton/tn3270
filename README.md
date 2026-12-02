@@ -132,7 +132,7 @@ honors it as a maximum, so a `V 80` readback on CMS does not confirm the field t
 *File transfer (IND$FILE)* and *Verification*.
 
 **There is a GUI.** `packages/gui` is an Electron window with a canvas renderer that blits glyphs
-from an atlas baked out of x3270's own 3270 bitmap font, at integer scale with antialiasing off. It
+from atlases baked out of x3270's own seven bitmap fonts, at integer scale with antialiasing off. It
 renders live screens from both Hercules systems, sizes itself to the model the host negotiates,
 and takes typed input. See *Using the GUI*.
 
@@ -185,7 +185,7 @@ npm test
 npm run typecheck
 ```
 
-`npm run build` also bakes the GUI's glyph atlas out of the vendored bitmap font, so it is
+`npm run build` also bakes the GUI's seven glyph atlases out of the vendored bitmap fonts, so it is
 not optional before running the GUI. `npm install` may not run Electron's own postinstall,
 depending on your npm's script-approval settings; the binary is then fetched on first launch, as
 described under *Installing*.
@@ -215,7 +215,7 @@ launch starts from them. That includes a model chosen in the Model menu, which t
 then offers as its default. It's a flat JSON object keyed by flag name, e.g.
 `{"model": "3279-4-E", "scheme": "green", "codepage": "cp037", "visualbell": true}`. The stored
 keys are `model`, `oversize`, `scheme`, `codepage`, `visualbell`, `mono`, `highlightbold`,
-`tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `cursorcolor`, `scale` and `appearance`. A
+`tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `cursorcolor`, `scale`, `appearance` and `efont`. A
 flag on the command line beats the file. **`-insecure`, `-noverifycert`, the host, `-devname` and
 `--terminal-type` are never stored**: a saved TLS weakening would apply to
 every connection. A bad value stops startup with the file's name; an unknown key is a warning.
@@ -224,7 +224,7 @@ With no host it opens the Connect dialog (see *Installing*). The flags are the T
 `-model`, `--terminal-type`, `-oversize`, `-tn3270e on|off`, `-bind-image`, `-bind-limit`, `-ddm`,
 `-devname`, `-codepage`, `-scheme`, `-mono`, `-highlightbold`, `-visualbell`, the TLS set, and the
 full `[prefix:][LU,LU@]host[:port]` shape — except `--colors`, since a canvas draws 24-bit RGB
-straight from the scheme — plus three of the GUI's own, `-cursorcolor`, `-scale` and `-appearance`.
+straight from the scheme — plus four of the GUI's own, `-cursorcolor`, `-scale`, `-appearance` and `-efont`.
 That is not a coincidence: the front ends parse them with the same code in `packages/frontend`.
 `-scheme` and `-highlightbold` are not shared with the CLI, since a script-driven client has nothing
 to render; see *Using the TUI* for what `-scheme` picks between. (`-oversize auto` measures the display here; see *Oversize*.)
@@ -268,15 +268,34 @@ argument are all replayed, never re-derived, and a second press while the first 
 dialling is refused rather than opening a second socket.
 
 **The window sizes itself to the screen the host negotiates**, at the largest whole-number
-scale that fits 80% of your display. Whole numbers only: the font is a bitmap, and a
-fractional scale would smear it. A model 4 is 43 rows, and the host decides that *after*
+scale of its font that fits 80% of your display. Whole numbers only: the fonts are bitmaps, and a
+fractional scale would smear them. A model 4 is 43 rows, and the host decides that *after*
 connecting — VM sends Erase/Write Alternate — so the window may grow a moment after the
 first paint.
 
-The glyphs come from x3270's own 3270 bitmap font, baked into a sprite atlas by
+The glyphs come from x3270's own bitmap fonts, each baked into a sprite atlas of its own by
 `npm run build`, drawn with antialiasing off. That is what makes it look like a 3278 rather
 than a terminal in a window, and it is also why screenshots of it can be compared byte for
-byte (`packages/gui/scripts/shot.mjs`).
+byte (`packages/gui/scripts/shot.mjs`, with a golden for each font). There are x3270's seven,
+under x3270's names: `3270` (9x14, the default), `3270gt8` (5x8), `3270-12` (7x12), `3270gt16`
+(9x16), `3270-20` (10x20), `3270gt24` (14x24) and `3270gt32` (18x32). Choose one with **View →
+Font** or `-efont NAME`. **Only `3270` has APL.** Above their first 256 (character generator pages 1
+and 2) the other six have 56 glyphs each (58 in `3270-12`), among them the GE box-drawing set,
+where `3270` has 175. So they lack APL and 117-119 codes in all, and their atlases borrow those
+glyphs from `3270` when they are baked. In `3270gt16` they are drawn exactly, on the baseline,
+and in `3270gt32` exactly at twice the size. In the other four they are stretched to the cell,
+and APL at `3270gt8`'s 5x8 is rough. (x3270 draws the X server's stipple for the glyphs a font
+lacks: borrowing them is a deliberate improvement.)
+The fonts and their notices are x3270's; see *License*.
+
+**A character the host sends behind a Graphic Escape draws from those glyphs** (since 2026-12-01).
+That is the `GE` order, or `RA` with a GE fill: APL, and the GE line-drawing characters a panel
+can use for boxes. Its byte is looked up on the font's page 1, as x3270 draws it, in every font and
+in the browser, whatever the code page. Before, it drew as the code page's character for the same
+byte, so APL alpha showed as `^`. The TUI shows it as its Unicode character (`⍺`, `┌`, `─`), as
+c3270 does. A GE byte outside the APL character set draws the font's stipple, as in x3270. One
+difference is deliberate: a GE position the operator erases (Erase EOF keeps it a GE position)
+draws blank here, where x3270 draws that stipple at each erased GE position.
 
 **The mouse.** On the 3270 canvas, a primary-button drag selects a rectangle of text for copying
 (*Copy and paste*); a press off the screen region, and the right and middle buttons, do nothing.
@@ -286,7 +305,7 @@ are real HTML controls in their own windows, so the mouse works on them as in an
 
 **The menu bar.** File has Connect…, Recent, Disconnect, Save Changed Options and Quit (on macOS
 the connection items make a File menu of their own, and the app menu has About, Save and Quit);
-Edit has Copy and Paste; View has Keypad, Keyboard, the scale items and Appearance; Options has the
+Edit has Copy and Paste; View has Keypad, Keyboard, the size items, Font and Appearance; Options has the
 appearance (below); Model chooses the model and oversize; Help has About.
 
 **The Options menu** (since 2026-11-25), as x3270's: **Color Scheme** switches the palette live
@@ -297,14 +316,27 @@ does), `-highlightbold`; **Fixed Cursor Color** draws the cursor red rather than
 color, `-cursorcolor`. All four are saved by **Save Changed Options**. The TUI takes
 `-highlightbold` (as SGR bold) and the web gateway both flags, for every session it serves.
 
-**The View menu's scale and Appearance items** (since 2026-11-27): **Bigger** (`Ctrl-=`, the key
-marked `+`), **Smaller** (`Ctrl--`) and **Fit Window** (`Ctrl-0`) step the bitmap font's
-whole-number scale and resize the window to it. Bigger goes up to the largest scale that fits the
-whole work area; Fit returns to the default, the largest that fits 80% of it. **Snap Window**
+**The View menu's size, Font and Appearance items** (since 2026-11-27; fonts since 2026-12-01):
+**Bigger** (`Ctrl-=`, the key marked `+`) and **Smaller** (`Ctrl--`) step through a ladder of
+every font at every whole-number scale whose screen fits the whole work area, ordered by cell
+height, then width. They switch the font when the next step is in another font, and resize the
+window to it. On the harnesses' 1280x1024 screen, for a 24x80 model, the ladder has eight steps:
+`3270gt8` (5x8), `3270-12` (7x12), `3270` (9x14), `3270gt16` (9x16), `3270gt8` at 2x (10x16),
+`3270-20` (10x20), `3270gt24` (14x24) and `3270gt8` at 3x (15x24). Where two steps draw the same
+cell size, the lower scale is kept (`3270-12` at 2x is also 14x24, so `3270gt24` stands for it).
+At either end, or when even the smallest font does not fit, the item is disabled. **Fit Window**
+(`Ctrl-0`) draws the font in use at the largest whole-number scale that fits 80% of the work area;
+with no font chosen that is `3270`, the default look. **Font** chooses one of the seven by
+x3270's labels (`3270 Font (14 point)`, `8-point Font`, `12-point Font`, `16-point Font`,
+`20-point Font`, `24-point Font`, `32-point Font`) and draws it at its Fit. A font switch never
+touches the session or the connection, and About names the font in use. **Snap Window**
 resizes the window to exactly the scale it is drawing at, removing the border a resize by hand
 leaves. **Appearance** is System, Light or Dark for the GUI's own windows; the terminal keeps its
-scheme's colors. The flags are `-scale N` (absent means Fit) and `-appearance system|light|dark`,
-and Save Changed Options saves both, GUI only.
+scheme's colors. The flags are `-scale N` (absent means Fit), `-efont NAME` (absent means `3270`;
+any other name is a usage error listing the seven) and `-appearance system|light|dark`, and Save
+Changed Options saves all three, GUI only. It saves `efont` when the font is not `3270`, or when
+the command line or `preferences.json` named one (so choosing `3270` replaces a saved font). Unlike x3270, the font list is under View, beside the sizes it is
+part of, and has no Other… for an arbitrary font.
 
 **The File menu connects** (as x3270's Connect menu and File → Disconnect do). **Disconnect** is
 enabled while connected *or connecting*: it drops the host session, or cancels an attempt in flight
@@ -441,6 +473,11 @@ usefully; interior spaces are kept, because they carry the panel's alignment.
 
 **A non-display field contributes a SPACE, never its character.** Password fields cannot be copied
 out, by construction rather than by convention — the check is mutation-verified in the test suite.
+
+**A Graphic Escape character copies as its APL or box-drawing character** (`⍺`, `┌`, `─`), through
+x3270's own APL table, as x3270's copy does, in both front ends. A GE byte with no Unicode
+equivalent copies as a space. x3270 copies a private-use character there instead, which only its
+own paste reads back. Paste types through the code page only, so it never writes a GE character.
 
 **Paste types the text in; it never presses Enter.** A newline in pasted text means *next field*,
 not *submit* — which is what x3270's paste does with `overlayPaste` off (`Common/kybd.c:3928`,
@@ -595,7 +632,7 @@ node packages/tui/dist/main.js [-model M] [--terminal-type T] [--colors N] [-sch
 **Preferences: `-save`** writes this run's settings (the file's plus the flags') to
 `$XDG_CONFIG_HOME/tn3270/tui.json` (`~/.config/tn3270/tui.json`; `%APPDATA%\tn3270\tui.json` on
 Windows), and later runs start from them. It has the GUI's `preferences.json` keys and rules (see
-*Using the GUI*), less the GUI-only `cursorcolor`, `scale` and `appearance`, plus `colors`.
+*Using the GUI*), less the GUI-only `cursorcolor`, `scale`, `appearance` and `efont`, plus `colors`.
 
 `-model 3279-2-E` is usually what you want: TSO rejects a plain `IBM-3279-2` (an IKT message on
 TK5, checked 2026-11-30). Port
@@ -1245,10 +1282,11 @@ Its own options are double-dashed (`--listen`, `--bind`, `--auth`, `--token`, `-
 `--max-sessions`, `--allow-origin`, `--tls-cert`, `--tls-key`, `--tls-chain`, and the harness
 flags `--replay` and `--log-actions`); the client options it inherits keep s3270's single dash
 (`-insecure`, `-cafile`, `-noverifycert`, `-verifycert`, `-model`, `-oversize`, `-scheme`,
-`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-mono`,
+`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-efont`, `-mono`,
 `-highlightbold`, `-cursorcolor`, `-visualbell`; the gateway's
-`-codepage` applies to every session it serves). `-oversize auto`
-measures each browser's viewport, separately for each session; see *Oversize*. **`--scheme` is refused as an
+`-codepage` applies to every session it serves, and its `-efont` font is the one every browser
+draws). `-oversize auto`
+measures each browser's viewport, separately for each session, in that font's cell; see *Oversize*. **`--scheme` is refused as an
 unknown flag** — that asymmetry is deliberate, since those flags mean the same thing in every
 front end.
 
@@ -1320,10 +1358,10 @@ packages/frontend    rules every front end shares: host argument, TLS flags, ses
                      transfer form and driver, paste, the preferences store, the connect form,
                      model/oversize choice, --help/--version
 packages/node-files  Node file and process helpers (isMain, IND$FILE file I/O) for the front ends
-packages/canvas      canvas renderer, glyph atlas, keymap-to-action layer, and the HTML views
+packages/canvas      canvas renderer, glyph atlases, keymap-to-action layer, and the HTML views
                      (keypad, 122-key keyboard, transfer form) shared by the GUI and the gateway
 packages/cli         s3270-style scripting CLI
-packages/gui         Electron GUI: canvas renderer over a 3270 bitmap-font atlas, plus HTML
+packages/gui         Electron GUI: canvas renderer over x3270's bitmap-font atlases, plus HTML
                      child windows for connect, About, keypad, keyboard and IND$FILE transfer
 packages/tui         c3270-style terminal front end, plus the live/pty harnesses
 packages/web         browser gateway: the same renderer and views over a WebSocket, with
@@ -1424,8 +1462,12 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      (the model's 3278/3279 prefix, as x3270, advertising IBM-3279-N: **Part 1 done**) and appearance
      changed while running (spec `docs/superpowers/specs/2026-11-24-appearance-while-running-design.md`;
      **Part 2a, the Options menu, `-highlightbold` and `-cursorcolor`: done**; **Part 2b, the View
-     menu's Bigger, Smaller, Fit and Snap Window and Appearance, with `-scale` and `-appearance`: done**), and B3,
-     other fonts. **Deferred from B2, kept here so they aren't lost:** live switching in the
+     menu's Bigger, Smaller, Fit and Snap Window and Appearance, with `-scale` and `-appearance`: done**), and
+     **B3, other fonts: done** (spec `docs/superpowers/specs/2026-11-30-other-fonts-design.md`): x3270's seven
+     bitmap fonts as one size ladder behind Bigger and Smaller, View → Font, `-efont` in the GUI and the
+     gateway, and APL in every font, which a host's GE characters now reach (they drew as the code page's
+     character for the byte before) (`emulator-font` partial: no Other…, `SetFont()` or `suppressFontMenu`).
+     **Deferred from B2, kept here so they aren't lost:** live switching in the
      browser's Alt-M panel (not a parity gate: the gateway has no x3270 counterpart); free scaling
      with vector fonts, for the Super-Terminal; a color picker for each 3279 color and the
      background, built-in light and dark terminal themes (which View → Appearance should then switch too, the user, 2026-11-27), and saving a set of colors as a named
@@ -1449,7 +1491,7 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      policy, START_TLS, proxies, IPv4/IPv6 preference, connect timeout and default port, keep-alive,
      auto-reconnect and `-once`.
    - **15g. Display fidelity:** cursor shape and crosshair, monocase, visible control characters,
-     scrollback, response timing, custom and field colors, the emulator font.
+     scrollback, response timing, custom and field colors, the emulator font's Other… and `SetFont()`.
    - **15h. Keyboard extras:** keymaps and their display, string actions, Field End and word moves,
      Delete Word/Field, always-insert, blank fill, compose, APL mode.
 
@@ -1652,7 +1694,10 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   viewport **scrolls**; it does not reflow, and it will not scale fractionally, because integer
   scaling is a design rule. There is no session list or admin view: sessions are addressed only
   by the id the browser keeps in `sessionStorage`.
-- **No Programmed Symbols and no graphics.** `XA.CHARSET` (`0x43`) is parsed and dropped. The
+- **No Programmed Symbols and no graphics.** `XA.CHARSET` (`0x43`) is parsed and dropped, so a
+  character set an SA or SFE order names is ignored, the APL set (`F1`) included:
+  only a Graphic Escape draws APL (see *Using the GUI*). Nothing types APL either: no `-apl` and
+  no APL keymap. The
   plan is Programmed Symbols first, tested with our own `gif2ps`, then GOCA, tested against a
   GDDM-licensed host the author has found (*Staging*, items 19-21). `Cell` is already a tagged
   variant so that a renderer dispatches on `kind` rather than assuming a font lookup; that
@@ -1698,7 +1743,7 @@ visible there.
 CI (`.github/workflows/package.yml`) runs on pushes to `main` and `packaging`, release tags, pull requests and manual dispatch.
 Every leg runs `npm run build`, `npm run typecheck`, vitest and `install-smoke.mjs`.
 `ubuntu-latest` and the Node 20.19 leg run `pty-smoke.py` in all three modes. `ubuntu-latest` runs
-the GUI harnesses `shot keys clicks select transfer connect seam-errors`, each on `dist/` and on
+the GUI harnesses `shot keys clicks select transfer connect seam-errors font-ladder`, each on `dist/` and on
 the bundled app (`TN3270_GUI_MAIN=app`). Every leg that builds installers runs `package-smoke.mjs`
 on them. `verify-signatures.mjs` runs on macOS (`signed` on a release, `unsigned` otherwise) and on
 Windows (always `unsigned`). `store-probe.mjs` runs on macOS and Windows (`docs/releasing.md`,
@@ -1714,7 +1759,7 @@ live-host row below are run by hand, not in CI.
 | `pty-smoke.py --oversize-auto` | **pass** — 7/7 (2026-11-04): in a 41x100 pty the host is told `IBM-DYNAMIC`, an Erase/Write Alternate puts the OIA on row 41, so 40 rows by 100 columns was measured, and a resize to 51x132 says `applies at the next reconnect` naming 50 rows by 132 columns. Mutation-checked (measuring 2 rows or 0 rows short fails it). The Query Reply is NOT read here (its fake host sends no Read Partition), and no reconnect is driven |
 | `pty-smoke.py --prompt` | **runs in CI** — the TUI started with no arguments at a real pty: a TLS answer against a plaintext host fails in the prompt's own words and the retry without TLS connects; `Ctrl-C` at the first question and during a connect both exit 1; ECHO is restored after every sub-run |
 | oversize Query Reply vs real s3270 4.5 | **pass, NOT a live host** — with `-oversize 160x62` both ask for `IBM-DYNAMIC`, and the Usable Area and Implicit Partition bytes are identical (`e-server.py --query`) |
-| `browser-shot.mjs` — served page vs the GUI's own goldens | **pass** — **1 of 1 case** pixel-identical against the GUI's own golden, which is what says the renderer is shared and not merely similar. (It was 2 cases until 2026-10-06: the keypad case went when the keypad became HTML, since a window of system-font controls is not a pixel the canvas owns) |
+| `browser-shot.mjs` — served page vs the GUI's own goldens | **pass** — **2 of 2** (2026-12-01), each pixel-identical against the GUI's own golden, which is what says the renderer is shared and not merely similar. Each case gets a gateway of its own: the plain screen, and a gateway started with `-efont 3270-20` against `synthetic-ispf-font-3270-20`, which says the gateway's font flag reaches the page. (It was 2 cases until 2026-10-06, when the keypad case went because the keypad became HTML and a window of system-font controls is not a pixel the canvas owns, and then a single case until 2026-12-01) |
 | `browser-keys.mjs` — real chords through a real browser | **pass** — 14 chords, 10 actions in order over a WebSocket, **4** asserted absences (`Ctrl+K`, `Alt+M`, `Ctrl+Z`, `F13`) — `Ctrl+K` and `Alt+M` because the keypad toggle and the model picker are intercepted client-side and never reach the gateway (measured 2026-11-05) |
 | `keys.mjs` — real Chromium key events in Electron | **pass** — 25 chords, 23 actions in order, 2 asserted absences (`Ctrl+Z`, `F13`), and **2 Model menu popups**, one per `Alt+M` (measured 2026-11-05). One `Alt+M` is on the canvas and one in the keyboard window with its own liveness probe, since `forwardKeys` forwards `geometryMenu` unfiltered and `applyAction` throws on it. **Four of those steps go to a CHILD window** (`kbd:` steps, 2026-10-27): before them no harness here could deliver a keystroke to the keypad or keyboard window at all, which is exactly why a `Ctrl-Shift-C` pressed there froze the main process with the whole suite green — `forwardKeys` forwards any action unfiltered and those windows load their own boot files, not `renderer.js`. Each pair is a chord plus an `attn` LIVENESS PROBE, because a frozen client and a correctly dropped chord both produce no action line. It carries `Ctrl+T`, which **this list exists to have caught and did not**: the chord was dead until 2026-10-01 while the `Xfer` keypad button worked. `Ctrl+B` joined 2026-10-23 for the same reason — it is the GUI's only witness for the keyboard chord, the web's being `browser-clicks.mjs` |
 | `transfer.mjs` — the GUI's transfer window under Xvfb | **pass** — **10 of 10 checks**: the window opens, the form draws its 7 applicable rows, a local path and a host file reach the model, submit is refused with `not in 3270 mode`, **the form still takes an edit after that refusal** — the 10th, added 2026-10-01 because a form frozen by a mis-ordered IPC completion passed all nine others — every step was understood, no load failure, no renderer throw, and the client exits on its own. Replay mode with the **native dialog stubbed** — a real modal under Xvfb has nobody to click it and would stall rather than fail. **This is not a live-host check and must not be read as one** |
@@ -1740,7 +1785,8 @@ live-host row below are run by hand, not in CI.
 | TLS vs both hosts, live | **pass** — verified chain via `-cafile` through the in-repo proxy; default TLS at a plaintext host fails in 10 s naming `-insecure` rather than hanging |
 | model 4 (43×80) vs VM/370, live | **pass** — host sends `f5` (Erase/Write, 24×80) then `7e` (Erase/Write **Alternate**, 43×80); 41 fields, no program checks |
 | GUI vs VM/370 and MVS 3.8j, live | **pass** — renders both; ink compared row-by-row against the CLI's own view of the same host (42/43 and 24/24, the one difference being the cursor); typed input proved end to end through real key events |
-| GUI screenshot goldens under Xvfb | **pass** — **2 of 2 cases** from a replayed synthetic trace, reproducible across consecutive runs; raw-bitmap hash, not the PNG. The cases are the default scheme and the `green` scheme. (This row has twice been out of date in both directions: it said "1 case" while there were three, then "3 of 3" after the keypad case was **deleted** on 2026-10-06 — the keypad became HTML controls, and a capture of system fonts is not a pixel the canvas owns) |
+| GUI screenshot goldens under Xvfb | **pass** — **12 of 12** (2026-12-01) from replayed synthetic traces, reproducible across consecutive runs; raw-bitmap hash, not the PNG. The cases are the default scheme and the `green` scheme, each of the seven fonts at 1x (`synthetic-ispf-font-<name>`), and APL written behind Graphic Escapes in `3270`, in `3270gt16` and in `3270gt24`, the last two borrowing it (`synthetic-apl-font-*`; `goldens.test.ts` also checks three of their cells pixel by pixel against the BDFs). Each case states the capture size it must produce, and a capture of fewer than 2 colours is refused as blank. (This row has been out of date in both directions: it said "1 case" while there were three, then "3 of 3" after the keypad case was **deleted** on 2026-10-06 — the keypad became HTML controls, and a capture of system fonts is not a pixel the canvas owns — and it held two cases until 2026-12-01) |
+| `font-ladder.mjs` — Bigger, Smaller and View → Font under Xvfb | **pass, 5 of 5, in CI's harness list** (2026-12-01) — the View menu driven through the keys seam's `menu:` steps on replayed traces, each step's `view: font=… scale=… content=…` line checked against the 1280x1024 ladder, so a step that kept the old font or the old cell size fails, and three screens photographed after a switch and compared with the golden of the font switched to, one of them APL in `3270gt24` drawn through Graphic Escape cells; and a fifth case with Save Changed Options' notice up, where Bigger, a Font radio and Snap are each refused (`view-refused: a message is shown`, no `view:` line, the radio's check back on the font drawn), after Snap kept the chosen font, About named it and Save wrote it as `efont`. `docs/live-testing.md`, *Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace* |
 | Sys Req vs both hosts, live | **pass, classic path — 2026-09-21** — both predicted forms appeared, one per host: VM's unformatted screen sent the heading plus modified buffer data (`01 6c 61 02 / 11 5b 60`), TK5's formatted panel the heading alone, **no `f0` in either** and no ETX. **VM/370 acts on it** (`RUNNING` → `CP READ`, a second Read Partition, a repaint) where MVS ignores it. The TN3270E `IAC AO` path is still unwitnessed and unobtainable here. **The control run matters: a first attempt ended at 0.003s against the real run's 0.457s and would have credited Sys Req with a transition it could not have caused** |
 | Dup vs MVS 3.8j TK5, live | **partial — 2026-09-21** — `0x1c` reached the host with the MDT set (an unmodified field is not transmitted at all) and TSO answered `INPUT NOT RECOGNIZED`, i.e. it read the field and rejected it. **The TAB half is NOT witnessed**: that panel has one unprotected field, where plain `Tab` does not move either — measured in the same session, not assumed |
 | Field Mark, Newline vs both hosts, live | **pass — 2026-09-24** — each against a matched control. `docs/live-testing.md`, *Field Mark and Newline against VM/370 and TK5* |
@@ -1765,6 +1811,19 @@ traces, copied verbatim from suite3270-4.5, and its notice is reproduced in full
 else in `packages/fixtures/` was made by this project (recordings by this client or by s3270 against
 hosts the author runs, and synthetic traces) and is covered by the MIT licence.
 
+**The seven bitmap fonts are x3270's, not ours.** `packages/canvas/assets/*.bdf` (`3270`,
+`3270gt8`, `3270-12`, `3270gt16`, `3270-20`, `3270gt24`, `3270gt32`) are copied byte for byte from
+suite3270-4.5's `x3270/`, and each carries its own notice: BSD-3-Clause terms from Paul Mattes, with
+Jeff Sparkes and GTRC on some; a permission notice from Paul Mattes on `3270-12.bdf`; and on
+`3270-20.bdf`, which is Network Computing Devices' `10x20`, NCD's permission notice as well. Every
+one is reproduced verbatim, under a line naming the files it covers, in
+[`packages/canvas/assets/LICENSE-3270-font.txt`](packages/canvas/assets/LICENSE-3270-font.txt), and
+`packages/canvas/test/fontLicence.test.ts` checks each BDF's notice against it. The file travels
+with every copy of the atlases. The bake copies it into `@tn3270/canvas`'s `dist/`, which the npm
+package ships, and the GUI bundle copies it into `app/`, which the `@tn3270/gui` package and the
+installers ship. `bundleVerify.mjs` and `pack.mjs` refuse a bundle or tarball without it, and
+`bake.test.ts` fails if the bake stops copying it.
+
 The rest of the reference material this project was built against is **not** redistributed here:
-IBM's GA23-0059 3270 Data Stream Programmer's Reference, x3270's source (Paul Mattes,
-BSD-3-Clause), tnz/zti, and the host-side `IND$FILE` implementations.
+IBM's GA23-0059 3270 Data Stream Programmer's Reference, x3270's source beyond those fonts and
+fixtures (Paul Mattes, BSD-3-Clause), tnz/zti, and the host-side `IND$FILE` implementations.

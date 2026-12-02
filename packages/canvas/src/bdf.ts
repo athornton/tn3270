@@ -23,6 +23,13 @@ export interface Glyph {
 export interface BdfFont {
   readonly width: number;
   readonly height: number;
+  /**
+   * Rows below the baseline: -FONTBOUNDINGBOX's y offset (3270: 3, 3270gt16: 4, 3270gt32: 8).
+   * The glyphs are already normalized to the box, so this is the one metric a caller still needs:
+   * the baseline is the line under row `height - descent - 1`, counting the top row as 0. The
+   * bake's APL fill uses it to put a borrowed glyph on the target font's baseline.
+   */
+  readonly descent: number;
   /** By ENCODING, which for page 0 of this font is the EBCDIC code point. */
   readonly glyphs: ReadonlyMap<number, Glyph>;
 }
@@ -64,7 +71,8 @@ export function parseBdf(text: string): BdfFont {
     }
   }
   if (glyphs.size === 0) throw new Error('BDF contained no encoded glyphs');
-  return { width, height, glyphs };
+  // `0 - boxY`, not `-boxY`: a zero offset must give +0, and `-0` fails `Object.is(x, 0)`.
+  return { width, height, descent: 0 - boxY, glyphs };
 }
 
 /**

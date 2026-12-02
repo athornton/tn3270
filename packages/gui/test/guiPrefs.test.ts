@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupModel } from '../src/guiPrefs.js';
+import { UsageError } from '../src/args.js';
 import { connectModels, CONNECT_DEFAULT_MODEL } from '../src/connectDialog.js';
 
 const mem = (files: Record<string, string>) => ({
@@ -17,6 +18,21 @@ describe('guiEffectiveArgv', () => {
   });
   it('a missing file is nothing', () => {
     expect(guiEffectiveArgv(['vm'], '/u/preferences.json', mem({}), () => {})).toEqual(['vm']);
+  });
+  it('a saved font is read, and a bad one is reported against the file as every bad value is (B3)', () => {
+    const warnings: string[] = [];
+    expect(guiEffectiveArgv(['vm'], '/u/preferences.json', mem({ '/u/preferences.json': '{"efont":"3270gt16"}' }),
+      (w) => warnings.push(w))).toEqual(['-efont', '3270gt16', 'vm']);
+    expect(warnings).toEqual([]);
+    let caught: unknown;
+    try {
+      guiEffectiveArgv(['vm'], '/u/preferences.json', mem({ '/u/preferences.json': '{"efont":"3270gt14"}' }), () => {});
+    } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(UsageError);
+    expect((caught as Error).message).toBe('preferences.json: -efont takes one of 3270, 3270gt8, 3270-12, '
+      + '3270gt16, 3270-20, 3270gt24, 3270gt32, not "3270gt14"');
+    expect(() => guiEffectiveArgv(['vm'], '/u/preferences.json', mem({ '/u/preferences.json': '{"efont":16}' }), () => {}))
+      .toThrow(new UsageError('preferences.json: "efont" must be a string'));
   });
 });
 
@@ -89,5 +105,27 @@ describe('the Connect dialog\'s appearance', () => {
     expect(startupAppearance(['-appearance', 'dark'])).toBe('dark');
     expect(startupAppearance([])).toBeUndefined();
     expect(startupAppearance(['-appearance', 'mauve'])).toBeUndefined();
+  });
+});
+
+describe('guiPrefsToSave with the font (B3)', () => {
+  const off = { scheme: 'default', highlightBold: false, cursorColor: false };
+  it('saves a font chosen from the menu, and leaves the built-in default out', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, efont: '3270gt16' })).toEqual({ efont: '3270gt16' });
+    expect(guiPrefsToSave([], undefined, { ...off, efont: '3270' })).toEqual({});
+  });
+  it('saves the default when argv had chosen another, so the menu choice wins (the scheme\'s rule)', () => {
+    expect(guiPrefsToSave(['-efont', '3270gt16'], undefined, { ...off, efont: '3270' })).toEqual({ efont: '3270' });
+  });
+  it('a menu choice replaces argv\'s', () => {
+    expect(guiPrefsToSave(['-efont', '3270gt16', 'vm'], undefined, { ...off, efont: '3270gt32' }))
+      .toEqual({ efont: '3270gt32' });
+  });
+  it('the font and the scale are saved side by side: the ladder position is never stored', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, efont: '3270-12', scale: 2 })).toEqual({ efont: '3270-12', scale: 2 });
+  });
+  it('without a runtime font, argv\'s is saved as it was', () => {
+    expect(guiPrefsToSave(['-efont', '3270-20'], undefined)).toEqual({ efont: '3270-20' });
+    expect(guiPrefsToSave(['-efont', '3270-20'], undefined, off)).toEqual({ efont: '3270-20' });
   });
 });
