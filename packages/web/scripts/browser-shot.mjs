@@ -13,13 +13,14 @@
  * are the GUI's own -- `packages/gui/test/golden/*.sha256` -- deliberately not second goldens of our
  * own, because two goldens can drift apart while both stay green.
  *
- * ## AND WHY THERE IS MORE THAN ONE CASE
+ * ## AND WHY THERE IS A SECOND CASE, IN ANOTHER FONT
  *
- * The KEYPAD is the part of the drawing the two front ends could most easily disagree about: its
- * on/off flag is the one piece of display state each front end holds FOR ITSELF -- per window in
- * Electron (`gui/src/main.ts:279`), per connection in the gateway (`web/src/main.ts:147`) -- and its
- * cells and buttons come from `canvas` while the toggle that reveals them does not. A single
- * keypad-less case would have compared only the parts nothing owns separately.
+ * The gateway chooses the font (`-efont`), once, for every browser it serves; the page is told
+ * nothing but the atlas. So the second case runs ITS OWN gateway with `-efont 3270-20` and compares
+ * against the GUI's `synthetic-ispf-font-3270-20` golden, drawn by `shot.mjs` with the same font.
+ * 3270-20's cell (10x20) differs from 3270's (9x14) on both axes, so a gateway that ignored the flag
+ * would draw 720x350 inside an 800x500 window and fail. Its argv is the first case's plus `-efont`
+ * and nothing else, so the comparison measures the font and nothing more.
  *
  * ## WHAT IS COMPARED
  *
@@ -29,15 +30,17 @@
  * evidence. Diagnose the content size, the integer scale, the scheme and the device pixel ratio, in
  * that order.
  *
- * The trace is replayed, so no host is dialled and no capture can contain a password.
+ * The trace is replayed, so no host is dialled and no capture can contain a password. NOT IN CI:
+ * run it by hand after any change to the renderer, the atlases or the gateway.
  *
  *     node packages/web/scripts/browser-shot.mjs
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { electron, guiEnv } from '../../gui/scripts/xvfb.mjs';
+import { pngShape } from '../../gui/scripts/goldens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..', '..');
@@ -47,25 +50,28 @@ const trace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-ispf-like.
 const goldenDir = join(repo, 'packages', 'gui', 'test', 'golden');
 
 /**
- * Each case names a GUI GOLDEN and the chords needed to reproduce it in a browser.
+ * Each case names a GUI GOLDEN, the chords needed to reproduce it in a browser, and the flags ITS
+ * gateway gets before the host.
  *
- * `keys` IS PART OF THE CASE, not of the harness: `synthetic-ispf-keypad` is a picture of a keypad,
- * and `Ctrl+K` is the only thing that shows one -- there is no URL, flag or setting that starts a
- * page with the keypad up, deliberately (`web/src/main.ts:147`). So the chord that reveals it is as
- * much part of reproducing that golden as the trace is. Empty for the first case, and empty is also
- * the DEFAULT below, so no case picks up keys by accident.
+ * `keys` IS PART OF THE CASE, not of the harness: a golden that needs a chord to reach its state
+ * (the old `synthetic-ispf-keypad` needed `Ctrl+K`) cannot be reproduced without it. Empty for
+ * both cases, and empty is also the DEFAULT below, so no case picks up keys by accident.
+ *
+ * `serverArgv` IS PART OF THE CASE for the same reason: the font is the gateway's, chosen at its
+ * startup, so a case in another font needs another gateway (`startGateway`, one per case).
  */
 const CASES = [
-  { golden: 'synthetic-ispf', keys: '' },
+  { golden: 'synthetic-ispf', keys: '', serverArgv: [] },
+  { golden: 'synthetic-ispf-font-3270-20', keys: '', serverArgv: ['-efont', '3270-20'] },
 ];
 
 /*
   A SECOND CASE, `synthetic-ispf-keypad`, WAS HERE AND IS GONE, 2026-10-06, with the canvas keypad
   it photographed. The GUI's `shot.mjs` lost the same case and the golden PNG was deleted.
 
-  WHAT THIS HARNESS STILL PROVES, which is the thing worth being precise about: its surviving case
-  compares the BROWSER's pixels against the GUI's OWN golden, so `renderer.ts` is demonstrably
-  shared rather than merely duplicated -- that was always the point, and one case carries it.
+  WHAT THIS HARNESS STILL PROVES, which is the thing worth being precise about: its cases
+  compare the BROWSER's pixels against the GUI's OWN goldens, so `renderer.ts` is demonstrably
+  shared rather than merely duplicated -- that was always the point.
 
   WHAT IT NO LONGER PROVES: that the two front ends agree about the KEYPAD. They cannot be
   compared in pixels any more, because they are no longer the same thing -- Electron opens a window
@@ -74,12 +80,20 @@ const CASES = [
   own action log back over the socket. Stronger for behaviour, nothing for appearance.
 */
 
-/** `--no-proxy-server`: measured, Chromium routes even loopback through HTTP_PROXY. See browser-keys.mjs. */
+/**
+ * `--no-proxy-server`: measured, Chromium routes even loopback through HTTP_PROXY. See browser-keys.mjs.
+ *
+ * No --user-data-dir: in TN3270_GUI_URL mode main.ts returns before argv parsing and never reads
+ * preferences.json (main.ts's `SEAM.url` branch), so no saved preference can reach this capture;
+ * the gateway's own flags choose scheme and font.
+ */
 const ELECTRON_ARGV = ['--no-sandbox', '--disable-gpu', '--no-proxy-server'];
-const SERVER_ARGV = ['--replay', trace, '--listen', '0', '127.0.0.1:3270'];
+/** Every gateway's argv before its case's `serverArgv`; the host goes last, as it always did. */
+const SERVER_ARGV = ['--replay', trace, '--listen', '0'];
+const GATEWAY_HOST = '127.0.0.1:3270';
 
 /**
- * A refusal to even start. It exits, so it may only be used BEFORE the gateway is spawned:
+ * A refusal to even start. It exits, so it may only be used BEFORE any gateway is spawned:
  * `process.exit` does NOT run `finally` blocks -- measured -- so an exit after that point would
  * orphan a listening gateway however carefully the teardown were written. Everything that can go
  * wrong once a case is running counts a failure and returns instead.
@@ -99,20 +113,40 @@ for (const kase of CASES) {
   }
 }
 
-const server = spawn(process.execPath, [webMain, ...SERVER_ARGV]);
-let serverOut = '';
-server.stdout.setEncoding('utf8');
-server.stderr.setEncoding('utf8');
-server.stdout.on('data', (d) => { serverOut += d; });
-server.stderr.on('data', (d) => { serverOut += d; });
-
 let failed = 0;
-/** Reports one case's failure and lets the run continue, so the second case still says something. */
+/** Reports one case's failure and lets the run continue, so the next case still says something. */
 const fail = (kase, why, extra = '') => {
   failed += 1;
   console.log(`FAIL     ${kase.golden}: ${why}`);
   if (extra !== '') console.log(extra);
 };
+
+/**
+ * One case's gateway: its own process, its own output, and the URL it prints. `url` rejects if it
+ * exits first or prints nothing for 20 s. The caller stops it in a `finally`.
+ */
+function startGateway(kase) {
+  const server = spawn(process.execPath, [webMain, ...SERVER_ARGV, ...kase.serverArgv, GATEWAY_HOST]);
+  const gateway = { server, out: '', url: undefined };
+  server.stdout.setEncoding('utf8');
+  server.stderr.setEncoding('utf8');
+  server.stdout.on('data', (d) => { gateway.out += d; });
+  server.stderr.on('data', (d) => { gateway.out += d; });
+  gateway.url = new Promise((resolveP, rejectP) => {
+    const timer = setTimeout(() => rejectP(new Error(`the gateway printed no URL:\n${gateway.out}`)), 20000);
+    server.on('exit', (code) => {
+      clearTimeout(timer);
+      rejectP(new Error(`the gateway exited ${code} before serving:\n${gateway.out}`));
+    });
+    const check = () => {
+      const m = /(https?:\/\/\S+)/.exec(gateway.out);
+      if (m !== null) { clearTimeout(timer); resolveP(m[1]); }
+    };
+    server.stdout.on('data', check);
+    check();
+  });
+  return gateway;
+}
 
 /**
  * One case: size the window from ITS golden, type ITS keys, compare against ITS hash.
@@ -122,9 +156,9 @@ const fail = (kase, why, extra = '') => {
  * The alternative was to recompute `bestScale` here, which would put a second copy of the sizing
  * rule in a harness -- and if that copy drifted, this check would compare two differently-sized
  * renderings and report a rendering change. Bytes 16..24 of a PNG are width and height. It is also
- * what makes the taller keypad case size itself: 720x476 rather than 720x350, from the file.
+ * what sizes the font case: 800x500 rather than 720x350, from the file.
  */
-async function runCase(kase, url) {
+async function runCase(kase, url, gateway) {
   const goldenPng = join(goldenDir, `${kase.golden}.png`);
   const goldenHash = join(goldenDir, `${kase.golden}.sha256`);
   const png = readFileSync(goldenPng);
@@ -175,9 +209,9 @@ async function runCase(kase, url) {
   if (result.error !== undefined) { fail(kase, 'the browser never ran to completion', `         ${result.error.message}`); return; }
   if (result.signal !== null) { fail(kase, `the browser was killed by ${result.signal}`, result.stdout); return; }
   if (result.status !== 0) { fail(kase, `the browser exited ${result.status}`, result.stdout); return; }
-  // A case that asks for keys and gets none would compare a keypad-less capture against a keypad
-  // golden -- a real failure, but reported as "pixels differ", which sends the reader to the
-  // renderer instead of to the seam. `browser-keys.mjs` guards its own run the same way.
+  // A case that asks for keys and gets none would compare a capture without that state against a
+  // golden with it -- a real failure, but reported as "pixels differ", which sends the reader to
+  // the renderer instead of to the seam. `browser-keys.mjs` guards its own run the same way.
   if (kase.keys !== '' && !result.stdout.includes(`keys: sent ${kase.keys}`)) {
     fail(kase, `the keys seam never reported sending ${kase.keys}`, result.stdout);
     return;
@@ -189,12 +223,19 @@ async function runCase(kase, url) {
   if (rendererErrors.length > 0) { fail(kase, 'the renderer threw', rendererErrors.map((l) => `         ${l}`).join('\n')); return; }
 
   if (!existsSync(shot) || !existsSync(`${shot}.sha256`)) {
-    fail(kase, 'no capture produced', `${result.stdout}\n--- the gateway said: ---\n${serverOut}`);
+    fail(kase, 'no capture produced', `${result.stdout}\n--- the gateway said: ---\n${gateway.out}`);
     return;
   }
-  // A uniformly black capture would match another uniformly black capture forever. ~3 KB is the
-  // observed size of a real screen; a blank one compresses to well under 1 KB.
-  if (statSync(shot).size < 1500) { fail(kase, `the capture looks blank (${statSync(shot).size} bytes)`); return; }
+  // A uniformly one-colour capture would match another forever. Judged by COLOURS, as shot.mjs
+  // does: MEASURED, a blank capture is 5,210 bytes at 1440x800, so a byte floor cannot tell.
+  let shape;
+  try {
+    shape = pngShape(shot);
+  } catch (e) {
+    fail(kase, `the capture is not a PNG this harness can read: ${e.message}`);
+    return;
+  }
+  if (shape.colours < 2) { fail(kase, `the capture looks blank (one colour over ${shape.width}x${shape.height})`); return; }
 
   const got = readFileSync(`${shot}.sha256`, 'utf8').trim();
   const want = readFileSync(goldenHash, 'utf8').trim();
@@ -209,34 +250,23 @@ async function runCase(kase, url) {
   console.log(`         look at ${shot} beside ${goldenPng}`);
   console.log('         DO NOT add a tolerance. Check, in order: the content size against the');
   console.log('         draw list; the integer scale bestScale chose; the -scheme (the golden is');
-  console.log('         `default`); and the device pixel ratio.');
+  console.log('         `default`); the -efont against the golden\'s; and the device pixel ratio.');
 }
 
-try {
-  const url = await new Promise((resolveP, rejectP) => {
-    const timer = setTimeout(() => rejectP(new Error(`the gateway printed no URL:\n${serverOut}`)), 20000);
-    server.on('exit', (code) => {
-      clearTimeout(timer);
-      rejectP(new Error(`the gateway exited ${code} before serving:\n${serverOut}`));
-    });
-    const check = () => {
-      const m = /(https?:\/\/\S+)/.exec(serverOut);
-      if (m !== null) { clearTimeout(timer); resolveP(m[1]); }
-    };
-    server.stdout.on('data', check);
-    check();
-  });
-
-  // SEQUENTIALLY, not in parallel: two browsers under one Xvfb would race for the display, and
-  // each case's Electron run also holds the whole 3s settle. One gateway serves both -- a second
-  // `hello` with no session id creates a second replayed session, so the two cases cannot see each
-  // other's keypad flag (`web/src/main.ts:147` explains why that flag dies with its socket).
-  for (const kase of CASES) await runCase(kase, url);
-} finally {
-  // In a `finally`, which is now reachable: nothing inside the try calls `process.exit`, because
-  // that skips `finally` blocks -- measured -- and would leave a gateway listening with a replayed
-  // session open. `refuse` still exits, and only ever before this server exists.
-  server.kill();
+// SEQUENTIALLY, not in parallel: two browsers under one Xvfb would race for the display, and each
+// case's Electron run also holds the whole 3s settle. ONE GATEWAY PER CASE, stopped in a `finally`
+// before the next starts: the font is fixed at the gateway's startup, and nothing inside the loop
+// calls `process.exit`, which would skip the `finally` -- measured -- and leave a gateway listening.
+for (const kase of CASES) {
+  const gateway = startGateway(kase);
+  try {
+    const url = await gateway.url;
+    await runCase(kase, url, gateway);
+  } catch (e) {
+    fail(kase, e.message);
+  } finally {
+    gateway.server.kill();
+  }
 }
 
 console.log(`\n${CASES.length - failed}/${CASES.length} cases matched the GUI's own goldens`);

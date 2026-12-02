@@ -63,6 +63,9 @@ describe('the renderer bundle', () => {
     // The fourth real edge, 2026-11-17: `blinker.ts` owns the 500 ms blink-phase timer `paint`
     // drives. Named for the same reason as the other three.
     expect(graph.some((f) => f.endsWith('blinker.js')), 'blinker.js not reached').toBe(true);
+    // The fifth, 2026-12-01 (B3): `tintCache.ts` holds the per-atlas tinted bitmaps. Named for the
+    // same reason as the other four.
+    expect(graph.some((f) => f.endsWith('tintCache.js')), 'tintCache.js not reached').toBe(true);
     const offenders: string[] = [];
     for (const file of graph) {
       const text = readFileSync(file, 'utf8');
@@ -219,6 +222,42 @@ describe('the renderer bundle', () => {
       + '`onError` or `onCopyFailed` painted, on a two-per-second clock, for as long as that '
       + 'screen had a blinking cell.',
     ).toBe(true);
+  });
+
+  /*
+    A NEW ATLAS MUST DROP THE TINT CACHE, BEFORE IT REPAINTS. 2026-12-01 (B3).
+
+    `tintCache.test.ts` proves `reset()` does its job. What it cannot see is whether `renderer.ts`
+    CALLS it: the cache is keyed by colour alone, so an `onAtlas` without the reset keeps every
+    colour already drawn on the OLD font's bitmap after a font switch. The pixels are wrong for good,
+    with no error, and every unit test stays green. The reset must also come BEFORE
+    `paint(last)`, or that repaint blits the stale bitmaps once more.
+
+    A TEXT ASSERTION ON THE BUILT ARTIFACT, like the three cases above and for the same reason:
+    `renderer.ts` touches `window` at module load. Comments are stripped first (none of the prose
+    today falls inside the slice, but the comment above the handler names `tints` and `reset`, and
+    a comment added inside the handler would satisfy a raw scan). The slice runs from `.onAtlas(`
+    to the handler's first `});`. The only `.onAtlas(` left in code is the call, because
+    `declare global` erases. The screen-level witness is `gui/scripts/font-ladder.mjs` (B3 Task 13).
+  */
+  it('resets the tint cache in onAtlas, before the repaint', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/\.onAtlas\(/);
+    expect(start, 'renderer.js must register an onAtlas handler').toBeGreaterThan(-1);
+    const body = code.slice(start, code.indexOf('});', start));
+    const reset = body.indexOf('tints.reset()');
+    expect(
+      reset,
+      'onAtlas must call `tints.reset()`: the tint cache is keyed by colour alone, so without it a '
+      + 'font switch keeps drawing every colour already used from the OLD font\'s bitmap.',
+    ).toBeGreaterThan(-1);
+    expect(
+      body.indexOf('paint(last)'),
+      'and the reset must come BEFORE `paint(last)`, or that repaint blits the old bitmaps.',
+    ).toBeGreaterThan(reset);
   });
 
   it('confirms drawlist.js is NOT in that graph, since it imports core and frontend', () => {

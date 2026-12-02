@@ -2,6 +2,15 @@
 export const electron: string;
 export function ensureDisplay(): string;
 export function guiEnv(extra?: Record<string, string | undefined>): Record<string, string | undefined>;
+/** A private Xvfb started by `privateDisplay`. */
+export interface PrivateDisplay {
+  /** `:N`, the free number the server chose. */
+  readonly display: string;
+  readonly pid: number | undefined;
+  /** SIGKILL by PID; true once it has exited, false if it is still there 5 s later. */
+  stop(): Promise<boolean>;
+}
+export function privateDisplay(screen: string): Promise<PrivateDisplay>;
 export function guiMain(): string;
 export function guiMainLabel(): string;
 export interface StalenessProblem {

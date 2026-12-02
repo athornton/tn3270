@@ -63,6 +63,68 @@ export function ensureDisplay() {
 }
 
 /**
+ * A PRIVATE Xvfb with a STATED screen, for a harness whose expected numbers depend on the work
+ * area: `font-ladder.mjs`'s ladder is worked by hand for 1280x1024. `ensureDisplay()` returns
+ * whatever DISPLAY the caller has (CI's `xvfb-run` screen, a desktop, or the shared :99), so a
+ * harness that trusts it measures someone else's monitor. This starts its own server instead.
+ *
+ * `-displayfd 3`: the server picks a FREE display number and writes it to fd 3 once it accepts
+ * clients, so there is no socket poll and no collision with :99 or with `xvfb-run -a`'s.
+ * MEASURED 2026-12-01 with the micromamba Xvfb: it wrote "0\n" within a second, and an Electron
+ * window on it reported workAreaSize 1280x1024 and honoured setContentSize from 400x200 to
+ * 1200x600, captures included.
+ *
+ * The binary is the micromamba env's where that exists (this box, with its libraries), else
+ * `Xvfb` on PATH (CI: apt's `xvfb`). It REJECTS, never hangs: on a missing binary, an exit before
+ * it names a display, or 15 s of silence. `stop()` SIGKILLs it BY PID and resolves true once it
+ * has exited, false if it is still there 5 s later. An exit hook kills it too, so a harness that
+ * throws leaves no server behind.
+ */
+export async function privateDisplay(screen) {
+  const local = join(GUI_ENV, 'bin', 'Xvfb');
+  const bin = existsSync(local) ? local : 'Xvfb';
+  const env = bin === local ? { ...process.env, LD_LIBRARY_PATH: join(GUI_ENV, 'lib') } : process.env;
+  const child = spawn(bin, ['-displayfd', '3', '-nolisten', 'tcp', '-screen', '0', screen],
+    { stdio: ['ignore', 'ignore', 'pipe', 'pipe'], env });
+  const kill = () => {
+    if (child.pid === undefined) return;
+    try { process.kill(child.pid, 'SIGKILL'); } catch { /* gone already */ }
+  };
+  process.on('exit', kill);
+  const exited = new Promise((resolve) => {
+    child.once('exit', () => { resolve(true); });
+    child.once('error', () => { resolve(true); });
+  });
+  let stderr = '';
+  child.stderr.on('data', (b) => { stderr += b; });
+  const display = await new Promise((resolve, reject) => {
+    let said = '';
+    const refuse = (why) => { clearTimeout(timer); kill(); reject(new Error(why)); };
+    const timer = setTimeout(() => { refuse(`${bin} named no display within 15 s: ${stderr.slice(-300)}`); }, 15_000);
+    child.once('error', (e) => { refuse(`${bin}: ${e.message}`); });
+    child.once('exit', (code, signal) => {
+      refuse(`${bin} exited (${code ?? signal}) before it named a display: ${stderr.slice(-300)}`);
+    });
+    child.stdio[3].on('data', (b) => {
+      said += b;
+      const m = /^(\d+)\n/.exec(said);
+      if (m !== null) { clearTimeout(timer); resolve(`:${m[1]}`); }
+    });
+  });
+  return {
+    display,
+    pid: child.pid,
+    async stop() {
+      kill();
+      process.off('exit', kill);
+      let timer;
+      const late = new Promise((resolve) => { timer = setTimeout(() => { resolve(false); }, 5000); });
+      try { return await Promise.race([exited, late]); } finally { clearTimeout(timer); }
+    },
+  };
+}
+
+/**
  * The environment every Electron run here needs, plus whatever the caller adds. On a cold box
  * this starts a detached Xvfb :99 as a side effect, not just constructs a value -- and two
  * harnesses calling this at the same cold-start instant can both see no socket and both spawn

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ConnectionInfo } from '@tn3270/core';
-import { aboutModel, aboutText, type AboutConfig } from '../src/about.js';
+import { aboutFont, aboutModel, aboutText, type AboutConfig } from '../src/about.js';
 
 const config: AboutConfig = {
   model: '3278-2-E', colorMode: '3279 color', codePage: { name: 'bracket', cgcsgid: 37 },
@@ -47,5 +47,17 @@ describe('aboutModel', () => {
     expect(aboutModel({}, '3279-2-E')).toBe('3279-2-E');
     expect(aboutModel(undefined, '3278-2')).toBe('3278-2');   // a --terminal-type session has no setting
     expect(aboutModel(undefined, undefined)).toBe('(default)');
+  });
+});
+
+/**
+ * THE FONT LINE NAMES THE FONT IN USE (spec Amendment 8). It was the constant
+ * '3270 font atlas (built in)', wrong after -efont or a View -> Font choice.
+ */
+describe('aboutFont', () => {
+  it("names the font by x3270's menu label and by its -efont name", () => {
+    expect(aboutFont('3270')).toBe('3270 Font (14 point), 3270 (built in)');
+    expect(aboutFont('3270gt16')).toBe('16-point Font, 3270gt16 (built in)');
+    expect(aboutFont('3270-20')).toBe('20-point Font, 3270-20 (built in)');
   });
 });

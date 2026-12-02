@@ -1,7 +1,9 @@
 # @tn3270/gui — the Electron client
 
-An Electron TN3270 emulator with a canvas renderer that blits glyphs from an atlas baked
-out of x3270's own 3270 bitmap font, at integer scale with antialiasing off.
+An Electron TN3270 emulator with a canvas renderer that blits glyphs from atlases baked
+out of x3270's own seven bitmap fonts, at integer scale with antialiasing off. View → Font
+and `-efont NAME` choose one, and View → Bigger and Smaller step through every font and
+whole-number scale that fits the screen.
 
 ```sh
 npm install -g @tn3270/gui

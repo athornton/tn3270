@@ -16,7 +16,9 @@ import {
   type Action, type GeometryChoice, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
-import { drawList, blankColumns, extractText, readAtlas } from '@tn3270/canvas';
+import {
+  drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT, FONT_NAMES, type FontName,
+} from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
 import {
   connectModels, modelKey, parseConnectSeam, planStartup, submitConnect, withoutIndex,
@@ -30,11 +32,12 @@ import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
   type FileMenu, type GeometryMenu, type MenuHandlers, type OptionsMenu, type ViewMenu,
 } from './menu.js';
-import { currentScale, maxScale, stepScale, targetScale, type Appearance } from './viewScale.js';
+import { currentScale, targetScale, type Appearance } from './viewScale.js';
+import { atlasCells, viewStep, type Drawn } from './fontLadder.js';
 import { createTransferController, saveDialogOptions, suggestedNameFrom } from './transferWindow.js';
 import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
-import { aboutModel, aboutText } from './about.js';
+import { aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupModel } from './guiPrefs.js';
 import { quitOnChord } from './quitChord.js';
@@ -287,6 +290,22 @@ const SEAM = Object.freeze({
  * listener below needs to recognise a harness by.
  */
 const SEAM_ACTIVE = SEAM.keys !== '' || SEAM.replay !== '' || SEAM.shot !== '';
+
+/**
+ * The id of the checked radio in the same submenu as the item `id`, for the keys seam's readback of a
+ * refused radio click. Undefined when no submenu holds `id` or none of its radios is checked.
+ */
+function checkedRadioBeside(menu: Menu | null, id: string): string | undefined {
+  if (menu === null) return undefined;
+  if (menu.items.some((i) => i.id === id)) {
+    return menu.items.find((i) => i.type === 'radio' && i.checked)?.id;
+  }
+  for (const i of menu.items) {
+    const hit = i.submenu === undefined ? undefined : checkedRadioBeside(i.submenu, id);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
 
 /** The `wait:` prefix on a `TN3270_GUI_KEYS` step. Exported for the test that pins the seam. */
 export const WAIT_PREFIX = 'wait:';
@@ -851,11 +870,30 @@ function connectWindow(win: BrowserWindow, owner: DialogOwner, onClosed: () => v
  * A THROW HERE WOULD BE A HANG, so it is caught: this runs inside `app.whenReady()`'s promise.
  */
 async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[]): Promise<void> {
+  /**
+   * `executeJavaScript` IN A WINDOW THAT CLOSES ITSELF. A successful connect closes the dialog, and
+   * a call in flight when it goes can stay pending forever: the drive then never prints its last
+   * line and the harness reports a hang as a failure. MEASURED in CI (run 46776046828, 2026-12-02):
+   * `connect.mjs`'s `--terminal-type` Connect... case got `connect: submitted`, its server got the
+   * connection, and neither `dialog closed` nor `dialog still open` ever came; the re-run passed.
+   * So every call here is raced against `closed`, which answers `undefined`, and the listener is
+   * removed either way so a long drive does not pile them up.
+   */
+  const js = async (code: string): Promise<unknown> => {
+    if (cw.isDestroyed()) return undefined;
+    let onClosed: (() => void) | undefined;
+    const closed = new Promise<undefined>((r) => { onClosed = () => { r(undefined); }; cw.once('closed', onClosed); });
+    try {
+      return await Promise.race([cw.webContents.executeJavaScript(code) as Promise<unknown>, closed]);
+    } finally {
+      if (onClosed !== undefined && !cw.isDestroyed()) cw.removeListener('closed', onClosed);
+    }
+  };
   const until = async (expr: string, ms: number): Promise<boolean> => {
     const deadline = Date.now() + ms;
     while (Date.now() < deadline) {
       if (cw.isDestroyed()) return false;
-      if (await cw.webContents.executeJavaScript(expr) === true) return true;
+      if (await js(expr) === true) return true;
       await new Promise((r) => setTimeout(r, 50));
     }
     return false;
@@ -868,7 +906,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         process.stdout.write('connect: Connect never became enabled\n');
         return;
       }
-      await cw.webContents.executeJavaScript(`(() => {
+      await js(`(() => {
         const f = ${JSON.stringify(form)};
         document.querySelector('#host').value = f.host;
         document.querySelector('#model').value = f.model;
@@ -881,7 +919,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         await new Promise((r) => setTimeout(r, form.cancelAfterMs));
         if (cw.isDestroyed()) break;
         const pressed = Date.now();
-        await cw.webContents.executeJavaScript("document.querySelector('#quit').click()");
+        await js("document.querySelector('#quit').click()");
         process.stdout.write('connect: cancel pressed\n');
         const deadline = Date.now() + 10_000;
         while (!cw.isDestroyed() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
@@ -896,9 +934,9 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         process.stdout.write('connect: submit never settled\n');
         return;
       }
-      const text = await cw.webContents.executeJavaScript(
-        "document.querySelector('#connect-error').textContent") as string;
-      if (text !== '') process.stdout.write(`connect: error ${text}\n`);
+      const text = await js("document.querySelector('#connect-error').textContent");
+      if (cw.isDestroyed()) break;
+      if (typeof text === 'string' && text !== '') process.stdout.write(`connect: error ${text}\n`);
     }
     process.stdout.write(cw.isDestroyed() ? 'connect: dialog closed\n' : 'connect: dialog still open\n');
   } catch (err) {
@@ -927,7 +965,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
  * `transferWin`). Moved out of `app.whenReady()` verbatim; the module-level indentation is the same.
  */
 async function startSession(
-  win: BrowserWindow, fail: (message: string) => void, args: GuiArgs, remedy: TlsRemedy,
+  win: BrowserWindow, failInWindow: (message: string) => void, args: GuiArgs, remedy: TlsRemedy,
   mode: 'connect' | 'dialog' = 'connect',
 ): Promise<{ connector: DialogConnector; afterConnect: () => Promise<void> } | undefined> {
   // Resolved once here and again only when Options -> Color Scheme picks one (B2 Part 2a):
@@ -942,6 +980,28 @@ async function startSession(
   let chosenScale = args.scale;
   let appearance: Appearance = nativeTheme.themeSource;
   let lastList: { width: number; height: number } | undefined;
+  // THE FONT BEING DRAWN (B3): `-efont` (or the saved `efont`, which arrives as argv), else
+  // `3270`. Changed only by `switchFont` below, which replaces `atlas` and `geometry` and draws a
+  // fresh frame in the same step, so it is always the font of `atlas` and of `lastList`.
+  let chosenFont: FontName = args.efont ?? DEFAULT_FONT;
+  /**
+   * TRUE WHILE THE WINDOW SHOWS A MESSAGE INSTEAD OF THE SCREEN (B3): set by `fail` just below,
+   * cleared by `send()` with the frame that paints over it, at the moment the renderer's
+   * `onFrame` clears its own `errored`. `applyView` refuses every View command while it is set.
+   * A font switch would erase the message twice (the renderer's `onAtlas` and the fresh frame
+   * both repaint `last`). A resize does NOT erase it: the renderer's `resize` listener repaints the
+   * message, re-wrapped, while its `errored` is set (2026-12-01; it used to paint `last` over it and
+   * leave this flag claiming a message nobody could see). So this flag and the window agree until
+   * the next frame. Notices that come through `fail` (Save's `saved N settings`, the model notice)
+   * set it too, and that is the rule: while one is visible, View is refused so it stays visible.
+   * Someone who double-clicked a `.app` has no console, so that message is the only explanation.
+   */
+  let messageUp = false;
+  /** `startSession`'s every failure and notice: shown in the window, and remembered as up. */
+  const fail = (message: string): void => {
+    messageUp = true;
+    failInWindow(message);
+  };
 
   /**
    * `-oversize auto`'s measure, which the session calls at EVERY connect and never before
@@ -953,6 +1013,9 @@ async function startSession(
    * no measurement, which `resolveGeometry` turns into the model and a notice. Never a throw,
    * which would fail the connect over a window size.
    */
+  // THE CURRENT FONT'S ATLAS, replaced by `switchFont`. This measure reads it at each CONNECT, so a
+  // font switched mid-session sizes `-oversize auto` from the next connect on. The live screen is
+  // never re-measured: a switch does not touch the session (spec §2, "Switching").
   let atlas: ReturnType<typeof readAtlas> | undefined;
   const measure = (setting: GeometrySetting | undefined): Size | undefined => {
     let area;
@@ -1011,9 +1074,18 @@ async function startSession(
    *
    * Two reasons, both found by running it: `fetch` on a `file://` URL is blocked in
    * Chromium, and a packaged app's resources live inside an asar archive that only the main
-   * process can read. Sending it once at startup avoids both and keeps the renderer with no
-   * filesystem access at all.
+   * process can read. Sending it from here (at startup, and again at each font switch) avoids
+   * both and keeps the renderer with no filesystem access at all.
    */
+  /**
+   * ALL SEVEN ATLASES, READ HERE AND ONCE (B3). The font ladder needs every font's cell before the
+   * first Bigger. Reading the coverage with it is not worth deferring: 649,086 bytes for the
+   * seven (431 glyphs x 1,506 pixels of cells) plus seven 4 KB JSON files, measured at about
+   * 1.3 ms warm on 2026-12-01. Reading them here also keeps a broken install's failure where it
+   * has always been: this guarded startup read, with its message. A lazy read could throw
+   * inside a View -> Font click instead. The bundle copies and verifies all seven (Task 4).
+   */
+  const atlases = new Map<FontName, ReturnType<typeof readAtlas>>();
   /**
    * GUARDED like the two startup failures above, because a missing atlas is a REAL user's
    * broken install and not only a developer's half-built tree.
@@ -1027,15 +1099,25 @@ async function startSession(
   try {
     // `layout.atlasDir` is undefined unbundled (canvas's own `assetDir()`), and `app/` in the bundle
     // -- stated, not left to `assetDir()` landing there by coincidence. See `appRoot.ts`.
-    atlas = readAtlas(layout.atlasDir);
+    for (const name of FONT_NAMES) atlases.set(name, readAtlas(name, layout.atlasDir));
   } catch (err) {
     fail(explain(err));
     await maybeCapture(win, 1);
     return;
   }
-  const { geometry, coverage } = atlas;
-  const blank = [...blankColumns(coverage, geometry)];
-  win.webContents.send('atlas', { geometry, coverage, blank });
+  const atlasOf = (name: FontName): ReturnType<typeof readAtlas> => atlases.get(name)!;
+  /** Every font's cell at scale 1, for the ladder. Fixed: the atlases are. */
+  const fontCells = atlasCells((name) => atlasOf(name).geometry);
+  atlas = atlasOf(chosenFont);
+  // MUTABLE since B3: `send()` lays every frame out in this, and `switchFont` replaces it.
+  let geometry = atlas.geometry;
+  /** Ship one atlas to the renderer, with the blank columns of ITS OWN coverage. */
+  const shipAtlas = (a: ReturnType<typeof readAtlas>): void => {
+    win.webContents.send('atlas', {
+      geometry: a.geometry, coverage: a.coverage, blank: [...blankColumns(a.coverage, a.geometry)],
+    });
+  };
+  shipAtlas(atlas);
 
   /**
    * The KEYPAD window, created on first request and reused after that.
@@ -1161,7 +1243,7 @@ async function startSession(
       model: aboutModel(session.geometrySetting, args.model),
       colorMode: session.colorMode() ? '3279 color' : '3278 mono',
       codePage: { name: page.name, cgcsgid: page.cgcsgid },
-      font: '3270 font atlas (built in)',
+      font: aboutFont(chosenFont),
       scheme: schemeName,
       keymap: 'built in',
     }, session.connectionInfo(), tls);
@@ -1596,7 +1678,9 @@ async function startSession(
     win.setContentSize(list.width * scale, list.height * scale);
     if (force && SEAM_ACTIVE) {
       const [w, h] = win.getContentSize();
-      process.stdout.write(`view: scale=${scale} content=${w}x${h}\n`);
+      // ONE LINE PER VIEW COMMAND, read back from the window. B3 added the font, so a step that
+      // crosses a font is visible to a harness (Task 13's font-ladder.mjs).
+      process.stdout.write(`view: font=${chosenFont} scale=${scale} content=${w}x${h}\n`);
     }
     refreshViewMenu();
   };
@@ -1611,6 +1695,33 @@ async function startSession(
     lastList = list;
     fit(list);
     win.webContents.send('frame', list);
+    // This frame paints over any message the renderer showed (its `onFrame` clears `errored`).
+    messageUp = false;
+  };
+  /**
+   * SWITCH THE FONT (B3). THE ORDER IS THE POINT:
+   *  1. `atlas` and `geometry` first, so the measure and every later frame use the new cell.
+   *  2. The new atlas to the renderer. Its `onAtlas` (Task 5) resets the tint cache, which also
+   *     drops any tint build in flight from the old atlas. Then it clears `errored` and repaints its
+   *     `last`, which is still laid out in the OLD cell size. With no tint built yet that repaint
+   *     draws backgrounds only, and each tint that lands repaints `last` with the NEW font's bitmaps.
+   *  3. A FRESH FRAME at once (`send()`), laid out in the new cell size, so the renderer's `last`,
+   *     `lastList` and the window move together. Without it the renderer keeps drawing the
+   *     old-layout `last` in the new font's bitmaps, and the window keeps the old size, until the
+   *     host next speaks. In replay the host never speaks again.
+   *  4. A forced fit, which resizes to the chosen scale and prints the one `view:` line.
+   * The session and the connection are not touched. NEVER CALLED WHILE A MESSAGE IS UP: steps 2
+   * and 3 would both paint over it, which is why `applyView`, the only caller, checks `messageUp`.
+   */
+  const switchFont = (font: FontName): void => {
+    const next = atlasOf(font);
+    chosenFont = font;
+    atlas = next;
+    geometry = next.geometry;
+    shipAtlas(next);
+    send();
+    pushAbout();
+    if (lastList !== undefined) fit(lastList, true);
   };
   session.on('screen', send);
   session.on('connect', send);
@@ -1749,24 +1860,54 @@ async function startSession(
     session.on(ev, refreshOptionsMenu);
   }
   /**
-   * THE VIEW MENU (B2 Part 2b), read off the window: `current` is what the renderer draws at in
-   * this content size, so a resize by hand moves it. Before the first frame there is no list, and
-   * Bigger and Smaller are both disabled.
+   * WHAT THE WINDOW DRAWS NOW: the font, its scale-1 list and the content size. The scale is read
+   * off the window (`viewStep` -> `currentScale`), so a resize by hand moves it, as in B2 Part 2b.
+   * Undefined before the first frame, when Bigger and Smaller are both disabled. A DESTROYED
+   * window reads the same way, as nothing drawn: `getContentSize` throws on it, and a View click
+   * can still arrive from the macOS app menu during teardown (`applyView` has the same guard).
    */
-  const viewMenu = (): ViewMenu => {
-    if (lastList === undefined) return { current: 1, max: 1, appearance };
+  const drawnNow = (): Drawn | undefined => {
+    if (lastList === undefined || win.isDestroyed()) return undefined;
     const [w, h] = win.getContentSize();
-    return {
-      current: currentScale(lastList, { width: w!, height: h! }),
-      max: maxScale(lastList, screen.getPrimaryDisplay().workAreaSize),
-      appearance,
-    };
+    return { font: chosenFont, list: lastList, content: { width: w!, height: h! } };
   };
-  /** A View scale command: pick the scale from the window as it is now, then resize to it. */
-  const rescale = (pick: (v: ViewMenu) => number | undefined): void => {
-    if (lastList === undefined || win.isDestroyed()) return;
-    chosenScale = pick(viewMenu());
-    fit(lastList, true);
+  /** One ladder step from what is drawn, bounded by the whole work area; undefined at an end. */
+  const ladderStep = (dir: 1 | -1): ReturnType<typeof viewStep> =>
+    viewStep(fontCells, drawnNow(), screen.getPrimaryDisplay().workAreaSize, dir);
+  /** THE VIEW MENU (B3): Bigger and Smaller enabled while the ladder has a step that way. */
+  const viewMenu = (): ViewMenu => ({
+    canBigger: ladderStep(1) !== undefined, canSmaller: ladderStep(-1) !== undefined,
+    font: chosenFont, appearance,
+  });
+  /**
+   * A View command: draw `font` at `scale` (undefined is Fit). It switches the font only if it
+   * changed, and either way ends in exactly one forced fit, so one command prints one `view:` line.
+   *
+   * REFUSED WHILE A MESSAGE IS UP (`messageUp`): nothing changes, neither the font nor the scale
+   * nor the window, and the message stays where it is. A font switch paints the stale screen over
+   * the message (see `messageUp`); a size change alone would only re-wrap it, but the rule (spec
+   * item 10) is one rule for all five commands, so the operator reads the message first. The next
+   * frame takes the message down, and the command works again from then on. Not deferred: a click
+   * that waited for a reconnect and then resized the window would come as a surprise. Under the
+   * seams it prints one `view-refused:` line instead of a `view:` line. The prefix is different, so
+   * a harness counting `view:` lines is not affected. `refreshViewMenu` puts Electron's own radio
+   * check back on the font still drawn, because a Font click has already moved it.
+   */
+  const applyView = (font: FontName, scale: number | undefined): void => {
+    if (win.isDestroyed()) return;
+    if (messageUp) {
+      if (SEAM_ACTIVE) process.stdout.write('view-refused: a message is shown\n');
+      refreshViewMenu();
+      return;
+    }
+    chosenScale = scale;
+    if (font !== chosenFont) switchFont(font);
+    else if (lastList !== undefined) fit(lastList, true);
+  };
+  /** Bigger (1) or Smaller (-1). At an end there is no step, and nothing happens. */
+  const ladderMove = (dir: 1 | -1): void => {
+    const next = ladderStep(dir);
+    if (next !== undefined) applyView(next.font, next.scale);
   };
   win.on('resize', () => { refreshViewMenu(); });
   /** An Options change that only redraws: set, repaint, refresh the menu. */
@@ -1973,11 +2114,26 @@ async function startSession(
       }),
       onHighlightBold: ifLive(() => { restyle(() => { highlightBold = !highlightBold; }); }),
       onCursorColor: ifLive(() => { restyle(() => { cursorColor = !cursorColor; }); }),
-      onBigger: ifLive(() => { rescale((v) => stepScale(v.current, 1, v.max)); }),
-      onSmaller: ifLive(() => { rescale((v) => stepScale(v.current, -1, v.max)); }),
-      onFit: ifLive(() => { rescale(() => undefined); }),
-      // SNAP RECORDS THE SCALE, so a resize by hand followed by Snap is what Save writes.
-      onSnap: ifLive(() => { rescale((v) => v.current); }),
+      // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
+      // switching the font when the step does. AT AN END NOTHING HAPPENS, not even a resize. The
+      // item is disabled then, but the keys seam's `click()` runs a disabled item's handler anyway,
+      // so a harness sees `(DISABLED)` and no `view:` line. (B2's version clamped and re-fitted
+      // here instead, which also recorded the scale as a side effect.)
+      onBigger: ifLive(() => { ladderMove(1); }),
+      onSmaller: ifLive(() => { ladderMove(-1); }),
+      // FIT keeps the font and clears the scale: that font at Fit's 80% rule.
+      onFit: ifLive(() => { applyView(chosenFont, undefined); }),
+      // SNAP RECORDS THE SCALE, so a resize by hand followed by Snap is what Save writes. The font
+      // stays: a window dragged to some size is still drawn in the font it was.
+      onSnap: ifLive(() => {
+        const d = drawnNow();
+        if (d !== undefined) applyView(d.font, currentScale(d.list, d.content));
+      }),
+      // VIEW -> FONT: that font at its Fit (x3270 resizes on every font entry, fb-x3270:151-158).
+      // Electron has already checked the clicked radio. The forced fit's refreshViewMenu writes
+      // the true item only (menu.ts, applyChoiceStates), and so does applyView's own call when it
+      // refuses the click because a message is up. All five View commands refuse then.
+      onFont: ifLive((font: FontName) => { applyView(font, undefined); }),
       onAppearance: ifLive((a: Appearance) => {
         appearance = a;
         nativeTheme.themeSource = a;
@@ -2001,7 +2157,7 @@ async function startSession(
         const path = prefsPath();
         try {
           const n = savePrefs(path, guiPrefsToSave(startupArgv, session.geometrySetting,
-            { scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance }),
+            { scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont }),
           GUI_PREF_KEYS, nodePrefsFs);
           const msg = `saved ${n} setting${n === 1 ? '' : 's'} to ${path}`;
           process.stdout.write(`prefs: ${msg}\n`);
@@ -2740,7 +2896,12 @@ async function maybeSendKeys(
       item.click();
       // A checkbox's or radio's state AFTER our handler's refresh wrote it: the witness for the
       // Electron checked-write quirk (`menu.ts` `applyChoiceStates`), and for what a click left.
-      const state = item.type === 'checkbox' || item.type === 'radio' ? ` checked=${String(item.checked)}` : '';
+      let state = item.type === 'checkbox' || item.type === 'radio' ? ` checked=${String(item.checked)}` : '';
+      // A RADIO LEFT UNCHECKED (a refused View -> Font, B3) also names the radio of its group that
+      // IS checked, so a harness reads which font the menu went back to, not only that it moved off.
+      if (item.type === 'radio' && !item.checked) {
+        state += ` (${checkedRadioBeside(Menu.getApplicationMenu(), step.id) ?? 'none'} checked)`;
+      }
       process.stdout.write(`keys: clicked menu ${step.id}${disabled}${state}\n`);
       await new Promise((r) => setTimeout(r, 1500));
       continue;

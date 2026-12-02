@@ -656,7 +656,7 @@
   title: APL mode
   covers: [option:-apl, toggle:aplMode, resource:aplCircledAlpha]
   x3270: "-apl; aplMode toggle (Shift-Escape swaps in the apl keymap and compose map, x3270/fb-x3270:274); aplCircledAlpha"
-  gui: none
+  gui: "none: no -apl, aplMode toggle, APL keymap or GE key, and a paste never makes a GE character (x3270's unicode_to_ebcdic_ge, Common/kybd.c:1850), so nothing TYPES APL. What a host sends behind a Graphic Escape does work in every front end since B3 (2026-12-01): it draws from the font's page 1 (canvas/src/drawlist.ts glyphFor), and it copies, and shows in the TUI and the CLI's Ascii(), as its APL character (core/src/apl.ts, x3270's apl2uc), and goes back to the host behind its GE order on Read Buffer and Read Modified. aplCircledAlpha changes only x3270's non-3270 display fonts (x3270/screen.c:2567-2568), and the underscored letters copy as plain ones, as x3270's copy gives them (x3270/select.c:1562-1570)"
   status: missing
   browser: "none"
 - id: x-input-method
@@ -773,22 +773,27 @@
   title: Choose the emulator font
   covers: [option:-efont, action:SetFont, menu:fontsOption, menu:otherFontOption, menu:entry, resource:emulatorFontList, resource:suppressFontMenu]
   x3270: "Options → Font menu, built from emulatorFontList, with Other… to type a font name (x3270/menubar.c:2111, :2364-2400; menu:entry is the font menu's template item); -efont; SetFont() action (x3270/screen.c:4631); suppressFontMenu hides the menu"
-  gui: "none: one built-in font, x3270's own 3270 bitmap font baked into an atlas"
-  status: missing
-  browser: "none"
+  gui: "View → Font, a radio submenu of x3270's seven bitmap fonts in emulatorFontList's order with its labels (x3270/fb-x3270:151-158: 3270 Font (14 point), then the 8-, 12-, 16-, 20-, 24- and 32-point Fonts), each baked into its own atlas; the glyphs a font lacks (APL and the other 117-119 CG page-1 and page-2 codes it does not have; the six have 56-58 there, the GE box-drawing set among them) are borrowed from 3270 at bake time, exact on the baseline at 9x16 and 18x32 and stretched to the cell otherwise (canvas/src/fillGlyph.ts); a host's Graphic Escape characters draw from page 1 in every font, as x3270 draws them (x3270/screen.c:1442-1446; canvas/src/drawlist.ts glyphFor), so the borrowed APL is what a GE alpha shows; choosing one draws it at its Fit; -efont NAME, saved as efont by Save Changed Options; About names the font in use"
+  status: partial
+  gap: "no Other… (any X font name); no SetFont() action; no suppressFontMenu; the seven fonts are fixed (no emulatorFontList resource); the menu is under View, not Options"
+  evidence:
+    code: [packages/canvas/src/fonts.ts, packages/canvas/src/fillGlyph.ts, packages/canvas/scripts/build-atlas.mjs, packages/canvas/src/assets.ts, packages/canvas/src/drawlist.ts, packages/gui/src/menu.ts, packages/gui/src/main.ts, packages/web/src/main.ts]
+    tests: [packages/canvas/test/fonts.test.ts, packages/canvas/test/fillGlyph.test.ts, packages/canvas/test/bake.test.ts, packages/canvas/test/fontLicence.test.ts, packages/canvas/test/drawlistGe.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/args.test.ts, packages/gui/test/guiPrefs.test.ts, packages/web/test/args.test.ts, packages/gui/test/goldens.test.ts]
+    live: "Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01"
+  browser: "the gateway's -efont flag: one font for every browser it serves, with no menu"
 - id: window-size-and-font-scale
   area: display
   title: Resize the window, step the font size, snap the window to the font
   covers: [xaction:StepEfont, resource:allowResize, resource:fixedSize, menu:snapOption]
   x3270: "allowResize (on by default, x3270/resources.c:266-267): a window resize picks the font that fits; Ctrl-+/Ctrl-- run StepEfont(bigger|smaller) (x3270/fb-x3270:275-278, x3270/screen.c:2082); Options → Snap fits the window to the screen (x3270/menubar.c:2407); fixedSize pins the window size"
-  gui: "the window sizes itself to the screen the host sets, and a manual resize redraws at the largest whole-number scale that fits; View → Bigger (Ctrl-=), Smaller (Ctrl--) and Fit Window (Ctrl-0) step that scale and resize the window, and Snap Window fits the window to the scale it draws at (B2 Part 2b); -scale N saves the choice"
+  gui: "the window sizes itself to the screen the host sets, and a manual resize redraws at the largest whole-number scale of the font in use that fits; View → Bigger (Ctrl-=) and Smaller (Ctrl--) step a ladder of every (font, whole-number scale) whose screen fits the whole work area, ordered by cell height then width, where two steps of the same cell size keep the lower scale (gui/src/fontLadder.ts), switching the font when the step does and resizing the window; Fit Window (Ctrl-0) draws the font in use at the largest scale that fits 80% of it; Snap Window fits the window to the scale it draws at (B2 Part 2b); -scale N and -efont NAME save the choice"
   status: partial
-  gap: "no fixed-size setting; Bigger and Smaller step a whole-number scale of the one bitmap font, not x3270's font list; Snap is under View, not Options"
+  gap: "no fixed-size setting; Snap is under View, not Options"
   evidence:
-    code: [packages/canvas/src/renderer.ts:735, packages/canvas/src/blit.ts:99, packages/gui/src/viewScale.ts, packages/gui/src/menu.ts]
-    tests: [packages/canvas/test/blit.test.ts, packages/gui/test/measure.test.ts, packages/gui/test/viewScale.test.ts, packages/gui/test/menu.test.ts]
-    live: "The View menu's scale and Appearance, under Xvfb with a replayed trace — 2026-11-27"
-  browser: "the page redraws at the largest whole-number scale for the viewport"
+    code: [packages/canvas/src/renderer.ts:275, packages/canvas/src/blit.ts:104, packages/gui/src/viewScale.ts, packages/gui/src/fontLadder.ts, packages/gui/src/menu.ts, packages/gui/scripts/font-ladder.mjs]
+    tests: [packages/canvas/test/blit.test.ts, packages/gui/test/measure.test.ts, packages/gui/test/viewScale.test.ts, packages/gui/test/fontLadder.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/font-ladder-harness-flags.test.ts]
+    live: "Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01"
+  browser: "the page redraws at the largest whole-number scale for the viewport, in the gateway's -efont font"
 - id: x11-display-tuning
   area: display
   title: X display DPI override and the XQuartz workaround
@@ -975,7 +980,7 @@
   status: partial
   gap: "a click does not move the cursor, double and triple clicks select nothing, and a selection is copied only by Edit → Copy (no PRIMARY selection on Linux)"
   evidence:
-    code: [packages/canvas/src/renderer.ts:603, packages/canvas/src/selection.ts:105, packages/gui/src/main.ts:1752, packages/gui/src/menu.ts:340]
+    code: [packages/canvas/src/renderer.ts:613, packages/canvas/src/selection.ts:105, packages/gui/src/main.ts:1752, packages/gui/src/menu.ts:340]
     tests: [packages/canvas/test/selection.test.ts, packages/gui/test/menu.test.ts]
     live: unwitnessed
   browser: "the same drag, with the browser's Edit → Copy, Cmd-C or Ctrl-Shift-C"

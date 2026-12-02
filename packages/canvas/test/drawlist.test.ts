@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { Screen, resolve, Color, cp037, type ResolvedCell } from '@tn3270/core';
@@ -7,10 +6,11 @@ import { SCHEMES, schemeRgb, type Scheme } from '@tn3270/frontend';
 import { drawList, FIXED_CURSOR_RGB } from '../src/drawlist.js';
 import type { AtlasGeometry } from '../src/geometry.js';
 import { ebcdicToCg, CG_BOXSOLID, column } from '../src/cg.js';
+import { readAtlas } from '../src/assets.js';
 
-/** The real atlas, so the glyph indices under test are the ones that will be drawn. */
-const atlas: AtlasGeometry = JSON.parse(readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'atlas.json'), 'utf8'));
+/** The real 3270 atlas, so the glyph indices under test are the ones that will be drawn. */
+const atlas: AtlasGeometry = readAtlas('3270',
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')).geometry;
 
 /** A 24x80 screen with the given EBCDIC bytes placed at the given addresses. */
 function screenWith(chars: readonly [number, number][]): Screen {

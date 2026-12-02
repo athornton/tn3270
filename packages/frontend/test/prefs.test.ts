@@ -127,3 +127,22 @@ describe('B2 Part 2a keys', () => {
     expect(argvToPrefs(argv, GUI_PREF_KEYS)).toEqual({ highlightbold: true, cursorcolor: true });
   });
 });
+
+describe('the efont key (B3)', () => {
+  const key = (keys: typeof GUI_PREF_KEYS, k: string) => keys.find((d) => d.key === k);
+  it('is a string key for the GUI only: a terminal draws in its own font', () => {
+    expect(key(GUI_PREF_KEYS, 'efont')).toEqual({ key: 'efont', flag: '-efont', type: 'string' });
+    expect(key(TUI_PREF_KEYS, 'efont')).toBeUndefined();
+  });
+  it('round-trips', () => {
+    expect(prefsToArgv({ efont: '3270gt16' }, GUI_PREF_KEYS)).toEqual({ argv: ['-efont', '3270gt16'], warnings: [] });
+    expect(argvToPrefs(['-efont', '3270gt16', 'vm'], GUI_PREF_KEYS)).toEqual({ efont: '3270gt16' });
+  });
+  it('the TUI warns about it and skips it', () => {
+    expect(prefsToArgv({ efont: '3270gt16' }, TUI_PREF_KEYS))
+      .toEqual({ argv: [], warnings: ['ignoring unknown key "efont"'] });
+  });
+  it('a non-string value is refused with the key named', () => {
+    expect(() => prefsToArgv({ efont: 16 }, GUI_PREF_KEYS)).toThrow('"efont" must be a string');
+  });
+});

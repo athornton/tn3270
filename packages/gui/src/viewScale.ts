@@ -15,8 +15,10 @@ export type Appearance = 'system' | 'light' | 'dark';
 export const APPEARANCES: readonly Appearance[] = ['system', 'light', 'dark'];
 
 /**
- * Bigger's bound: the largest scale whose screen fits the WHOLE work area. Not `windowArea`'s 80%,
- * which is Fit's rule -- with that bound Bigger could never go past Fit.
+ * The largest scale whose screen fits the WHOLE work area: `targetScale`'s clamp on a chosen scale
+ * (`-scale N`, Snap, a ladder step), so a choice never sizes the window off the display. Not
+ * `windowArea`'s 80%, which is Fit's rule. It was Bigger's bound in B2 Part 2b; since B3 Bigger and
+ * Smaller walk the font ladder (fontLadder.ts), whose own bound is the same whole work area.
  */
 export const maxScale = (list: Surface, workArea: Area): number => bestScale(list, workArea);
 
@@ -24,9 +26,9 @@ export const maxScale = (list: Surface, workArea: Area): number => bestScale(lis
 export const currentScale = (list: Surface, content: Area): number => bestScale(list, content);
 
 /**
- * One Bigger (+1) or Smaller (-1) step, kept within 1..max. A `current` above `max` happens only
- * when the display shrank under the window; Smaller then goes one below the largest that fits,
- * and Bigger lands on it.
+ * B2 Part 2b's Bigger (+1) or Smaller (-1) step, kept within 1..max. NOTHING CALLS IT since B3:
+ * Bigger and Smaller step the font ladder instead (fontLadder.ts `stepFrom`, through `viewStep`).
+ * Kept, with its test, until review decides whether to delete it (docs/HANDOFF.md, B3).
  */
 export function stepScale(current: number, dir: 1 | -1, max: number): number {
   return Math.max(1, Math.min(max, Math.min(current, max) + dir));

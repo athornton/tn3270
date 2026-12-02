@@ -5,7 +5,7 @@
 #   xvfb        the display wrapper for anything that starts Electron (Linux: xvfb-run at the
 #               1280x1024x24 screen the synthetic-ispf golden was recorded on; elsewhere empty)
 #   apt         Linux packages to install (empty: none)
-#   parity      run the seven GUI harnesses on dist/ AND on the bundle (TN3270_GUI_MAIN=app)
+#   parity      run the eight GUI harnesses on dist/ AND on the bundle (TN3270_GUI_MAIN=app)
 #   x64witness  TN3270_PACKAGE_SMOKE_X64 for package-smoke.mjs (see its "macOS" notes)
 #   npm         upload the npm tarballs (one job, so they are not uploaded five times)
 #   gui         upload this job's native artifacts
@@ -208,11 +208,12 @@ jobs:
         run: rm -rf tarballs && cp -r artifacts/npm tarballs && node scripts/publish.mjs --dry-run tarballs
       - run: ${{ matrix.xvfb }} node scripts/install-smoke.mjs
       # The harnesses have never run in CI before. Under xvfb-run DISPLAY is set, so
-      # xvfb.mjs ensureDisplay() returns it and starts no Xvfb of its own.
+      # xvfb.mjs ensureDisplay() returns it and starts no Xvfb of its own -- except font-ladder,
+      # which starts a private 1280x1024 Xvfb (xvfb.mjs privateDisplay) whatever DISPLAY is.
       - if: matrix.parity
         name: GUI harnesses on dist/ and on the bundle
         run: |
-          for h in shot keys clicks select transfer connect seam-errors; do
+          for h in shot keys clicks select transfer connect seam-errors font-ladder; do
             echo "::group::$h on dist"
             ${{ matrix.xvfb }} node "packages/gui/scripts/$h.mjs"
             echo "::endgroup::"

@@ -14,8 +14,9 @@
  *  - each document's `<script src>` module -> `app/<basename>`: ESM, platform browser,
  *    SELF-CONTAINED, so the shipped HTML needs no import map and reaches nothing outside `app/`.
  *  - the window icon (`resources/icon.png` -> `app/icon.png`).
- *  - the documents themselves, `ui.css`, and the atlas (`atlas.{json,bin}`, from canvas's own
- *    `assetDir()` -- the package that owns them answers where they are).
+ *  - the documents themselves, `ui.css`, every font's atlas (`ALL_ATLAS_FILES`) and the fonts'
+ *    licence (`FONT_LICENCE_FILE`), from canvas's own `assetDir()` -- the package that owns them
+ *    answers where they are. The licence must travel with the atlases (see `assets.ts`).
  *  - `package.json` (Electron reads `main`, `type` and `name`) and the `BUNDLED` marker that
  *    `src/appRoot.ts` looks for. The marker is what makes `main.js` read flat paths; without it the
  *    bundle would look for `../index.html` and show a blank window.
@@ -67,7 +68,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetDir, ATLAS_FILES } from '@tn3270/canvas';
+import { assetDir, ALL_ATLAS_FILES, FONT_LICENCE_FILE } from '@tn3270/canvas';
 import { distStaleness } from '../../../scripts/freshness.mjs';
 import { BundleError, DOCUMENTS, ICON_SOURCE, verify } from './bundleVerify.mjs';
 
@@ -276,8 +277,9 @@ async function main() {
     writeFileSync(join(out, doc), html);
   }
 
-  // --- atlas, read from the package that bakes it, named by the constant `readAtlas` reads with
-  for (const f of Object.values(ATLAS_FILES)) {
+  // --- every font's atlas and the fonts' licence, from the package that bakes them, named by
+  // the constants `readAtlas` reads with
+  for (const f of [...ALL_ATLAS_FILES, FONT_LICENCE_FILE]) {
     need(join(assetDir(), f), `@tn3270/canvas ${f}`);
     copyFileSync(join(assetDir(), f), join(out, f));
   }

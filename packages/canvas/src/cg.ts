@@ -81,6 +81,20 @@ const EBC2CG: readonly number[] = Object.freeze([
 export const CG_BOXSOLID = 0xdf;
 
 /**
+ * The font's page 1, where a Graphic Escape byte `e` draws: CG `CG_PAGE_1 | ebcdicToCg(e)`.
+ * x3270 selects it with `byte1 = 1` (x3270/screen.c:1445, :2775). `3270.bdf`'s page 1 is the APL
+ * set (`apl_*` glyphs, ENCODING 257-505); the other fonts get it from the bake-time fill.
+ */
+export const CG_PAGE_1 = 0x100;
+
+/**
+ * The font's default character, 514 (`3270.bdf`'s `DEFAULT_CHAR`, line 60): a stipple. The X server
+ * draws it for a code the font lacks, so x3270 shows it for a GE byte whose page-1 code is missing.
+ * Every atlas has it (each carries `3270`'s 431-code index).
+ */
+export const CG_DEFAULT_CHAR = 514;
+
+/**
  * Translate one EBCDIC byte to its CG glyph index.
  *
  * Out-of-range input yields `CG_BOXSOLID` rather than throwing: this sits on the drawing

@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { Screen, resolve, Color } from '@tn3270/core';
@@ -10,10 +9,12 @@ import type { DrawList } from '../src/drawlist.js';
 import {
   blit, bestScale, center, rgbCss, tintKey, blankColumns, type Ctx2D,
 } from '../src/blit.js';
+import { readAtlas } from '../src/assets.js';
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const atlas: AtlasGeometry = JSON.parse(readFileSync(join(distDir, 'atlas.json'), 'utf8'));
-const blank = blankColumns(new Uint8Array(readFileSync(join(distDir, 'atlas.bin'))), atlas);
+const baked = readAtlas('3270', distDir);
+const atlas: AtlasGeometry = baked.geometry;
+const blank = blankColumns(baked.coverage, atlas);
 
 const listFor = (chars: readonly [number, number][] = [], oia?: string) => {
   const s = new Screen({ rows: 24, cols: 80 });
