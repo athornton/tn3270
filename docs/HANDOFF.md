@@ -5,7 +5,18 @@ then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: review and merge B3 (other fonts), then 15b's host list or the deferred list
+## START HERE — LATEST FIRST; NEXT: 15b's host list or the deferred list (B3 merged)
+
+**2026-12-02, LATEST: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
+(deleted after CI). Branch CI run 46780367978 green 6/6 on `6194692`, after fixing a hang in the
+Connect dialog seam that CI exposed once (`driveConnectDialog`'s `executeJavaScript` raced against
+the dialog closing; witnessed with an induced 3 s delay: 7/13 before, every close-on-success case
+passing after). **Live on the user's desktop and Mac, 2026-12-02:** a resize keeps a message up;
+the View menu is fine; Retina is sharp at every step (scaled-up steps blocky, as designed); APL
+draws in every font, legible at the larger steps but "ugly and kind of unreadable" stretched small.
+**Owed:** `Ctrl-=`/`Ctrl--` across a font boundary on a desktop; a real host screen with GE.
+**Follow-up idea, not scheduled:** APL glyphs drawn for each font instead of stretched from `3270`.
+
 
 **2026-12-01, LATEST: 15b B3, OTHER FONTS, BUILT** on branch `other-fonts` (not merged). Spec
 `docs/superpowers/specs/2026-11-30-other-fonts-design.md`, whose *Amendment 2026-12-01* wins where it
