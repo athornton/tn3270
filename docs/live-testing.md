@@ -1047,16 +1047,22 @@ content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-
   The renderer now repaints the message, re-wrapped, on a resize (it used to paint the screen over
   it and leave `errored` set), but the keys seam has no resize step and `TN3270_GUI_SIZE` applies
   only with `TN3270_GUI_URL`. Owed on a desktop: put a message up (Save Changed Options), drag the
-  window, and see the message stay.
+  window, and see the message stay. **WITNESSED on the user's desktop, 2026-12-02:** "Resize works
+  well, even with a message up." 
 - **Owed, not witnessed** (a real desktop, Linux and macOS, by the user):
-  - the View → Font submenu drawn, with exactly one radio checked after each choice (Electron 44's
-    `checked=false` rule; `menu.test.ts` covers the template, and no desktop has seen it);
+  - ~~the View → Font submenu drawn, with exactly one radio checked after each choice~~
+    **WITNESSED on the user's desktop, 2026-12-02** ("Menu is fine"). Not separately reported:
+    the chords below;
   - the chords `Ctrl-=` and `Ctrl--` crossing a font boundary (`sendInputEvent` cannot trigger
     accelerators, as on 2026-11-27);
   - **Retina** (device pixel ratio 2): every font sharp at every step, with no smearing from a
     fractional backing scale;
   - **APL in each of the seven fonts by eye**, from `synthetic-apl-glyphs.trace` or a host screen
-    with GE orders. Only `3270`, `3270gt16` and `3270gt24` have APL goldens; `3270gt8`'s 5x8 APL
+    with GE orders. Still owed 2026-12-02. Recipe, from a checkout of the branch after `npm ci &&
+    npm run build`: `TN3270_GUI_REPLAY=packages/fixtures/traces/synthetic-apl-glyphs.trace
+    ./node_modules/.bin/electron packages/gui/dist/main.js -insecure -model 3279-2-E 127.0.0.1:1`
+    (the host is a placeholder; a replay dials nothing), then View → Font through all seven: a
+    line-drawn box holding `⍺⍴⍳⍵∊⎕`, never solid boxes, stipples or `^·¥©£°`. Only `3270`, `3270gt16` and `3270gt24` have APL goldens; `3270gt8`'s 5x8 APL
     is rough by design (spec Decision 2);
   - **a REAL host screen with GE characters.** Every GE witness here is the synthetic trace. No
     screen known on VM/370 or TK5 sends a GE order: 10b counted 0 GE and 0 RA-with-GE in all four
