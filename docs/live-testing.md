@@ -1055,7 +1055,10 @@ content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-
     the chords below;
   - the chords `Ctrl-=` and `Ctrl--` crossing a font boundary (`sendInputEvent` cannot trigger
     accelerators, as on 2026-11-27);
-  - **Retina** (device pixel ratio 2): every font sharp at every step, with no smearing from a
+  - **Retina: WITNESSED on the user's Mac, 2026-12-02.** Nothing blurry at any step; the steps that
+    double or triple a smaller font look blocky, as designed, and the steps that draw a font at its
+    own size look best. (Which fonts and steps were looked at was not itemised.) The owed wording was:
+    **Retina** (device pixel ratio 2): every font sharp at every step, with no smearing from a
     fractional backing scale;
   - **APL in each of the seven fonts by eye**, from `synthetic-apl-glyphs.trace` or a host screen
     with GE orders. Still owed 2026-12-02. Recipe, from a checkout of the branch after `npm ci &&
