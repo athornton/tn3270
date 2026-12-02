@@ -2086,12 +2086,17 @@ const MECAFF_REFUSAL = {
 
 describe('Transfer(): a transfer that NEVER STARTED', () => {
   it("says x3270's words and quotes MECAFF's refusal, not 'may still be in transfer mode'", async () => {
-    const { runner, conn } = await transferRunner({ transferFrameSeconds: 0.1 });
+    // 1 s, NOT 0.1 s: the refusal is written 20 ms in and core then waits 50 ms after an unlocking
+    // write before it drains typeahead (c59eae9), which left 0.1 s about 30 ms of slack. On CI's
+    // macOS Intel runner (run 46794292275, 2026-12-02) the refusal landed after the deadline and the
+    // reply said the host wrote nothing. The deadline only bounds the wait; what is asserted is the
+    // wording and the quoted rows, so a wider one changes nothing but the number in the message.
+    const { runner, conn } = await transferRunner({ transferFrameSeconds: 1 });
     const pending = runner.run('Transfer(Direction=receive,LocalFile=/tmp/out.bin,HostFile=FOO)');
     await new Promise((r) => setTimeout(r, 20));
     hostWritesRows(conn, MECAFF_REFUSAL);
     const reply = await pending;
-    expect(reply).toContain('data: Transfer(): transfer did not start within 0.1s (we offered CUT or DFT); '
+    expect(reply).toContain('data: Transfer(): transfer did not start within 1s (we offered CUT or DFT); '
       + 'the host wrote: "Error: IND$FILE requires a MECAFF connected 3270 terminal" / "... aborting" / "Ready(00032)"');
     expect(reply).not.toMatch(/may still|transfer mode|Attn or Clear/);
     expect(reply.split('\n').pop()).toBe('error');
