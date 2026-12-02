@@ -1060,10 +1060,14 @@ content=<W>x<H>` (it was `view: scale=N content=WxH`, recorded below on 2026-11-
     own size look best. (Which fonts and steps were looked at was not itemised.) The owed wording was:
     **Retina** (device pixel ratio 2): every font sharp at every step, with no smearing from a
     fractional backing scale;
-  - **APL in each of the seven fonts by eye**, from `synthetic-apl-glyphs.trace` or a host screen
-    with GE orders. Still owed 2026-12-02. Recipe, from a checkout of the branch after `npm ci &&
-    npm run build`: `TN3270_GUI_REPLAY=packages/fixtures/traces/synthetic-apl-glyphs.trace
-    ./node_modules/.bin/electron packages/gui/dist/main.js -insecure -model 3279-2-E 127.0.0.1:1`
+  - **APL by eye: WITNESSED on the user's desktop, 2026-12-02,** from `synthetic-apl-glyphs.trace`:
+    "APL looks fine. I mean, the glyphs are ugly and kind of unreadable at scaled sizes, but it's
+    fine when it's at a good resolution." So GE reaches page 1 in every font; the stretched fill
+    (spec Decision 2) is legible only at the larger steps. A later improvement, NOT part of B3:
+    APL glyphs drawn for each font rather than stretched from `3270`. Recipe, from the root of a
+    checkout after `npm ci && npm run build`, ON ONE LINE (a pasted line break splits the
+    environment variable from the command; that broke the first attempt):
+    `TN3270_GUI_REPLAY=packages/fixtures/traces/synthetic-apl-glyphs.trace ./node_modules/.bin/electron packages/gui/dist/main.js -insecure -model 3279-2-E 127.0.0.1:1`
     (the host is a placeholder; a replay dials nothing), then View → Font through all seven: a
     line-drawn box holding `⍺⍴⍳⍵∊⎕`, never solid boxes, stipples or `^·¥©£°`. Only `3270`, `3270gt16` and `3270gt24` have APL goldens; `3270gt8`'s 5x8 APL
     is rough by design (spec Decision 2);
