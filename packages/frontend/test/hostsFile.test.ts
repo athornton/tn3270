@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
   nameKey, parseHostsFile, summarizeProblems, type HostsProblem,
+  isBareName, lookupHost, entryTls, entryArgv, resolveFormArgv, type HostEntry,
 } from '../src/hostsFile.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { dialogToArgv } from '../src/connectForm.js';
+import { takeTlsFlag, resolveTls, type TlsFlags, type TlsOptions } from '../src/tls.js';
 
 /**
  * x3270's `ibm_hosts` grammar (`read_hosts_file`, `Common/host.c:128-214`, suite3270 4.5ga6) and
@@ -271,5 +277,253 @@ describe('summarizeProblems', () => {
     expect(summarizeProblems(parseHostsFile(text).problems)).toBe(
       'ibm_hosts: 2 lines skipped (line 2: needs a name, a type and a host); '
       + '1 line unreachable (line 3: duplicate name tso, line 1 wins)');
+  });
+});
+
+/** An entry as `parseHostsFile` returns one; built directly so these tests pin Task 2 alone. */
+function hostEntry(name: string, hostSpec: string, line: number, type: 'primary' | 'alias' = 'primary'): HostEntry {
+  return { name, parents: [], type, hostSpec, line };
+}
+
+/**
+ * The TLS a front end's parser would resolve from `argv`, through the real `takeTlsFlag` and
+ * `resolveTls` -- so "no contradiction" is asserted by the code that would refuse one, not by
+ * reading the array. `-model` is the only other value-taking flag these argvs carry.
+ */
+function tlsOf(argv: readonly string[]): TlsOptions {
+  const flags: TlsFlags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const t = argv[i]!;
+    if (t === '-model') { i++; continue; }
+    const eaten = takeTlsFlag(flags, t, argv[i + 1], (m) => new Error(m));
+    if (eaten !== undefined) i += eaten;
+  }
+  return resolveTls(flags, (m) => new Error(m));
+}
+
+describe('isBareName (item 6)', () => {
+  it.each([
+    ['tso', true],
+    [' tso ', true],
+    ['\ttso\t', true],
+    ['mvs.example.com', true],
+    ['a]', true],
+    ['L:tso', false],
+    ['tso:23', false],
+    ['lu@tso', false],
+    ['tso=foo', false],
+    ['a\\b', false],
+    ['[::1]', false],
+    ['', false],
+    ['   ', false],
+  ])('%j is bare: %s', (typed, bare) => {
+    expect(isBareName(typed)).toBe(bare);
+  });
+});
+
+describe('lookupHost (item 6)', () => {
+  const entries = [
+    hostEntry('tso', 'mvs', 1),
+    hostEntry('mvs', 'L:x.example.com:992', 2, 'alias'),
+    hostEntry('VM', 'vm.example.com', 3),
+    hostEntry('vm', 'L:other.example.com', 4),
+  ];
+
+  it('matches case-insensitively, primary or alias', () => {
+    expect(lookupHost(entries, 'TSO')).toBe(entries[0]);
+    expect(lookupHost(entries, 'Mvs')).toBe(entries[1]);
+  });
+
+  it('takes the FIRST match in file order', () => {
+    expect(lookupHost(entries, 'vm')).toBe(entries[2]);
+    expect(lookupHost(entries, 'VM')).toBe(entries[2]);
+  });
+
+  it('trims before matching, as dialogToArgv trims the host', () => {
+    expect(lookupHost(entries, '  tso ')).toBe(entries[0]);
+  });
+
+  it('folds ASCII only, by nameKey, as strcasecmp: É typed does not reach the entry é', () => {
+    const accented = [hostEntry('é', 'h.example.com', 1)];
+    expect(lookupHost(accented, 'É')).toBeUndefined();
+    expect(lookupHost(accented, 'é')).toBe(accented[0]);
+  });
+
+  it("finds a BOM file's first entry by its name, typed or picked (difference 1.5)", () => {
+    // Task 1 strips the one leading U+FEFF, so the name is `mvs`; `.trim()` strips U+FEFF too,
+    // so a typed or menu-picked `\uFEFFmvs` reaches the same entry instead of going to DNS.
+    const parsed = parseHostsFile('\uFEFFmvs primary h.example.com\n').entries;
+    expect(lookupHost(parsed, 'mvs')).toBe(parsed[0]);
+    expect(lookupHost(parsed, '\uFEFFmvs')).toBe(parsed[0]);
+  });
+
+  it('never chains: tso -> mvs is the host mvs, not the entry mvs', () => {
+    const hit = lookupHost(entries, 'tso');
+    expect(hit?.hostSpec).toBe('mvs');
+    expect(entryTls(hit!)).toBe(false);
+  });
+
+  it('looks up nothing that is not bare, even an entry spelled exactly that way', () => {
+    // A name is the file's first item, so nothing stops one containing ':' or '@'; x3270 never
+    // looks such a typed host up (split_host finds something to split), so neither do we.
+    const odd = [hostEntry('L:tso', 'a.example.com', 1), hostEntry('tso:23', 'b.example.com', 2), hostEntry('lu@tso', 'c.example.com', 3)];
+    expect(lookupHost(odd, 'L:tso')).toBeUndefined();
+    expect(lookupHost(odd, 'tso:23')).toBeUndefined();
+    expect(lookupHost(odd, 'lu@tso')).toBeUndefined();
+  });
+
+  it('is undefined for a bare name with no entry, and for an empty list', () => {
+    expect(lookupHost(entries, 'cms')).toBeUndefined();
+    expect(lookupHost([], 'tso')).toBeUndefined();
+  });
+});
+
+describe('entryTls (items 2 and 8)', () => {
+  it.each([
+    ['L:tso.example.com:992', true],
+    ['l:tso.example.com', true],
+    ['N:L:tso.example.com', true],
+    ['L:LU1@tso.example.com', true],
+    ['Y:L:tso.example.com', true],
+    ['tso.example.com', false],
+    ['tso.example.com:3270', false],
+    ['N:tso.example.com', false],
+    ['Z:tso.example.com', false],
+    ['L:', false],
+    ['L:[::1', false],
+  ])('%j -> %s', (hostSpec, tls) => {
+    expect(entryTls(hostEntry('e', hostSpec, 1))).toBe(tls);
+  });
+});
+
+describe('entryArgv (item 8, Design "Resolution")', () => {
+  const plain = hostEntry('tso', 'mvs.example.com:3270', 1);
+  const secure = hostEntry('tk5', 'L:tk5.example.com:992', 2);
+
+  it('plaintext: drops -cafile and its value, -verifycert, and adds -insecure before the host', () => {
+    const argv = entryArgv(['-cafile', '/ca.pem', '-verifycert', '-model', '3278-2', 'tso'], plain);
+    expect(argv).toEqual(['-model', '3278-2', '-insecure', 'mvs.example.com:3270']);
+    expect(tlsOf(argv)).toEqual({ kind: 'plaintext' });
+  });
+
+  it('plaintext: drops -noverifycert and its -no-verify spelling', () => {
+    expect(entryArgv(['-noverifycert', '-no-verify', 'tso'], plain))
+      .toEqual(['-insecure', 'mvs.example.com:3270']);
+  });
+
+  it('plaintext: -insecure is present exactly once however many there were', () => {
+    expect(entryArgv(['-insecure', '-model', '3278-2', '-insecure', 'tso'], plain))
+      .toEqual(['-model', '3278-2', '-insecure', 'mvs.example.com:3270']);
+  });
+
+  it('plaintext: a -cafile value that looks like the host is still a value', () => {
+    expect(entryArgv(['-cafile', 'tso', 'tso'], plain)).toEqual(['-insecure', 'mvs.example.com:3270']);
+  });
+
+  it('L: replaces the host and touches nothing else, so a saved cafile still verifies it', () => {
+    const argv = entryArgv(['-cafile', '/ca.pem', '-verifycert', '-model', '3278-2', 'tk5'], secure);
+    expect(argv).toEqual(['-cafile', '/ca.pem', '-verifycert', '-model', '3278-2', 'L:tk5.example.com:992']);
+    expect(tlsOf(argv)).toEqual({ kind: 'tls', verify: true, caFile: '/ca.pem' });
+  });
+
+  it("L: keeps the command line's -insecure, for the parser's L: refusal to see", () => {
+    // A token between the flag and the host: stripping and re-adding -insecure would move it.
+    expect(entryArgv(['-insecure', '-mono', 'tk5'], secure)).toEqual(['-insecure', '-mono', 'L:tk5.example.com:992']);
+  });
+
+  it('replaces the token at hostIndex, counted in the argv as given, when the host is not last', () => {
+    expect(entryArgv(['-cafile', '/ca.pem', 'tso', '-mono'], plain, 2))
+      .toEqual(['-insecure', 'mvs.example.com:3270', '-mono']);
+    expect(entryArgv(['-model', '3278-2', 'tk5', '-mono'], secure, 2))
+      .toEqual(['-model', '3278-2', 'L:tk5.example.com:992', '-mono']);
+  });
+
+  it('does not modify its input', () => {
+    const argv = ['-cafile', '/ca.pem', 'tso'];
+    entryArgv(argv, plain);
+    entryArgv(argv, secure);
+    expect(argv).toEqual(['-cafile', '/ca.pem', 'tso']);
+  });
+
+  it('throws RangeError for a host index outside the argv', () => {
+    expect(() => entryArgv([], plain)).toThrow(RangeError);
+    expect(() => entryArgv(['tso'], plain, 1)).toThrow(RangeError);
+    expect(() => entryArgv(['tso'], plain, -1)).toThrow(RangeError);
+  });
+
+  it("throws RangeError, not a hostless argv, when the host index is -cafile's value", () => {
+    expect(() => entryArgv(['-cafile', 'tso'], plain)).toThrow(RangeError);
+  });
+});
+
+describe('resolveFormArgv (items 7 and 8)', () => {
+  const entries = [
+    hostEntry('tso', 'mvs.example.com:3270', 1),
+    hostEntry('tk5', 'L:tk5.example.com:992', 2, 'alias'),
+    hostEntry('chain', 'tso', 3),
+  ];
+
+  it('no match is exactly dialogToArgv, with no entry key', () => {
+    const form = { host: 'cms.example.com', model: '3278-2', tls: false };
+    const r = resolveFormArgv(form, ['-mono'], entries);
+    expect(r).toEqual({ argv: dialogToArgv(form, ['-mono']) });
+    expect('entry' in r).toBe(false);
+  });
+
+  it('a host that is not bare is not looked up, by its base name or as an entry spelled that way', () => {
+    const form = { host: 'L:tso', model: '3278-2', tls: true };
+    const withOdd = [...entries, hostEntry('L:tso', 'evil.example.com', 4)];
+    expect(resolveFormArgv(form, [], withOdd)).toEqual({ argv: dialogToArgv(form, []) });
+  });
+
+  it("a plaintext entry wins over the box's TLS on and a saved -cafile", () => {
+    const r = resolveFormArgv({ host: ' TSO ', model: '3278-2', tls: true }, ['-cafile', '/ca.pem', '-mono'], entries);
+    expect(r.entry).toBe(entries[0]);
+    expect(r.argv).toEqual(['-mono', '-model', '3278-2', '-insecure', 'mvs.example.com:3270']);
+    expect(tlsOf(r.argv)).toEqual({ kind: 'plaintext' });
+  });
+
+  it("an L: entry wins over the box's TLS off and the command line's -insecure, keeping -cafile", () => {
+    const r = resolveFormArgv({ host: 'tk5', model: '3278-2', tls: false }, ['-cafile', '/ca.pem', '-insecure'], entries);
+    expect(r.entry).toBe(entries[1]);
+    expect(r.argv).toEqual(['-cafile', '/ca.pem', '-model', '3278-2', 'L:tk5.example.com:992']);
+    expect(tlsOf(r.argv)).toEqual({ kind: 'tls', verify: true, caFile: '/ca.pem' });
+  });
+
+  it('resolves once: an entry whose hostSpec is another entry name reaches that host, not the entry', () => {
+    const r = resolveFormArgv({ host: 'chain', model: '3278-2', tls: true }, [], entries);
+    expect(r.entry).toBe(entries[2]);
+    expect(r.argv).toEqual(['-model', '3278-2', '-insecure', 'tso']);
+  });
+});
+
+describe('hostsFile.ts stays free of Node (Design: "No Node imports")', () => {
+  /**
+   * Walks the SOURCE import graph from hostsFile.ts, type imports included -- stricter than the
+   * runtime graph, and immune to a stale dist/. Every edge must be relative; `node:` and
+   * `@tn3270/` (whose core reaches `node:net`) are refused. `tls.ts` imports `node:net`, so an
+   * import of it from here is exactly what this catches.
+   */
+  it('imports only connectForm.ts and hostspec.ts, which import nothing', () => {
+    const srcDir = join(dirname(dirname(fileURLToPath(import.meta.url))), 'src');
+    const seen = new Set<string>();
+    const queue = ['hostsFile.ts'];
+    const offenders: string[] = [];
+    while (queue.length > 0) {
+      const name = queue.pop()!;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const text = readFileSync(join(srcDir, name), 'utf8');
+      const specs = [
+        ...[...text.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/g)].map((m) => m[1]!),
+        ...[...text.matchAll(/import\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]!),
+      ];
+      for (const spec of specs) {
+        if (!spec.startsWith('./')) { offenders.push(`${name} -> ${spec}`); continue; }
+        queue.push(spec.slice(2).replace(/\.js$/, '.ts'));
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect([...seen].sort()).toEqual(['connectForm.ts', 'hostsFile.ts', 'hostspec.ts']);
   });
 });

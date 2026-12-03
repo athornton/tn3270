@@ -28,7 +28,9 @@ export type { ConnectForm } from './connectForm.js';
 // x3270's host list (`ibm_hosts`): the file's grammar, its one-line problem summary, and the
 // name key every lookup must compare by -- for the GUI and the TUI (s3270 never reads the file, so
 // the CLI does not either). Pure, no Node imports.
-export { parseHostsFile, summarizeProblems, nameKey } from './hostsFile.js';
+export {
+  parseHostsFile, summarizeProblems, nameKey, isBareName, lookupHost, entryTls, entryArgv, resolveFormArgv,
+} from './hostsFile.js';
 export type { HostEntry, HostsProblem, ParsedHosts } from './hostsFile.js';
 
 // The TLS flags. Every front end parses the same ones and must resolve them by the same
