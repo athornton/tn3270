@@ -172,6 +172,8 @@ export async function displayEnv(env) {
 
 const IAC = 255, DO = 253, WILL = 251, TTYPE = 24;
 const SB = 250, SE = 240, EOR = 239, BINARY = 0, OPT_EOR = 25;
+/** A TLS record header's first two bytes: content type handshake (22), legacy version major 3. */
+const TLS_HANDSHAKE = 0x16, TLS_VERSION_MAJOR = 0x03;
 
 /**
  * The core both servers share: listen on 127.0.0.1 port 0, count connections, append every byte
@@ -211,13 +213,36 @@ function listen(onConnect) {
  * `silent`, it opens with `IAC DO TERMINAL-TYPE`, so `willTtype()` -- `IAC WILL TERMINAL-TYPE`
  * came back -- proves a PLAINTEXT telnet client, which a TLS client (sending a ClientHello)
  * cannot fake.
+ *
+ * `sawClientHello()` is the TLS half (15b host list): some connection's FIRST TWO BYTES were a TLS
+ * record header, `0x16 0x03`, which a telnet client (whose first bytes are IAC replies, 0xFF)
+ * never sends. A TLS client sends its ClientHello as soon as TCP connects, so no TLS server and no
+ * key are needed: the handshake never completes, and the proof is in before it fails. Kept PER
+ * CONNECTION, not searched for in `seen.bytes`, which concatenates every connection's bytes and
+ * would match the pair anywhere in a later stream.
  */
 export async function startServer({ silent = false } = {}) {
+  /** Each connection's first two bytes, once two have arrived. */
+  const heads = [];
   const srv = await listen((sock) => {
     if (!silent) sock.write(Buffer.from([IAC, DO, TTYPE]));
+    let head = Buffer.alloc(0);
+    let recorded = false;
+    return (b) => {
+      if (recorded) return;
+      head = Buffer.concat([head, b]);
+      if (head.length >= 2) {
+        heads.push(head.subarray(0, 2));
+        recorded = true;
+      }
+    };
   });
   const { seen } = srv;
-  return { ...srv, willTtype: () => seen.bytes.includes(Buffer.from([IAC, WILL, TTYPE])) };
+  return {
+    ...srv,
+    willTtype: () => seen.bytes.includes(Buffer.from([IAC, WILL, TTYPE])),
+    sawClientHello: () => heads.some((h) => h[0] === TLS_HANDSHAKE && h[1] === TLS_VERSION_MAJOR),
+  };
 }
 
 /**

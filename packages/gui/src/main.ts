@@ -316,6 +316,25 @@ function checkedRadioBeside(menu: Menu | null, id: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The labels from `menu` down to the item `id`, each with its index among its siblings, as
+ * `File/0 > vm/0 > b/1`; undefined when no item has that id. For the keys seam's `keys: menu path`
+ * line (15b host list): `connect.mjs` reads the File tree's shape (one `vm` submenu for
+ * non-contiguous `vm>` entries, item 10) and a Recent label resolved against ibm_hosts (item 12)
+ * from it, and `getMenuItemById` shows neither. `null` is accepted, as by `checkedRadioBeside`:
+ * Electron gives a leaf item `submenu === null`, not `undefined` (MEASURED: without the guard the
+ * walk threw on the first leaf it passed, and the keys seam died mid-run).
+ */
+function menuPathOf(menu: Menu | null, id: string): string | undefined {
+  if (menu === null) return undefined;
+  for (const [i, item] of menu.items.entries()) {
+    if (item.id === id) return `${item.label}/${i}`;
+    const below = item.submenu === undefined ? undefined : menuPathOf(item.submenu, id);
+    if (below !== undefined) return `${item.label}/${i} > ${below}`;
+  }
+  return undefined;
+}
+
 /** The `wait:` prefix on a `TN3270_GUI_KEYS` step. Exported for the test that pins the seam. */
 export const WAIT_PREFIX = 'wait:';
 
@@ -3053,10 +3072,16 @@ async function maybeSendKeys(
   await new Promise((r) => setTimeout(r, settleMs));
   for (const step of steps) {
     if (step.kind === 'menu') {
-      const item = Menu.getApplicationMenu()?.getMenuItemById(step.id);
+      const top = Menu.getApplicationMenu();
+      const item = top?.getMenuItemById(step.id);
       if (item === null || item === undefined) {
         process.stdout.write(`keys: NO MENU ITEM ${JSON.stringify(step.id)}\n`);
         return;
+      }
+      // WHERE A HOST OR RECENT ITEM SITS AND WHAT IT SAYS (15b host list), read before the click,
+      // whose refresh may rebuild the menu. Only these ids, so no other harness's stdout changes.
+      if (/^file-(host|recent):/.test(step.id)) {
+        process.stdout.write(`keys: menu path ${step.id} ${menuPathOf(top, step.id) ?? '?'}\n`);
       }
       // READ BEFORE THE CLICK, whose handler may change it. `click()` RUNS A DISABLED ITEM'S
       // HANDLER TOO, so the log says when it was disabled: a witness for the File menu's enabling
