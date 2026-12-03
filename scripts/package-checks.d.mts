@@ -40,4 +40,21 @@ export function probeSeen(stdout: string): string | null;
 export function winProcessesUnder(dir: string): string[];
 export const drawsGolden: Check;
 export const dialogConnects: Check;
+/** The GUI's default hosts file name in its userData (host-list spec item 3). */
+export const HOSTS_FILE: string;
+/** The staged file: HOSTS_ENTRIES entries, no problems. */
+export const HOSTS_TEXT: string;
+export const HOSTS_ENTRIES: number;
+/** `hosts: <HOSTS_ENTRIES> entries from <path> (0 problems)`. */
+export function hostsReadLine(path: string): string;
+/** `hosts: error (<path>)`. */
+export function hostsErrorLine(path: string): string;
+/** The driver's `connect: dialog notice cannot read hosts file <path>: ... (outside the app's sandbox)` line. */
+export function outsideNoticeRe(path: string): RegExp;
+/** Writes HOSTS_TEXT to `<userData>/ibm_hosts` (creating userData) and returns that path. */
+export function stageHostsFile(userData: string): string;
+/** The last line-start `hosts: ` line, or null. */
+export function hostsSeen(stdout: string): string | null;
+/** The mac route's third check (store-probe MAC_CHECKS): -hostsfile outside the container. */
+export const hostsOutsideSandbox: Check;
 export const CHECKS: ReadonlyArray<readonly [string, Check]>;

@@ -739,6 +739,27 @@ package-smoke): replay `synthetic-ispf-like.trace` and draw the golden, and with
 Connect dialog reach a throwaway telnet server. On macOS the trace and the user-data directory are
 staged inside the container, where the sandbox allows them.
 
+**The host list on both routes** (spec `2026-12-02-host-list-design.md`, *Testing*). Before its
+launch, `dialogConnects` writes a two-entry `ibm_hosts` into the launch's user-data directory. That
+is the GUI's default hosts file, and on macOS it is inside the container. On these two routes the
+check also requires the app's seam line `hosts: 2 entries from <that path> (0 problems)`, which
+shows that the packaged app finds and reads its default file. The line is the ok line's note.
+package-smoke stages the file too but does not require the line, because the AppImage runtime
+holds the app's stdout.
+
+The mac route then runs a third check, `hostsOutsideSandbox`. It launches with no host and with
+`-hostsfile` naming a copy in the probe's scratch, outside the container. Three things must
+happen:
+- the app prints `hosts: error (<path>)`;
+- the Connect dialog's notice reads `cannot read hosts file <path>: <reason> (outside the app's
+  sandbox)`;
+- the dialog's submit still reaches a plaintext server.
+
+Reading outside the container is deliberately unsupported under MAS (a file picker or a
+security-scoped bookmark is deferred). So the check pins the refusal and its wording, and no
+entitlement is added. Windows has no third check, because a full-trust MSIX reads any path and the
+suffix never applies there.
+
 Cleanup runs on every path: processes by PID (never by name), the container and the scratch on
 macOS; on Windows `Remove-AppxPackage` of exactly the installed full name, the certificate from
 both stores, the pfx and cer, and the scratch.
@@ -758,9 +779,10 @@ Confinement comes first, and without it nothing else counts: the checks are not 
 
 Output is `ok <route>: <check>` or `FAIL <route>: <reason>`, plus `time <phase>: <s>s` lines.
 Success is counted, not assumed: exit 0 only when every required ok line was printed and no FAIL
-was (`mac-sandbox`: signed, confined and the two checks, 4; `win-msix`: confined and the two
-checks, 3). Exit 1 on any FAIL, 2 on a setup problem (no artifact, no signtool, the alias not on
-PATH). `STORE_PROBE_ECHO=1`, set in CI, logs every command and its raw output.
+was (`mac-sandbox`: signed, confined, the two checks and the outside-container hosts file, 5;
+`win-msix`: confined and the two checks, 3). Exit 1 on any FAIL, 2 on a setup problem (no
+artifact, no signtool, the alias not on PATH). `STORE_PROBE_ECHO=1`, set in CI, logs every
+command and its raw output.
 
 **It refuses to replace what it did not make.** If the container already exists (macOS), or a
 `TN3270.Probe` package is already installed (Windows), the probe exits 2 unless it is on a
@@ -829,10 +851,12 @@ seven ok lines.
 
 **Any feature that touches files outside the app's own data, starts other processes, or opens a
 new kind of network connection adds a probe check here when it lands.** Its PR names the
-entitlement or capability it needs, or says why it needs none. The probe as built covers only the
-two smoke checks: a replayed trace, and an outbound telnet connection (`network.client`). File
-transfer's file dialogs, for example, rely on `files.user-selected.read-write`, which no check
-exercises yet.
+entitlement or capability it needs, or says why it needs none. The probe covers the two smoke
+checks: a replayed trace, and an outbound telnet connection (`network.client`). It also covers the
+host list's file reads. On both routes the app reads the default `ibm_hosts` inside its own data.
+On macOS the sandbox refuses a `-hostsfile` outside the container and the app reports it; the
+host list needs no entitlement for that. File transfer's file dialogs, for example, rely on
+`files.user-selected.read-write`, which no check exercises yet.
 
 ### Placeholders until submission
 

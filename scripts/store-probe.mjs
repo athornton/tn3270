@@ -2,14 +2,17 @@
 /**
  * The store probe (store-probe spec, and its Amendment 2026-11-12): the app, confined as each
  * store confines it, must prove the confinement from inside the process and pass package-smoke's
- * two checks (package-checks.mjs). Nothing built here is ever uploaded.
+ * two checks (package-checks.mjs). On macOS it must also pass a third check: MAC_CHECKS' -hostsfile
+ * outside the container, refused and reported (host-list spec, Testing). Nothing built here is
+ * ever uploaded.
  *
  *     node scripts/store-probe.mjs [artifacts/gui]
  *
  * macOS: `<dir>/mas-universal/TN3270.app` (Electron's MAS build, made by a separate CI step) is
  * copied into scratch, given ElectronTeamID, ad-hoc signed inside out with
  * `packages/gui/resources/entitlements.mas*.plist`, verified, launched once to prove the App
- * Sandbox, then given the two checks with every input staged inside its container. Windows: the
+ * Sandbox, then given the two checks with every input staged inside its container, and a third
+ * (MAC_CHECKS: a -hostsfile outside the container, refused and reported). Windows: the
  * one `TN3270-*-win-x64.appx` is copied into scratch, signed with a throwaway self-signed
  * certificate by the newest Windows SDK signtool, installed, launched through its app execution
  * alias to prove package identity, then given the two checks. Both are ports of the CI spike's
@@ -19,7 +22,7 @@
  * last commit that has them. See the drivers below.
  *
  * Output: `ok <route>: <what>` / `FAIL <route>: <why>`, and `time <phase>: <s>s` for the cost
- * figure. Exit 0: confined and both checks passed. 1: any FAIL (a cleanup failure included). 2: a
+ * figure. Exit 0: confined and every check passed. 1: any FAIL (a cleanup failure included). 2: a
  * setup problem -- no artifact, an unsupported platform, no signtool, the alias not on PATH after
  * install, the certificate not made, or a tool that cannot start (runCommand THROWS; a missing
  * tool is never read as a result). Cleanup runs on every path, every step, each failure logged.
@@ -39,7 +42,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { homedir, tmpdir } from 'node:os';
 import { posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKS, LAUNCH_MS, TRACE, probeSeen, start, stop, switches } from './package-checks.mjs';
+import { CHECKS, LAUNCH_MS, TRACE, hostsOutsideSandbox, probeSeen, start, stop, switches } from './package-checks.mjs';
 import { CheckFailed, sleep, until } from './smoke-lib.mjs';
 import { runCommand } from './verify-signatures.mjs';
 
@@ -290,17 +293,29 @@ function reporter(io, route, required) {
   return r;
 }
 
-/** The checks every route must pass: package-checks' list, whatever io.checks holds. */
-const REQUIRED_CHECKS = CHECKS.map(([name]) => name);
+/**
+ * The mac route's checks: package-checks' two, then a -hostsfile naming a file OUTSIDE the
+ * container, which the sandbox must refuse and the app must report (host-list spec, Testing
+ * "Store probe"). Windows runs CHECKS alone. A full-trust MSIX reads any path, so there is no
+ * refusal to prove, and the sandbox suffix never applies.
+ */
+export const MAC_CHECKS = Object.freeze([
+  ...CHECKS,
+  ['a -hostsfile outside the container is refused, saying so, and the app still connects', hostsOutsideSandbox],
+]);
+
+/** The checks a route must pass: its own list's names, whatever io.checks holds. */
+const requiredChecks = (mac) => (mac ? MAC_CHECKS : CHECKS).map(([name]) => name);
 
 /**
- * Runs the checks on `route`, each judged twice: the check itself (a CheckFailed is its FAIL),
- * and the probe line its launch printed (`judgeProbe`), so every check's launch was confined too.
- * Anything else a check throws is not a verdict, and propagates (exit 2).
+ * Runs `checks` (or io.checks, in tests) on `route`. Each is judged twice: by the check itself (a
+ * CheckFailed is its FAIL), and by the probe line its launch printed (`judgeProbe`), so every
+ * check's launch was confined too. Anything else a check throws is not a verdict, and propagates
+ * (exit 2).
  */
-async function runChecks(ctx, route, judgeProbe) {
+async function runChecks(ctx, route, judgeProbe, checks) {
   const { io, phase, rep, work } = ctx;
-  for (const [i, [name, fn]] of (io.checks ?? CHECKS).entries()) {
+  for (const [i, [name, fn]] of (io.checks ?? checks).entries()) {
     await phase(`check ${fn.name || i + 1}`, async () => {
       let res;
       try {
@@ -422,7 +437,7 @@ export function signInsideOut(app, ent, { run, fs }) {
  *      invalid copy (a signing failure, a --verify problem, no app-sandbox) launches nothing;
  *   7. the confinement launch (the spike's `bare`: --disable-gpu, TN3270_GUI_PROBE=1), which must
  *      hold, then the container; judged by judgeMacConfinement;
- *   8. the checks on macRoute, every probe line judged;
+ *   8. the checks on macRoute (MAC_CHECKS: package-checks' two, then hostsOutsideSandbox), every probe line judged;
  *   9. cleanup: the processes running from scratch (ps, kill -9 by PID, re-listed), the
  *      container, the scratch.
  */
@@ -474,7 +489,7 @@ async function probeMac(ctx, dir) {
       return p.length === 0;
     });
     if (!confined) { io.log(`${ROUTE_MAC}: the checks were not run: without the confinement nothing else counts`); return; }
-    await runChecks(ctx, route, (probe) => judgeProbeMac(probe, BUNDLE_ID));
+    await runChecks(ctx, route, (probe) => judgeProbeMac(probe, BUNDLE_ID), MAC_CHECKS);
   } finally {
     await phase('cleanup', async () => {
       await rep.cleanup('processes', () => reapMac(ctx, work));
@@ -773,7 +788,7 @@ async function probeWin(ctx, dir) {
       return p.length === 0;
     });
     if (!confined) { io.log(`${ROUTE_WIN}: the checks were not run: without the confinement nothing else counts`); return; }
-    await runChecks(ctx, route, judgeProbeWin);
+    await runChecks(ctx, route, judgeProbeWin, CHECKS);
   } finally {
     await phase('cleanup', async () => {
       await rep.cleanup('processes', () => {
@@ -821,7 +836,8 @@ const USAGE = 'usage: store-probe.mjs [artifacts/gui]';
 
 /**
  * `io`: `{ run, fs, platform, env, log, home }`, and optionally `launch` (default
- * launchForProbe), `checks` (default package-checks' CHECKS), `trace`, `now`, `secret`.
+ * launchForProbe), `checks` (default MAC_CHECKS on macOS, package-checks' CHECKS on Windows),
+ * `trace`, `now`, `secret`.
  * Resolves the exit status: 0 only when every required ok line was printed and no FAIL was.
  */
 export async function main(argv, io) {
@@ -858,7 +874,7 @@ export async function main(argv, io) {
     const mac = io.platform === 'darwin';
     if (!mac && io.platform !== 'win32') throw new Setup(`nothing to probe on ${io.platform}: the store probe runs on macOS and Windows`);
     const route = mac ? ROUTE_MAC : ROUTE_WIN;
-    const rep = reporter(io, route, [...(mac ? ['signed'] : []), 'confined', ...REQUIRED_CHECKS]);
+    const rep = reporter(io, route, [...(mac ? ['signed'] : []), 'confined', ...requiredChecks(mac)]);
     await (mac ? probeMac : probeWin)({ io: full, run, phase, rep, echo, secrets, work: undefined }, dir);
     const missing = rep.missing();
     io.log(`${route}: ${rep.required.length - missing.length} of ${rep.required.length} required ok lines`);
