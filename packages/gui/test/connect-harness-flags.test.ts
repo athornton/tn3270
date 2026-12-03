@@ -70,9 +70,9 @@ describe('the connect harness', () => {
     expect(code).toMatch(/\w+\.willTtype\(\) && !\w+\.sawClientHello\(\)/);
   });
 
-  it('seeds ibm_hosts in each case\'s own user data, twelve cases (ten from the spec, two for finding tls-1), one hosts: line per launch', () => {
+  it('seeds ibm_hosts in each case\'s own user data, seventeen cases (ten from the spec, two for finding tls-1, five for findings T2/T3), one hosts: line per launch', () => {
     expect(code).toMatch(/function seedHosts\(userData, lines\) \{\s*writeFileSync\(join\(userData, 'ibm_hosts'\)/);
-    expect((harness.match(/name: 'ibm_hosts: /g) ?? []).length).toBe(12);
+    expect((harness.match(/name: 'ibm_hosts: /g) ?? []).length).toBe(17);
     expect(code).toContain("'every launch printed exactly one hosts: line (item 17)'");
     expect(code).toMatch(/launched\.every\(\(x\) => hostsSeam\(x\)\.length === 1\)/);
   });

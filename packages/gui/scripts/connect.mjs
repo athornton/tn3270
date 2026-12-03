@@ -211,6 +211,39 @@ function menuPath(r, id) {
 /** The one model every host-list case uses. */
 const MODEL = '3278-2-E';
 
+/** Item 15's notice for the entry `lg`, and how many stderr lines of a run carry it. */
+const LOGIN_NOTICE_LG = 'ibm_hosts: login actions for lg not run (not supported yet)';
+const loginNotices = (r) => r.stderr.split('\n').filter((l) => l.includes(LOGIN_NOTICE_LG)).length;
+
+/** Item 9's remedy for the entry `sec`, which every finding-T2 case names. */
+const REMOVE_L_SEC = 'Remove L: from sec in ibm_hosts';
+
+/**
+ * A `wait:` step for text no screen here ever paints, and its timeout: the keys seam QUITS after its
+ * last step, so a menu pick's TLS failure -- 10 s away, at HANDSHAKE_TIMEOUT_MS -- would never be
+ * written. The wait holds the run open for HOLD_MS (past HANDSHAKE_BOUND_MS); the kill ends it.
+ */
+const HOLD_OPEN = 'wait:NO_SCREEN_PAINTS_THIS';
+const HOLD_MS = '30000';
+
+/**
+ * Finding T2's checks on a running window's attempt at `sec` (an L: entry at silent server `s`):
+ * the attempt was TLS, and the failure -- the stderr line naming the server -- LEADS with the file's
+ * remedy and names neither the box nor -insecure, which an entry ignores.
+ */
+async function runningRemedyChecks(r, s, file) {
+  await until(() => r.stderr.includes(`127.0.0.1:${s.port} accepted`) || r.exited, HANDSHAKE_BOUND_MS + 10_000);
+  const failure = r.stderr.split('\n').find((l) => l.includes(`127.0.0.1:${s.port}`)) ?? '';
+  return [
+    seamIs(r, `hosts: 1 entries from ${file} (0 problems)`),
+    ['the attempt was TLS (its first bytes were a TLS record header)', s.sawClientHello()],
+    [`the failure LEADS with "${REMOVE_L_SEC}" (got "${failure}")`, failure.startsWith(REMOVE_L_SEC)],
+    ['it does not say to untick a box the entry ignores', !failure.includes('Untick TLS')],
+    ['it does not say -insecure, which the entry ignores', !failure.includes('-insecure')],
+    ['nothing on stderr says Untick TLS', !r.stderr.includes('Untick TLS')],
+  ];
+}
+
 const CASES = [
   {
     name: 'connects',
@@ -775,6 +808,52 @@ const CASES = [
       return { r, srv: a, checks };
     },
   },
+  /*
+    FINDING T3: item 15's notice from the two DIALOG submits, which reach it by their own calls
+    (`openConnectDialog`'s startup submit, the running dialog's submit), not by the File-menu path
+    above. A connected run sits, so each waits a further second after the connection for a second
+    notice before counting.
+  */
+  {
+    name: 'ibm_hosts: a login string is reported once when the STARTUP dialog submits its entry (finding T3)',
+    async run() {
+      const a = await tracked(startServer());
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`lg primary 127.0.0.1:${a.port} hello`]);
+      const r = launch({ host: 'lg', model: MODEL, tls: true }, [], {}, ud);
+      await until(() => a.willTtype() || r.exited, 30_000);
+      await until(() => r.stderr.includes(LOGIN_NOTICE_LG) || r.exited, 5_000);
+      await sleep(1000);
+      return { r, srv: a, checks: [
+        seamIs(r, `hosts: 1 entries from ${file} (0 problems)`),
+        ['the startup dialog was shown and submitted',
+          r.stdout.includes('connect: dialog shown\n') && r.stdout.includes('connect: submitted\n')],
+        ['lg connected PLAINTEXT (WILL TERMINAL-TYPE back, no ClientHello)', a.willTtype() && !a.sawClientHello()],
+        [`stderr says "${LOGIN_NOTICE_LG}" exactly ONCE`, loginNotices(r) === 1],
+      ] };
+    },
+  },
+  {
+    name: 'ibm_hosts: a login string is reported once when the RUNNING dialog submits its entry (finding T3)',
+    async run() {
+      const a = await tracked(startServer());
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`lg primary 127.0.0.1:${a.port} hello`]);
+      const dead = await deadPort();
+      const r = launch({ host: 'lg', model: MODEL, tls: true }, ['-insecure', `127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: 'menu:file-connect' }, ud);
+      await until(() => a.willTtype() || r.exited, 30_000);
+      await until(() => r.stderr.includes(LOGIN_NOTICE_LG) || r.exited, 5_000);
+      await sleep(1000);
+      return { r, srv: a, checks: [
+        seamIs(r, `hosts: 1 entries from ${file} (0 problems)`),
+        ['the running dialog was shown and submitted',
+          r.stdout.includes('connect: running dialog shown') && r.stdout.includes('connect: submitted\n')],
+        ['lg connected PLAINTEXT (WILL TERMINAL-TYPE back, no ClientHello)', a.willTtype() && !a.sawClientHello()],
+        [`stderr says "${LOGIN_NOTICE_LG}" exactly ONCE`, loginNotices(r) === 1],
+      ] };
+    },
+  },
   {
     name: 'ibm_hosts: a recent stored without TLS whose name is now an L: entry is labelled and connected as TLS (item 12)',
     async run() {
@@ -818,6 +897,77 @@ const CASES = [
         ...dialogKept(r, want),
       ];
       return { r, srv: s, checks };
+    },
+  },
+  /*
+    FINDING T2: item 9's remedy on the RUNNING window's three paths -- a File-menu entry, File:
+    Recent, and the running Connect dialog -- which all go through `runningConnector`. Each is a
+    COMMAND-LINE launch (-insecure at a dead port), because only then is `runningConnector` its
+    own connector: after a startup dialog it IS `connector`, and the case above covers that one.
+    MEASURED: with runningConnector's remedy hard-coded to 'dialog', all three fail (the failure
+    says `Untick TLS in the Connect dialog`) and nothing else here does.
+
+    A keys-only run quits after its last step, long before the 10 s handshake deadline, so the two
+    menu cases end their keys with a `wait:` for text no screen paints (NO_SCREEN): it holds the
+    run open for TN3270_GUI_WAIT_MS, past the deadline, and the kill ends it.
+  */
+  {
+    name: 'ibm_hosts: an L: File-menu entry at a plaintext server leads with "Remove L: from" (finding T2)',
+    async run() {
+      const s = await tracked(startServer({ silent: true }));
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`sec primary L:127.0.0.1:${s.port}`]);
+      const dead = await deadPort();
+      const r = launch({ host: '127.0.0.1:1', model: MODEL, tls: false }, ['-insecure', `127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: `menu:file-host:0,${HOLD_OPEN}`, TN3270_GUI_WAIT_MS: HOLD_MS }, ud);
+      const checks = await runningRemedyChecks(r, s, file);
+      return { r, srv: s, checks: [
+        ['sec was picked, enabled', linesOf(r, 'keys: clicked menu')[0] === 'keys: clicked menu file-host:0'],
+        ...checks,
+      ] };
+    },
+  },
+  {
+    name: 'ibm_hosts: an L: entry picked from File: Recent at a plaintext server leads with "Remove L: from" (finding T2)',
+    async run() {
+      const s = await tracked(startServer({ silent: true }));
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`sec primary L:127.0.0.1:${s.port}`]);
+      // Recorded without TLS, as a recent of the name before it was an L: entry would be: the
+      // entry still decides, and so it is the entry, not the box, that the remedy names.
+      writeFileSync(join(ud, 'recent-hosts.json'),
+        JSON.stringify({ version: 1, recent: [{ host: 'sec', tls: false, time: 1 }] }));
+      const dead = await deadPort();
+      const r = launch({ host: '127.0.0.1:1', model: MODEL, tls: false }, ['-insecure', `127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: `menu:file-recent:0,${HOLD_OPEN}`, TN3270_GUI_WAIT_MS: HOLD_MS }, ud);
+      const checks = await runningRemedyChecks(r, s, file);
+      return { r, srv: s, checks: [
+        [`Recent's item is sec (got ${JSON.stringify(menuPath(r, 'file-recent:0'))})`,
+          menuPath(r, 'file-recent:0')?.at(-1) === 'sec/0'],
+        ['Recent was picked, enabled', linesOf(r, 'keys: clicked menu')[0] === 'keys: clicked menu file-recent:0'],
+        ...checks,
+      ] };
+    },
+  },
+  {
+    name: 'ibm_hosts: an L: entry typed in the running Connect dialog at a plaintext server leads with "Remove L: from" (finding T2)',
+    async run() {
+      const s = await tracked(startServer({ silent: true }));
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`sec primary L:127.0.0.1:${s.port}`]);
+      const dead = await deadPort();
+      // The form's tls:false is the box the entry ignores; the remedy must not name it either.
+      const r = launch({ host: 'sec', model: MODEL, tls: false }, ['-insecure', `127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: 'menu:file-connect' }, ud);
+      const checks = await runningRemedyChecks(r, s, file);
+      await until(() => /connect: dialog (still open|closed)/.test(r.stdout) || r.exited, 5_000);
+      return { r, srv: s, checks: [
+        ['the running dialog was shown', r.stdout.includes('connect: running dialog shown')],
+        ...checks,
+        ['the dialog\'s error line LEADS with it',
+          (linesOf(r, 'connect: error ')[0] ?? '').startsWith(`connect: error ${REMOVE_L_SEC}`)],
+        ...dialogKept(r, REMOVE_L_SEC),
+      ] };
     },
   },
   /*
