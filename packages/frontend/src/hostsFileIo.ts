@@ -15,23 +15,58 @@ const HOSTS_FILE_NAME = 'ibm_hosts';
 /** Where to read, and whether the user named it: only a named file's absence is an error (item 5). */
 export interface HostsPath { readonly path: string; readonly explicit: boolean }
 
-/**
- * `$NAME` or `${NAME}`, a name being a letter or `_` then letters, digits and `_` -- x3270's
- * `var_subst` (`Common/util.c:442-598`). Anything else after a `$` (`$1`, `${`, an unclosed
- * `${NAME`) is left as typed, as there. NOT SUPPORTED (item 3): the `\$` escape and x3270's
- * `$TIMESTAMP`/`$UNIQUE`, which here are ordinary variables.
- */
-const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+/** The expansion inputs: the environment for `$NAME`, the home directory for `~`. */
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** C's `isalpha(c) || c == '_'` and `isalnum(c) || c == '_'` in the C locale, as `var_subst` tests. */
+const NAME_START = /^[A-Za-z_]$/;
+const NAME_CHAR = /^[A-Za-z0-9_]$/;
 
 /**
- * Item 3's expansion, in x3270's order (`do_subst`, `Common/util.c:678-699`): variables first, an
- * unset one becoming nothing, THEN a leading `~` (alone, or before `/`; also `\` on Windows, as
- * x3270's Windows `tilde_subst`, `:657-674`). So a variable whose value starts with `~` is a home
- * path, as there. `~user` is not expanded (item 3) and is then an ordinary relative name.
+ * `$NAME` and `${NAME}`, a name being a letter or `_` then letters, digits and `_`: x3270's
+ * `var_subst` (`Common/util.c:442-598`), copied as its left-to-right scan, an unset variable
+ * becoming nothing. What it does with a `$` that starts no name is part of the rule:
+ * - `$` then any other character copies both, so that character starts nothing: `$$H` and
+ *   `$${H}` stay as typed, and `$-$H` expands only the second `$H`;
+ * - `${` then a character that cannot start a name copies all three: `${$H` and `${}` stay;
+ * - an unclosed `${NAME` copies `${NAME` and rescans the character after the name, which may
+ *   start a variable: `${H$H` is `${H` and then `$H` expanded;
+ * - a trailing `$` or `${` stays.
+ * NOT SUPPORTED (item 3): the `\$` escape (a backslash is an ordinary character here, so `\$H`
+ * expands), and x3270's `$TIMESTAMP`/`$UNIQUE`, which here are ordinary variables.
  */
-function expand(value: string, env: Readonly<Record<string, string | undefined>>, home: string): string {
-  const v = value.replace(VARIABLE, (_m, braced: string | undefined, bare: string | undefined) =>
-    env[braced ?? bare ?? ''] ?? '');
+function substituteVariables(value: string, env: Env): string {
+  let out = '';
+  let i = 0;
+  while (i < value.length) {
+    const c = value[i]!;
+    if (c !== '$') { out += c; i += 1; continue; }
+    const next = value[i + 1];
+    if (next === undefined) { out += c; i += 1; continue; }
+    if (next !== '{' && !NAME_START.test(next)) { out += c + next; i += 2; continue; }
+    const braced = next === '{';
+    const start = braced ? i + 2 : i + 1;
+    const first = value[start];
+    if (first === undefined) { out += '${'; i = start; continue; }
+    if (!NAME_START.test(first)) { out += '${' + first; i = start + 1; continue; }
+    let end = start + 1;
+    while (end < value.length && NAME_CHAR.test(value[end]!)) end += 1;
+    const name = value.slice(start, end);
+    if (!braced) { out += env[name] ?? ''; i = end; continue; }
+    if (value[end] === '}') { out += env[name] ?? ''; i = end + 1; continue; }
+    out += '${' + name; i = end;   // unclosed: the character after the name is rescanned
+  }
+  return out;
+}
+
+/**
+ * Item 3's expansion, in x3270's order (`do_subst`, `Common/util.c:678-699`): variables first,
+ * THEN a leading `~` (alone, or before `/`; also `\` on Windows, as x3270's Windows
+ * `tilde_subst`, `:657-674`). So a variable whose value starts with `~` is a home path, as there.
+ * `~user` is not expanded (item 3) and is then an ordinary relative name.
+ */
+function expand(value: string, env: Env, home: string): string {
+  const v = substituteVariables(value, env);
   if (v === '~') return home;
   if (v.startsWith('~/') || (sep === '\\' && v.startsWith('~\\'))) return home + v.slice(1);
   return v;
@@ -45,7 +80,7 @@ function expand(value: string, env: Readonly<Record<string, string | undefined>>
  */
 export function hostsFilePath(o: {
   explicit?: string | undefined; defaultDir: string;
-  env: Readonly<Record<string, string | undefined>>; home: string; cwd: string;
+  env: Env; home: string; cwd: string;
 }): HostsPath {
   if (o.explicit === undefined) return { path: join(o.defaultDir, HOSTS_FILE_NAME), explicit: false };
   return { path: resolve(o.cwd, expand(o.explicit, o.env, o.home)), explicit: true };
@@ -142,13 +177,19 @@ export function hostsMessage(load: HostsLoad): string | undefined {
   }
 }
 
+/** Where a save is made from: the working directory and item 3's expansion inputs, as `hostsFilePath` takes them. */
+export interface SaveWhere { readonly cwd: string; readonly env: Env; readonly home: string }
+
 /**
- * The `hostsfile` value Save Changed Options and the TUI's `-save` write (item 18): a relative path
- * made absolute against the saving launch's `cwd`, so a later launch from Finder or the Start menu
- * (another working directory) reads the same file. A value starting `~` or `$` is kept as typed
- * (spec item 18), as are an absolute value and an empty one.
+ * The `hostsfile` value Save Changed Options and the TUI's `-save` write (item 18): a value
+ * `hostsFilePath` would read from `cwd` is made absolute against the saving launch's `cwd`, so a
+ * later launch from Finder or the Start menu (another working directory) reads the same file.
+ * Decided by the EXPANSION, with the saving launch's `env` and `home`: a value is kept as typed
+ * when it is empty or expands to an absolute path (`~/x`, `$HOME/x`, `/etc/x`), so a variable
+ * stays a variable; anything else (`x`, `~bob/x`, `$1x`, a variable holding a relative path) is
+ * `resolve(cwd, value)`, variables and all, which expands later to the path read today.
  */
-export function absoluteForSave(value: string, cwd: string): string {
-  if (value === '' || value.startsWith('~') || value.startsWith('$') || isAbsolute(value)) return value;
-  return resolve(cwd, value);
+export function absoluteForSave(value: string, where: SaveWhere): string {
+  if (value === '' || isAbsolute(expand(value, where.env, where.home))) return value;
+  return resolve(where.cwd, value);
 }

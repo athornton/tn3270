@@ -217,7 +217,8 @@ then offers as its default. It's a flat JSON object keyed by flag name, e.g.
 keys are `model`, `oversize`, `scheme`, `codepage`, `visualbell`, `mono`, `highlightbold`,
 `tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `hostsfile`, `cursorcolor`, `scale`, `appearance`,
 `efont` and `noother`. A relative `hostsfile` is saved as an absolute path, so a later launch from
-Finder or the Start menu finds the same file; one starting `~` or `$` is kept as typed. A flag on
+Finder or the Start menu finds the same file; one that expands to an absolute path (`~/x`,
+`$HOME/x`) is kept as typed. A flag on
 the command line beats the file. **`-insecure`, `-noverifycert`, the host, `-devname` and
 `--terminal-type` are never stored**: a saved TLS weakening would apply to
 every connection. A bad value stops startup with the file's name; an unknown key is a warning.

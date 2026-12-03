@@ -1,7 +1,9 @@
+import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { GeometrySetting } from '@tn3270/core';
 import {
   absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs,
+  type SaveWhere,
 } from '@tn3270/frontend';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { Appearance } from './viewScale.js';
@@ -64,7 +66,7 @@ export interface RuntimeOptions {
 
 export function guiPrefsToSave(
   startupArgv: readonly string[], geometry: GeometrySetting | undefined, runtime?: RuntimeOptions,
-  cwd: string = process.cwd(),
+  where: SaveWhere = { cwd: process.cwd(), env: process.env, home: homedir() },
 ): Record<string, unknown> {
   const prefs = argvToPrefs(startupArgv, GUI_PREF_KEYS);
   if (runtime !== undefined) {
@@ -99,9 +101,10 @@ export function guiPrefsToSave(
   }
   // A relative `-hostsfile` is saved ABSOLUTE, against the saving launch's working directory (15b,
   // spec item 18): a later launch from Finder or the Start menu starts in another directory and
-  // would look for a different file. `~` and `$` values are kept as typed (`absoluteForSave`).
+  // would look for a different file. A value whose expansion (with `where`'s env and home) is
+  // absolute, such as `~/x` or `$HOME/x`, is kept as typed (`absoluteForSave`).
   const hostsFile = prefs['hostsfile'];
-  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, cwd);
+  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, where);
   return prefs;
 }
 

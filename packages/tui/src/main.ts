@@ -13,7 +13,7 @@ import {
 import {
   absoluteForSave, answerInfoFlag, argvToPrefs, monoModelNotice, defaultSession, loadPrefs, nodePrefsFs, savePrefs,
   OVERSIZE_USAGE, TLS_USAGE, TUI_PREF_KEYS, describeTlsError, entryArgv, hostsFilePath, hostsMessage, loadHostsFile,
-  lookupHost, nodeHostsFs, type HostEntry, type HostsFs, type HostsLoad, type PrefsFs,
+  lookupHost, nodeHostsFs, type HostEntry, type HostsFs, type HostsLoad, type PrefsFs, type SaveWhere,
 } from '@tn3270/frontend';
 import { homedir } from 'node:os';
 import { basename, join, posix, win32 } from 'node:path';
@@ -262,13 +262,14 @@ export function effectiveArgv(
 
 /**
  * What `-save` writes: the run's stored settings (file and flags), with a relative `-hostsfile`
- * made ABSOLUTE against `cwd` (15b, spec item 19, by the GUI's item 18 rule), so a later run from
- * another directory reads the same file. `~` and `$` values are kept as typed. Exported for tests.
+ * made ABSOLUTE against `where.cwd` (15b, spec item 19, by the GUI's item 18 rule), so a later
+ * run from another directory reads the same file. A value whose expansion (with `where`'s env and
+ * home) is absolute, such as `~/x` or `$HOME/x`, is kept as typed. Exported for tests.
  */
-export function tuiPrefsToSave(argv: readonly string[], cwd: string): Record<string, unknown> {
+export function tuiPrefsToSave(argv: readonly string[], where: SaveWhere): Record<string, unknown> {
   const prefs = argvToPrefs(argv, TUI_PREF_KEYS);
   const hostsFile = prefs['hostsfile'];
-  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, cwd);
+  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, where);
   return prefs;
 }
 
@@ -298,7 +299,9 @@ export async function run(
   if (modelNote !== undefined) host.stderr.write(`${modelNote}\n`);
   if (args.save === true && prefs !== undefined) {
     try {
-      const n = savePrefs(prefs.path, tuiPrefsToSave(argv, process.cwd()), TUI_PREF_KEYS, prefs.fs);
+      // The same cwd, env and home the file was read with, so the saved value names that file.
+      const n = savePrefs(prefs.path, tuiPrefsToSave(argv,
+        hostsSource ?? { cwd: process.cwd(), env: process.env, home: homedir() }), TUI_PREF_KEYS, prefs.fs);
       host.stderr.write(`saved ${n} setting${n === 1 ? '' : 's'} to ${prefs.path}\n`);
     } catch (e) {
       host.stderr.write(`could not save ${prefs.path}: ${(e as Error).message}\n`);

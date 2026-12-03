@@ -2360,7 +2360,9 @@ async function startSession(
         const path = prefsPath();
         try {
           const n = savePrefs(path, guiPrefsToSave(startupArgv, session.geometrySetting,
-            { scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont }),
+            { scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont },
+            // The expansion inputs the host list was read with (`hostsFilePath` above).
+            { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
           GUI_PREF_KEYS, nodePrefsFs);
           const msg = `saved ${n} setting${n === 1 ? '' : 's'} to ${path}`;
           process.stdout.write(`prefs: ${msg}\n`);

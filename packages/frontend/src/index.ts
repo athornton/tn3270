@@ -58,7 +58,7 @@ export type { PrefKey, PrefsFs } from './prefs.js';
 export {
   hostsFilePath, nodeHostsFs, loadHostsFile, hostsSeamLine, hostsMessage, absoluteForSave,
 } from './hostsFileIo.js';
-export type { HostsPath, HostsFs, HostsLoad } from './hostsFileIo.js';
+export type { HostsPath, HostsFs, HostsLoad, SaveWhere } from './hostsFileIo.js';
 export { answerInfoFlag, infoFlag, versionText, windowTitle, COPYRIGHT } from './identity.js';
 
 // A model or oversize PICKED FROM A LIST (the GUI's Model menu, the web's Alt-M overlay): one
