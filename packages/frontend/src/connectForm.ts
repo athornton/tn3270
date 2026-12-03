@@ -54,9 +54,29 @@ function dropOwned(commandLine: readonly string[]): string[] {
   return kept;
 }
 
+/** C `isspace` at either end: the ONE trim a typed host gets before the bare test and the match. */
+const EDGE_SPACE = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
+
+/**
+ * `typed` with C `isspace` (blank, TAB, LF, VT, FF, CR) trimmed from both ends -- the white space
+ * the hosts-file parser itself skips (`LEADING_SPACE` in hostsFile.ts). NOT `String.trim()`, which
+ * also strips U+00A0, U+FEFF, U+2028, U+3000 and more: the parser keeps those in a name, so a
+ * `.trim()` lookup could never reach a name ending in one (finding resolution-trim-mismatch).
+ * x3270 trims only blanks (`host.c:548-565`); TABs and the rest go too here (declared difference).
+ *
+ * ONE WHITESPACE RULE: `lookupHost` and `dialogToArgv` both use this, so the token the lookup
+ * tested is the token that gets dialled. Were they to differ, `tso` plus a trailing U+00A0 would
+ * miss the entry `tso` and then dial `tso` itself through DNS with the box's TLS (finding tls-2).
+ * Defined here, not in hostsFile.ts, because hostsFile.ts imports this module. `connectBoot.ts`
+ * repeats this class.
+ */
+export function trimSpace(typed: string): string {
+  return typed.replace(EDGE_SPACE, '');
+}
+
 export function dialogToArgv(form: ConnectForm, commandLine: readonly string[]): string[] {
   const kept = dropOwned(commandLine);
-  const host = form.host.trim();
+  const host = trimSpace(form.host);
   return [
     ...kept,
     ...(form.tls ? [] : ['-insecure']),

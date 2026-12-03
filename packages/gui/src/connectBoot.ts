@@ -274,7 +274,8 @@ function bootConnectPage(): void {
     // deadline (`CONNECT_TIMEOUT_MS`), then with TLS the 10-second handshake deadline
     // (`HANDSHAKE_TIMEOUT_MS`) -- so say what is happening rather than sit silent (spec 2026-11-08-connect-dialog-retry-design, "The behaviour" 1). Not for an
     // empty host, which main refuses at once with the usage: there is nothing to connect to.
-    const target = host.value.trim();
+    // bootTrim, not .trim(): the host shown is the host dialogToArgv dials (ONE WHITESPACE RULE).
+    const target = bootTrim(host.value);
     error.textContent = target === '' ? '' : `Connecting to ${target}...`;
     // `tls.checked` even when the box is disabled: it then shows the entry's or the recent's TLS.
     // Main resolves an entry again regardless (item 8).

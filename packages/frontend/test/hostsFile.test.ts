@@ -553,6 +553,26 @@ describe('resolveFormArgv (items 7 and 8)', () => {
     expect(tlsOf(r.argv)).toEqual({ kind: 'tls', verify: true, caFile: '/ca.pem' });
   });
 
+  it('dials the token it looked up: a name with a U+00A0, U+3000 or U+FEFF edge misses tso AND dials itself, never tso', () => {
+    // ONE WHITESPACE RULE (finding unreachable-names, review): the lookup and the argv both use
+    // trimSpace, so a miss can never dial the entry's own name with the box's TLS (finding tls-2).
+    for (const host of ['tso\u00a0', '\u3000tso', '\ufefftso']) {
+      for (const tls of [true, false]) {
+        const r = resolveFormArgv({ host, model: '3279-2', tls }, [], entries);
+        expect('entry' in r).toBe(false);
+        expect(r.argv.at(-1)).toBe(host);
+        expect(r.argv).not.toContain('tso');
+      }
+    }
+  });
+
+  it('C isspace edges are trimmed alike for the lookup and the dialled host', () => {
+    const r = resolveFormArgv({ host: '\t\vtk5\r\f ', model: '3278-2', tls: false }, [], entries);
+    expect(r.entry).toBe(entries[1]);
+    const miss = resolveFormArgv({ host: '\t cms.example.com\r', model: '3278-2', tls: true }, [], entries);
+    expect(miss.argv.at(-1)).toBe('cms.example.com');
+  });
+
   it('resolves once: an entry whose hostSpec is another entry name reaches that host, not the entry', () => {
     const r = resolveFormArgv({ host: 'chain', model: '3278-2', tls: true }, [], entries);
     expect(r.entry).toBe(entries[2]);

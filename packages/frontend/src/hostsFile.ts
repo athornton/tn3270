@@ -29,8 +29,11 @@
  * spec; here it is reported, kept in `entries`, and left out of every list a user picks from.
  */
 
-import { dialogToArgv, type ConnectForm } from './connectForm.js';
+import { dialogToArgv, trimSpace, type ConnectForm } from './connectForm.js';
 import { parseHostSpec } from './hostspec.js';
+
+/** Defined in connectForm.ts, which `dialogToArgv` shares it with (ONE WHITESPACE RULE). */
+export { trimSpace };
 
 export interface HostEntry {
   /** The last `>` component: what a lookup matches and a menu item is labelled with. */
@@ -188,21 +191,6 @@ export function summarizeProblems(problems: readonly HostsProblem[]): string | u
  * (`Common/host.c:589-601`, `Common/split_host.c`). A `]` alone splits nothing, so `a]` is bare.
  */
 const NOT_BARE = /[:@=[\\]/;
-
-/** C `isspace` at either end: the ONE trim a typed host gets before the bare test and the match. */
-const EDGE_SPACE = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
-
-/**
- * `typed` with C `isspace` (blank, TAB, LF, VT, FF, CR) trimmed from both ends -- the white space
- * the parser itself skips (`LEADING_SPACE`). NOT `String.trim()`, which also strips U+00A0,
- * U+FEFF, U+2028, U+3000 and more: the parser keeps those in a name, so a `.trim()` lookup could
- * never reach a name ending in one (finding resolution-trim-mismatch). x3270 trims only blanks
- * (`host.c:548-565`); TABs and the rest go too here (declared difference). `connectBoot.ts`
- * repeats this class.
- */
-export function trimSpace(typed: string): string {
-  return typed.replace(EDGE_SPACE, '');
-}
 
 /**
  * Whether `typed` is a name to look up in the file (item 6): `trimSpace`d, non-empty, and none of
