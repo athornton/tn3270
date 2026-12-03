@@ -13,7 +13,8 @@ import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
   applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
-  type Action, type GeometryChoice, type TlsRemedy,
+  hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
+  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import {
@@ -39,7 +40,8 @@ import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
 import { aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
-import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupModel } from './guiPrefs.js';
+import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel } from './guiPrefs.js';
+import { loginNotice, resolveStartup } from './startupHosts.js';
 import { quitOnChord } from './quitChord.js';
 import { probeLine } from './probe.js';
 import { describeFileError } from './seamFile.js';
@@ -419,6 +421,8 @@ interface ConnectTarget {
   /** Whether the session dialled TLS. A plaintext failure is NOT described as a TLS one. */
   readonly tls: boolean;
   readonly remedy: TlsRemedy;
+  /** The ibm_hosts entry the target came from, which the `'hostsfile'` remedy names (item 9). */
+  readonly entryName?: string;
 }
 
 /**
@@ -443,7 +447,7 @@ function explain(err: unknown, target?: ConnectTarget): string {
     const code = (err as { code?: string }).code;
     if (code !== undefined && target !== undefined) {
       return target.tls
-        ? describeTlsError(code, target.host, target.port, target.remedy)
+        ? describeTlsError(code, target.host, target.port, target.remedy, target.entryName)
         : describeConnectError(code, target.host, target.port, err.message);
     }
     return err.message;
@@ -464,6 +468,27 @@ function explain(err: unknown, target?: ConnectTarget): string {
  */
 const prefsPath = (): string => join(app.getPath('userData'), 'preferences.json');
 let startupArgv: readonly string[] = [];
+
+/**
+ * THE HOST LIST (15b, spec 2026-12-02 items 3-5): read ONCE in `app.whenReady()`, after the
+ * preferences merge, and never again (item 4: an edit takes effect at the next launch). The
+ * Connect dialog, the File menu and Recent read `hosts.entries`; the startup dialog's notice is
+ * `hostsMessage(hosts)`. Before the load, and for a launch that failed before it, it is an empty
+ * 'none'.
+ */
+let hosts: HostsLoad = { state: 'none', path: '', entries: [], problems: [] };
+/** The entry names whose login-actions notice this launch has given (item 15). */
+const noticedLogins = new Set<string>();
+/**
+ * Item 15's notice for `entry`, through `say` -- the caller's `fail`, so it reaches the window and
+ * stderr like every other notice -- the first time in this launch only. Called once a connect
+ * SUCCEEDS, on every path that connects to an entry: the command line here, and the dialogs, the
+ * File menu and Recent (Task 7's `connectHost` and dialog connector).
+ */
+function noticeLogin(entry: HostEntry | undefined, say: (message: string) => void): void {
+  const notice = loginNotice(entry, noticedLogins);
+  if (notice !== undefined) say(notice);
+}
 
 const infoExit = answerInfoFlag(userArgv(process.argv, process.defaultApp), 'gui', USAGE,
   (s) => { process.stdout.write(s); });
@@ -592,16 +617,55 @@ app.whenReady().then(async () => {
   // live, so this one write themes the main window, the Connect dialog and every later window.
   nativeTheme.themeSource = startupAppearance(argv) ?? 'system';
   const plan = planStartup(argv, SEAM);
+  // A usage error is reported BEFORE the hosts file is read (spec 2026-12-02, "Resolution").
   if (plan.kind === 'fail') {
     fail(explain(plan.err));
     await maybeCapture(win, 1);
     return;
   }
-  if (plan.kind === 'session') {
-    await startSession(win, fail, plan.args, 'flag');
+  // THE HOST LIST, read once (items 3-5), from `-hostsfile` (a flag or the saved key) or the
+  // default beside preferences.json. A failure to READ it is a message, never a stop. A THROW here
+  // is a bug, CAUGHT as `guiEffectiveArgv`'s is above: out of this callback it would be an
+  // unhandled rejection with the window open and the process hung.
+  try {
+    const explicitHosts = startupHostsfile(argv);
+    hosts = loadHostsFile(nodeHostsFs, hostsFilePath({
+      ...(explicitHosts !== undefined ? { explicit: explicitHosts } : {}),
+      defaultDir: app.getPath('userData'), env: process.env, home: app.getPath('home'), cwd: process.cwd(),
+    }), { sandboxed: process.mas === true });
+  } catch (err) {
+    fail(explain(err));
+    await maybeCapture(win, 1);
     return;
   }
-  // No host: ask for one. The session, if any, starts from the dialog's submit handler.
+  // ITEM 17: one line per launch, here, before the replay (inside `startSession`), session and
+  // dialog paths split, so every harness case and the store probe read it from the same place.
+  if (SEAM_ACTIVE || SEAM.connect !== '' || process.env['TN3270_GUI_PROBE'] === '1') {
+    process.stdout.write(`${hostsSeamLine(hosts)}\n`);
+  }
+  const hostsNote = hostsMessage(hosts);
+  const resolved = resolveStartup(plan, argv, hosts.entries);
+  if (resolved.kind === 'fail') {
+    // Item 16's order: the file's message first, the failure after it, so the window shows the
+    // failure. stderr has both.
+    if (hostsNote !== undefined) fail(hostsNote);
+    fail(explain(resolved.err));
+    await maybeCapture(win, 1);
+    return;
+  }
+  if (resolved.kind === 'session') {
+    // A positional entry's TLS failure leads with `Remove L: from NAME in ibm_hosts` (item 9).
+    await startSession(win, fail, resolved.args, resolved.entry !== undefined ? 'hostsfile' : 'flag', 'connect', {
+      ...(resolved.entry !== undefined ? { entry: resolved.entry } : {}),
+      ...(hostsNote !== undefined ? { notice: hostsNote } : {}),
+    });
+    return;
+  }
+  // No host: ask for one. The session, if any, starts from the dialog's submit handler. The file's
+  // message goes on the dialog's error line (item 16, `DialogInit.notice`, which Task 7's startup
+  // owner takes from `hostsMessage(hosts)`). stderr's lasting copy is written HERE AND ONLY HERE;
+  // the dialog must not write it again.
+  if (hostsNote !== undefined) process.stderr.write(`${hostsNote}\n`);
   await openConnectDialog(win, fail, argv);
 });
 
@@ -745,6 +809,14 @@ async function openConnectDialog(
 
 /** What `startSession` hands back: the dialog's connector, and the post-connect seams. */
 interface SessionHooks { readonly connector: DialogConnector; readonly afterConnect: () => Promise<void> }
+
+/**
+ * What a command-line launch knows about ibm_hosts when its session starts (spec 2026-12-02):
+ * `entry`, the entry its positional host resolved to (`resolveStartup`), for the remedy's name
+ * (item 9) and the login notice (item 15); and `notice`, the file's message (item 16), shown
+ * before the connect so that a connect failure replaces it.
+ */
+interface LaunchHosts { readonly entry?: HostEntry; readonly notice?: string }
 
 /** A recent-list entry's identity from a Connect form: the host as typed, the form's TLS. */
 const recentOf = (form: unknown): { host: string; tls: boolean } | undefined => {
@@ -966,7 +1038,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
  */
 async function startSession(
   win: BrowserWindow, failInWindow: (message: string) => void, args: GuiArgs, remedy: TlsRemedy,
-  mode: 'connect' | 'dialog' = 'connect',
+  mode: 'connect' | 'dialog' = 'connect', launch: LaunchHosts = {},
 ): Promise<{ connector: DialogConnector; afterConnect: () => Promise<void> } | undefined> {
   // Resolved once here and again only when Options -> Color Scheme picks one (B2 Part 2a):
   // re-resolving per frame would put a string lookup in the paint path. These four are the
@@ -1002,6 +1074,10 @@ async function startSession(
     messageUp = true;
     failInWindow(message);
   };
+  // THE HOSTS FILE'S MESSAGE at a launch with a host (item 16), FIRST, before anything below can
+  // fail: a setup failure (`buildSession`, the atlas) or a connect failure later replaces it in the
+  // window, so a remedy is never hidden, and stderr keeps both.
+  if (launch.notice !== undefined) fail(launch.notice);
 
   /**
    * `-oversize auto`'s measure, which the session calls at EVERY connect and never before
@@ -2679,6 +2755,7 @@ async function startSession(
   try {
     await session.connect(args.host!, args.port ?? 23,
       args.lus !== undefined && args.lus.length > 0 ? { lus: args.lus } : {});
+    noticeLogin(launch.entry, fail);   // item 15: once the connect succeeds
   } catch (err) {
     // Host and port passed in, so a TLS or socket failure names the actual target rather
     // than a placeholder -- 'vm:3270 accepted the connection but never completed a TLS
@@ -2686,6 +2763,7 @@ async function startSession(
     fail(explain(err, {
       host: args.host!, port: args.port ?? 23,
       tls: tlsChoice.current.kind !== 'plaintext', remedy,
+      ...(launch.entry !== undefined ? { entryName: launch.entry.name } : {}),
     }));
   }
   await afterConnect();

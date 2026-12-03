@@ -125,3 +125,18 @@ export function startupAppearance(argv: readonly string[]): Appearance | undefin
     return undefined;
   }
 }
+
+/**
+ * The `-hostsfile` the startup argv names (spec 2026-12-02 item 3), from a launch with a host or
+ * without one: `parseGuiArgs` gives no args for a hostless argv, so this goes through
+ * `parseHostless`, as `startupModel` does.
+ *
+ * UNLIKE `startupModel` IT DOES NOT SWALLOW A PARSE ERROR. main calls it only after `planStartup`
+ * answered 'session' or 'dialog', so the argv parses; were it ever to fail, `undefined` would read
+ * the DEFAULT file in place of the one the user named, with no word said. main's caller catches the
+ * throw and reports it through `fail` (a throw left to propagate out of `app.whenReady()` is an
+ * unhandled rejection that leaves the window open and the process hung).
+ */
+export function startupHostsfile(argv: readonly string[]): string | undefined {
+  return parseHostless(argv).hostsFile;
+}
