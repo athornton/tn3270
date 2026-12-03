@@ -14,9 +14,11 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   `unreachable` clause), item 1.6 (a name no lookup reaches is reported and not listed), item 6 (a C `isspace` trim, `trimSpace`, not `.trim()`, and the ASCII-only `nameKey` fold), item 11 (a repeated name is counted as unreachable, never as skipped), item 19 (the
   TUI writes the file's messages in `run()`), and *Resolution* (`resolveStartup`, `connectHost`,
   the per-attempt remedy).
-- **Suite.** 4823 tests passed and 1 skipped (185 files), build and typecheck clean.
-- **Parity.** The gate stays **97**: `host-list` went from missing to **partial**, and its only gap
-  is the user's live pass. It goes `ours`, and the gate drops to **96**, once that pass is recorded
+- **Suite.** 4835 tests passed and 1 skipped (185 files), build and typecheck clean (2026-12-03, after the review fixes).
+- **Parity.** The gate stays **97** (`node scripts/parity.mjs gate`: FAIL, 97 blocking, re-run
+  2026-12-03): `host-list` went from missing to **partial**. Its gap names the user's live pass and
+  the store probe's host-list checks, written for CI's package workflow but not yet run. It goes
+  `ours`, and the gate drops to **96**, once that pass is recorded
   in `docs/live-testing.md` under *Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from
   the GUI and the TUI*. That section's recipe is there now.
 - **What changed:**
@@ -37,6 +39,27 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
     `hosts: error (PATH)`.
   - **Parity rows.** `connect-host` and `recent-hosts` now cite `fileConnectionItems` in place of the
     rotted `menu.ts:296`. `connect-host`'s `gui` notes `-noother` and name lookup.
+  - **Review fixes, 2026-12-03 (since `8898ef3`).**
+    - **tls-1 (`c419d9d`): an entry's TLS no longer becomes your default.** A separate `userTls`
+      starts at the command line's own `-insecure` (`commandLineTls`) and only a non-entry attempt
+      moves it (`userTlsAfter`). The running Connect dialog's box and a File-menu pick's fallback
+      (`onHost`) read it, so a typed host after a plaintext entry still gets TLS. `tlsChoice` still follows
+      every attempt, for reconnect and the socket factory. The connect seam gained
+      `"tls": "as-shown"`.
+    - **tls-2 and the trim mismatch (`ea39350`, `3a69dbd`): names no lookup reaches.** An entry
+      named like a host spec (`lu@mvs`, `L:tso`) or ending in a VT, FF or CR is kept but reported
+      (`name NAME is not a bare name, so it cannot be looked up`, in the `unreachable` clause), and
+      left out of the File menu, the dialog's suggestions and `-noother`'s select
+      (`isReachableName`). Every trim of a typed host is `trimSpace` (C `isspace`), now in
+      `connectForm.ts`: the lookup, `isBareName`, `dialogToArgv`, the boot dialog, the TUI's
+      prompt and the recorded recent. So the host dialled is the token that was looked up, and
+      `tso` followed by U+00A0 is not the entry `tso`.
+    - **fileio-1 and fileio-2 (`29bca27`, `dcb1721`): `-hostsfile` expansion and saving.** The
+      expansion is x3270's `var_subst` scan: a `$` or `${` that starts no name is copied with the
+      next character, so `/a/$$H` keeps `$H`. `absoluteForSave` takes `{ cwd, env, home }` and keeps
+      a value only when it is empty or its expansion is absolute. Anything else is joined to the
+      cwd, normalised only while that still names today's file (`$R/../x` with `R=sub/dir`).
+    - **T2 and T3 (`982616f`, `17aeba5`): harness cases only**, counted in the witness below.
 - **The six behaviours the user checked in the spec review (2026-12-02):**
   - a menu pick connects by base name, so duplicates reach the first and are reported;
   - a name is looked up once, never chained;
@@ -50,13 +73,17 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
     25/25 after finding tls-1's fix, whose two cases show a plaintext entry no longer unticks the
     running dialog's TLS box; 30/30 after findings T2 and T3, whose five cases put the `L:` remedy
     on the running window's three paths and the login notice on both dialogs;
-  - the unit suites;
-  - the store probe's staged `ibm_hosts` in CI.
+  - the unit suites.
 
   See `docs/live-testing.md`, *Host list (ibm_hosts) in the GUI, under Xvfb with throwaway servers — 2026-12-03*.
-- **Owed:** the user's live pass. That file's recipe covers the GUI and the TUI against VM/370, TK5
-  and pubvm.org, plus the Mac's File menu and default file location. After it, the `host-list` row
-  goes `ours`, the gate goes to 96, and the branch can merge.
+- **Owed:**
+  - **The store probe's host-list checks: written (edf81ea), not yet run.** The branch has never
+    been pushed, so no CI run has seen them. Push, dispatch `package.yml`, confirm `ok mac-sandbox`
+    / `ok win-msix` and `connect.mjs` on dist and app, record the run id, then Task 12's two CI
+    mutations.
+  - **The user's live pass.** That file's recipe covers the GUI and the TUI against VM/370, TK5
+    and pubvm.org, plus the Mac's File menu and default file location. After it, the `host-list`
+    row goes `ours`, the gate goes to 96, and the branch can merge.
 
 **2026-12-02, PREVIOUS: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
 (deleted after CI). Branch CI run 46780367978 green 6/6 on `6194692`, after fixing a hang in the

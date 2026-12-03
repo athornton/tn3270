@@ -933,7 +933,8 @@ and the Recording log says what happened when they were run.
 `docs/superpowers/specs/2026-12-02-host-list-design.md`, *Testing*, Live). When it has been run,
 this heading gets the run's date in place of `owed`, the results replace this paragraph, and
 `docs/parity/checklist.yaml`'s `host-list` row cites the heading and goes `ours`. Until then the
-row is `partial`, and this pass is the only thing its gap names.
+row is `partial`. Its gap names this pass and the store probe's host-list checks, which are written
+for CI's package workflow (`edf81ea`) but have not yet run, because the branch has not been pushed.
 
 **Setup.**
 - **Hosts.** The local Hercules runs VM/370 CE on :3270 and TK5 on :3271. `pubvm.org` port 623 is real
@@ -992,7 +993,8 @@ T="node packages/tui/dist/main.js -hostsfile /tmp/hl/ibm_hosts"
 `docs/superpowers/specs/2026-12-02-host-list-design.md`, plan
 `docs/superpowers/plans/2026-12-02-host-list.md`, branch `host-list` at `edf81ea`.
 
-**The run.** `node packages/gui/scripts/connect.mjs`, which is in CI's harness loop, scored **23/23**: the 13 earlier cases (*File → Connect… from a running window, under Xvfb — 2026-11-30*) and ten new ones.
+**The run.** `node packages/gui/scripts/connect.mjs`, which is in CI's harness loop (this branch's
+cases have not yet run there), scored **23/23**: the 13 earlier cases (*File → Connect… from a running window, under Xvfb — 2026-11-30*) and ten new ones.
 - **Re-run after finding tls-1's fix (2026-12-03): 25/25.** Two more cases: after a plaintext entry (positional, and picked from the File menu) the running Connect dialog's TLS box is enabled and ticked, and a typed non-entry host pressed with the box as shown sends a ClientHello. With `DialogInit.tls` read from `tlsChoice` again, both fail.
 - **Re-run after findings T2 and T3 (2026-12-03): 30/30.** Five more cases.
   - **T2, three cases:** an `L:` entry `sec` at a server that never answers TLS, reached from a
@@ -1056,8 +1058,13 @@ They cover, in the spec's order:
 - the macOS File menu;
 - the TUI, which has unit tests only: `pty-smoke.py --prompt`'s hosts are `127.0.0.1:<port>`, never
   a bare name;
-- reading the default file in a packaged, sandboxed build. The store probe covers that in CI's
-  package workflow (plan Task 12).
+- reading the default file in a packaged, sandboxed build. The store probe's checks for that are
+  written for CI's package workflow (`edf81ea`, plan Task 12) but not yet run: the branch has not
+  been pushed;
+- the review fixes with no harness case, which have unit tests only: names no lookup reaches
+  (`lu@mvs`, a trailing VT/FF/CR) reported and not listed, and the C `isspace` trim on every
+  path (`ea39350`, `3a69dbd`); `-hostsfile`'s `var_subst` scan and `absoluteForSave` (`29bca27`,
+  `dcb1721`).
 
 **Owed:** the live pass in the section above.
 
