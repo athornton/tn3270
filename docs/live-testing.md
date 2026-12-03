@@ -994,6 +994,21 @@ T="node packages/tui/dist/main.js -hostsfile /tmp/hl/ibm_hosts"
 
 **The run.** `node packages/gui/scripts/connect.mjs`, which is in CI's harness loop, scored **23/23**: the 13 earlier cases (*File → Connect… from a running window, under Xvfb — 2026-11-30*) and ten new ones.
 - **Re-run after finding tls-1's fix (2026-12-03): 25/25.** Two more cases: after a plaintext entry (positional, and picked from the File menu) the running Connect dialog's TLS box is enabled and ticked, and a typed non-entry host pressed with the box as shown sends a ClientHello. With `DialogInit.tls` read from `tlsChoice` again, both fail.
+- **Re-run after findings T2 and T3 (2026-12-03): 30/30.** Five more cases.
+  - **T2, three cases:** an `L:` entry `sec` at a server that never answers TLS, reached from a
+    command-line launch's File-menu entry, File → Recent, and the running Connect dialog. Each
+    failure leads with `Remove L: from sec in ibm_hosts` and says neither `Untick TLS` nor
+    `-insecure`. The menu picks end their keys with a `wait:` for text no screen paints, because
+    the keys seam quits after its last step, before the 10 s handshake deadline. With
+    `runningConnector`'s remedy hard-coded to `'dialog'`, all three fail on `Untick TLS in the
+    Connect dialog`; hard-coded to `'flag'`, all three fail on `use -insecure`. Every other case
+    passes under both.
+  - **T3, two cases:** the startup dialog and the running dialog each submit an entry with a
+    login string, and stderr carries the notice exactly once. Deleting either dialog's
+    `noticeLogin` call fails its own case and only that one. A doubled call passes, because
+    `noticeLogin` dedupes per entry; the File-menu case's second pick is what pins that.
+  - **The suite** at this commit: 4835 tests passed and 1 skipped, in 185 files, with build and
+    typecheck clean.
 - **Setup.** Each new case writes an `ibm_hosts` into its own throwaway `--user-data-dir`. The oracle is throwaway `startServer` listeners from `scripts/smoke-lib.mjs`.
 - **Plaintext** is proven by `IAC WILL TERMINAL-TYPE` coming back with no ClientHello.
 - **TLS** is proven by the client's first bytes being a TLS record header, `16 03` (`sawClientHello`,
