@@ -2069,8 +2069,11 @@ async function startSession(
    * id on the same four events as the other menus.
    */
   let recentList: RecentHost[] = readRecent(recentPath(), nodePrefsFs);
+  // `hosts` is the launch's one read (item 4); `noOther` is evaluated per build in menu.ts (item 14),
+  // and the 'connect' handler below rebuilds the menu once a recent is added.
   const fileMenu = (): FileMenu => ({
     connected: session.isConnected(), connecting: session.isConnecting(), recent: recentList,
+    hosts: hosts.entries, noOther: args.noOther === true,
   });
   // A FUNCTION DECLARATION, hoisted, for the reason `refreshViewMenu` gives.
   function refreshFileMenu(): void {
@@ -2206,6 +2209,16 @@ async function startSession(
       /** File -> Recent (15b C): connect at once, as the dialog would with that host and TLS. */
       onRecent: ifLive((e: RecentHost) => {
         connectHost(e.host, e.tls).catch((err: unknown) => { fail(explain(err)); });
+      }),
+      /**
+       * A File-menu host entry (15b host list, item 11): its base name, as if typed, at once,
+       * through the same `connectHost` as Recent, so it resolves, records, words a failure and
+       * gives the login notice exactly as the dialogs do (Task 7). The TLS passed is the running
+       * dialog's default. It matters only for a name that is not bare, which never looks itself
+       * up; a bare one always matches an entry, and the entry's TLS decides.
+       */
+      onHost: ifLive((name: string) => {
+        connectHost(name, tlsChoice.current.kind !== 'plaintext').catch((err: unknown) => { fail(explain(err)); });
       }),
       /**
        * ONE MODEL-MENU CHOICE, applied at the next connect. NOT gated on focus: it changes a

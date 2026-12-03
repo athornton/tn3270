@@ -117,4 +117,10 @@ describe('recentLabel', () => {
     expect(recentLabel({ host: 'vm:3270', tls: false })).toBe('vm:3270 (no TLS)');
     expect(recentLabel({ host: 'L:pubvm.org:623', tls: true })).toBe('L:pubvm.org:623');
   });
+
+  it('says the resolved TLS over the stored one when given (15b host list, item 12)', () => {
+    expect(recentLabel({ host: 'tso', tls: false }, true)).toBe('tso');
+    expect(recentLabel({ host: 'tso', tls: true }, false)).toBe('tso (no TLS)');
+    expect(recentLabel({ host: 'tso', tls: false }, undefined)).toBe('tso (no TLS)');
+  });
 });

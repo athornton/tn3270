@@ -95,7 +95,13 @@ export function recordRecent(path: string, entry: RecentHost, fs: PrefsFs, pid: 
   }
 }
 
-/** A File -> Recent label. TLS on is the default and goes unsaid; off is said. */
-export function recentLabel(e: Pick<RecentHost, 'host' | 'tls'>): string {
-  return e.tls ? e.host : `${e.host} (no TLS)`;
+/**
+ * A File -> Recent label. TLS on is the default and goes unsaid; off is said.
+ *
+ * `tls`, WHEN GIVEN, IS WHAT A PICK WILL REALLY DO (15b host list, item 12): a recent whose host is
+ * an ibm_hosts entry's name connects with the entry's TLS, not its stored one, so the menu passes
+ * the entry's. Absent means no entry matched, and the stored choice is what a pick uses.
+ */
+export function recentLabel(e: Pick<RecentHost, 'host' | 'tls'>, tls?: boolean): string {
+  return (tls ?? e.tls) ? e.host : `${e.host} (no TLS)`;
 }
