@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   nameKey, parseHostsFile, summarizeProblems, type HostsProblem,
-  isBareName, lookupHost, entryTls, entryArgv, resolveFormArgv, type HostEntry,
+  isBareName, isReachableName, lookupHost, entryTls, entryArgv, resolveFormArgv, type HostEntry,
 } from '../src/hostsFile.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -231,6 +231,61 @@ describe('parseHostsFile: repeated names (item 11)', () => {
   });
 });
 
+describe('parseHostsFile: names a lookup cannot reach (findings tls-2, resolution-trim-mismatch)', () => {
+  const reason = (name: string): string => `name ${name} is not a bare name, so it cannot be looked up`;
+
+  it('keeps a non-bare name but reports it as unreachable, never skipped', () => {
+    const parsed = parseHostsFile('lu@mvs primary L:mvs.example.com:992\ntso primary mvs\n');
+    expect(parsed.entries.map((e) => e.name)).toEqual(['lu@mvs', 'tso']);
+    expect(parsed.problems).toEqual([{ line: 1, reason: reason('lu@mvs'), skipped: false }]);
+    expect(summarizeProblems(parsed.problems)).toBe(
+      `ibm_hosts: 1 line unreachable (line 1: ${reason('lu@mvs')})`);
+  });
+
+  it.each(['L:tso', 'tso:23', 'lu@tso', 'tso=x', '[::1]', 'a\\b', 'vm>lu@a'])('%j is reported', (label) => {
+    const name = label.split('>').pop()!;
+    expect(parseHostsFile(`${label} primary h`).problems).toEqual([{ line: 1, reason: reason(name), skipped: false }]);
+  });
+
+  it('reports a name that C isspace trimming changes (a trailing VT, FF or CR), and nothing else', () => {
+    // Items are split on blanks and TABs only, so these survive into a name; the lookup trims them.
+    for (const name of ['tso\v', 'tso\f', 'tso\r']) {
+      expect(parseHostsFile(`${name} primary h`).problems).toEqual([{ line: 1, reason: reason(name), skipped: false }]);
+    }
+  });
+
+  it('does NOT report names String.trim() would strip but C isspace keeps: the lookup reaches them', () => {
+    for (const name of ['tso\u00a0', 'a\uFEFF', 'tso\u2028', '\u3000tso', '\uFEFFtso']) {
+      const text = name.startsWith('\uFEFF') ? `x primary h\n${name} primary L:h:992` : `${name} primary L:h:992`;
+      const parsed = parseHostsFile(text);
+      expect(parsed.problems, JSON.stringify(name)).toEqual([]);
+      const entry = parsed.entries.at(-1)!;
+      expect(entry.name).toBe(name);
+      expect(lookupHost(parsed.entries, name), JSON.stringify(name)).toBe(entry);
+    }
+  });
+
+  it('is one problem per line: a repeated non-bare name is not also a duplicate, and wins nothing', () => {
+    expect(parseHostsFile('lu@a primary h\nLU@A alias k\n').problems).toEqual([
+      { line: 1, reason: reason('lu@a'), skipped: false },
+      { line: 2, reason: reason('LU@A'), skipped: false },
+    ]);
+  });
+
+  it('reports a line exactly when lookupHost cannot reach that name\'s first entry (agreement)', () => {
+    const names = ['tso', 'lu@mvs', 'tso\u00a0', 'a\vb', 'tso\v', 'x:1', 'é', 'a]', '\u3000', 'TSO', 'q\r'];
+    const parsed = parseHostsFile(names.map((n, i) => `${n} primary h${i}`).join('\n'));
+    expect(parsed.entries.map((e) => e.name)).toEqual(names);
+    for (const e of parsed.entries) {
+      const first = parsed.entries.find((f) => nameKey(f.name) === nameKey(e.name))!;
+      const reached = lookupHost(parsed.entries, e.name) === first;
+      expect(isReachableName(e.name), JSON.stringify(e.name)).toBe(reached);
+      expect(parsed.problems.some((p) => p.line === e.line && p.reason === reason(e.name)), JSON.stringify(e.name))
+        .toBe(!reached);
+    }
+  });
+});
+
 describe('nameKey', () => {
   it('folds ASCII letters only, as strcasecmp in the C locale', () => {
     expect(nameKey('fOOey')).toBe('fooey');
@@ -306,6 +361,10 @@ describe('isBareName (item 6)', () => {
     ['tso', true],
     [' tso ', true],
     ['\ttso\t', true],
+    ['\v\ftso\r\n', true],
+    ['\u00a0', true],         // C isspace, not String.trim(): U+00A0 is a (dialled) character
+    ['\uFEFF', true],
+    ['\u3000', true],
     ['mvs.example.com', true],
     ['a]', true],
     ['L:tso', false],
@@ -339,8 +398,12 @@ describe('lookupHost (item 6)', () => {
     expect(lookupHost(entries, 'VM')).toBe(entries[2]);
   });
 
-  it('trims before matching, as dialogToArgv trims the host', () => {
+  it('trims C isspace before matching (blank, TAB, LF, VT, FF, CR), and nothing more', () => {
     expect(lookupHost(entries, '  tso ')).toBe(entries[0]);
+    expect(lookupHost(entries, '\t\v\ftso\r\n')).toBe(entries[0]);
+    for (const typed of ['tso\u00a0', '\u00a0tso', 'tso\u2028', '\u3000tso', 'tso\uFEFF']) {
+      expect(lookupHost(entries, typed), JSON.stringify(typed)).toBeUndefined();
+    }
   });
 
   it('folds ASCII only, by nameKey, as strcasecmp: É typed does not reach the entry é', () => {
@@ -350,11 +413,11 @@ describe('lookupHost (item 6)', () => {
   });
 
   it("finds a BOM file's first entry by its name, typed or picked (difference 1.5)", () => {
-    // Task 1 strips the one leading U+FEFF, so the name is `mvs`; `.trim()` strips U+FEFF too,
-    // so a typed or menu-picked `\uFEFFmvs` reaches the same entry instead of going to DNS.
+    // Task 1 strips the one leading U+FEFF, so the name is `mvs`, which the menu offers and a
+    // user types. A TYPED U+FEFF is not white space to C isspace, so `\uFEFFmvs` is another name.
     const parsed = parseHostsFile('\uFEFFmvs primary h.example.com\n').entries;
     expect(lookupHost(parsed, 'mvs')).toBe(parsed[0]);
-    expect(lookupHost(parsed, '\uFEFFmvs')).toBe(parsed[0]);
+    expect(lookupHost(parsed, '\uFEFFmvs')).toBeUndefined();
   });
 
   it('never chains: tso -> mvs is the host mvs, not the entry mvs', () => {

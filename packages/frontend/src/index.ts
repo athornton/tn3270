@@ -29,7 +29,8 @@ export type { ConnectForm } from './connectForm.js';
 // name key every lookup must compare by -- for the GUI and the TUI (s3270 never reads the file, so
 // the CLI does not either). Pure, no Node imports.
 export {
-  parseHostsFile, summarizeProblems, nameKey, isBareName, lookupHost, entryTls, entryArgv, resolveFormArgv,
+  parseHostsFile, summarizeProblems, nameKey, isBareName, isReachableName, trimSpace, lookupHost,
+  entryTls, entryArgv, resolveFormArgv,
 } from './hostsFile.js';
 export type { HostEntry, HostsProblem, ParsedHosts } from './hostsFile.js';
 

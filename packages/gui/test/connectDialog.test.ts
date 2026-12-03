@@ -308,6 +308,13 @@ describe('submitConnect with ibm_hosts entries', () => {
     expect(r.ok && 'entry' in r).toBe(false);
   });
 
+  it('records a recent a later pick resolves to the same entry: trimmed by C isspace, not String.trim()', () => {
+    const odd = parseHostsFile('tso primary plain.example\ntso\u00a0 primary L:sec.example:992').entries;
+    const r = submitConnect(form(' tso\u00a0\t', false), [], odd);
+    expect(r.ok && r.args).toMatchObject({ host: 'sec.example', port: 992 });
+    expect(r.ok && r.recent).toEqual({ host: 'tso\u00a0', tls: true });
+  });
+
   it('fails a refused prefix in an entry with today s error, prefixed by the entry s name (item 2)', () => {
     const r = submitConnect(form('bad', true), [], HOSTS);
     expect(r.ok === false && r.error).toMatch(/^bad: the A: host prefix /);
@@ -339,5 +346,11 @@ describe('dialogLists (items 13, 14)', () => {
     expect(dialogLists(aliasOnly, [], true).noOther).toBe(false);
     expect(dialogLists([], [], true).noOther).toBe(false);
     expect(dialogLists(HOSTS, recent, false).noOther).toBe(false);
+  });
+
+  it('leaves out an entry no lookup reaches, and does not count it for noOther (finding tls-2)', () => {
+    const odd = parseHostsFile('lu@mvs primary L:mvs.example:992\ntso\u00a0 primary L:n.example:992\nq\f alias k').entries;
+    expect(dialogLists(odd, [], false).hosts.map((h) => h.name)).toEqual(['tso\u00a0']);
+    expect(dialogLists(odd.slice(0, 1), [], true)).toEqual({ hosts: [], recent: [], noOther: false });
   });
 });

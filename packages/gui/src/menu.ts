@@ -32,7 +32,7 @@ import {
   KNOWN_MODELS, describeSize, resolveTerminalType,
   type GeometrySetting, type Oversize, type Size,
 } from '@tn3270/core';
-import { entryTls, lookupHost, type GeometryChoice, type HostEntry } from '@tn3270/frontend';
+import { entryTls, isReachableName, lookupHost, type GeometryChoice, type HostEntry } from '@tn3270/frontend';
 
 /** The platform strings this file distinguishes. `process.platform`'s type. */
 export type Platform = 'darwin' | 'linux' | 'win32' | string;
@@ -344,7 +344,9 @@ type HostNode = HostMenuNode | HostItemNode;
 function hostTree(hosts: readonly HostEntry[]): HostNode[] {
   const root: HostNode[] = [];
   hosts.forEach((e, index) => {
-    if (e.type !== 'primary') return;
+    // A name no lookup reaches (`lu@mvs`; item 1.6, reported at launch) is not offered: a pick
+    // connects by the name, which would dial it as a host spec (finding tls-2). Declared difference.
+    if (e.type !== 'primary' || !isReachableName(e.name)) return;
     let level = root;
     const path: string[] = [];
     for (const p of e.parents) {
@@ -368,11 +370,12 @@ function hostIds(nodes: readonly HostNode[]): string[] {
 
 /**
  * `-noother`'S CONDITION (item 14; x3270 `if (!any_hosts || !no_other)`, `menubar.c:1432`): hidden
- * only with something to pick instead -- a primary or a recent. Evaluated per build, so a run that
+ * only with something to pick instead -- a listed primary (the tree's, so an unreachable one does
+ * not count) or a recent. Evaluated per build, so a run that
  * starts with nothing listed shows Connect... until its first recent (main rebuilds the menu then).
  */
 function connectHidden(f: Partial<Pick<FileMenu, 'hosts' | 'noOther'>>, recentCount: number): boolean {
-  return f.noOther === true && ((f.hosts ?? []).some((e) => e.type === 'primary') || recentCount > 0);
+  return f.noOther === true && (hostTree(f.hosts ?? []).length > 0 || recentCount > 0);
 }
 
 /**

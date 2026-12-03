@@ -3,7 +3,7 @@ import type { Readable, Writable } from 'node:stream';
 import { resolveTerminalType, TerminalTypeError, KNOWN_MODELS, TERMINAL_TYPE, type Session } from '@tn3270/core';
 import {
   describeConnectError, describeTlsError, entryTls, lookupHost, resolveFormArgv, resolveHostSpec,
-  type HostEntry,
+  trimSpace, type HostEntry,
 } from '@tn3270/frontend';
 import { parseArgs, UsageError, type TuiArgs } from './args.js';
 
@@ -82,7 +82,8 @@ export async function promptConnect(
   rl.on('SIGINT', () => { rl.close(); });
   const quit = (): undefined => { io.output.write('\n'); return undefined; };
   /**
-   * One question, trimmed; undefined once the interface has closed. The close listener is removed
+   * One question, trimmed as a host lookup trims (`trimSpace`, C `isspace`: a `.trim()` would turn
+   * `tso\u00a0` into `tso`, another entry); undefined once the interface has closed. The close listener is removed
    * once the question is answered, so a long run of retries does not pile listeners onto `rl`.
    */
   const ask = (q: string): Promise<string | undefined> => closed ? Promise.resolve(undefined)
@@ -90,7 +91,7 @@ export async function promptConnect(
       const onClose = (): void => resolve(undefined);
       rl.once('close', onClose);
       rl.question(q).then(
-        (a) => { rl.off('close', onClose); resolve(a.trim()); },
+        (a) => { rl.off('close', onClose); resolve(trimSpace(a)); },
         () => { rl.off('close', onClose); resolve(undefined); },
       );
     });

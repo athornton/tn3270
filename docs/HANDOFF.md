@@ -11,10 +11,10 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-02-host-list-design.md` (items 1-19), plan
   `docs/superpowers/plans/2026-12-02-host-list.md`. The spec is amended where the build departs
   from it: item 1 (a leading BOM is dropped, difference 1.5; repeated names get their own
-  `unreachable` clause), item 6 (`.trim()` and the ASCII-only `nameKey` fold), item 11 (a repeated name is counted as unreachable, never as skipped), item 19 (the
+  `unreachable` clause), item 1.6 (a name no lookup reaches is reported and not listed), item 6 (a C `isspace` trim, `trimSpace`, not `.trim()`, and the ASCII-only `nameKey` fold), item 11 (a repeated name is counted as unreachable, never as skipped), item 19 (the
   TUI writes the file's messages in `run()`), and *Resolution* (`resolveStartup`, `connectHost`,
   the per-attempt remedy).
-- **Suite.** 4779 tests passed and 1 skipped (185 files), build and typecheck clean.
+- **Suite.** 4823 tests passed and 1 skipped (185 files), build and typecheck clean.
 - **Parity.** The gate stays **97**: `host-list` went from missing to **partial**, and its only gap
   is the user's live pass. It goes `ours`, and the gate drops to **96**, once that pass is recorded
   in `docs/live-testing.md` under *Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from

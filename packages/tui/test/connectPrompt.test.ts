@@ -424,6 +424,13 @@ describe('promptConnect with an ibm_hosts list', () => {
     expect(h.tried[0]!.tls).toEqual({ kind: 'plaintext' });
   });
 
+  it('trims the Host answer as the lookup does (C isspace), so a name ending in U+00A0 reaches its own entry', async () => {
+    const h = harness(['\ttso\u00a0 ', ''], ['ok']);
+    await promptConnect([], h, h.attempt, entries('tso primary 127.0.0.1:1\ntso\u00a0 primary L:127.0.0.1:992\n'));
+    expect(h.tried[0]!.port).toBe(992);
+    expect(h.triedEntries[0]?.name).toBe('tso\u00a0');
+  });
+
   it('item 6: the entry\'s host is not looked up again', async () => {
     const h = harness(['TSO', ''], ['ok']);
     await promptConnect([], h, h.attempt, entries('tso primary mvs\nmvs alias L:x.example:992\n'));
