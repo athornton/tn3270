@@ -18,6 +18,7 @@
   looks it up again on every use, so a recent follows its entry when the file changes.
 - A TLS failure on an `L:` entry says `Remove L: from NAME in ibm_hosts` instead of telling you to
   untick TLS, which an entry ignores.
-- Problems in the file (short lines, an empty part of an `a>b` name, a repeated name) are reported
-  in one line at launch. An entry's login actions are kept but not run yet, and the first connect
+- Problems in the file (short lines, an empty part of an `a>b` name, a repeated name, a name like
+  `lu@mvs` that cannot be looked up) are reported in one line at launch. A name that cannot be
+  looked up is not listed in the File menu or the Connect dialog. An entry's login actions are kept but not run yet, and the first connect
   to one says so.

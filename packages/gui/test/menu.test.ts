@@ -923,6 +923,21 @@ describe('the File menu host entries (15b host list; spec items 10-12, 14; x3270
       .toEqual(['separator', 'file-recent', 'file-disconnect', 'separator', 'save-options', 'separator', 'quit']);
   });
 
+  it('leaves out a primary whose name no lookup reaches (finding tls-2): a pick would dial the name itself', () => {
+    // `lu@mvs` is not bare and `tso\v` trims to `tso`, so a pick of either could not reach its own
+    // entry; `tso\u00a0` is reachable (C isspace keeps U+00A0) and stays.
+    const odd = [e('lu@mvs', 'L:mvs.example:992', 1), e('tso\v', 'L:t.example:992', 2, ['vm']),
+      e('tso\u00a0', 'L:n.example:992', 3)];
+    expect(shape(fileOf('linux', { ...free, hosts: odd }).submenu!).slice(0, 2))
+      .toEqual(['file-host:2 tso\u00a0', '-']);
+    expect(fileMenuStates({ ...free, hosts: odd }, 0).map((s) => s.id).filter((id) => id.startsWith('file-host')))
+      .toEqual(['file-host:2']);
+    // Only unreachable primaries: nothing is listed, so -noother leaves Connect… alone.
+    const only = [odd[0]!, odd[1]!];
+    expect(ids(fileOf('linux', { ...free, hosts: only, noOther: true })))
+      .toEqual(['file-connect', 'file-recent', 'file-disconnect', 'separator', 'save-options', 'separator', 'quit']);
+  });
+
   it('a Recent label says what a pick will do: an entry\'s TLS, else the stored one (item 12)', () => {
     const entries = [e('tso', 'L:tso.example:992', 1, [], 'alias'), e('vm', 'vm.example', 2)];
     const recent = [

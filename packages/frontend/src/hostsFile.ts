@@ -24,7 +24,9 @@
  * line and drops an empty `>` component silently; and (1.5) ONE leading U+FEFF -- a UTF-8 BOM --
  * is dropped from the start of the text, where x3270 keeps it in the first name, so that name can
  * be typed. Item 11 adds a problem x3270 never reports: a repeated name, which the lookup (first
- * match wins) makes unreachable.
+ * match wins) makes unreachable. Item 1.6 adds another: a name the lookup cannot reach because it
+ * is not a bare name (`lu@mvs`, or `tso` followed by a VT), which x3270 lists and dials as a host
+ * spec; here it is reported, kept in `entries`, and left out of every list a user picks from.
  */
 
 import { dialogToArgv, type ConnectForm } from './connectForm.js';
@@ -119,7 +121,11 @@ export function parseHostsFile(text: string): ParsedHosts {
 
     const key = nameKey(name);
     const winner = winners.get(key);
-    if (winner === undefined) {
+    if (!isReachableName(name)) {
+      // Item 1.6. One problem per line, and the name wins nothing: no lookup reaches it, so a
+      // later spelling of it is no more (or less) reachable for coming second.
+      problems.push({ line, reason: `name ${name} is not a bare name, so it cannot be looked up`, skipped: false });
+    } else if (winner === undefined) {
       winners.set(key, line);
     } else {
       problems.push({ line, reason: `duplicate name ${name}, line ${winner} wins`, skipped: false });
@@ -183,26 +189,51 @@ export function summarizeProblems(problems: readonly HostsProblem[]): string | u
  */
 const NOT_BARE = /[:@=[\\]/;
 
+/** C `isspace` at either end: the ONE trim a typed host gets before the bare test and the match. */
+const EDGE_SPACE = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
+
 /**
- * Whether `typed` is a name to look up in the file (item 6). Trimmed with `trim()`, the same trim
- * `dialogToArgv` applies to the form's host, so the token this tests is the token `entryArgv`
- * replaces. x3270 trims only spaces (`host.c:548-565`); see the task's Decisions.
+ * `typed` with C `isspace` (blank, TAB, LF, VT, FF, CR) trimmed from both ends -- the white space
+ * the parser itself skips (`LEADING_SPACE`). NOT `String.trim()`, which also strips U+00A0,
+ * U+FEFF, U+2028, U+3000 and more: the parser keeps those in a name, so a `.trim()` lookup could
+ * never reach a name ending in one (finding resolution-trim-mismatch). x3270 trims only blanks
+ * (`host.c:548-565`); TABs and the rest go too here (declared difference). `connectBoot.ts`
+ * repeats this class.
+ */
+export function trimSpace(typed: string): string {
+  return typed.replace(EDGE_SPACE, '');
+}
+
+/**
+ * Whether `typed` is a name to look up in the file (item 6): `trimSpace`d, non-empty, and none of
+ * `NOT_BARE`'s characters.
  */
 export function isBareName(typed: string): boolean {
-  const t = typed.trim();
+  const t = trimSpace(typed);
   return t !== '' && !NOT_BARE.test(t);
 }
 
 /**
+ * Whether an entry NAMED `name` can be reached by that name (item 1.6): it is bare, and trimming
+ * leaves it as it is -- so `lookupHost(entries, name)` compares `name` itself. The parser reports
+ * every other name, and the File menu and the Connect dialog leave it out, because picking it
+ * would dial the name as a host spec with the running TLS default (finding tls-2).
+ */
+export function isReachableName(name: string): boolean {
+  return isBareName(name) && trimSpace(name) === name;
+}
+
+/**
  * The entry a typed host names, or `undefined` (item 6): the bare test, then the FIRST entry in
- * file order -- primary or alias -- whose `nameKey` equals the trimmed typed text's (ASCII
+ * file order -- primary or alias -- whose `nameKey` equals the `trimSpace`d typed text's (ASCII
  * letters folded, as `hostfile_lookup`'s `strcasecmp`, `host.c:417-438`; the same key the
  * duplicate report uses). ONE lookup: the entry's `hostSpec` is never looked up again, so
  * `tso primary mvs` reaches the host `mvs` even when `mvs` is itself an entry.
  */
 export function lookupHost(entries: readonly HostEntry[], typed: string): HostEntry | undefined {
   if (!isBareName(typed)) return undefined;
-  return entries.find((e) => nameKey(e.name) === nameKey(typed.trim()));
+  const key = nameKey(trimSpace(typed));
+  return entries.find((e) => nameKey(e.name) === key);
 }
 
 /**

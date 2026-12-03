@@ -13,7 +13,8 @@
  * - whether the Host field is a `<select>` (`bootUseSelect`: noOther AND something to list);
  * - the hint line and the TLS box (`bootHostState`), which need to know whether the text names an
  *   entry. That one REPEATS frontend's `nameKey`, `isBareName` and `lookupHost` (`hostsFile.ts`) as
- *   `bootNameKey`, `bootIsBareName` and `bootMatch`, and `test/connectBoot.test.ts` holds both
+ *   `bootNameKey`, `bootIsBareName` and `bootMatch` (and `trimSpace` as `bootTrim`), and
+ *   `test/connectBoot.test.ts` holds both
  *   copies to one table of literal answers. MAIN STILL DECIDES where a submit goes: it resolves the
  *   host again, so a drifted copy would mislabel the dialog, never connect somewhere else.
  *
@@ -21,7 +22,10 @@
  * line), so the test imports this file under vitest's node environment.
  */
 
-/** `DialogInit.hosts`' item (`DialogHost` in connectDialog.ts), restated: every entry, primaries and aliases, in file order. */
+/**
+ * `DialogInit.hosts`' item (`DialogHost` in connectDialog.ts), restated: every entry a lookup can
+ * reach (`dialogLists` leaves the rest out), primaries and aliases, in file order.
+ */
 export interface BootHost {
   readonly name: string;
   readonly hostSpec: string;
@@ -67,16 +71,24 @@ export function bootNameKey(name: string): string {
   return name.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 }
 
-/** frontend's `isBareName`, repeated (item 6): `.trim()`med, non-empty, no `:` `@` `=` `[` `\`. */
+/**
+ * frontend's `trimSpace`, repeated: C `isspace` (blank, TAB, LF, VT, FF, CR) off both ends, NOT
+ * `String.trim()` -- which also strips U+00A0, U+FEFF and more that a name can hold.
+ */
+function bootTrim(typed: string): string {
+  return typed.replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, '');
+}
+
+/** frontend's `isBareName`, repeated (item 6): `bootTrim`med, non-empty, no `:` `@` `=` `[` `\`. */
 export function bootIsBareName(typed: string): boolean {
-  const t = typed.trim();
+  const t = bootTrim(typed);
   return t !== '' && !/[:@=[\\]/.test(t);
 }
 
-/** frontend's `lookupHost`, repeated: a bare name, `.trim()`med, first `bootNameKey` match in file order. */
+/** frontend's `lookupHost`, repeated: a bare name, `bootTrim`med, first `bootNameKey` match in file order. */
 export function bootMatch(hosts: readonly BootHost[], typed: string): BootHost | undefined {
   if (!bootIsBareName(typed)) return undefined;
-  const t = bootNameKey(typed.trim());
+  const t = bootNameKey(bootTrim(typed));
   return hosts.find((h) => bootNameKey(h.name) === t);
 }
 

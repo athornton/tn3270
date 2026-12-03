@@ -69,8 +69,13 @@ describe('the boot copy of nameKey', () => {
 const CASES: readonly (readonly [string, boolean, number])[] = [
   ['tso', true, 0],
   [' tso ', true, 0],          // trimmed
-  ['\ttso\t', true, 0],        // .trim(), not x3270's ' '-only trim (critic C1)
-  ['\uFEFFtso', true, 0],      // .trim() strips U+FEFF too, as Task 1 strips a file's leading BOM
+  ['\ttso\t', true, 0],        // C isspace, not x3270's ' '-only trim (critic C1)
+  ['\v\ftso\r\n', true, 0],    // all six C isspace characters go
+  ['\uFEFFtso', true, -1],     // NOT String.trim(): a typed U+FEFF is part of the name
+  ['tso\u00a0', true, -1],     // nor U+00A0, U+2028 or U+3000
+  ['\u2028tso', true, -1],
+  ['\u3000tso', true, -1],
+  ['\u00a0', true, -1],
   ['TSO', true, 0],            // case-insensitive, FIRST match: not line 6's alias TSO
   ['mvs', true, 1],            // an alias matches too
   ['vm1', true, 2],            // the base name, not the path
@@ -105,6 +110,24 @@ describe('the boot copy of isBareName and lookupHost', () => {
   it('never chains: tso reaches the host mvs, not the entry mvs', () => {
     expect(bootMatch(hosts, 'tso')?.hostSpec).toBe('mvs');
     expect(bootMatch(hosts, 'tso')?.tls).toBe(false);
+  });
+});
+
+describe('both copies trim the same white space (finding resolution-trim-mismatch)', () => {
+  // Names String.trim() strips but the parser keeps: each must reach its own entry in both copies,
+  // and the C isspace edges must reach the trimmed name's.
+  const odd = parseHostsFile('tso\u00a0 primary a\nx\uFEFF alias b\nq\u2028 primary c\n\u3000r primary d\nplain primary e').entries;
+  const oddHosts: readonly BootHost[] = odd.map((e) => ({
+    name: e.name, hostSpec: e.hostSpec, tls: entryTls(e), primary: e.type === 'primary',
+  }));
+  it.each([
+    ['tso\u00a0', 0], ['x\uFEFF', 1], ['q\u2028', 2], ['\u3000r', 3], ['tso', -1], ['x', -1], ['q', -1], ['r', -1],
+    [' \tplain\v\f\r\n', 4], ['\u00a0plain', -1],
+  ] as const)('%j reaches entry %i in both copies', (typed, index) => {
+    const got = bootMatch(oddHosts, typed);
+    expect(got === undefined ? -1 : oddHosts.indexOf(got)).toBe(index);
+    const want = lookupHost(odd, typed);
+    expect(want === undefined ? -1 : odd.indexOf(want)).toBe(index);
   });
 });
 

@@ -75,7 +75,8 @@ confirmed, all folded in below). **Amended 2026-12-03**, after the build, where 
    1. a trailing `\r` is stripped from every line, so a CRLF file's login strings carry no `\r`;
    2. bad lines — fewer than three items, or an empty `>` component — are reported, as one
       summary per launch: `ibm_hosts: N lines skipped (line L: <reason>)`, naming the first,
-      then item 11's repeated names, which are listed and not skipped, in a clause of their own,
+      then item 11's repeated names and item 1.6's names that cannot be looked up, which are
+      kept and not skipped, in a clause of their own,
       `; N lines unreachable (line L: duplicate name tso, line K wins)`, also naming the first. A
       count of 1 is singular (`1 line skipped`), and a clause with nothing to count is left out;
    3. no line-length limit;
@@ -83,7 +84,15 @@ confirmed, all folded in below). **Amended 2026-12-03**, after the build, where 
       item 5's error, where x3270 is silent;
    5. one U+FEFF (a UTF-8 byte-order mark) at the very start of the text is dropped, so the first
       entry's name can be typed as written. x3270 keeps it in that name, because `isspace` does not
-      skip it.
+      skip it;
+   6. an entry whose name a lookup cannot reach by that name — one that is not bare (item 6:
+      `lu@mvs`, `L:tso`, `a\b`), or one that item 6's trim would change (a trailing VT, FF or CR,
+      which `stoken` keeps in an item) — is kept in the entries but reported, as
+      `name NAME is not a bare name, so it cannot be looked up` in the `unreachable` clause, and
+      left out of the File menu (item 10) and the dialog's suggestions and select (items 13, 14),
+      where it does not count toward item 14's "at least one primary". x3270 lists it and, since a
+      pick connects by the name, dials the name itself as a host spec; here that would dial it with
+      the running TLS default rather than the entry's (findings tls-2, resolution-trim-mismatch).
 2. **An entry is** `{ name, parents, type, hostSpec, login, line }`: `name` the last `>`
    component, `parents` the earlier ones, `type` `primary` or `alias`, `hostSpec` the host field
    with the `/` rewritten, `login` the rest of the line or absent, `line` its 1-based line number.
@@ -107,7 +116,7 @@ confirmed, all folded in below). **Amended 2026-12-03**, after the build, where 
 
 ### Resolving a typed name (both front ends)
 
-6. **A bare name** — after leading and trailing white space is trimmed (JS `.trim()`, so TABs and a leading U+FEFF go too, where x3270's `host_connect` trims blanks only), it contains no `:` (so no
+6. **A bare name** — after leading and trailing white space is trimmed (C `isspace`: blank, TAB, LF, VT, FF and CR, the parser's own white space, where x3270's `host_connect` trims blanks only; NOT JS `.trim()`, which also strips U+00A0, U+FEFF, U+2028, U+3000 and others a name can hold, so a name ending in one could never be reached), it contains no `:` (so no
    prefix and no port), `@`, `=`, `[` or `\` — is looked up case-insensitively (ASCII letters only, as `strcasecmp` on UTF-8 bytes: `nameKey`) among primaries and
    aliases, first match in file order. On a match the entry's `hostSpec` replaces it and TLS is the
    entry's (`L:` or not). The entry's `hostSpec` is **not** looked up again, even when it is itself
@@ -140,7 +149,7 @@ confirmed, all folded in below). **Amended 2026-12-03**, after the build, where 
     otherwise a new submenu is appended (so `vm>a`, `tk5`, `vm>b` gives one `vm` submenu holding
     `a` and `b`, before `tk5`); items labelled with the base name; a separator (only when there
     are primaries); Connect… (hidden under item 14); Recent ▸; Disconnect. With no file or no
-    primaries the menu is exactly today's.
+    primaries the menu is exactly today's. A primary item 1.6 reports is not listed.
 11. **Picking an entry** is enabled exactly when Recent is (neither connected nor connecting) and
     connects at once, as Recent does, with the current model — **by its base name, as if typed**
     (x3270's rule, `menubar.c:1413-1416`). So repeated base names (`vm>tso` and `mvs>tso`, or an
@@ -214,7 +223,10 @@ system x3270 path; the CLI and the web gateway.
 
 - `parseHostsFile(text) → { entries: HostEntry[]; problems: HostsProblem[] }` — items 1-2 and
   item 11's duplicate-name problems. `HostsProblem { line, reason, skipped }`.
-- `isBareName(typed)` — item 6's test on the trimmed text: `!/[:@=[\\]/.test(t) && t !== ''`.
+- `trimSpace(typed)` — item 6's trim, C `isspace` off both ends; also the TUI's answer trim and
+  the Connect dialog's recent.
+- `isBareName(typed)` — item 6's test on the `trimSpace`d text: `!/[:@=[\\]/.test(t) && t !== ''`.
+- `isReachableName(name)` — item 1.6: `isBareName(name) && trimSpace(name) === name`.
 - `lookupHost(entries, typed) → HostEntry | undefined` — bare test, then first case-insensitive
   match.
 - `entryTls(entry) → boolean` — whether `hostSpec`'s prefixes include `L:` (via `parseHostSpec`'s

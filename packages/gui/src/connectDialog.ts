@@ -1,6 +1,8 @@
 import { KNOWN_MODELS, resolveTerminalType, TerminalTypeError } from '@tn3270/core';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
-import { entryTls, resolveFormArgv, type ConnectForm, type HostEntry } from '@tn3270/frontend';
+import {
+  entryTls, isReachableName, resolveFormArgv, trimSpace, type ConnectForm, type HostEntry,
+} from '@tn3270/frontend';
 
 /**
  * The decidable half of the startup Connect dialog: when it opens, what a submit means, and what
@@ -64,7 +66,8 @@ export interface DialogInit {
 }
 
 /**
- * `DialogInit`'s host lists, from the file's entries and the recent list (times dropped), and
+ * `DialogInit`'s host lists, from the file's entries (less any whose name no lookup reaches) and
+ * the recent list (times dropped), and
  * item 14's condition: `-noother` hides Other only when there is at least one PRIMARY or recent
  * to choose instead. An alias is never listed, so an alias-only file leaves the field free, as
  * x3270's `any_hosts` does. Evaluated each time a dialog opens, as x3270 rebuilds its menu.
@@ -74,10 +77,13 @@ export function dialogLists(
   recent: readonly { readonly host: string; readonly tls: boolean }[],
   noOther: boolean,
 ): Pick<DialogInit, 'hosts' | 'recent' | 'noOther'> {
+  // A name no lookup reaches (item 1.6) is left out: the page could neither suggest it usefully
+  // nor match it, and a select option for it would dial the name itself (finding tls-2).
+  const listed = entries.filter((e) => isReachableName(e.name));
   return {
-    hosts: entries.map((e) => ({ name: e.name, hostSpec: e.hostSpec, tls: entryTls(e), primary: e.type === 'primary' })),
+    hosts: listed.map((e) => ({ name: e.name, hostSpec: e.hostSpec, tls: entryTls(e), primary: e.type === 'primary' })),
     recent: recent.map((e) => ({ host: e.host, tls: e.tls })),
-    noOther: noOther && (recent.length > 0 || entries.some((e) => e.type === 'primary')),
+    noOther: noOther && (recent.length > 0 || listed.some((e) => e.type === 'primary')),
   };
 }
 
@@ -134,7 +140,7 @@ export function planStartup(
 
 /**
  * The answer to one press of Connect. On success, `recent` is what a successful connect records
- * (item 12): the host as typed, trimmed, with the TLS this attempt uses. For an entry that is the
+ * (item 12): the host as typed, trimmed as the lookup trims (`trimSpace`), with the TLS this attempt uses. For an entry that is the
  * entry's TLS, never the box's. `entry` is the ibm_hosts entry the host resolved to, if any: the
  * caller uses it for the 'hostsfile' remedy (item 9) and the login notice (item 15).
  */
@@ -193,7 +199,9 @@ export function submitConnect(
   try {
     resolveTerminalType({ model: form.model });
     const args = parse(argv);
-    const recent = { host: form.host.trim(), tls: entry !== undefined ? entryTls(entry) : form.tls };
+    // `trimSpace`, the lookup's own trim, so a pick of this recent resolves to the same entry
+    // (`tso\u00a0` stays `tso\u00a0`; `.trim()` would make it `tso`, another name).
+    const recent = { host: trimSpace(form.host), tls: entry !== undefined ? entryTls(entry) : form.tls };
     return entry !== undefined ? { ok: true, args, recent, entry } : { ok: true, args, recent };
   } catch (err) {
     // Item 2: the file does not validate a host field, so an entry with a refused prefix fails

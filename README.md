@@ -812,7 +812,7 @@ pubvm            primary  L:pubvm.org:623
   - In a Mac App Store build, the message adds `(outside the app's sandbox)` when the sandbox denies the read (`EPERM` or `EACCES`).
 - **Not here:** the CLI and the web gateway do not read the file (s3270 doesn't either).
 
-**Typing a name.** A bare name is one with no `:`, `@`, `=`, `[` or `\`, once the white space around it (blanks or TABs) is trimmed.
+**Typing a name.** A bare name is one with no `:`, `@`, `=`, `[` or `\`, once the white space around it (blanks, TABs, and the other ASCII white space: LF, VT, FF, CR) is trimmed. Other Unicode spaces, such as a no-break space, are part of the name.
 - **Lookup.** It is looked up among the primaries and the aliases, ignoring the case of ASCII letters (as x3270's `strcasecmp` does), and the first match in file order wins.
 - **Where.** That happens wherever a host is given: the GUI's command line, Connect dialog, File menu and Recent, and the TUI's command line and `Host:` prompt.
 - **Anything else** connects as typed, as before. That covers `L:vm`, `vm:23`, `lu@vm`, and a name with no entry.
@@ -853,6 +853,9 @@ in x3270:
 **Problems are reported, not fatal.**
 - **Skipped and kept lines.** A line with fewer than three items, or with an empty `>`
   component, is skipped. A repeated name is kept but loses to the first.
+- **Names that cannot be looked up.** An entry named like a host spec (`lu@mvs`, `L:tso`) is
+  kept but reported (`name lu@mvs is not a bare name, so it cannot be looked up`), and is not
+  listed in the File menu or the Connect dialog.
 - **One summary per launch.** Each launch reports these problems in one line starting
   `ibm_hosts:`, which names the first of them.
 - **In the GUI** that line and any read error appear on the Connect dialog's error line at a
@@ -869,6 +872,9 @@ login actions for NAME not run (not supported yet)`, and the connect goes ahead.
 - a byte-order mark (U+FEFF) at the start of the file is dropped, so the first entry can be
   typed (x3270 keeps it as part of that name);
 - a typed name is trimmed of TABs and other white space too, not only blanks;
+- an entry whose name is not a bare name (`lu@mvs primary ...`) is reported and not listed, since
+  picking it would connect to the name itself (x3270 lists it, and a pick dials the name as a
+  host);
 - bad lines and repeated names are reported in one summary, where x3270 reports only short
   lines, one message each;
 - lines have no length limit (x3270 splits them at 1024 bytes);
