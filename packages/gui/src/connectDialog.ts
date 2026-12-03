@@ -1,6 +1,6 @@
 import { KNOWN_MODELS, resolveTerminalType, TerminalTypeError } from '@tn3270/core';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
-import { dialogToArgv, type ConnectForm } from '@tn3270/frontend';
+import { entryTls, resolveFormArgv, type ConnectForm, type HostEntry } from '@tn3270/frontend';
 
 /**
  * The decidable half of the startup Connect dialog: when it opens, what a submit means, and what
@@ -33,17 +33,52 @@ export function withoutIndex(argv: readonly string[], index: number | undefined)
   return index === undefined ? [...argv] : argv.filter((_t, i) => i !== index);
 }
 
+/** One ibm_hosts entry as the page sees it: enough to suggest it, match a typed name, and show its TLS. */
+export interface DialogHost {
+  readonly name: string;
+  readonly hostSpec: string;
+  readonly tls: boolean;
+  readonly primary: boolean;
+}
+
 /**
  * What the dialog page is told when it opens (`connect:models`): the models and the default as
  * `connectModels` gives them, which mode it is in, where its TLS box starts, and the recent hosts
  * for its suggestions. 'running' is File -> Connect... (15b C): Cancel instead of Quit.
+ *
+ * ibm_hosts (spec 2026-12-02-host-list-design.md): `hosts` is every entry in file order, primaries
+ * and aliases, so the page can match a typed alias too (item 13). It suggests only the primaries.
+ * `recent` carries each recent's stored TLS, for item 14's select. `noOther` is item 14's
+ * condition, already evaluated by `dialogLists`. `notice` is the hosts file's launch message,
+ * startup dialog only (item 16).
  */
 export interface DialogInit {
   readonly models: readonly string[];
   readonly default: string;
   readonly mode: 'startup' | 'running';
   readonly tls: boolean;
-  readonly recent: readonly string[];
+  readonly hosts: readonly DialogHost[];
+  readonly recent: readonly { readonly host: string; readonly tls: boolean }[];
+  readonly noOther: boolean;
+  readonly notice?: string;
+}
+
+/**
+ * `DialogInit`'s host lists, from the file's entries and the recent list (times dropped), and
+ * item 14's condition: `-noother` hides Other only when there is at least one PRIMARY or recent
+ * to choose instead. An alias is never listed, so an alias-only file leaves the field free, as
+ * x3270's `any_hosts` does. Evaluated each time a dialog opens, as x3270 rebuilds its menu.
+ */
+export function dialogLists(
+  entries: readonly HostEntry[],
+  recent: readonly { readonly host: string; readonly tls: boolean }[],
+  noOther: boolean,
+): Pick<DialogInit, 'hosts' | 'recent' | 'noOther'> {
+  return {
+    hosts: entries.map((e) => ({ name: e.name, hostSpec: e.hostSpec, tls: entryTls(e), primary: e.type === 'primary' })),
+    recent: recent.map((e) => ({ host: e.host, tls: e.tls })),
+    noOther: noOther && (recent.length > 0 || entries.some((e) => e.type === 'primary')),
+  };
 }
 
 /**
@@ -97,9 +132,14 @@ export function planStartup(
   }
 }
 
-/** The answer to one press of Connect. */
+/**
+ * The answer to one press of Connect. On success, `recent` is what a successful connect records
+ * (item 12): the host as typed, trimmed, with the TLS this attempt uses. For an entry that is the
+ * entry's TLS, never the box's. `entry` is the ibm_hosts entry the host resolved to, if any: the
+ * caller uses it for the 'hostsfile' remedy (item 9) and the login notice (item 15).
+ */
 export type SubmitResult =
-  | { readonly ok: true; readonly args: GuiArgs }
+  | { readonly ok: true; readonly args: GuiArgs; readonly recent: { host: string; tls: boolean }; readonly entry?: HostEntry }
   | { readonly ok: false; readonly error: string };
 
 /** The form's shape, checked: it arrived over IPC, so nothing about it is a type yet. */
@@ -128,20 +168,33 @@ function isConnectForm(form: unknown): form is ConnectForm {
  * in the terminal window after the dialog has gone, with no dialog left to fix it in (main.ts,
  * `openConnectDialog`). The dropdown offers only known models, so this is reached only by a page
  * that sent something it never listed.
+ *
+ * `entries` is the launch's ibm_hosts list (spec 2026-12-02-host-list-design.md, items 6 and 8).
+ * A bare host matching an entry is dialled as that entry, with the entry's own TLS.
  */
 export function submitConnect(
   form: unknown,
   commandLine: readonly string[],
+  entries: readonly HostEntry[] = [],
   parse: (argv: readonly string[]) => GuiArgs = parseGuiArgs,
 ): SubmitResult {
   if (!isConnectForm(form)) {
     return { ok: false, error: `malformed connect form ${JSON.stringify(form) ?? String(form)}` };
   }
+  // ONE LOOKUP, HERE, before the parser (spec "Resolution"). A match parses
+  // `entryArgv(dialogToArgv({...form, tls: entryTls(entry)}, ...), entry)`; no match is
+  // `dialogToArgv(form, commandLine)` as before.
+  const { argv, entry } = resolveFormArgv(form, commandLine, entries);
   try {
     resolveTerminalType({ model: form.model });
-    return { ok: true, args: parse(dialogToArgv(form, commandLine)) };
+    const args = parse(argv);
+    const recent = { host: form.host.trim(), tls: entry !== undefined ? entryTls(entry) : form.tls };
+    return entry !== undefined ? { ok: true, args, recent, entry } : { ok: true, args, recent };
   } catch (err) {
-    if (err instanceof UsageError || err instanceof TerminalTypeError) return { ok: false, error: err.message };
+    // Item 2: the file does not validate a host field, so an entry with a refused prefix fails
+    // here, in today's words, prefixed by the entry's name.
+    if (err instanceof UsageError) return { ok: false, error: entry !== undefined ? `${entry.name}: ${err.message}` : err.message };
+    if (err instanceof TerminalTypeError) return { ok: false, error: err.message };
     throw err;
   }
 }

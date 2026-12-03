@@ -42,12 +42,22 @@ export interface DialogConnector {
   /**
    * One attempt with these args. RESOLVES with the answer for the dialog, connect failure or not;
    * it REJECTS only for our own bug -- args without a host, which `parseGuiArgs` never returns.
+   * `entryName`: the ibm_hosts entry the host came from, passed on to `describe` so the failure's
+   * remedy names the file (spec 2026-12-02-host-list-design.md, item 9).
    */
-  attempt(args: GuiArgs): Promise<AttemptResult>;
+  attempt(args: GuiArgs, entryName?: string): Promise<AttemptResult>;
 }
 
-/** What a failure is described against: the target and the TLS choice of THIS attempt. */
-export interface AttemptTarget { readonly host: string; readonly port: number; readonly tls: boolean }
+/**
+ * What a failure is described against: the target and the TLS choice of THIS attempt, and the
+ * ibm_hosts entry it came from, when it came from one.
+ */
+export interface AttemptTarget {
+  readonly host: string;
+  readonly port: number;
+  readonly tls: boolean;
+  readonly entryName?: string;
+}
 
 export function makeConnector(
   session: AttemptSession,
@@ -64,7 +74,7 @@ export function makeConnector(
   let targetRecorded = false;
   session.on('connecting', () => { targetRecorded = true; });
   return {
-    async attempt(args) {
+    async attempt(args, entryName) {
       if (inFlight) return { ok: false, error: 'already connecting', modelLocked };
       // `parseGuiArgs` guarantees a host: it throws `MissingHostError` otherwise (args.ts, the
       // host check just before the host spec is resolved). This is that contract's enforcement
@@ -118,7 +128,9 @@ export function makeConnector(
         if (!targetRecorded) tls.current = previousTls;
         return {
           ok: false,
-          error: describe(err, { host, port, tls: chosenTls.kind !== 'plaintext' }),
+          error: describe(err, {
+            host, port, tls: chosenTls.kind !== 'plaintext', ...(entryName !== undefined ? { entryName } : {}),
+          }),
           modelLocked,
         };
       } finally {
