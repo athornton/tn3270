@@ -294,6 +294,24 @@ describe('absoluteForSave (item 18)', () => {
     }
   });
 
+  // resolve() normalises `..` before the variable is expanded: '$R/../x' would lose '$R' and name
+  // CWD/x, where today's read is CWD/sub/x. The variable keeps its segments instead.
+  it('keeps a relative variable\'s segments when the value climbs out of it with ..', () => {
+    const where = { cwd: CWD, env: { R: 'sub/dir', U: '..', H: 'hv' }, home: HOME };
+    const read = (v: string) => hostsFilePath({ explicit: v, defaultDir: DEFAULT_DIR, env: where.env, home: HOME, cwd: CWD }).path;
+    const elsewhere = (v: string) => hostsFilePath({ explicit: v, defaultDir: DEFAULT_DIR, env: where.env, home: HOME, cwd: resolve('/other/deep/er') }).path;
+    for (const v of ['$R/../x', '${R}/../../x', '$U/x', 'a/$U/../x', '$H/x', 'a/../$R/x', '$R/..']) {
+      const saved = absoluteForSave(v, where);
+      expect(read(v)).not.toBe(elsewhere(v));
+      expect(elsewhere(saved)).toBe(read(v));
+      expect(saved).toContain('$');
+    }
+    expect(read('$R/../x')).toBe(resolve(CWD, 'sub/x'));
+    expect(absoluteForSave('$R/../x', where)).toBe(`${CWD}${sep}$R/../x`);
+    const root = resolve('/');
+    expect(absoluteForSave('$R/../x', { ...where, cwd: root })).toBe(`${root}$R/../x`);
+  });
+
   it('decides by the expansion it is given, not the process\'s', () => {
     expect(absoluteForSave('$H/x', { cwd: CWD, env: { H: resolve('/abs') }, home: HOME })).toBe('$H/x');
     expect(absoluteForSave('$H/x', { cwd: CWD, env: { H: 'rel' }, home: HOME })).toBe(resolve(CWD, '$H/x'));
