@@ -739,6 +739,27 @@ package-smoke): replay `synthetic-ispf-like.trace` and draw the golden, and with
 Connect dialog reach a throwaway telnet server. On macOS the trace and the user-data directory are
 staged inside the container, where the sandbox allows them.
 
+**The host list on both routes** (spec `2026-12-02-host-list-design.md`, *Testing*). Before its
+launch, `dialogConnects` writes a two-entry `ibm_hosts` into the launch's user-data directory. That
+is the GUI's default hosts file, and on macOS it is inside the container. On these two routes the
+check also requires the app's seam line `hosts: 2 entries from <that path> (0 problems)`, which
+shows that the packaged app finds and reads its default file. The line is the ok line's note.
+package-smoke stages the file too but does not require the line, because the AppImage runtime
+holds the app's stdout.
+
+The mac route then runs a third check, `hostsOutsideSandbox`. It launches with no host and with
+`-hostsfile` naming a copy in the probe's scratch, outside the container. Three things must
+happen:
+- the app prints `hosts: error (<path>)`;
+- the Connect dialog's notice reads `cannot read hosts file <path>: <reason> (outside the app's
+  sandbox)`;
+- the dialog's submit still reaches a plaintext server.
+
+Reading outside the container is deliberately unsupported under MAS (a file picker or a
+security-scoped bookmark is deferred). So the check pins the refusal and its wording, and no
+entitlement is added. Windows has no third check, because a full-trust MSIX reads any path and the
+suffix never applies there.
+
 Cleanup runs on every path: processes by PID (never by name), the container and the scratch on
 macOS; on Windows `Remove-AppxPackage` of exactly the installed full name, the certificate from
 both stores, the pfx and cer, and the scratch.
@@ -758,9 +779,10 @@ Confinement comes first, and without it nothing else counts: the checks are not 
 
 Output is `ok <route>: <check>` or `FAIL <route>: <reason>`, plus `time <phase>: <s>s` lines.
 Success is counted, not assumed: exit 0 only when every required ok line was printed and no FAIL
-was (`mac-sandbox`: signed, confined and the two checks, 4; `win-msix`: confined and the two
-checks, 3). Exit 1 on any FAIL, 2 on a setup problem (no artifact, no signtool, the alias not on
-PATH). `STORE_PROBE_ECHO=1`, set in CI, logs every command and its raw output.
+was (`mac-sandbox`: signed, confined, the two checks and the outside-container hosts file, 5;
+`win-msix`: confined and the two checks, 3). Exit 1 on any FAIL, 2 on a setup problem (no
+artifact, no signtool, the alias not on PATH). `STORE_PROBE_ECHO=1`, set in CI, logs every
+command and its raw output.
 
 **It refuses to replace what it did not make.** If the container already exists (macOS), or a
 `TN3270.Probe` package is already installed (Windows), the probe exits 2 unless it is on a
@@ -825,14 +847,40 @@ are verbatim:
 The clean run after the reverts, 43149256628 (b9c6199, the tree of 44284b8), was green with all
 seven ok lines.
 
+The host list's checks (spec `2026-12-02-host-list-design.md`, *Testing*) were mutated
+separately, in one temporary commit (`77329fe`) on the throwaway branch `host-list-mutations`, from
+`6323198`, `-f sign=false`, never merged. Its two mutations are independent: 5 reaches only the
+outside-container check and 6 only `dialogConnects`. It skipped the four unit tests that pin the
+mutated `stageHostsFile` path (`packageChecks.test.ts`: *stageHostsFile writes HOSTS_TEXT to
+<userData>/ibm_hosts…*, *a staged route: every path the app gets is the stage's…*, *dialogConnects
+stages ibm_hosts on every route…*; `storeProbeHosts.test.ts`: *the paths: the app's default is
+where stageHostsFile writes…*) for the reason above; no unit test pins main's `sandboxed:` value.
+Run 47190498027; the matrix is fail-fast, so Windows' failure cancelled the macOS job, which was
+re-run alone in the same run. The FAIL lines are verbatim (paths shortened only where marked):
+
+- **5, the host list's MAS suffix off (`sandboxed: false` in main's `loadHostsFile` call):**
+  `FAIL mac-sandbox: a -hostsfile outside the container is refused, saying so, and the app still connects: missing: a "connect: dialog notice cannot read hosts file /Users/runner/work/_temp/tn3270-store-probe-E55D3H/hosts-outside-t6wjTc/ibm_hosts: ... (outside the app's sandbox)" line; server saw 1 connection(s)`,
+  its stdout showing `hosts: error (…/ibm_hosts)` and the notice `cannot read hosts file …: EPERM
+  operation not permitted` with no suffix: the sandbox's denial is `EPERM`, as item 5 assumes.
+- **6, the staged default written as `ibm_hosts.off` (`stageHostsFile`):** `mac-sandbox` 3 of 5
+  (with 5) and `win-msix` 2 of 3, with
+  `FAIL mac-sandbox: with no host, opens the Connect dialog and connects: missing: "hosts: 2 entries from /Users/runner/Library/Containers/io.github.athornton.tn3270/Data/probe-2/user-data/ibm_hosts.off (0 problems)" on stdout (the default hosts file, in the stage's userData)`
+  (the app said `hosts: none (…/probe-2/user-data/ibm_hosts)`) and
+  `FAIL win-msix: with no host, opens the Connect dialog and connects: missing: "hosts: 2 entries from D:\a\_temp\tn3270-store-probe-Iu65vK\connect-wvbMad\user-data\ibm_hosts.off (0 problems)" on stdout (the default hosts file, in the stage's userData)`
+  (the app said `hosts: none (…\user-data\ibm_hosts)`).
+
+The clean run, 47184374847 (`6323198`), was green with mac-sandbox 5 of 5 and win-msix 3 of 3.
+
 ### The rule
 
 **Any feature that touches files outside the app's own data, starts other processes, or opens a
 new kind of network connection adds a probe check here when it lands.** Its PR names the
-entitlement or capability it needs, or says why it needs none. The probe as built covers only the
-two smoke checks: a replayed trace, and an outbound telnet connection (`network.client`). File
-transfer's file dialogs, for example, rely on `files.user-selected.read-write`, which no check
-exercises yet.
+entitlement or capability it needs, or says why it needs none. The probe covers the two smoke
+checks: a replayed trace, and an outbound telnet connection (`network.client`). It also covers the
+host list's file reads. On both routes the app reads the default `ibm_hosts` inside its own data.
+On macOS the sandbox refuses a `-hostsfile` outside the container and the app reports it; the
+host list needs no entitlement for that. File transfer's file dialogs, for example, rely on
+`files.user-selected.read-write`, which no check exercises yet.
 
 ### Placeholders until submission
 

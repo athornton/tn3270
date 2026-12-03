@@ -18,6 +18,8 @@ const code = harness.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '
 /** The shared smoke helpers the harness imports its server from, comments stripped likewise. */
 const libCode = readFileSync(join(guiDir, '..', '..', 'scripts', 'smoke-lib.mjs'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+/** main.ts, for the one keys-seam line the host-list cases read (`keys: menu path`). */
+const mainSrc = readFileSync(join(guiDir, 'src', 'main.ts'), 'utf8');
 
 describe('the connect harness', () => {
   it('runs guiMain() and prints which entry it tested', () => {
@@ -52,6 +54,34 @@ describe('the connect harness', () => {
     expect(code).toMatch(/\[[^\]]*PLAINTEXT[^\]]*, srv\.willTtype\(\)\]/);
     expect(libCode).toMatch(/willTtype: \(\) => seen\.bytes\.includes\(Buffer\.from\(\[IAC, WILL, TTYPE\]\)\)/);
     expect(libCode).toMatch(/const IAC = 255, DO = 253, WILL = 251, TTYPE = 24;/);
+  });
+
+  it('proves TLS by the client\'s FIRST BYTES, per connection -- sawClientHello (host list)', () => {
+    // A TLS record header: content type 22 (handshake), legacy version major 3 (RFC 8446 5.1).
+    expect(libCode).toMatch(/const TLS_HANDSHAKE = 0x16, TLS_VERSION_MAJOR = 0x03;/);
+    expect(libCode).toMatch(
+      /sawClientHello: \(\) => heads\.some\(\(h\) => h\[0\] === TLS_HANDSHAKE && h\[1\] === TLS_VERSION_MAJOR\)/,
+    );
+    // Each connection's OWN first two bytes, not a search of `seen.bytes`, which concatenates
+    // every connection and would find 0x16 0x03 anywhere in a later plaintext stream.
+    expect(libCode).toMatch(/heads\.push\(head\.subarray\(0, 2\)\)/);
+    // The harness checks it as TLS evidence, and the plaintext cases check its absence.
+    expect(code).toMatch(/\[[^\]]*TLS[^\]]*, \w+\.sawClientHello\(\)\]/);
+    expect(code).toMatch(/\w+\.willTtype\(\) && !\w+\.sawClientHello\(\)/);
+  });
+
+  it('seeds ibm_hosts in each case\'s own user data, seventeen cases (ten from the spec, two for finding tls-1, five for findings T2/T3), one hosts: line per launch', () => {
+    expect(code).toMatch(/function seedHosts\(userData, lines\) \{\s*writeFileSync\(join\(userData, 'ibm_hosts'\)/);
+    expect((harness.match(/name: 'ibm_hosts: /g) ?? []).length).toBe(17);
+    expect(code).toContain("'every launch printed exactly one hosts: line (item 17)'");
+    expect(code).toMatch(/launched\.every\(\(x\) => hostsSeam\(x\)\.length === 1\)/);
+  });
+
+  it('reads the menu path from the line the keys seam prints', () => {
+    expect(mainSrc).toContain('process.stdout.write(`keys: menu path ${step.id} ');
+    expect(code).toContain('`keys: menu path ${id} `');
+    // A leaf item's `submenu` is null in Electron, so the walk must take null (measured: it threw).
+    expect(mainSrc).toMatch(/function menuPathOf\(menu: Menu \| null, id: string\)[^{]*\{\s*if \(menu === null\) return undefined;/);
   });
 
   it('kills by PID and asserts no survivors, never by name', () => {

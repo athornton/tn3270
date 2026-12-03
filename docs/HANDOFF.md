@@ -1,13 +1,95 @@
-# Handoff — state as of 2026-12-01 (15b B3, OTHER FONTS, BUILT on branch `other-fonts`, not yet merged; gate still 97; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-03 (15b HOST LIST, BUILT on branch `host-list`, not merged; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: 15b's host list or the deferred list (B3 merged)
+## START HERE — LATEST FIRST; NEXT: CI on `host-list` (store probe), then merge `host-list`; then the deferred list
 
-**2026-12-02, LATEST: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
+**2026-12-03, LATEST: 15b HOST LIST, BUILT** on branch `host-list` (not merged).
+- **Spec and plan.** Spec `docs/superpowers/specs/2026-12-02-host-list-design.md` (items 1-19), plan
+  `docs/superpowers/plans/2026-12-02-host-list.md`. The spec is amended where the build departs
+  from it: item 1 (a leading BOM is dropped, difference 1.5; repeated names get their own
+  `unreachable` clause), item 1.6 (a name no lookup reaches is reported and not listed), item 6 (a C `isspace` trim, `trimSpace`, not `.trim()`, and the ASCII-only `nameKey` fold), item 11 (a repeated name is counted as unreachable, never as skipped), item 19 (the
+  TUI writes the file's messages in `run()`), and *Resolution* (`resolveStartup`, `connectHost`,
+  the per-attempt remedy).
+- **Suite.** 4835 tests passed and 1 skipped (185 files), build and typecheck clean (2026-12-03, after the review fixes).
+- **Parity.** The gate is **96** (`node scripts/parity.mjs gate`: FAIL, 96 blocking, 2026-12-03):
+  `host-list` went from missing to **ours**, witnessed live in `docs/live-testing.md` under
+  *Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03*.
+- **Live, 2026-12-03 (run by Claude at the user's request, VM/370 and TK5 brought up by the user):**
+  GUI steps 1-9 and TUI steps 1-4 of that section's recipe all as specified, at `73a10d6`: alias
+  `tk` typed with TLS ticked connects plaintext with the hint and a disabled box; `hercules ▸`
+  merges `vm2` and `tk5tls`; `pubvm` verifies TLS with no flag; `tk5tls` leads with `Remove L:`;
+  Recent stores names and labels by the entry; `-noother` gives a 6-option select and no Connect…;
+  `-insecure tk5tls` is refused; a bad line reaches the dialog's error line.
+- **What changed:**
+  - **Pure parsing and lookup.** `frontend/src/hostsFile.ts` holds `parseHostsFile`, `nameKey`,
+    `summarizeProblems`, `isBareName`, `lookupHost`, `entryTls`, `entryArgv` and
+    `resolveFormArgv`. `hostsFileIo.ts` holds `hostsFilePath`, `loadHostsFile`, `hostsSeamLine`,
+    `hostsMessage` and `absoluteForSave`.
+  - **Flags.** `-hostsfile` in the GUI and the TUI, and `-noother` in the GUI, both stored keys.
+  - **Resolution.** Each caller resolves a typed host once, and the parsers are unchanged. The
+    GUI's positional host goes through `resolveStartup` (`gui/src/startupHosts.ts`) after
+    `planStartup`, keeping the typed `hostSpec` and `hostIndex`.
+  - **The GUI.**
+    - File-menu entries (`file-host:<i>`). A pick and a Recent pick share main's `connectHost(host, tls)`.
+    - The dialog's suggestions, hint, entry-owned TLS box and `-noother` select, plus `DialogInit.notice`.
+    - Recent labels and picks resolve through the file.
+    - The `'hostsfile'` TLS remedy, carried per attempt as `entryName`.
+  - **The seam line.** `hosts: N entries from PATH (M problems)`, `hosts: none (PATH)` or
+    `hosts: error (PATH)`.
+  - **Parity rows.** `connect-host` and `recent-hosts` now cite `fileConnectionItems` in place of the
+    rotted `menu.ts:296`. `connect-host`'s `gui` notes `-noother` and name lookup.
+  - **Review fixes, 2026-12-03 (since `8898ef3`).**
+    - **tls-1 (`c419d9d`): an entry's TLS no longer becomes your default.** A separate `userTls`
+      starts at the command line's own `-insecure` (`commandLineTls`) and only a non-entry attempt
+      moves it (`userTlsAfter`). The running Connect dialog's box and a File-menu pick's fallback
+      (`onHost`) read it, so a typed host after a plaintext entry still gets TLS. `tlsChoice` still follows
+      every attempt, for reconnect and the socket factory. The connect seam gained
+      `"tls": "as-shown"`.
+    - **tls-2 and the trim mismatch (`ea39350`, `3a69dbd`): names no lookup reaches.** An entry
+      named like a host spec (`lu@mvs`, `L:tso`) or ending in a VT, FF or CR is kept but reported
+      (`name NAME is not a bare name, so it cannot be looked up`, in the `unreachable` clause), and
+      left out of the File menu, the dialog's suggestions and `-noother`'s select
+      (`isReachableName`). Every trim of a typed host is `trimSpace` (C `isspace`), now in
+      `connectForm.ts`: the lookup, `isBareName`, `dialogToArgv`, the boot dialog, the TUI's
+      prompt and the recorded recent. So the host dialled is the token that was looked up, and
+      `tso` followed by U+00A0 is not the entry `tso`.
+    - **fileio-1 and fileio-2 (`29bca27`, `dcb1721`): `-hostsfile` expansion and saving.** The
+      expansion is x3270's `var_subst` scan: a `$` or `${` that starts no name is copied with the
+      next character, so `/a/$$H` keeps `$H`. `absoluteForSave` takes `{ cwd, env, home }` and keeps
+      a value only when it is empty or its expansion is absolute. Anything else is joined to the
+      cwd, normalised only while that still names today's file (`$R/../x` with `R=sub/dir`).
+    - **T2 and T3 (`982616f`, `17aeba5`): harness cases only**, counted in the witness below.
+- **The six behaviours the user checked in the spec review (2026-12-02):**
+  - a menu pick connects by base name, so duplicates reach the first and are reported;
+  - a name is looked up once, never chained;
+  - a plaintext entry drops `-cafile`, `-verifycert` and `-noverifycert`;
+  - the command line's `-insecure` reaches only the positional host;
+  - an `L:` failure says `Remove L: from NAME in ibm_hosts`;
+  - the window's only message is `fail()`'s notice, which the next frame erases, so at a launch
+    with no host the file's message goes on the dialog's error line.
+- **Witness:**
+  - `connect.mjs` scored 23/23: ten new cases, with TLS proven by the client's first bytes `16 03`;
+    25/25 after finding tls-1's fix, whose two cases show a plaintext entry no longer unticks the
+    running dialog's TLS box; 30/30 after findings T2 and T3, whose five cases put the `L:` remedy
+    on the running window's three paths and the login notice on both dialogs;
+  - the unit suites.
+
+  See `docs/live-testing.md`, *Host list (ibm_hosts) in the GUI, under Xvfb with throwaway servers — 2026-12-03*.
+- **Owed:**
+  - **The store probe's host-list checks: written (edf81ea), not yet run.** The branch has never
+    been pushed, so no CI run has seen them. Push, dispatch `package.yml`, confirm `ok mac-sandbox`
+    / `ok win-msix` and `connect.mjs` on dist and app, record the run id, then Task 12's two CI
+    mutations.
+  - **Nothing for the merge.** The Mac step (10) was witnessed by the user on 2026-12-03 (the
+    CI `.dmg` reading `~/Library/Application Support/TN3270/ibm_hosts`; suggestions, File menu,
+    `-noother`, and About's `TLS: on (certificate verified)` under the TN3270 app menu).
+    CI run 47184374847 green 6/6 with the store probe's host-list checks.
+
+**2026-12-02, PREVIOUS: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
 (deleted after CI). Branch CI run 46780367978 green 6/6 on `6194692`, after fixing a hang in the
 Connect dialog seam that CI exposed once (`driveConnectDialog`'s `executeJavaScript` raced against
 the dialog closing; witnessed with an induced 3 s delay: 7/13 before, every close-on-success case

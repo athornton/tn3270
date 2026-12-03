@@ -8,15 +8,15 @@ Design: `docs/superpowers/specs/2026-11-17-x3270-parity-checklist-design.md`.
 
 | status | rows |
 |---|---|
-| ours | 26 |
+| ours | 27 |
 | partial | 30 |
-| missing | 61 |
+| missing | 60 |
 | proposed-deferred | 0 |
 | proposed-skipped | 0 |
 | deferred | 16 |
 | skipped | 25 |
 
-Passing the gate: 61 of 158 rows
+Passing the gate: 62 of 158 rows
 
 ## connection
 
@@ -25,13 +25,13 @@ Passing the gate: 61 of 158 rows
 | auto-reconnect | missing |  | Reconnect automatically when the host disconnects, and retry a failed connect | none | Options → Toggles → Reconnect and Retry; -reconnect; retry resource |
 | bind-limit | ours | unwitnessed, not accepted | Range-check a TN3270E BIND's screen size against the model | flag: -bind-limit on\|off | bindLimit resource (on by default) |
 | bind-unlock | missing |  | Unlock the keyboard on a TN3270E BIND | none | bindUnlock resource (off by default) |
-| connect-host | ours |  | Connect to a host, from the command line or a Connect dialog | positional [prefix:][LU,LU@]host[:port]; the Connect dialog at a launch with no host, and File → Connect… whenever disconnected (disabled while connected or connecting, as x3270 hides its Connect menu then, x3270/menubar.c:668); the running dialog's Cancel cancels an attempt in flight | Connect menu → Other… dialog (whenever disconnected); Connect()/Open() actions; positional host or the hostname resource |
+| connect-host | ours |  | Connect to a host, from the command line or a Connect dialog | positional [prefix:][LU,LU@]host[:port]; the Connect dialog at a launch with no host, and File → Connect… whenever disconnected (disabled while connected or connecting, as x3270 hides its Connect menu then, x3270/menubar.c:668); the running dialog's Cancel cancels an attempt in flight; File → Connect… is hidden under -noother once a host is listed, and a bare name resolves through ibm_hosts (both host-list) | Connect menu → Other… dialog (whenever disconnected); Connect()/Open() actions; positional host or the hostname resource |
 | connect-timeout | partial | the deadline is fixed at 30 s; there is no flag or preference to change it | Connect timeout | none: a fixed 30 s TCP deadline (CONNECT_TIMEOUT_MS) and 10 s TLS handshake deadline | -connecttimeout <seconds> (no timeout by default) |
 | contention-resolution | partial | always requested, as x3270's default does; no flag or preference turns it off | Turn off the TN3270E CONTENTION-RESOLUTION request | none: always requested | contentionResolution resource (on by default) |
 | default-port | partial | no -port flag: the default port is always 23 and another port must be written into each host argument | Default telnet port | host:port in the host argument or the Connect dialog; the default is fixed at 23 | -port |
 | devname | ours | unwitnessed, not accepted | Device name (workstation ID) over NEW-ENVIRON, with a counter template | flag: -devname | -devname <name> |
 | disconnect | ours |  | Disconnect from the host | menu: File → Disconnect, in every mode (--terminal-type included), enabled while connected or connecting, so it cancels an attempt in flight as x3270's does (enabled whenever PCONNECTED, x3270/menubar.c:650) | File menu → Disconnect; Disconnect()/Close() actions |
-| host-list | missing |  | Host list (ibm_hosts) in the Connect menu | none | Connect menu entries from the hosts file; -hostsfile; confDir locates ibm_hosts; noOther hides Other… |
+| host-list | ours |  | Host list (ibm_hosts) in the Connect menu | File-menu entries from ibm_hosts: the primaries in file order, a > name as a submenu merged with an existing sibling of the same name, each labelled with its last component, then Connect…, Recent and Disconnect; a pick connects by that name as if typed, so a repeated name reaches its first match (as x3270/menubar.c:1413). A bare name (no : @ = [ or backslash) resolves once, case-insensitively, in the GUI's positional host, Connect dialog, File menu and Recent, and in the TUI's positional host and Host: prompt; the entry's L: or its absence decides TLS on every path (a plaintext entry needs no -insecure and drops -cafile/-verifycert/-noverifycert; -insecure still reaches only the positional host). The dialog suggests the primaries, then the recents, and shows a hint and the entry's TLS, disabled. -hostsfile PATH (GUI and TUI, saved; a relative path saved absolute); confDir is fixed to the app's data directory (the TUI's: beside tui.json) and not settable, as in x3270; -noother on\|off (GUI, saved) hides Connect… and makes the dialog's host a drop-down once anything is listed; x3270's other noOther effects (Other font, the keymap item) have nothing to hide here. Declared differences: a CRLF file's carriage returns are stripped; a leading UTF-8 byte-order mark is dropped; a typed name is trimmed of TABs and the other ASCII white space (C isspace), not only blanks; an entry whose name is not a bare name (lu@mvs, L:tso), or ends in a VT, FF or CR that a typed name loses to the trim, is reported and not listed, where x3270 lists it and a pick dials the name; short lines, empty > components and repeated names are reported in one summary per launch; no line-length limit; a default file that exists but cannot be read is reported; Recent stays a submenu with no primaries; login strings are kept, not run (login-macro), with a once-per-entry notice | Connect menu entries from the hosts file (primaries; > submenus; aliases only when typed); a bare name resolves once, case-insensitively, on the command line, in Other… and in Connect()/Open() (Common/host.c:417-438, 589-601); -hostsfile; confDir locates ibm_hosts; noOther hides Other… |
 | ip-family-preference | missing |  | Prefer IPv4 or IPv6 addresses | none | -4, -6 |
 | login-macro | missing |  | Run a macro at login | none | -loginmacro Action(...) ... |
 | new-environ | partial | option 39 is refused unless -devname is given, where x3270 accepts a host's DO NEW-ENVIRON by default (Common/telnet.c:1913-1922); CHARSET and KBDTYPE are never sent | NEW-ENVIRON (telnet option 39) on by default | on only when -devname is given | newEnviron resource (on by default) |

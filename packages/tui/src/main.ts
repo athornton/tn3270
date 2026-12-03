@@ -8,11 +8,12 @@
 
 import type { Readable, Writable } from 'node:stream';
 import {
-  resolveTerminalType, resolveAlternateSize, TerminalTypeError, type Session,
+  resolveTerminalType, resolveAlternateSize, ConnectCancelledError, TerminalTypeError, type Session,
 } from '@tn3270/core';
 import {
-  answerInfoFlag, argvToPrefs, monoModelNotice, defaultSession, loadPrefs, nodePrefsFs, savePrefs, OVERSIZE_USAGE,
-  TLS_USAGE, TUI_PREF_KEYS, type PrefsFs,
+  absoluteForSave, answerInfoFlag, argvToPrefs, monoModelNotice, defaultSession, loadPrefs, nodePrefsFs, savePrefs,
+  OVERSIZE_USAGE, TLS_USAGE, TUI_PREF_KEYS, describeTlsError, entryArgv, hostsFilePath, hostsMessage, loadHostsFile,
+  lookupHost, nodeHostsFs, type HostEntry, type HostsFs, type HostsLoad, type PrefsFs, type SaveWhere,
 } from '@tn3270/frontend';
 import { homedir } from 'node:os';
 import { basename, join, posix, win32 } from 'node:path';
@@ -91,20 +92,42 @@ export function buildSession(args: TuiArgs, terminal: () => Geometry = processTe
  * The notice (an `auto` that fell back to the model) is written HERE, before `App.start()` opens
  * the alternate screen, so it stays in the normal buffer -- there on quitting and in scrollback.
  * The App flashes it on screen too, and handles every later reconnect's itself.
+ *
+ * `entry` is the ibm_hosts entry `args` was resolved through, if any (spec
+ * 2026-12-02-host-list-design.md). The connect is then that entry's in two ways:
+ * - a TLS failure is reworded with the `'hostsfile'` remedy (item 9). The error from `tcpConnect`
+ *   carries the command-line wording ("use -insecure"), which an entry does not obey. The code is
+ *   kept, so the prompt can describe it again. A cancel is not a failure and passes through.
+ * - a login string gets item 15's notice, written here beside the geometry notice and for the same
+ *   reason (item 19). Every later connect is the App's reconnect to the same host, so it is said
+ *   once per launch.
  */
 export async function connectFirst(
   args: TuiArgs, stderr: { write(text: string): unknown }, terminal: () => Geometry = processTerminal,
+  entry?: HostEntry,
 ): Promise<Session> {
   if (args.host === undefined) throw new UsageError('connectFirst needs a host');
   const session = buildSession(args, terminal);
+  const port = args.port ?? 23;
   // The LU list travels with the CONNECTION, not the session: it came from the host
   // argument, and `ConnectOptions` is where a per-host setting belongs. `tn3270e` went
   // to the constructor because it is a process-wide flag here — the TUI takes
   // one host for its lifetime, so the two routes cannot disagree.
-  await session.connect(args.host, args.port ?? 23,
-    args.lus !== undefined && args.lus.length > 0 ? { lus: args.lus } : {});
+  try {
+    await session.connect(args.host, port,
+      args.lus !== undefined && args.lus.length > 0 ? { lus: args.lus } : {});
+  } catch (err) {
+    const code = err instanceof Error ? (err as { code?: unknown }).code : undefined;
+    if (entry === undefined || args.tls?.kind !== 'tls' || typeof code !== 'string'
+      || err instanceof ConnectCancelledError) throw err;
+    throw Object.assign(
+      new Error(describeTlsError(code, args.host, port, 'hostsfile', entry.name), { cause: err }), { code });
+  }
   if (session.lastGeometryNotice !== undefined) {
     stderr.write(`${session.lastGeometryNotice}\n`);
+  }
+  if (entry?.login !== undefined) {
+    stderr.write(`ibm_hosts: login actions for ${entry.name} not run (not supported yet)\n`);
   }
   return session;
 }
@@ -120,7 +143,7 @@ export async function connectFirst(
 /** The TUI's usage line: every flag `parseArgs` accepts (a test checks it). */
 export const USAGE = `usage: tn3270 [-model M] [--terminal-type T] [--colors N] [-scheme S] `
   + `[-tn3270e on|off] [-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] `
-  + `[-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-save] ${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
+  + `[-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-hostsfile PATH] [-save] ${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 /**
  * Where the TUI's preferences live (spec 2026-11-24-preferences-store-design.md section 1):
@@ -141,6 +164,74 @@ export function tuiPrefsPath(
 /** The real preferences file, for the entry point. Tests pass their own or none. */
 export function realTuiPrefs(): { readonly path: string; readonly fs: PrefsFs } {
   return { path: tuiPrefsPath(process.env, process.platform, homedir()), fs: nodePrefsFs };
+}
+
+/**
+ * Where `hostsFilePath` looks for `ibm_hosts` and how it reads it (spec 2026-12-02-host-list-design.md
+ * item 3): the default directory, the expansion inputs and the filesystem, all injected so a test
+ * never reads a developer's own file.
+ */
+export interface TuiHostsSource {
+  readonly defaultDir: string;
+  readonly fs: HostsFs;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly home: string;
+  readonly cwd: string;
+}
+
+/** The directory `tui.json` is in, which is where the default `ibm_hosts` lives (item 3). */
+export function tuiHostsDir(
+  env: Readonly<Record<string, string | undefined>>, platform: string, home: string,
+): string {
+  // `platform`'s path rules, as `tuiPrefsPath` itself uses, not the host's.
+  const file = tuiPrefsPath(env, platform, home);
+  return platform === 'win32' ? win32.dirname(file) : posix.dirname(file);
+}
+
+/** The real hosts file, for the entry point. Tests pass their own or none. */
+export function realTuiHosts(): TuiHostsSource {
+  const home = homedir();
+  return {
+    defaultDir: tuiHostsDir(process.env, process.platform, home), fs: nodeHostsFs,
+    env: process.env, home, cwd: process.cwd(),
+  };
+}
+
+/**
+ * Reads the hosts file once (item 4): `-hostsfile` if given, else the default. With no source,
+ * nothing is read and there is no list. `undefined` means the same thing as an empty list.
+ */
+export function loadTuiHosts(
+  hostsFile: string | undefined, source: TuiHostsSource | undefined,
+): HostsLoad | undefined {
+  if (source === undefined) return undefined;
+  return loadHostsFile(source.fs, hostsFilePath({
+    ...(hostsFile !== undefined ? { explicit: hostsFile } : {}),
+    defaultDir: source.defaultDir, env: source.env, home: source.home, cwd: source.cwd,
+  }));
+}
+
+/**
+ * The positional host, resolved through ibm_hosts once (items 6 and 8; spec "Resolution").
+ * - With no host, or a host that is not bare or matches nothing, returns `parsed` itself.
+ * - On a match, re-parses `entryArgv(argv, entry, parsed.hostIndex)`. A plaintext entry then needs
+ *   no `-insecure`, and its TLS-verification flags are dropped. An `L:` entry under the command
+ *   line's `-insecure` meets the parser's existing refusal.
+ * - A refusal is prefixed by the entry's name (item 2), because the user typed the name and not
+ *   its target.
+ */
+export function resolvePositional(
+  argv: readonly string[], parsed: TuiArgs, entries: readonly HostEntry[],
+): { readonly args: TuiArgs; readonly entry?: HostEntry } {
+  if (parsed.hostIndex === undefined) return { args: parsed };
+  const entry = lookupHost(entries, argv[parsed.hostIndex]!);
+  if (entry === undefined) return { args: parsed };
+  try {
+    return { args: parseArgs(entryArgv(argv, entry, parsed.hostIndex)), entry };
+  } catch (e) {
+    if (e instanceof UsageError) throw new UsageError(`${entry.name}: ${e.message}`);
+    throw e;
+  }
 }
 
 /**
@@ -169,6 +260,19 @@ export function effectiveArgv(
   return [...loaded.argv, ...typed];
 }
 
+/**
+ * What `-save` writes: the run's stored settings (file and flags), with a relative `-hostsfile`
+ * made ABSOLUTE against `where.cwd` (15b, spec item 19, by the GUI's item 18 rule), so a later
+ * run from another directory reads the same file. A value whose expansion (with `where`'s env and
+ * home) is absolute, such as `~/x` or `$HOME/x`, is kept as typed. Exported for tests.
+ */
+export function tuiPrefsToSave(argv: readonly string[], where: SaveWhere): Record<string, unknown> {
+  const prefs = argvToPrefs(argv, TUI_PREF_KEYS);
+  const hostsFile = prefs['hostsfile'];
+  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, where);
+  return prefs;
+}
+
 export async function run(
   typed: readonly string[], host: HostProcess, interactive?: { input: Readable; output: Writable },
   /**
@@ -176,14 +280,28 @@ export async function run(
    * one (`realTuiPrefs()`), so no test can read a developer's own `tui.json`.
    */
   prefs?: { readonly path: string; readonly fs: PrefsFs },
+  /** The hosts file, absent meaning none, for the same reason (`realTuiHosts()`). */
+  hostsSource?: TuiHostsSource,
 ): Promise<number> {
   const argv = effectiveArgv(typed, host.stderr, prefs);
-  const args = parseArgs(argv);
+  // Parsed BEFORE the hosts file is read. A usage error is then reported with no file touched,
+  // and this parse is what names `-hostsfile` (spec 2026-12-02-host-list-design.md, "Resolution").
+  const parsed = parseArgs(argv);
+  const hostsLoad = loadTuiHosts(parsed.hostsFile, hostsSource);
+  // Item 19: on stderr before the prompt or the screen, so it stays in the normal buffer.
+  const hostsNote = hostsLoad === undefined ? undefined : hostsMessage(hostsLoad);
+  if (hostsNote !== undefined) host.stderr.write(`${hostsNote}\n`);
+  const entries = hostsLoad?.entries ?? [];
+  // `args` is the resolved parse. `argv` stays as typed, for `-save` below and for the prompt's
+  // command line: a stored setting and the prompt's flags never carry an entry's target.
+  const { args, entry } = resolvePositional(argv, parsed, entries);
   const modelNote = monoModelNotice(args.model);
   if (modelNote !== undefined) host.stderr.write(`${modelNote}\n`);
   if (args.save === true && prefs !== undefined) {
     try {
-      const n = savePrefs(prefs.path, argvToPrefs(argv, TUI_PREF_KEYS), TUI_PREF_KEYS, prefs.fs);
+      // The same cwd, env and home the file was read with, so the saved value names that file.
+      const n = savePrefs(prefs.path, tuiPrefsToSave(argv,
+        hostsSource ?? { cwd: process.cwd(), env: process.env, home: homedir() }), TUI_PREF_KEYS, prefs.fs);
       host.stderr.write(`saved ${n} setting${n === 1 ? '' : 's'} to ${prefs.path}\n`);
     } catch (e) {
       host.stderr.write(`could not save ${prefs.path}: ${(e as Error).message}\n`);
@@ -196,11 +314,12 @@ export async function run(
     }
     // The prompt closes its readline before resolving, which pauses stdin and takes it out of raw
     // mode; `App.start()` below sets raw mode and resumes stdin itself, so nothing is needed here.
-    const prompted = await promptConnect(argv, interactive, (a) => connectFirst(a, host.stderr));
+    const prompted = await promptConnect(
+      argv, interactive, (a, e) => connectFirst(a, host.stderr, undefined, e), entries);
     if (prompted === undefined) { host.exit(1); return 1; }
     session = prompted;
   } else {
-    session = await connectFirst(args, host.stderr);
+    session = await connectFirst(args, host.stderr, undefined, entry);
   }
   // `args` (not the prompt's) still supplies `colors` and `scheme` below: those come only from the
   // command line, which the prompt's argv kept unchanged.
@@ -255,7 +374,7 @@ if (isMain(import.meta.url)) {
     ? { input: process.stdin, output: process.stdout } : undefined;
   const infoExit = answerInfoFlag(process.argv.slice(2), 'tui', USAGE, (s) => { process.stdout.write(s); });
   if (infoExit !== undefined) process.exit(infoExit);
-  run(process.argv.slice(2), realHost, interactive, realTuiPrefs()).catch((err: unknown) => {
+  run(process.argv.slice(2), realHost, interactive, realTuiPrefs(), realTuiHosts()).catch((err: unknown) => {
     // A bad command line is the operator's mistake, not a crash: print the
     // message alone. Exit 2 is the conventional usage-error status, matching the
     // CLI, and keeps it distinguishable from a real failure's 1.

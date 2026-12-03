@@ -1,6 +1,10 @@
+import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { GeometrySetting } from '@tn3270/core';
-import { argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs } from '@tn3270/frontend';
+import {
+  absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs,
+  type SaveWhere,
+} from '@tn3270/frontend';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { Appearance } from './viewScale.js';
 import { DEFAULT_FONT, type FontName } from '@tn3270/canvas';
@@ -62,6 +66,7 @@ export interface RuntimeOptions {
 
 export function guiPrefsToSave(
   startupArgv: readonly string[], geometry: GeometrySetting | undefined, runtime?: RuntimeOptions,
+  where: SaveWhere = { cwd: process.cwd(), env: process.env, home: homedir() },
 ): Record<string, unknown> {
   const prefs = argvToPrefs(startupArgv, GUI_PREF_KEYS);
   if (runtime !== undefined) {
@@ -94,6 +99,12 @@ export function guiPrefsToSave(
       delete prefs['oversize'];   // still the built-in default, and never set: leave it out
     }
   }
+  // A relative `-hostsfile` is saved ABSOLUTE, against the saving launch's working directory (15b,
+  // spec item 18): a later launch from Finder or the Start menu starts in another directory and
+  // would look for a different file. A value whose expansion (with `where`'s env and home) is
+  // absolute, such as `~/x` or `$HOME/x`, is kept as typed (`absoluteForSave`).
+  const hostsFile = prefs['hostsfile'];
+  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, where);
   return prefs;
 }
 
@@ -107,6 +118,19 @@ export function startupModel(argv: readonly string[]): string | undefined {
 }
 
 /**
+ * `-noother` from the startup argv, for the startup Connect dialog, which opens before any
+ * `GuiArgs` exists (spec 2026-12-02-host-list-design.md, item 14). Off when absent or the argv
+ * does not parse, as `startupModel`.
+ */
+export function startupNoOther(argv: readonly string[]): boolean {
+  try {
+    return parseHostless(argv).noOther === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The appearance the startup argv names, for the Connect dialog, which is shown before any session
  * exists; undefined if none or unparseable, as `startupModel`.
  */
@@ -116,4 +140,19 @@ export function startupAppearance(argv: readonly string[]): Appearance | undefin
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The `-hostsfile` the startup argv names (spec 2026-12-02 item 3), from a launch with a host or
+ * without one: `parseGuiArgs` gives no args for a hostless argv, so this goes through
+ * `parseHostless`, as `startupModel` does.
+ *
+ * UNLIKE `startupModel` IT DOES NOT SWALLOW A PARSE ERROR. main calls it only after `planStartup`
+ * answered 'session' or 'dialog', so the argv parses; were it ever to fail, `undefined` would read
+ * the DEFAULT file in place of the one the user named, with no word said. main's caller catches the
+ * throw and reports it through `fail` (a throw left to propagate out of `app.whenReady()` is an
+ * unhandled rejection that leaves the window open and the process hung).
+ */
+export function startupHostsfile(argv: readonly string[]): string | undefined {
+  return parseHostless(argv).hostsFile;
 }

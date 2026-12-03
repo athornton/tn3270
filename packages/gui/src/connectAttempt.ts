@@ -42,17 +42,45 @@ export interface DialogConnector {
   /**
    * One attempt with these args. RESOLVES with the answer for the dialog, connect failure or not;
    * it REJECTS only for our own bug -- args without a host, which `parseGuiArgs` never returns.
+   * `entryName`: the ibm_hosts entry the host came from, passed on to `describe` so the failure's
+   * remedy names the file (spec 2026-12-02-host-list-design.md, item 9).
    */
-  attempt(args: GuiArgs): Promise<AttemptResult>;
+  attempt(args: GuiArgs, entryName?: string): Promise<AttemptResult>;
 }
 
-/** What a failure is described against: the target and the TLS choice of THIS attempt. */
-export interface AttemptTarget { readonly host: string; readonly port: number; readonly tls: boolean }
+/**
+ * What a failure is described against: the target and the TLS choice of THIS attempt, and the
+ * ibm_hosts entry it came from, when it came from one.
+ */
+export interface AttemptTarget {
+  readonly host: string;
+  readonly port: number;
+  readonly tls: boolean;
+  readonly entryName?: string;
+}
+
+/**
+ * THE USER'S TLS DEFAULT after one attempt: what the running Connect dialog's box starts at and what
+ * a File-menu host entry's non-bare name falls back to (main.ts). An attempt from an ibm_hosts entry
+ * (`entryName` set) leaves it alone -- the entry's `L:` or its absence decided that attempt's TLS,
+ * not the user -- and any other attempt (the box, a non-entry recent) sets it to its own choice.
+ *
+ * DISTINCT FROM `tls.current` on purpose (review finding tls-1): that one follows EVERY attempt,
+ * an entry's included, because the socket factory and `reconnect()` need the last attempt's real
+ * TLS. Read for the box instead, it turned one plaintext entry into a plaintext default for every
+ * host typed after it.
+ */
+export function userTlsAfter(previous: boolean, args: GuiArgs, entryName: string | undefined): boolean {
+  if (entryName !== undefined) return previous;
+  return (args.tls ?? DEFAULT_TLS).kind !== 'plaintext';
+}
 
 export function makeConnector(
   session: AttemptSession,
   tls: { current: TlsOptions },
   describe: (err: unknown, target: AttemptTarget) => string,
+  /** The user's TLS default (`userTlsAfter`), moved at the start of each attempt that runs. */
+  userTls?: { current: boolean },
 ): DialogConnector {
   // Terminal-type mode has no geometry setting, and setGeometry would throw: the model is fixed.
   const modelLocked = session.geometrySetting === undefined;
@@ -64,7 +92,7 @@ export function makeConnector(
   let targetRecorded = false;
   session.on('connecting', () => { targetRecorded = true; });
   return {
-    async attempt(args) {
+    async attempt(args, entryName) {
       if (inFlight) return { ok: false, error: 'already connecting', modelLocked };
       // `parseGuiArgs` guarantees a host: it throws `MissingHostError` otherwise (args.ts, the
       // host check just before the host spec is resolved). This is that contract's enforcement
@@ -76,6 +104,9 @@ export function makeConnector(
       if (args.host === undefined) throw new Error('attempt: args without a host');
       const host = args.host;
       inFlight = true;
+      // At the START, whatever the outcome: the user pressed Connect with this box, and a failure
+      // leaves the dialog showing it -- the next one opened should agree.
+      if (userTls !== undefined) userTls.current = userTlsAfter(userTls.current, args, entryName);
       const port = args.port ?? 23;
       // This attempt's own choice, read once -- used below both to describe a failure (so the
       // wording is right even if the write below never happens) and, if we get that far, to
@@ -118,7 +149,9 @@ export function makeConnector(
         if (!targetRecorded) tls.current = previousTls;
         return {
           ok: false,
-          error: describe(err, { host, port, tls: chosenTls.kind !== 'plaintext' }),
+          error: describe(err, {
+            host, port, tls: chosenTls.kind !== 'plaintext', ...(entryName !== undefined ? { entryName } : {}),
+          }),
           modelLocked,
         };
       } finally {

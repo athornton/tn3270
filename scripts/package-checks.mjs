@@ -6,7 +6,12 @@
  *      the synthetic-ispf golden (see "THE GOLDEN, ON EVERY OS" below);
  *   2. `dialogConnects`: launched with NO host -- the double-click route -- it opens the Connect
  *      dialog, and the dialog's submit reaches a throwaway telnet server in plaintext
- *      (`IAC WILL TERMINAL-TYPE` comes back to the server's `IAC DO TERMINAL-TYPE`).
+ *      (`IAC WILL TERMINAL-TYPE` comes back to the server's `IAC DO TERMINAL-TYPE`). It stages
+ *      `ibm_hosts` in the stage's userData first, and a probe route must also say it read it
+ *      (see "THE HOST LIST" at `HOSTS_FILE`).
+ *
+ * `hostsOutsideSandbox` is a third check that is NOT in CHECKS. Only store-probe's mac route runs
+ * it (store-probe.mjs MAC_CHECKS), because only the App Sandbox refuses a path.
  *
  * Each check is `fn(route, work)` and resolves `{ note, probe }` (`note` is '' or text for the ok
  * line; `probe` below), or throws `CheckFailed`. `work` is the route's scratch directory; each
@@ -56,7 +61,7 @@
  * kills other people's sessions on a shared box.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -204,12 +209,23 @@ export async function drawsGolden(r, work) {
   return { note, probe: d.probe ? probeSeen(res.stdout) : null };
 }
 
-/** Check 2: no host, so the Connect dialog; its submit must reach a plaintext telnet server. */
+/**
+ * Check 2: no host, so the Connect dialog. Its submit must reach a plaintext telnet server.
+ *
+ * The stage's userData gets `ibm_hosts` first (stageHostsFile). A PROBE route must also print
+ * `hosts: 2 entries from <that path> (0 problems)`, which shows the packaged app reads its default
+ * hosts file (host-list spec item 3); that line is then the ok line's note. Other routes do not
+ * require it: package-smoke's AppImage runtime holds the app's stdout (see below), so a missing
+ * line there would prove nothing.
+ */
 export async function dialogConnects(r, work) {
   const d = routeDefaults(r);
-  const srv = await startServer();
+  // Stage BEFORE the server starts. A staging throw (an EPERM writing into the container, say)
+  // must not leave a listener holding the process open, because store-probe only sets exitCode.
   const dir = mkdtempSync(join(work, 'connect-'));
   const { userData } = d.stage(dir);
+  const hostsWant = hostsReadLine(stageHostsFile(userData));
+  const srv = await startServer();
   const p = await start(r, switches(userData), {
     TN3270_GUI_CONNECT: JSON.stringify({ host: `127.0.0.1:${srv.port}`, model: '3278-2-E', tls: false }),
     // Linux: a fresh config directory as well, for anything that reads XDG rather than userData.
@@ -234,6 +250,7 @@ export async function dialogConnects(r, work) {
       ['a connect: line (dialog shown or submitted)',
         p.stdout.includes('connect: dialog shown') || p.stdout.includes('connect: submitted')],
       ['IAC WILL TERMINAL-TYPE within 10 s of the submit', srv.willTtype()],
+      ...(d.probe ? [[`"${hostsWant}" on stdout (the default hosts file, in the stage's userData)`, hostsSeen(p.stdout) === hostsWant]] : []),
     ];
   } finally {
     survivors = await stop(r, p);
@@ -244,9 +261,103 @@ export async function dialogConnects(r, work) {
   if (missing.length > 0) {
     const { code, signal } = await p.closed;
     fail(`missing: ${missing.join('; ')}; server saw ${srv.seen.connections} connection(s), bytes ${srv.seen.bytes.toString('hex').slice(0, 40) || '(none)'}; `
-      + said({ code, signal, stdout: p.stdout.split('\n').filter((l) => l.startsWith('connect')).join('\n'), stderr: p.stderr, timedOut: !p.exited && !p.stdout.includes('connect: submitted') }));
+      + said({ code, signal, stdout: p.stdout.split('\n').filter((l) => l.startsWith('connect') || l.startsWith('hosts: ')).join('\n'), stderr: p.stderr, timedOut: !p.exited && !p.stdout.includes('connect: submitted') }));
   }
-  return { note: '', probe: d.probe ? probeSeen(p.stdout) : null };
+  return { note: d.probe ? hostsWant : '', probe: d.probe ? probeSeen(p.stdout) : null };
+}
+
+/*
+ * THE HOST LIST, ON THE PACKAGED ROUTES (host-list spec 2026-12-02, Testing "Store probe").
+ *   - `dialogConnects` stages HOSTS_TEXT as `ibm_hosts` in the stage's userData. That is the GUI's
+ *     default hosts file (item 3), and on macOS it is inside the container. On a probe route the
+ *     check requires the seam line (item 17) to say the file was read.
+ *   - `hostsOutsideSandbox` (store-probe's mac route only) names a copy OUTSIDE the container with
+ *     -hostsfile, and requires the sandbox refusal (item 5).
+ * Two entries and no problems, so N is never 1 and M is always 0.
+ * packages/frontend/test/storeProbeHosts.test.ts pins every expected line and path here against
+ * the app's own hostsFilePath / hostsSeamLine / hostsMessage.
+ */
+export const HOSTS_FILE = 'ibm_hosts';
+export const HOSTS_TEXT = [
+  "# tn3270 package check: the default hosts file, staged in the launch's userData",
+  'probe primary 127.0.0.1:1',
+  'probe-tls alias L:probe.invalid:992',
+  '',
+].join('\n');
+export const HOSTS_ENTRIES = 2;
+/** Item 17's line for a file read with HOSTS_TEXT's entries. */
+export const hostsReadLine = (path) => `hosts: ${HOSTS_ENTRIES} entries from ${path} (0 problems)`;
+/** Item 17's line when item 5's error applies. */
+export const hostsErrorLine = (path) => `hosts: error (${path})`;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The dialog driver's notice line for item 5's error with the MAS suffix (items 5 and 16). */
+export const outsideNoticeRe = (path) =>
+  new RegExp(`^connect: dialog notice cannot read hosts file ${escapeRe(path)}: .+ \\(outside the app's sandbox\\)\\r?$`, 'm');
+
+/** Writes HOSTS_TEXT to `<userData>/ibm_hosts`, creating userData, and returns that path. */
+export function stageHostsFile(userData) {
+  mkdirSync(userData, { recursive: true });
+  const path = join(userData, HOSTS_FILE);
+  writeFileSync(path, HOSTS_TEXT);
+  return path;
+}
+
+/** The last line-start `hosts: ` line on `stdout`, or null (main prints exactly one per launch). */
+export function hostsSeen(stdout) {
+  const lines = stdout.split(/\r?\n/).filter((l) => l.startsWith('hosts: '));
+  return lines.length > 0 ? lines[lines.length - 1] : null;
+}
+
+/**
+ * Check 3, run only on the macOS App Sandbox route (store-probe.mjs MAC_CHECKS). It launches with
+ * `-hostsfile` naming a file OUTSIDE the container and with no host, so the Connect dialog opens.
+ *
+ * The sandbox denies the read. The app must say so with the sandbox remedy, and carry on:
+ *   - `hosts: error (<path>)` on stdout;
+ *   - the dialog's notice `cannot read hosts file <path>: <reason> (outside the app's sandbox)`
+ *     (a launch with no host puts the file's message on the dialog's error line, item 16);
+ *   - the dialog's submit still reaching a plaintext server.
+ *
+ * The file exists, and this unconfined script can read it. So `hosts: 2 entries from ...` would
+ * mean a sandbox that did not confine: a FAIL. `work` must lie outside the container, and
+ * store-probe's scratch does (RUNNER_TEMP or the OS temp dir). Everything is staged before the
+ * server starts, as in dialogConnects.
+ */
+export async function hostsOutsideSandbox(r, work) {
+  const d = routeDefaults(r);
+  const dir = mkdtempSync(join(work, 'hosts-outside-'));
+  const outside = join(dir, HOSTS_FILE);
+  writeFileSync(outside, HOSTS_TEXT);
+  const { userData } = d.stage(dir);
+  const want = hostsErrorLine(outside);
+  const srv = await startServer();
+  // The user's arguments first (see drawsGolden's comment), then the switches.
+  const p = await start(r, ['-hostsfile', outside, ...switches(userData)], {
+    TN3270_GUI_CONNECT: JSON.stringify({ host: `127.0.0.1:${srv.port}`, model: '3278-2-E', tls: false }),
+  }, dir);
+  p.child.stdin.end();
+  let survivors = [];
+  let checks;
+  try {
+    await until(() => p.stdout.includes('connect: submitted') || srv.willTtype() || p.exited, LAUNCH_MS);
+    await until(() => srv.willTtype(), 10_000);
+    checks = [
+      [`"${want}" on stdout`, hostsSeen(p.stdout) === want],
+      [`a "connect: dialog notice cannot read hosts file ${outside}: ... (outside the app's sandbox)" line`, outsideNoticeRe(outside).test(p.stdout)],
+      ['IAC WILL TERMINAL-TYPE within 10 s of the submit (the app went on without the file)', srv.willTtype()],
+    ];
+  } finally {
+    survivors = await stop(r, p);
+    await srv.close();
+  }
+  if (survivors.length > 0) checks.push([`no survivors (left: ${survivors.join(' ')})`, false]);
+  const missing = checks.filter(([, ok]) => !ok).map(([what]) => what);
+  if (missing.length > 0) {
+    const { code, signal } = await p.closed;
+    fail(`missing: ${missing.join('; ')}; server saw ${srv.seen.connections} connection(s); `
+      + said({ code, signal, stdout: p.stdout.split('\n').filter((l) => l.startsWith('connect') || l.startsWith('hosts: ')).join('\n'), stderr: p.stderr, timedOut: !p.exited && !p.stdout.includes('connect: submitted') }));
+  }
+  return { note: want, probe: d.probe ? probeSeen(p.stdout) : null };
 }
 
 export const CHECKS = Object.freeze([

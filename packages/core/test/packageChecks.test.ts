@@ -2,11 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CHECKS, GOLDEN, NO_SEAMS, TRACE, defaultStage, dialogConnects, drawsGolden, exitedWithin, probeSeen, routeDefaults, start, switches,
-  type Route,
+  CHECKS, GOLDEN, HOSTS_ENTRIES, HOSTS_FILE, HOSTS_TEXT, NO_SEAMS, TRACE, defaultStage, dialogConnects, drawsGolden, exitedWithin,
+  hostsErrorLine, hostsOutsideSandbox, hostsReadLine, hostsSeen, outsideNoticeRe, probeSeen, routeDefaults, stageHostsFile, start,
+  switches, type Route,
 } from '../../../scripts/package-checks.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -53,6 +54,28 @@ describe('package-checks route defaults (package-smoke\'s behaviour)', () => {
       'with no host, opens the Connect dialog and connects',
     ]);
   });
+  it('hostsSeen takes the LAST line-start hosts: line, or null', () => {
+    expect(hostsSeen('a\nhosts: none (/x/ibm_hosts)\r\nb\nhosts: error (/y)\n')).toBe('hosts: error (/y)');
+    expect(hostsSeen('noise hosts: error (/y)\n')).toBeNull();
+    expect(hostsSeen('')).toBeNull();
+  });
+  it('the expected lines: N entries and 0 problems, error (PATH), and the sandbox notice', () => {
+    expect(HOSTS_ENTRIES).toBe(2);
+    expect(hostsReadLine('/u d/ibm_hosts')).toBe('hosts: 2 entries from /u d/ibm_hosts (0 problems)');
+    expect(hostsErrorLine('/o/ibm_hosts')).toBe('hosts: error (/o/ibm_hosts)');
+    const re = outsideNoticeRe('/o.x/ibm_hosts');
+    expect("x\nconnect: dialog notice cannot read hosts file /o.x/ibm_hosts: EPERM: operation not permitted (outside the app's sandbox)\r\n")
+      .toMatch(re);
+    expect("connect: dialog notice cannot read hosts file /o.x/ibm_hosts: EPERM: operation not permitted\n").not.toMatch(re);
+    expect("connect: dialog notice cannot read hosts file /oAx/ibm_hosts: EPERM (outside the app's sandbox)\n").not.toMatch(re); // `.` is literal
+  });
+  it('stageHostsFile writes HOSTS_TEXT to <userData>/ibm_hosts, creating userData, and returns the path', () => {
+    const ud = join(mkdtempSync(join(tmpdir(), 'pkgchecks-hosts-')), 'not yet', 'user-data');
+    try {
+      expect(stageHostsFile(ud)).toBe(join(ud, HOSTS_FILE));
+      expect(readFileSync(join(ud, HOSTS_FILE), 'utf8')).toBe(HOSTS_TEXT);
+    } finally { rmSync(join(ud, '..', '..'), { recursive: true, force: true }); }
+  });
 });
 
 /**
@@ -62,6 +85,7 @@ describe('package-checks route defaults (package-smoke\'s behaviour)', () => {
  */
 const FAKE = `
 import { appendFileSync, writeFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import net from 'node:net';
 const e = process.env;
 appendFileSync(e.FAKE_OUT, JSON.stringify({ argv: process.argv.slice(2), REPLAY: e.TN3270_GUI_REPLAY, SHOT: e.TN3270_GUI_SHOT,
@@ -72,8 +96,28 @@ if (e.TN3270_GUI_REPLAY) {
   writeFileSync(e.TN3270_GUI_SHOT + '.sha256', e.FAKE_HASH + '\\n');
   process.stdout.write('shot: ' + e.TN3270_GUI_SHOT + ' 720x350\\n');
 } else {
+  // The host list's part (host-list spec items 5, 16, 17): the seam line, then, at a launch with no
+  // host, the file's message as the dialog driver reports it. FAKE_HOSTS picks the outcome:
+  //   read    the default with no -hostsfile;
+  //   none    the file is not there;
+  //   denied  the default with -hostsfile: the sandbox's EPERM, with the suffix;
+  //   error   a refusal without the suffix.
+  const ud = process.argv.find((a) => a.startsWith('--user-data-dir=')).slice('--user-data-dir='.length);
+  const hf = process.argv.indexOf('-hostsfile');
+  const file = hf >= 0 ? process.argv[hf + 1] : join(ud, 'ibm_hosts');
+  const mode = e.FAKE_HOSTS || (hf >= 0 ? 'denied' : 'read');
+  if (mode === 'read') {
+    const n = readFileSync(file, 'utf8').split('\\n').filter((l) => l.trim() !== '' && !l.trim().startsWith('#')).length;
+    process.stdout.write('hosts: ' + n + ' entries from ' + file + ' (0 problems)\\n');
+  } else if (mode === 'none') {
+    process.stdout.write('hosts: none (' + file + ')\\n');
+  } else {
+    process.stdout.write('hosts: error (' + file + ')\\n');
+  }
   const [host, port] = JSON.parse(e.TN3270_GUI_CONNECT).host.split(':');
   process.stdout.write('connect: dialog shown\\n');
+  if (mode === 'denied') process.stdout.write("connect: dialog notice cannot read hosts file " + file + ": EPERM: operation not permitted, open '" + file + "' (outside the app's sandbox)\\n");
+  if (mode === 'error') process.stdout.write('connect: dialog notice cannot read hosts file ' + file + ': EACCES: permission denied\\n');
   const s = net.connect(Number(port), host, () => process.stdout.write('connect: submitted\\n'));
   s.on('data', () => s.write(Buffer.from([255, 251, 24])));
   s.on('error', () => {});
@@ -104,8 +148,9 @@ describe('package-checks drive the route\'s stage and probe', () => {
   });
   const lastSeen = () => {
     const lines = readFileSync(out, 'utf8').trim().split('\n');
-    return JSON.parse(lines[lines.length - 1] ?? '{}') as { argv: string[]; REPLAY?: string; SHOT?: string; PROBE?: string };
+    return JSON.parse(lines[lines.length - 1] ?? '{}') as { argv: string[]; REPLAY?: string; SHOT?: string; PROBE?: string; CONNECT?: string };
   };
+  const userDataOf = (argv: string[]) => argv.find((a) => a.startsWith('--user-data-dir='))!.slice('--user-data-dir='.length);
 
   it('default route: the repository trace, a shot in work/shot-*, no probe', async () => {
     const work = mkdtempSync(join(tmp, 'w-'));
@@ -136,15 +181,59 @@ describe('package-checks drive the route\'s stage and probe', () => {
     expect(s).toMatchObject({ REPLAY: join(box, 'probe-1', 'in.trace'), SHOT: join(box, 'probe-1', 'cap.png'), PROBE: '1' });
     expect(s.argv).toContain(`--user-data-dir=${join(box, 'probe-1', 'ud')}`);
 
+    // A probe route: ibm_hosts staged in the stage's userData, and the app's read line required
+    // and carried on the ok line (host-list spec, Testing "Store probe").
     expect(await dialogConnects(route({ stage, probe: true }), work))
-      .toEqual({ note: '', probe: 'probe: sandbox=fake.id windowsStore=false' });
+      .toEqual({ note: hostsReadLine(join(box, 'probe-2', 'ud', HOSTS_FILE)), probe: 'probe: sandbox=fake.id windowsStore=false' });
     expect(lastSeen().argv).toContain(`--user-data-dir=${join(box, 'probe-2', 'ud')}`);
+    expect(readFileSync(join(box, 'probe-2', 'ud', HOSTS_FILE), 'utf8')).toBe(HOSTS_TEXT);
   }, 60_000);
 
   it('a staged trace the app cannot read fails the check (no pre-check hides it)', async () => {
     const work = mkdtempSync(join(tmp, 'w-'));
     const stage = (d: string) => ({ ...defaultStage(d), trace: join(tmp, 'nowhere.trace') });
     await expect(drawsGolden(route({ stage }), work)).rejects.toThrow(/expected exit 0/);
+  }, 30_000);
+  it('dialogConnects stages ibm_hosts on every route, but only a probe route requires it read', async () => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    const none = { ...route().env, FAKE_HOSTS: 'none' };
+    // package-smoke's route: staged, NOT required (the AppImage runtime holds the app's stdout).
+    expect(await dialogConnects(route({ env: none }), work)).toEqual({ note: '', probe: null });
+    expect(readFileSync(join(userDataOf(lastSeen().argv), HOSTS_FILE), 'utf8')).toBe(HOSTS_TEXT);
+    // A probe route whose app did not read it: FAIL, naming the line it wanted.
+    await expect(dialogConnects(route({ probe: true, env: none }), work))
+      .rejects.toThrow(/missing: "hosts: 2 entries from .*ibm_hosts \(0 problems\)" on stdout/);
+  }, 60_000);
+
+  it('hostsOutsideSandbox: -hostsfile names a copy in work, the stage gives userData, and the refusal passes', async () => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    const box = join(tmp, 'container-hosts', 'Data');
+    const stage = () => {
+      mkdirSync(join(box, 'p'), { recursive: true });
+      return { trace: TRACE, shot: join(box, 'p', 's.png'), userData: join(box, 'p', 'ud') };
+    };
+    const res = await hostsOutsideSandbox(route({ stage, probe: true }), work);
+    const s = lastSeen();
+    // The user's arguments first, as drawsGolden's comment requires.
+    expect(s.argv[0]).toBe('-hostsfile');
+    const outside = s.argv[1]!;
+    expect(outside.startsWith(join(work, 'hosts-outside-'))).toBe(true);
+    expect(outside.endsWith(`${sep}${HOSTS_FILE}`)).toBe(true);
+    expect(outside.startsWith(box)).toBe(false);
+    expect(readFileSync(outside, 'utf8')).toBe(HOSTS_TEXT);
+    expect(s.argv).toContain(`--user-data-dir=${join(box, 'p', 'ud')}`);
+    expect(JSON.parse(s.CONNECT!)).toMatchObject({ tls: false });
+    expect(res).toEqual({ note: hostsErrorLine(outside), probe: 'probe: sandbox=fake.id windowsStore=false' });
+  }, 30_000);
+
+  it.each([
+    // The sandbox did not confine: the app READ the file outside the container.
+    ['read', /missing: "hosts: error \(.*ibm_hosts\)" on stdout/],
+    // Refused, but without the sandbox remedy.
+    ['error', /missing: a "connect: dialog notice cannot read hosts file .+\(outside the app's sandbox\)" line/],
+  ])('hostsOutsideSandbox FAILs when the app reports %s', async (mode, why) => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    await expect(hostsOutsideSandbox(route({ probe: true, env: { ...route().env, FAKE_HOSTS: mode } }), work)).rejects.toThrow(why);
   }, 30_000);
 });
 

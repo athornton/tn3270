@@ -167,6 +167,68 @@ describe("describeTlsError 'prompt'", () => {
 });
 
 /**
+ * AN ENTRY IN `ibm_hosts` DECIDES ITS OWN TLS (spec 2026-12-02-host-list-design.md items 2, 8, 9):
+ * `L:` means TLS, none means plaintext, and neither the dialog's box, the prompt's answer nor
+ * `-insecure` overrides it. So for a target that came from an entry, "Untick TLS", "Answer n" and
+ * "use -insecure" are all advice that cannot work; the one fix is the file. Remedy first, as the
+ * other rewordings, because a message may be read only as far as its first line.
+ */
+describe("describeTlsError 'hostsfile'", () => {
+  const plaintextCodes = [
+    'HANDSHAKE_TIMEOUT', 'ERR_SSL_WRONG_VERSION_NUMBER', 'ERR_SSL_PACKET_LENGTH_TOO_LONG',
+  ] as const;
+
+  it.each(plaintextCodes)('%s leads with the entry to fix in ibm_hosts, and no other remedy', (code) => {
+    const m = describeTlsError(code, 'tso.example.com', 992, 'hostsfile', 'tso');
+    expect(m.startsWith('Remove L: from tso in ibm_hosts: tso.example.com:992 ')).toBe(true);
+    expect(m).not.toContain('-insecure');
+    expect(m).not.toContain('Untick');
+    expect(m).not.toContain('Answer n');
+  });
+
+  it('keeps the two causes distinct, word for word', () => {
+    expect(describeTlsError('HANDSHAKE_TIMEOUT', 'tso.example.com', 992, 'hostsfile', 'tso')).toBe(
+      'Remove L: from tso in ibm_hosts: tso.example.com:992 accepted the connection but never '
+      + 'completed a TLS handshake, so it probably does not speak TLS — a Hercules or other '
+      + 'vintage system.');
+    expect(describeTlsError('ERR_SSL_WRONG_VERSION_NUMBER', 'tso.example.com', 992, 'hostsfile', 'tso')).toBe(
+      'Remove L: from tso in ibm_hosts: tso.example.com:992 answered with something that is not '
+      + 'TLS, so it is almost certainly a plaintext host.');
+  });
+
+  it('names the entry as spelled in ibm_hosts, not the host it resolved to', () => {
+    // The entry `MVS primary L:tk5.example.com:3270`, reached by typing `mvs` (lookup is
+    // case-insensitive): the caller passes HostEntry.name, so the user is sent to the line they wrote.
+    const m = describeTlsError('HANDSHAKE_TIMEOUT', 'tk5.example.com', 3270, 'hostsfile', 'MVS');
+    expect(m.startsWith('Remove L: from MVS in ibm_hosts: tk5.example.com:3270 ')).toBe(true);
+  });
+
+  it('with no entry name still points at the file rather than at a remedy that cannot work', () => {
+    expect(describeTlsError('HANDSHAKE_TIMEOUT', 'h', 992, 'hostsfile'))
+      .toMatch(/^Remove L: from the entry in ibm_hosts: h:992 /);
+  });
+
+  it('leaves the certificate cases and an unknown code exactly as the flag wording', () => {
+    for (const code of [
+      'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED', 'ECONNRESET', undefined,
+    ]) {
+      expect(describeTlsError(code, 'h', 992, 'hostsfile', 'tso'), String(code))
+        .toBe(describeTlsError(code, 'h', 992, 'flag'));
+    }
+  });
+
+  it('an entry name given with any other remedy changes nothing', () => {
+    for (const remedy of ['flag', 'dialog', 'prompt'] as const) {
+      for (const code of plaintextCodes) {
+        expect(describeTlsError(code, 'h', 992, remedy, 'tso'), `${remedy} ${code}`)
+          .toBe(describeTlsError(code, 'h', 992, remedy));
+      }
+    }
+  });
+});
+
+/**
  * A PLAINTEXT CONNECT THAT FAILS IS NOT A TLS FAILURE. Before this existed, the GUI sent every coded
  * error through `describeTlsError`, so with TLS off a host that was simply down read "TLS connection
  * to 127.0.0.1:1 failed (ECONNREFUSED)" -- pointing a double-clicker at a setting that was not on.
@@ -256,7 +318,7 @@ describe('a socket-level failure with TLS on is worded as a connect failure', ()
 
   it('for every remedy, the words are describeConnectError s, never TLS', () => {
     for (const code of SOCKET) {
-      for (const remedy of ['flag', 'dialog', 'prompt'] as const) {
+      for (const remedy of ['flag', 'dialog', 'prompt', 'hostsfile'] as const) {
         const m = describeTlsError(code, 'typo', 23, remedy);
         expect(m, `${code} ${remedy}`).toBe(describeConnectError(code, 'typo', 23));
         expect(m, `${code} ${remedy}`).not.toContain('TLS');

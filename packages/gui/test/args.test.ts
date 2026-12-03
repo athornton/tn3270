@@ -450,6 +450,8 @@ describe('a flag beats the preferences file, for every stored key', () => {
     ['ddm', false, ['-ddm', 'on'], (a) => a.ddm, false, true],
     ['cafile', '/file.pem', ['-cafile', '/flag.pem'], (a) => (a.tls as { caFile?: string } | undefined)?.caFile, '/file.pem', '/flag.pem'],
     ['efont', '3270gt16', ['-efont', '3270'], (a) => a.efont, '3270gt16', '3270'],
+    ['hostsfile', '/file_hosts', ['-hostsfile', '/flag_hosts'], (a) => a.hostsFile, '/file_hosts', '/flag_hosts'],
+    ['noother', true, ['-noother', 'off'], (a) => a.noOther, true, false],
   ];
   for (const [key, fileValue, flag, read, fromFile, fromFlag] of rows) {
     it(key, () => {
@@ -555,5 +557,52 @@ describe('-efont (B3)', () => {
   });
   it('the usage names it', () => {
     expect(USAGE).toContain('[-efont NAME]');
+  });
+});
+
+describe('-hostsfile and -noother (15b, spec items 3 and 14)', () => {
+  it('-hostsfile takes a path, kept AS TYPED (expansion is the loader\'s); absent is no key', () => {
+    expect(parseGuiArgs(['-hostsfile', '~/my hosts', 'vm']).hostsFile).toBe('~/my hosts');
+    expect(parseGuiArgs(['-hostsfile', '$HOME/x', 'vm']).hostsFile).toBe('$HOME/x');
+    expect('hostsFile' in parseGuiArgs(['vm'])).toBe(false);
+  });
+  it('the last -hostsfile wins, as every flag does', () => {
+    expect(parseGuiArgs(['-hostsfile', '/a', '-hostsfile', '/b', 'vm']).hostsFile).toBe('/b');
+  });
+  it('-hostsfile with no value, or an empty one, is its own usage error, before the missing host', () => {
+    for (const argv of [['-hostsfile'], ['-hostsfile', '']]) {
+      let caught: unknown;
+      try { parseGuiArgs(argv); } catch (e) { caught = e; }
+      expect(caught).toBeInstanceOf(UsageError);
+      expect(caught).not.toBeInstanceOf(MissingHostError);
+      expect((caught as Error).message).toBe('-hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts');
+    }
+  });
+  it('-noother takes on or off; absent is no key (the default, off)', () => {
+    expect(parseGuiArgs(['-noother', 'on', 'vm']).noOther).toBe(true);
+    expect(parseGuiArgs(['-noother', 'off', 'vm']).noOther).toBe(false);
+    expect('noOther' in parseGuiArgs(['vm'])).toBe(false);
+  });
+  it('-noother refuses any other value, and a missing one, before the missing host', () => {
+    expect(() => parseGuiArgs(['-noother', 'yes', 'vm']))
+      .toThrow(new UsageError('-noother takes on or off, not "yes"'));
+    let caught: unknown;
+    try { parseGuiArgs(['-noother']); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(UsageError);
+    expect(caught).not.toBeInstanceOf(MissingHostError);
+    expect((caught as Error).message).toBe('-noother needs a value, on or off');
+  });
+  it('neither is a host: a hostless argv with both still ends in MissingHostError (the dialog launch)', () => {
+    expect(() => parseGuiArgs(['-hostsfile', '/h/ibm_hosts', '-noother', 'on'])).toThrow(MissingHostError);
+  });
+  it('both from the file', () => {
+    const file = prefsToArgv({ hostsfile: '/h/ibm_hosts', noother: true }, GUI_PREF_KEYS).argv;
+    expect(file).toEqual(['-hostsfile', '/h/ibm_hosts', '-noother', 'on']);
+    const a = parseGuiArgs([...file, 'vm']);
+    expect([a.hostsFile, a.noOther]).toEqual(['/h/ibm_hosts', true]);
+  });
+  it('the usage names both', () => {
+    expect(USAGE).toContain('[-hostsfile PATH]');
+    expect(USAGE).toContain('[-noother on|off]');
   });
 });
