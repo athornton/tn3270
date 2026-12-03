@@ -19,7 +19,7 @@
 7. **The dialog suggests the primaries' names** as well as the recents.
 
 The spec was reviewed adversarially against both source trees on 2026-12-02 (30 findings
-confirmed, all folded in below).
+confirmed, all folded in below). **Amended 2026-12-03**, after the build, where the build departs from the text: items 1 (1.2 and 1.5), 6, 11 and 19, and *Design* (`hostsFile.ts` and *Resolution*).
 
 ## What x3270 does (4.5ga6, `~/src/suite3270-4.5`, read as text)
 
@@ -74,10 +74,16 @@ confirmed, all folded in below).
 1. **Rules as x3270's above**, with these declared differences:
    1. a trailing `\r` is stripped from every line, so a CRLF file's login strings carry no `\r`;
    2. bad lines — fewer than three items, or an empty `>` component — are reported, as one
-      summary per launch: `ibm_hosts: N lines skipped (line L: <reason>)`, naming the first;
+      summary per launch: `ibm_hosts: N lines skipped (line L: <reason>)`, naming the first,
+      then item 11's repeated names, which are listed and not skipped, in a clause of their own,
+      `; N lines unreachable (line L: duplicate name tso, line K wins)`, also naming the first. A
+      count of 1 is singular (`1 line skipped`), and a clause with nothing to count is left out;
    3. no line-length limit;
    4. a default file that exists but cannot be read (anything but "does not exist") is reported as
-      item 5's error, where x3270 is silent.
+      item 5's error, where x3270 is silent;
+   5. one U+FEFF (a UTF-8 byte-order mark) at the very start of the text is dropped, so the first
+      entry's name can be typed as written. x3270 keeps it in that name, because `isspace` does not
+      skip it.
 2. **An entry is** `{ name, parents, type, hostSpec, login, line }`: `name` the last `>`
    component, `parents` the earlier ones, `type` `primary` or `alias`, `hostSpec` the host field
    with the `/` rewritten, `login` the rest of the line or absent, `line` its 1-based line number.
@@ -101,8 +107,8 @@ confirmed, all folded in below).
 
 ### Resolving a typed name (both front ends)
 
-6. **A bare name** — after leading and trailing blanks are trimmed, it contains no `:` (so no
-   prefix and no port), `@`, `=`, `[` or `\` — is looked up case-insensitively among primaries and
+6. **A bare name** — after leading and trailing white space is trimmed (JS `.trim()`, so TABs and a leading U+FEFF go too, where x3270's `host_connect` trims blanks only), it contains no `:` (so no
+   prefix and no port), `@`, `=`, `[` or `\` — is looked up case-insensitively (ASCII letters only, as `strcasecmp` on UTF-8 bytes: `nameKey`) among primaries and
    aliases, first match in file order. On a match the entry's `hostSpec` replaces it and TLS is the
    entry's (`L:` or not). The entry's `hostSpec` is **not** looked up again, even when it is itself
    a bare name (`tso primary mvs` reaches the host `mvs`, never an entry `mvs`). Anything else, and
@@ -140,7 +146,7 @@ confirmed, all folded in below).
     (x3270's rule, `menubar.c:1413-1416`). So repeated base names (`vm>tso` and `mvs>tso`, or an
     alias `tso` above a primary `tso`) all reach the first match, and the recent it records means
     the same host. The bad-lines summary reports each repeated name as a problem
-    (`line L: duplicate name tso, line K wins`), without skipping the line. Recent stays a submenu
+    (`line L: duplicate name tso, line K wins`), without skipping the line (item 1.2's `unreachable` clause counts it, never as skipped). Recent stays a submenu
     when there are no primaries (x3270 lists recents flat then: declared difference). An entry and
     a recent with the same name both appear, as in x3270.
 12. **Recents** record what was typed or picked — the entry's name (`tso`), not its target — on
@@ -193,7 +199,7 @@ confirmed, all folded in below).
 19. `-hostsfile PATH` (stored by `-save`, made absolute as item 18) and items 6-9 (the TUI keeps no
     recents). When the prompt's typed host resolves, it skips its `TLS [Y/n]:` question and uses
     the entry's TLS. File problems, a read error and the login notice go to stderr before the
-    screen starts (in `connectFirst`, where the geometry notice goes); every later connect is a
+    screen starts (the file's problems and a read error in `run()`, right after the file is read, so a launch with no host shows them above its `Host:` prompt; the login notice in `connectFirst`, where the geometry notice goes, once the connect succeeds); every later connect is a
     reconnect to the same host, so the notice never repeats. No menu and no `-noother` (c3270 has
     neither).
 
@@ -214,6 +220,8 @@ system x3270 path; the CLI and the web gateway.
 - `entryTls(entry) → boolean` — whether `hostSpec`'s prefixes include `L:` (via `parseHostSpec`'s
   prefix split; a hostSpec that does not parse counts as no `L:`, and fails later at connect).
 - `summarizeProblems(problems) → string | undefined` — item 1.2's line.
+- `nameKey(name) → string` — the ASCII-only case fold that the duplicate check, `lookupHost` and
+  `connectBoot.ts`'s copy of the match all use, so they cannot disagree (`É` does not match `é`).
 - No Node imports, so the browser import map is unaffected.
 
 ### `packages/frontend/src/hostsFileIo.ts` (new)
@@ -239,16 +247,28 @@ before building the argv it parses:
   yields `hostsfile` and the raw `hostSpec` without touching the network. Load the file. If the
   positional host matches, re-parse `entryArgv(argv, entry, args.hostIndex)` — the refusal of `L:`
   under `-insecure` then comes from the existing check. A usage error in the first parse is
-  reported before any hosts-file read. The GUI passes the result to `planStartup` as a resolved
-  argv.
-- **Dialog, Recent, menu (GUI):** `submitConnect`'s callers and `connectRecent` resolve the form's
-  host; on a match they parse `entryArgv(dialogToArgv({...form, tls: entryTls(entry)},
-  commandLine), entry)`, otherwise `dialogToArgv(form, commandLine)` as today. A menu pick is a
-  Recent-shaped form with the entry's base name as its host.
+  reported before any hosts-file read. The GUI resolves after `planStartup` instead
+  (`resolveStartup`, `packages/gui/src/startupHosts.ts`): a session plan whose host matches is
+  re-parsed from `entryArgv(argv, entry, hostIndex)`, but keeps the typed `hostSpec` (what Recent
+  records, item 12) and the original `hostIndex` (what a mid-run Connect removes from the
+  startup argv). The re-parse's own index would be wrong: `entryArgv` drops `-cafile VALUE`, and
+  a saved `cafile` comes before the typed host.
+- **Dialog, Recent, menu (GUI):** `submitConnect(form, commandLine, entries)` resolves the form's
+  host through `resolveFormArgv` (`hostsFile.ts`): on a match it parses
+  `entryArgv(dialogToArgv({...form, tls: entryTls(entry)}, commandLine), entry)`, otherwise
+  `dialogToArgv(form, commandLine)` as today, and its result carries the `recent` to record and
+  the matched `entry`. File → Recent and a menu pick share main's `connectHost(host, tls)`:
+  Recent passes the recent's host and stored TLS, a menu pick the entry's base name and the
+  current TLS choice, which the entry's own TLS then overrides.
 - **The TUI prompt:** `promptConnect` gains `entries`; on a match it skips the TLS question and
   parses `entryArgv(dialogToArgv(...), entry)`.
 - **Remedy:** `TlsRemedy` gains `'hostsfile'` with the entry's name; every path above passes it on a
-  match (item 9).
+  match (item 9). In the GUI the name travels with each attempt: `DialogConnector.attempt(args,
+  entryName?)` puts it on `AttemptTarget.entryName` (the startup connect on
+  `ConnectTarget.entryName`), and the connector words a failure as `'hostsfile'` whenever
+  `entryName` is set, and with its own remedy otherwise. The startup dialog hands its login
+  notice to `startSession`'s own `fail`, returned as `SessionHooks.fail`, so the notice sets
+  `messageUp` as every notice in the window does (item 15).
 
 ### GUI (`packages/gui`)
 

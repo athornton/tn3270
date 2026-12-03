@@ -927,6 +927,124 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
+## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — owed
+
+**Not yet run.** This is the user's live pass for 15b's host list (spec
+`docs/superpowers/specs/2026-12-02-host-list-design.md`, *Testing*, Live). When it has been run,
+this heading gets the run's date in place of `owed`, the results replace this paragraph, and
+`docs/parity/checklist.yaml`'s `host-list` row cites the heading and goes `ours`. Until then the
+row is `partial`, and this pass is the only thing its gap names.
+
+**Setup.**
+- **Hosts.** The local Hercules runs VM/370 CE on :3270 and TK5 on :3271. `pubvm.org` port 623 is real
+  TLS whose chain verifies against the system store.
+- **Type no logon anywhere.** That avoids the reconnect trap. A held TSO userid needs `/c u=<userid>` at the TK5 console.
+- **pubvm.org's guest userids** are in its banner and are not written here.
+
+```sh
+mkdir -p /tmp/hl && cat > /tmp/hl/ibm_hosts <<'EOF'
+# tn3270 host-list live pass
+vm              primary  127.0.0.1:3270
+tk5             primary  127.0.0.1:3271
+tk              alias    127.0.0.1:3271
+hercules>vm2    primary  127.0.0.1/3270
+pubvm           primary  L:pubvm.org:623
+hercules>tk5tls primary  L:127.0.0.1:3271
+EOF
+npm run build
+G="./node_modules/.bin/electron packages/gui/dist/main.js --user-data-dir=/tmp/hl/ud -hostsfile /tmp/hl/ibm_hosts"
+T="node packages/tui/dist/main.js -hostsfile /tmp/hl/ibm_hosts"
+```
+
+**The GUI.** Every step uses the same `--user-data-dir`, so Recent carries from step to step.
+
+1. `$G`, with no host.
+   - The Connect dialog's host field suggests `vm`, `tk5`, `vm2`, `pubvm` and `tk5tls`: the primaries. The alias `tk` is not suggested.
+   - Tick TLS and type `tk`. A hint line appears under the field, and the TLS box shows unticked and disabled.
+   - Connect: TK5's logon screen (`Logon ===>`), with no `-insecure` anywhere.
+2. File → Disconnect. File lists `vm`, `tk5`, `hercules ▸` and `pubvm`, then a separator, Connect…, Recent and Disconnect. `hercules ▸` holds `vm2` and `tk5tls`, although they are not adjacent in the file.
+3. File → hercules → vm2: VM's `VM/370 Online` logo. The entry uses the `host/port` spelling.
+4. Disconnect, then File → pubvm: pubvm.org's logon screen. Help → About shows `TLS: on (certificate verified)`, with no TLS flag given.
+5. Disconnect, then File → hercules → tk5tls: the message leads with `Remove L: from tk5tls in ibm_hosts:`.
+6. File → Recent shows `pubvm`, `vm2` and `tk`: names, newest first, with ` (no TLS)` on `vm2` and `tk`. Pick `tk`: TK5 again.
+7. Quit, then `$G -noother on`. The dialog's host is a drop-down of the same items, and File has no Connect…. Choose `vm`: VM.
+8. Quit, then `$G -insecure tk5tls`: refused at startup, as `-insecure L:host` is. Then `$G tk5`: TK5, without `-insecure`.
+9. `echo 'broken primary' >> /tmp/hl/ibm_hosts; $G`: the dialog's error line shows the `ibm_hosts:` summary naming line 8. Remove the line afterwards.
+10. On the Mac, with the `.dmg` build installed (not the Mac App Store build, whose default file is inside its container):
+    - copy the file to `~/Library/Application Support/TN3270/ibm_hosts`;
+    - launch with no flags. The File menu, the connection menu after the app menu, lists the entries.
+
+**The TUI.** `Ctrl-]` quits each run.
+
+1. `$T tk`: TK5's logon screen, with no `-insecure`.
+2. `$T`, then `Host: vm`: no `TLS [Y/n]:` question, and VM's logo.
+3. `$T pubvm`: pubvm.org over TLS.
+4. `$T tk5tls`: the failure leads with `Remove L: from tk5tls in ibm_hosts:`.
+
+**Record:**
+- the date, the commit and the machine;
+- for each step, what drew (the screen's identifying text) or the exact message;
+- anything that differed.
+
+## Host list (ibm_hosts) in the GUI, under Xvfb with throwaway servers — 2026-12-03
+
+**15b host list, witnessed without a host.** Spec
+`docs/superpowers/specs/2026-12-02-host-list-design.md`, plan
+`docs/superpowers/plans/2026-12-02-host-list.md`, branch `host-list` at `edf81ea`.
+
+**The run.** `node packages/gui/scripts/connect.mjs`, which is in CI's harness loop, scored **23/23**: the 13 earlier cases (*File → Connect… from a running window, under Xvfb — 2026-11-30*) and ten new ones.
+- **Setup.** Each new case writes an `ibm_hosts` into its own throwaway `--user-data-dir`. The oracle is throwaway `startServer` listeners from `scripts/smoke-lib.mjs`.
+- **Plaintext** is proven by `IAC WILL TERMINAL-TYPE` coming back with no ClientHello.
+- **TLS** is proven by the client's first bytes being a TLS record header, `16 03` (`sawClientHello`,
+  pinned in `connect-harness-flags.test.ts`). No TLS server or key is involved, and the handshake
+  never completes. So a TLS case proves the client chose TLS, not that a TLS session works: the
+  live pass's `pubvm` entry is what shows that.
+- **Every case asserts main's seam line:** `hosts: N entries from PATH (M problems)`, `hosts: none
+  (PATH)` or `hosts: error (PATH)` (spec item 17).
+
+The ten new cases, as the run printed them:
+
+- `ok       ibm_hosts: a plaintext and an L: File-menu entry each reach their server as themselves`
+- `ok       ibm_hosts: a nested entry under a repeated, non-contiguous parent`
+- `ok       ibm_hosts: an alias typed in the dialog takes the ENTRY's TLS, not the box's (item 8)`
+- `ok       ibm_hosts: a saved cafile does not stop a plaintext entry (item 8)`
+- `ok       ibm_hosts: -noother hides Connect... and makes the host a select; with nothing listed it does nothing (item 14)`
+- `ok       ibm_hosts: an unreadable -hostsfile is reported, on the dialog and on stderr, and the app goes on (items 5, 16)`
+- `ok       ibm_hosts: the bad-lines summary names the first, and the good lines still work (item 1.2)`
+- `ok       ibm_hosts: a login string is reported once per entry, and the connect proceeds (item 15)`
+- `ok       ibm_hosts: a recent stored without TLS whose name is now an L: entry is labelled and connected as TLS (item 12)`
+- `ok       ibm_hosts: an L: entry at a plaintext server leads with "Remove L: from" (item 9)`
+
+They cover, in the spec's order:
+1. a plaintext and an `L:` File-menu entry, each reaching its own server;
+2. a nested entry under a repeated, non-contiguous parent;
+3. an alias typed in the dialog with the seam's TLS contradicting the entry, where the entry wins
+   (item 8);
+4. a saved `cafile` with a plaintext entry, which connects plaintext;
+5. `-noother`. The case checks four things:
+   - Connect… is hidden;
+   - the select's option count;
+   - a connect through the select;
+   - Connect… is shown until the first connect when nothing is listed yet.
+6. an unreadable `-hostsfile`, at a launch with no host (`connect: dialog notice`) and with one
+   (stderr);
+7. the bad-lines summary;
+8. the login-actions notice;
+9. a recent stored `tls:false` whose name is now an `L:` entry, labelled as TLS and connecting TLS;
+10. an `L:` entry at a plaintext server, whose failure leads with `Remove L: from`.
+
+**The suite:** 4779 tests passed and 1 skipped, in 185 files, with build and typecheck clean.
+
+**Not witnessed here:**
+- a real host, and a TLS handshake completing;
+- the macOS File menu;
+- the TUI, which has unit tests only: `pty-smoke.py --prompt`'s hosts are `127.0.0.1:<port>`, never
+  a bare name;
+- reading the default file in a packaged, sandboxed build. The store probe covers that in CI's
+  package workflow (plan Task 12).
+
+**Owed:** the live pass in the section above.
+
 ## Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01
 
 **15b B3, witnessed without a host** (display only, so the gate is Xvfb, as for B2 Part 2b).
