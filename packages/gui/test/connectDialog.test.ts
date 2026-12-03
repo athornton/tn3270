@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { KNOWN_MODELS } from '@tn3270/core';
 import {
-  CONNECT_DEFAULT_MODEL, connectModels, parseConnectSeam, planStartup, submitConnect, withoutIndex, modelKey,
+  CONNECT_DEFAULT_MODEL, connectModels, dialogLists, parseConnectSeam, planStartup, submitConnect, withoutIndex,
+  modelKey,
 } from '../src/connectDialog.js';
 import { MissingHostError, parseGuiArgs, USAGE, UsageError } from '../src/args.js';
-import { dialogToArgv } from '@tn3270/frontend';
+import { dialogToArgv, parseHostsFile } from '@tn3270/frontend';
+import type { RecentHost } from '../src/recentHosts.js';
 
 /**
  * The decidable half of the startup Connect dialog (spec 2026-11-05-packaging-design.md section 2).
@@ -109,8 +111,14 @@ describe('submitConnect', () => {
   });
 
   it('rethrows a failure that is not a usage error: that is a bug, not a typo', () => {
-    expect(() => submitConnect({ host: 'vm', model: '3278-2-E', tls: true }, [],
+    expect(() => submitConnect({ host: 'vm', model: '3278-2-E', tls: true }, [], [],
       () => { throw new RangeError('boom'); })).toThrow(RangeError);
+  });
+
+  it('records the host as typed, trimmed, with the box s TLS, when no file is given', () => {
+    const r = submitConnect({ host: ' vm:3270 ', model: '3278-2-E', tls: false }, []);
+    expect(r.ok && r.recent).toEqual({ host: 'vm:3270', tls: false });
+    expect(r.ok && 'entry' in r).toBe(false);
   });
 });
 
@@ -219,5 +227,111 @@ describe('modelKey and the seam\'s cancelAfterMs (15b C)', () => {
       .toThrow(/cancelAfterMs/);
     expect(() => parseConnectSeam('{"host":"h","model":"3279-2-E","tls":false,"cancelAfterMs":-1}'))
       .toThrow(/TN3270_GUI_CONNECT/);
+  });
+});
+
+/**
+ * ibm_hosts in the dialog (spec 2026-12-02-host-list-design.md, items 2, 6, 8, 12): one lookup
+ * per submit through `resolveFormArgv`, the entry's TLS over the box's, the recent recording the
+ * TLS the attempt used, and an entry's parse failure prefixed by its name.
+ */
+const HOSTS = parseHostsFile([
+  'tso primary mvs.example:3270',
+  'sec primary L:sec.example:992',
+  'vm>cms primary vm.example',
+  'chain primary mvs',
+  'mvs alias L:x.example:992',
+  'bad primary A:x.example',
+].join('\n')).entries;
+const form = (host: string, tls: boolean) => ({ host, model: '3278-2-E', tls });
+
+describe('submitConnect with ibm_hosts entries', () => {
+  it('looks a bare name up case-insensitively after trimming; a plaintext entry overrides a ticked box (items 6, 8)', () => {
+    const r = submitConnect(form('  TSO ', true), [], HOSTS);
+    expect(r.ok && r.args).toMatchObject({ host: 'mvs.example', port: 3270, tls: { kind: 'plaintext' } });
+    expect(r.ok && r.entry?.name).toBe('tso');
+  });
+
+  it('records the typed name with the entry s TLS, never the box s (item 12)', () => {
+    expect(submitConnect(form('  TSO ', true), [], HOSTS)).toMatchObject({ ok: true, recent: { host: 'TSO', tls: false } });
+    expect(submitConnect(form('sec', false), [], HOSTS)).toMatchObject({ ok: true, recent: { host: 'sec', tls: true } });
+  });
+
+  it('dials an L: entry with TLS even with the box unticked (item 8)', () => {
+    const r = submitConnect(form('sec', false), [], HOSTS);
+    expect(r.ok && r.args).toMatchObject({ host: 'sec.example', port: 992, tls: { kind: 'tls' } });
+  });
+
+  it('drops -cafile, -verifycert and -noverifycert for a plaintext entry (item 8)', () => {
+    for (const flags of [['-cafile', '/ca.pem'], ['-verifycert'], ['-noverifycert']]) {
+      const r = submitConnect(form('tso', true), flags, HOSTS);
+      expect(r.ok && r.args.tls).toEqual({ kind: 'plaintext' });
+    }
+    // The control: the same flags with a host matching no entry and the box unticked are still
+    // the parser's contradiction, as today.
+    expect(submitConnect(form('mvs.example:3270', false), ['-cafile', '/ca.pem'], HOSTS).ok).toBe(false);
+  });
+
+  it('keeps a saved -cafile for an L: entry, so it still verifies (item 8)', () => {
+    const r = submitConnect(form('sec', false), ['-cafile', '/ca.pem'], HOSTS);
+    expect(r.ok && r.args.tls).toEqual({ kind: 'tls', verify: true, caFile: '/ca.pem' });
+  });
+
+  it('never applies the command line s -insecure to an entry, even with the box unticked (item 8)', () => {
+    // Box unticked: without the lookup this is host `sec`, plaintext, so the assertion fails.
+    const r = submitConnect(form('sec', false), ['-insecure'], HOSTS);
+    expect(r.ok && r.args).toMatchObject({ host: 'sec.example', port: 992, tls: { kind: 'tls' } });
+  });
+
+  it('looks up once and never chains: chain -> mvs is the host mvs, not the entry mvs (item 6)', () => {
+    const r = submitConnect(form('chain', true), [], HOSTS);
+    expect(r.ok && r.args).toMatchObject({ host: 'mvs', port: 23, tls: { kind: 'plaintext' } });
+    expect(r.ok && r.entry?.name).toBe('chain');
+  });
+
+  it('does not look up a name that is not bare (item 6)', () => {
+    const r = submitConnect(form('tso:23', false), [], HOSTS);
+    expect(r.ok && r.args).toMatchObject({ host: 'tso', port: 23, tls: { kind: 'plaintext' } });
+    expect(r.ok && 'entry' in r).toBe(false);
+  });
+
+  it('passes a bare name with no match through unchanged, with the box s TLS', () => {
+    const r = submitConnect(form('other', false), [], HOSTS);
+    expect(r.ok && r.args).toMatchObject({ host: 'other', tls: { kind: 'plaintext' } });
+    expect(r.ok && r.recent).toEqual({ host: 'other', tls: false });
+    expect(r.ok && 'entry' in r).toBe(false);
+  });
+
+  it('fails a refused prefix in an entry with today s error, prefixed by the entry s name (item 2)', () => {
+    const r = submitConnect(form('bad', true), [], HOSTS);
+    expect(r.ok === false && r.error).toMatch(/^bad: the A: host prefix /);
+  });
+});
+
+describe('dialogLists (items 13, 14)', () => {
+  const recent: RecentHost[] = [{ host: 'old:3270', tls: false, time: 1 }];
+
+  it('lists every entry in file order with its TLS and whether it is a primary, and the recents without times', () => {
+    expect(dialogLists(HOSTS, recent, false)).toEqual({
+      hosts: [
+        { name: 'tso', hostSpec: 'mvs.example:3270', tls: false, primary: true },
+        { name: 'sec', hostSpec: 'L:sec.example:992', tls: true, primary: true },
+        { name: 'cms', hostSpec: 'vm.example', tls: false, primary: true },
+        { name: 'chain', hostSpec: 'mvs', tls: false, primary: true },
+        { name: 'mvs', hostSpec: 'L:x.example:992', tls: true, primary: false },
+        { name: 'bad', hostSpec: 'A:x.example', tls: false, primary: true },
+      ],
+      recent: [{ host: 'old:3270', tls: false }],
+      noOther: false,
+    });
+  });
+
+  it('turns noOther on only with at least one primary or recent; aliases alone do not count', () => {
+    const aliasOnly = parseHostsFile('mvs alias L:x.example:992').entries;
+    expect(dialogLists(HOSTS, [], true).noOther).toBe(true);
+    expect(dialogLists([], recent, true).noOther).toBe(true);
+    expect(dialogLists(aliasOnly, [], true).noOther).toBe(false);
+    expect(dialogLists([], [], true).noOther).toBe(false);
+    expect(dialogLists(HOSTS, recent, false).noOther).toBe(false);
   });
 });

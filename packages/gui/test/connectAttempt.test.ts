@@ -204,3 +204,16 @@ describe('makeConnector', () => {
     expect(await c.attempt(parseGuiArgs(['-insecure', '-model', '3278-2-E', 'vm']))).toEqual({ ok: true });
   });
 });
+
+describe('makeConnector and the hosts-file remedy (spec item 9)', () => {
+  it('passes the entry name to describe only when the attempt came from an entry', async () => {
+    const seen: object[] = [];
+    const f = fakeSession(geo, [new Error('a'), new Error('b')]);
+    const c = makeConnector(f.session, f.tls, (_err, t) => { seen.push(t); return 'x'; });
+    await c.attempt(parseGuiArgs(['-model', '3278-2-E', 'L:sec.example:992']), 'sec');
+    await c.attempt(parseGuiArgs(['-insecure', '-model', '3278-2-E', 'vm']));
+    expect(seen[0]).toEqual({ host: 'sec.example', port: 992, tls: true, entryName: 'sec' });
+    expect(seen[1]).toEqual({ host: 'vm', port: 23, tls: false });
+    expect(seen[1]).not.toHaveProperty('entryName');
+  });
+});

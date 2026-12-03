@@ -22,7 +22,7 @@ import {
 } from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
 import {
-  connectModels, modelKey, parseConnectSeam, planStartup, submitConnect, withoutIndex,
+  connectModels, dialogLists, modelKey, parseConnectSeam, planStartup, submitConnect, withoutIndex,
   type DialogInit, type SeamForm,
 } from './connectDialog.js';
 import { readRecent, recordRecent, RECENT_FILE, type RecentHost } from './recentHosts.js';
@@ -40,7 +40,9 @@ import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
 import { aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
-import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel } from './guiPrefs.js';
+import {
+  guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
+} from './guiPrefs.js';
 import { loginNotice, resolveStartup } from './startupHosts.js';
 import { quitOnChord } from './quitChord.js';
 import { probeLine } from './probe.js';
@@ -483,7 +485,7 @@ const noticedLogins = new Set<string>();
  * Item 15's notice for `entry`, through `say` -- the caller's `fail`, so it reaches the window and
  * stderr like every other notice -- the first time in this launch only. Called once a connect
  * SUCCEEDS, on every path that connects to an entry: the command line here, and the dialogs, the
- * File menu and Recent (Task 7's `connectHost` and dialog connector).
+ * File menu and Recent (`connectHost`, and both dialogs' submits).
  */
 function noticeLogin(entry: HostEntry | undefined, say: (message: string) => void): void {
   const notice = loginNotice(entry, noticedLogins);
@@ -739,14 +741,22 @@ async function openConnectDialog(
   let cw: BrowserWindow;
   const owner: DialogOwner = {
     mode: 'startup',
-    init: () => ({
-      ...connectModels(startupModel(commandLine)), mode: 'startup', tls: true,
-      recent: readRecent(recentPath(), nodePrefsFs).map((e) => e.host),
-    }),
+    // The hosts file's launch message (bad-lines summary and/or read error) goes on this dialog's
+    // error line, where the page shows it until the first submit (spec item 16): at a launch with
+    // no host there is no screen behind the dialog to draw it on. `app.whenReady()` writes stderr's
+    // copy; this is only the dialog's, never routed through `fail`.
+    init: () => {
+      const notice = hostsMessage(hosts);
+      return {
+        ...connectModels(startupModel(commandLine)), mode: 'startup', tls: true,
+        ...dialogLists(hosts.entries, readRecent(recentPath(), nodePrefsFs), startupNoOther(commandLine)),
+        ...(notice !== undefined ? { notice } : {}),
+      };
+    },
     submit: async (form) => {
       if (handedOver) return { error: 'already connected' };
       if (startFailed) return { error: 'the session could not start; see stderr -- quit and relaunch' };
-      const r = submitConnect(form, commandLine);
+      const r = submitConnect(form, commandLine, hosts.entries);
       if (!r.ok) return { error: r.error };
       if (started === undefined) {
         if (start !== undefined) return { error: 'already connecting' };
@@ -771,9 +781,10 @@ async function openConnectDialog(
           return { ok: true };
         }
       }
-      // What a success records in the recent list (15b C): the host as typed, this press's TLS.
-      nextHost = recentOf(form);
-      const result = await started.connector.attempt(r.args);
+      // What a success records in the recent list (15b C): the host as typed, with the TLS this
+      // attempt uses -- an entry's own, never the box's (host list, item 12).
+      nextHost = r.recent;
+      const result = await started.connector.attempt(r.args, r.entry?.name);
       nextHost = undefined;
       if (!result.ok) {
         // stderr, as for every failure; the dialog's error line, NOT the window's status line, is
@@ -787,10 +798,14 @@ async function openConnectDialog(
       // leave its promise to a destroyed renderer. `setImmediate` lets the reply go out first.
       // Then the session goes live and the post-connect seams run, once -- unless the terminal
       // window closed in the gap.
-      const { afterConnect } = started;
+      const { afterConnect, fail: failInSession } = started;
       setImmediate(() => {
         if (!cw.isDestroyed()) cw.close();
-        if (!quitting && !win.isDestroyed()) afterConnect().catch((err: unknown) => { fail(explain(err)); });
+        if (quitting || win.isDestroyed()) return;
+        // Item 15: an entry's login actions are not run; say so once the connect has succeeded,
+        // through the session's `fail`, so `messageUp` keeps the notice visible as it does others.
+        noticeLogin(r.entry, failInSession);
+        afterConnect().catch((err: unknown) => { fail(explain(err)); });
       });
       return { ok: true };
     },
@@ -807,8 +822,15 @@ async function openConnectDialog(
   if (seamForms !== undefined) await driveConnectDialog(cw, seamForms);
 }
 
-/** What `startSession` hands back: the dialog's connector, and the post-connect seams. */
-interface SessionHooks { readonly connector: DialogConnector; readonly afterConnect: () => Promise<void> }
+/**
+ * What `startSession` hands back: the dialog's connector, the post-connect seams, and its own
+ * `fail`, which sets `messageUp` -- the startup dialog's login notice goes through it (item 15).
+ */
+interface SessionHooks {
+  readonly connector: DialogConnector;
+  readonly afterConnect: () => Promise<void>;
+  readonly fail: (message: string) => void;
+}
 
 /**
  * What a command-line launch knows about ibm_hosts when its session starts (spec 2026-12-02):
@@ -817,14 +839,6 @@ interface SessionHooks { readonly connector: DialogConnector; readonly afterConn
  * before the connect so that a connect failure replaces it.
  */
 interface LaunchHosts { readonly entry?: HostEntry; readonly notice?: string }
-
-/** A recent-list entry's identity from a Connect form: the host as typed, the form's TLS. */
-const recentOf = (form: unknown): { host: string; tls: boolean } | undefined => {
-  if (typeof form !== 'object' || form === null) return undefined;
-  const f = form as Record<string, unknown>;
-  return typeof f['host'] === 'string' && typeof f['tls'] === 'boolean'
-    ? { host: f['host'].trim(), tls: f['tls'] } : undefined;
-};
 
 /**
  * THE HOST THE SESSION'S TARGET IS FOR, as typed, with its TLS choice (15b C), recorded in the
@@ -1039,7 +1053,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
 async function startSession(
   win: BrowserWindow, failInWindow: (message: string) => void, args: GuiArgs, remedy: TlsRemedy,
   mode: 'connect' | 'dialog' = 'connect', launch: LaunchHosts = {},
-): Promise<{ connector: DialogConnector; afterConnect: () => Promise<void> } | undefined> {
+): Promise<SessionHooks | undefined> {
   // Resolved once here and again only when Options -> Color Scheme picks one (B2 Part 2a):
   // re-resolving per frame would put a string lookup in the paint path. These four are the
   // Options menu's live settings; `send()` reads them, and Save writes them.
@@ -1132,14 +1146,19 @@ async function startSession(
   // THE CONNECTOR, IN BOTH MODES since 15b C: the dialog's presses, and File -> Connect... and
   // Recent in a running window, all go through it (`connectAttempt.ts`), so the model, the TLS
   // trap's ordering and the failure wording are one path.
-  const connector = makeConnector(session, tlsChoice, (err, target) => explain(err, { ...target, remedy }));
+  // An attempt whose host came from an ibm_hosts entry (`attempt(args, entryName)`) is worded
+  // 'hostsfile' whichever connector made it: `Remove L: from NAME in ibm_hosts`, since the entry
+  // ignores the box, the prompt and -insecure alike (spec 2026-12-02-host-list-design.md, item 9).
+  const connector = makeConnector(session, tlsChoice,
+    (err, target) => explain(err, { ...target, remedy: target.entryName !== undefined ? 'hostsfile' : remedy }));
   /**
    * FILE -> CONNECT... AND RECENT'S CONNECTOR: the same session, worded for the dialog whatever
    * started the run -- a TLS failure there says `Untick TLS in the Connect dialog`, not `use
    * -insecure`, which names a command line the user is not looking at (review, 2026-11-30).
    */
   const runningConnector = remedy === 'dialog' ? connector
-    : makeConnector(session, tlsChoice, (err, target) => explain(err, { ...target, remedy: 'dialog' }));
+    : makeConnector(session, tlsChoice,
+      (err, target) => explain(err, { ...target, remedy: target.entryName !== undefined ? 'hostsfile' : 'dialog' }));
   // Before any connect, so the first connect's notice is printed too -- see the function.
   printGeometryNotices(session, process.stderr);
   const modelNote = monoModelNotice(args.model);
@@ -2041,18 +2060,24 @@ async function startSession(
    * own. A dialog launch's argv never had one (its host came from `dialogToArgv`), so it is whole.
    */
   const runningArgv = mode === 'connect' ? withoutIndex(startupArgv, args.hostIndex) : [...startupArgv];
-  const parseForm = (form: unknown) => submitConnect(form, runningArgv);
+  const parseForm = (form: unknown) => submitConnect(form, runningArgv, hosts.entries);
 
-  /** File -> Recent: one attempt, its failure on the status line as a command-line connect's is. */
-  const connectRecent = async (e: RecentHost): Promise<void> => {
+  /**
+   * A MENU CONNECT -- File -> Recent, and the host list's entries (Task 9's `onHost`): one attempt
+   * at `host` as if typed into the dialog with the TLS box at `tls`, its failure through `fail()`
+   * (stderr, and the notice over the window), as a command-line connect's is. A host matching an
+   * ibm_hosts entry ignores `tls` and uses the entry's (host list, items 7, 8, 12); the recent it
+   * records carries the TLS used.
+   */
+  const connectHost = async (host: string, tls: boolean): Promise<void> => {
     if (session.isConnected() || session.isConnecting()) return;
-    const form = { host: e.host, model: currentModel(), tls: e.tls };
-    const r = parseForm(form);
+    const r = parseForm({ host, model: currentModel(), tls });
     if (!r.ok) { fail(r.error); return; }
-    nextHost = recentOf(form);
-    const result = await runningConnector.attempt(r.args);
+    nextHost = r.recent;
+    const result = await runningConnector.attempt(r.args, r.entry?.name);
     nextHost = undefined;
     if (!result.ok) fail(result.error);
+    else noticeLogin(r.entry, fail);
   };
 
   /**
@@ -2074,25 +2099,29 @@ async function startSession(
     const close = (): void => { setImmediate(() => { if (cw !== undefined && !cw.isDestroyed()) cw.close(); }); };
     const owner: DialogOwner = {
       mode: 'running',
+      // No `notice`: the hosts file's launch message is the startup dialog's (spec item 16).
       init: () => ({
         ...connectModels(modelKey(session.geometrySetting?.model)), mode: 'running',
-        tls: tlsChoice.current.kind !== 'plaintext', recent: recentList.map((e) => e.host),
+        tls: tlsChoice.current.kind !== 'plaintext',
+        ...dialogLists(hosts.entries, recentList, args.noOther === true),
       }),
       submit: async (form) => {
         const r = parseForm(form);
         if (!r.ok) return { error: r.error };
         if (session.isConnected() || session.isConnecting()) return { error: 'already connected; disconnect first' };
-        nextHost = recentOf(form);
+        nextHost = r.recent;
         inFlight = true;
         let result;
         try {
-          result = await runningConnector.attempt(r.args);
+          result = await runningConnector.attempt(r.args, r.entry?.name);
         } finally {
           inFlight = false;
           nextHost = undefined;
         }
         // stderr for every failure, a cancel included, as the startup dialog does.
         if (!result.ok) process.stderr.write(`${result.error}\n`);
+        // Item 15, mid-run: through `fail()`, connected however the dialog then closes.
+        else noticeLogin(r.entry, fail);
         if (closeAfter) { close(); return { error: result.ok ? 'connected' : result.error }; }
         if (!result.ok) return { error: result.error, modelLocked: result.modelLocked };
         close();   // after the reply goes out, as the startup dialog does
@@ -2127,7 +2156,7 @@ async function startSession(
       onConnect: ifLive(() => { openRunningDialog(); }),
       /** File -> Recent (15b C): connect at once, as the dialog would with that host and TLS. */
       onRecent: ifLive((e: RecentHost) => {
-        connectRecent(e).catch((err: unknown) => { fail(explain(err)); });
+        connectHost(e.host, e.tls).catch((err: unknown) => { fail(explain(err)); });
       }),
       /**
        * ONE MODEL-MENU CHOICE, applied at the next connect. NOT gated on focus: it changes a
@@ -2747,7 +2776,7 @@ async function startSession(
     // The Connect dialog connects, as often as it takes (spec 2026-11-08-connect-dialog-retry).
     // Every listener above is already registered, so the first attempt's `geometry` event and
     // first frames are seen exactly as a command-line connect's are.
-    return { connector, afterConnect };
+    return { connector, afterConnect, fail };
   }
 
   nextHost = args.hostSpec !== undefined

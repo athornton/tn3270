@@ -115,6 +115,19 @@ export function startupModel(argv: readonly string[]): string | undefined {
 }
 
 /**
+ * `-noother` from the startup argv, for the startup Connect dialog, which opens before any
+ * `GuiArgs` exists (spec 2026-12-02-host-list-design.md, item 14). Off when absent or the argv
+ * does not parse, as `startupModel`.
+ */
+export function startupNoOther(argv: readonly string[]): boolean {
+  try {
+    return parseHostless(argv).noOther === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The appearance the startup argv names, for the Connect dialog, which is shown before any session
  * exists; undefined if none or unparseable, as `startupModel`.
  */

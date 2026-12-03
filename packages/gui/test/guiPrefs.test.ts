@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { isAbsolute } from 'node:path';
 import { absoluteForSave } from '@tn3270/frontend';
-import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel } from '../src/guiPrefs.js';
+import {
+  guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
+} from '../src/guiPrefs.js';
 import { UsageError } from '../src/args.js';
 import { connectModels, CONNECT_DEFAULT_MODEL } from '../src/connectDialog.js';
 
@@ -183,5 +185,14 @@ describe('startupHostsfile (15b item 3)', () => {
   });
   it('THROWS on a bad argv rather than answering undefined, which would read the default file', () => {
     expect(() => startupHostsfile(['--bogus'])).toThrow(UsageError);
+  });
+});
+
+describe('startupNoOther (spec item 14)', () => {
+  it('reads -noother from the startup argv, and is off when it is absent or the argv does not parse', () => {
+    expect(startupNoOther(['-noother', 'on'])).toBe(true);
+    expect(startupNoOther(['-noother', 'off'])).toBe(false);
+    expect(startupNoOther([])).toBe(false);
+    expect(startupNoOther(['--bogus'])).toBe(false);
   });
 });
