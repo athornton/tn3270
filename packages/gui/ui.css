@@ -108,6 +108,8 @@ body.ui-surface {
 }
 /* A checkbox in the row's wide middle column would otherwise sit centred, away from its label. */
 #connect-form input[type="checkbox"] { justify-self: start; margin-left: 0; }
+/* The Host field's ibm_hosts hint (connectBoot.ts), set under the control column: 90px label + 8px gap. */
+#host-hint { margin: -2px 0 6px 98px; color: GrayText; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) { #connect-error { color: #ff6e6e; } }
 
 #buttons { display: flex; gap: 8px; justify-content: flex-end; }
