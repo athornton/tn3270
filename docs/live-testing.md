@@ -954,11 +954,17 @@ TK5), so a match is the new host's own paint, not a stale screen.
 | TUI 3 | `pubvm`: `PUBNET System Menu` over TLS. |
 | TUI 4 | `tk5tls`: `fatal: Remove L: from tk5tls in ibm_hosts: …`, exit 1 after the 10 s handshake deadline. |
 
-**Not witnessed here:** step 10 (the Mac `.dmg` build reading its default
-`~/Library/Application Support/TN3270/ibm_hosts`), owed to the user's Mac; the dialog's
-suggestion list itself (the `<datalist>`; the connect seam reports the control, hint and TLS box,
-not the options — unit-tested in `connectBoot.test.ts`/`connectDialog.test.ts`). The store probe's
-default-location checks on MAS and MSIX run in CI (`package.yml`).
+**Step 10, on the user's Mac, 2026-12-03:** the unsigned `gui-macos-latest` `.dmg` from CI run
+47184374847 (`6323198`), installed to /Applications, with the live-pass file copied to
+`~/Library/Application Support/TN3270/ibm_hosts` and launched from Finder with no flags. The user:
+"everything works as expected" -- the Connect dialog's suggestions (the primaries, not the alias
+`tk`; the one thing the Linux seams could not read), the `pubvm` hint and disabled TLS box, the
+`PUBNET System Menu`, the File menu (after the app menu) listing `vm`, `tk5`, `hercules ▸` and
+`pubvm` before Connect…, Recent and Disconnect, and `-noother on`. **Not reported:** About's TLS
+line on the Mac -- the recipe said Help → About, but on macOS About is under the TN3270 app menu
+(no Help menu there), so it was not found; the same line was witnessed on Linux in step 4. The
+store probe's default-location checks passed on MAS and MSIX in the same CI run (`ok mac-sandbox`
+5 of 5, `ok win-msix` 3 of 3).
 
 **Setup.**
 - **Hosts.** The local Hercules runs VM/370 CE on :3270 and TK5 on :3271. `pubvm.org` port 623 is real
@@ -989,7 +995,7 @@ T="node packages/tui/dist/main.js -hostsfile /tmp/hl/ibm_hosts"
    - Connect: TK5's logon screen (`Logon ===>`), with no `-insecure` anywhere.
 2. File → Disconnect. File lists `vm`, `tk5`, `hercules ▸` and `pubvm`, then a separator, Connect…, Recent and Disconnect. `hercules ▸` holds `vm2` and `tk5tls`, although they are not adjacent in the file.
 3. File → hercules → vm2: VM's `VM/370 Online` logo. The entry uses the `host/port` spelling.
-4. Disconnect, then File → pubvm: pubvm.org's logon screen. Help → About shows `TLS: on (certificate verified)`, with no TLS flag given.
+4. Disconnect, then File → pubvm: pubvm.org's logon screen. Help → About (on macOS: TN3270 → About TN3270) shows `TLS: on (certificate verified)`, with no TLS flag given.
 5. Disconnect, then File → hercules → tk5tls: the message leads with `Remove L: from tk5tls in ibm_hosts:`.
 6. File → Recent shows `pubvm`, `vm2` and `tk`: names, newest first, with ` (no TLS)` on `vm2` and `tk`. Pick `tk`: TK5 again.
 7. Quit, then `$G -noother on`. The dialog's host is a drop-down of the same items, and File has no Connect…. Choose `vm`: VM.

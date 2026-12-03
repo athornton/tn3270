@@ -84,9 +84,10 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
     been pushed, so no CI run has seen them. Push, dispatch `package.yml`, confirm `ok mac-sandbox`
     / `ok win-msix` and `connect.mjs` on dist and app, record the run id, then Task 12's two CI
     mutations.
-  - **The Mac step (10) of the live pass:** the `.dmg` build reading its default
-    `~/Library/Application Support/TN3270/ibm_hosts` and listing it in the File menu. Not a merge
-    blocker by itself (the store probe covers the default location packaged on MAS and MSIX).
+  - **Nothing for the merge.** The Mac step (10) was witnessed by the user on 2026-12-03 (the
+    CI `.dmg` reading `~/Library/Application Support/TN3270/ibm_hosts`; suggestions, File menu,
+    `-noother`). Not reported: About's TLS line on the Mac (it is under the TN3270 app menu).
+    CI run 47184374847 green 6/6 with the store probe's host-list checks.
 
 **2026-12-02, PREVIOUS: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
 (deleted after CI). Branch CI run 46780367978 green 6/6 on `6194692`, after fixing a hang in the
