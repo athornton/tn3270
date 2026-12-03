@@ -22,7 +22,7 @@ tn3270-gui -insecure -model 3278-4-E HOST:PORT
 It takes the TUI's flags (`-model`, `--terminal-type`, `-oversize`, `-tn3270e on|off`,
 `-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-scheme`, the TLS set and the full
 `[prefix:][LU,LU@]host[:port]` shape), except `--colors`, since a canvas draws 24-bit RGB
-straight from the scheme. The front ends parse them with the same code in `@tn3270/frontend`. See the root README's *Using the GUI* section
+straight from the scheme. The front ends parse them with the same code in `@tn3270/frontend`. A host list in x3270's `ibm_hosts` format adds File-menu entries and names you can type (`-hostsfile`, `-noother`; the root README's *Host list*). See the root README's *Using the GUI* section
 (https://github.com/athornton/tn3270#readme) for keys, the keypad, the keyboard window
 and copy/paste.
 

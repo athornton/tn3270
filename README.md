@@ -306,8 +306,9 @@ There is no click-to-place-cursor and no light pen, and text selection is delibe
 on the light pen (see *What is not implemented*). The keypad, the keyboard and the transfer form
 are real HTML controls in their own windows, so the mouse works on them as in any window.
 
-**The menu bar.** File has Connect…, Recent, Disconnect, Save Changed Options and Quit (on macOS
-the connection items make a File menu of their own, and the app menu has About, Save and Quit);
+**The menu bar.** File has the host list's entries (*Host list*), Connect…, Recent, Disconnect,
+Save Changed Options and Quit (on macOS the connection items make a File menu of their own, and
+the app menu has About, Save and Quit);
 Edit has Copy and Paste; View has Keypad, Keyboard, the size items, Font and Appearance; Options has the
 appearance (below); Model chooses the model and oversize; Help has About.
 
@@ -351,7 +352,7 @@ connected, newest first, as typed (with ` (no TLS)` when TLS was off), and picki
 once with the current model; the dialog's Host field suggests the same hosts. They are kept in
 `recent-hosts.json` in the app's userData directory, written on every successful connect (Save
 Changed Options is not needed) and merged with what other running windows wrote. Unlike x3270, a
-host is recorded only when its connect succeeds, so a typo never enters the list.
+host is recorded only when its connect succeeds, so a typo never enters the list. A host-list name is recorded as typed and resolved again on every use (*Host list*).
 
 The Model menu (`Alt-M` pops it up) has the sixteen models, then oversize
 None, Auto and the `-oversize` size given at startup, if any. The choices are disabled while
@@ -361,8 +362,8 @@ the model), and the window says so; pick a model the size fits and then the size
 back. **A `--terminal-type` session has no Model menu**: its terminal type is fixed. The browser
 has the same choices as an `Alt-M` overlay (see `packages/web/README.md`).
 
-**What it does not have yet:** a host list (x3270's `ibm_hosts`), and settings for the recent
-list's length and file.
+**What it does not have yet:** settings for the recent list's length and file, and running a
+host-list entry's login actions (*Host list*).
 
 **Implemented but not yet verified against a live host:** the PF and Clear keys (they travel the
 same path as ordinary typing, which *is* verified end to end), the `Ctrl-]` quit, and the
@@ -764,6 +765,120 @@ and `greenscreen` is accepted as an alias for it, x3270's own spelling. Quantisa
 colors is an explicit per-scheme table rather than nearest-RGB: with any pleasant palette,
 blue and turquoise both land nearest ANSI cyan and would collide.
 
+## Host list
+
+**The GUI and the TUI read a host list at launch**, in x3270's `ibm_hosts` format, so a host can be
+named once and then typed or picked by name. Each line is
+
+```
+name  type  [prefix:]...[lu@]host[:port]  [actions]
+```
+
+The items are separated by blanks or TABs.
+- **`type`.** `primary` lists the name in the GUI's File menu. Anything else, usually `alias`, is accepted when typed but not listed.
+- **Comments.** A line whose first non-blank character is `#` is a comment. A `#` later on a line is data.
+- **Hierarchical names.** `vm>cms` puts `cms` in a `vm` submenu.
+- **`host/port`** is accepted for `host:port`, as in x3270.
+
+For example:
+
+```
+# name           type     host
+vm               primary  127.0.0.1:3270
+tk5              primary  127.0.0.1:3271
+tso              alias    127.0.0.1:3271
+hercules>vm2     primary  127.0.0.1/3270
+pubvm            primary  L:pubvm.org:623
+```
+
+**Where it is.**
+- **The GUI** reads `ibm_hosts` beside `preferences.json` (*Using the GUI*). For the native
+  installers that is:
+  - `~/.config/TN3270/ibm_hosts` on Linux;
+  - `~/Library/Application Support/TN3270/ibm_hosts` on macOS;
+  - `%APPDATA%\TN3270\ibm_hosts` on Windows.
+
+  An npm or checkout launch uses Electron's own directory, e.g. `~/.config/Electron/ibm_hosts`.
+- **The TUI** reads it beside `tui.json`: `$XDG_CONFIG_HOME/tn3270/ibm_hosts`
+  (`~/.config/tn3270/ibm_hosts`; `%APPDATA%\tn3270\ibm_hosts` on Windows).
+- **`-hostsfile PATH`** reads another file instead, in both front ends.
+  - A leading `~`, `$NAME` and `${NAME}` are expanded.
+  - Save Changed Options (GUI) or `-save` (TUI) stores it as `hostsfile`.
+  - A relative path is saved as an absolute one, so that a launch from Finder or the Start menu finds the same file.
+- **Read once.** The file is read once, at launch: an edit takes effect at the next launch.
+- **Read errors.**
+  - A missing default file is silent.
+  - A `-hostsfile` that cannot be read, or a default file that exists but cannot be read, gives `cannot read hosts file PATH: <reason>`. The session goes on with no list.
+  - In a Mac App Store build, the message adds `(outside the app's sandbox)` when the sandbox denies the read (`EPERM` or `EACCES`).
+- **Not here:** the CLI and the web gateway do not read the file (s3270 doesn't either).
+
+**Typing a name.** A bare name is one with no `:`, `@`, `=`, `[` or `\`, once the white space around it (blanks or TABs) is trimmed.
+- **Lookup.** It is looked up among the primaries and the aliases, ignoring the case of ASCII letters (as x3270's `strcasecmp` does), and the first match in file order wins.
+- **Where.** That happens wherever a host is given: the GUI's command line, Connect dialog, File menu and Recent, and the TUI's command line and `Host:` prompt.
+- **Anything else** connects as typed, as before. That covers `L:vm`, `vm:23`, `lu@vm`, and a name with no entry.
+- **No chaining.** The entry's host is used as written and never looked up again: `tso primary mvs` reaches the host `mvs`, even if `mvs` is also an entry.
+
+**TLS is the entry's.** An `L:` prefix means TLS and no `L:` means plaintext, on every path, as
+in x3270:
+- **A plaintext entry needs no `-insecure`**, since the file is your own configuration.
+  `-cafile`, `-verifycert` and `-noverifycert`, typed or saved, are dropped for that connect,
+  because they only configure TLS.
+- **An `L:` entry keeps them**, so a saved `cafile` still verifies it.
+- **Prompts.**
+  - While the Connect dialog's host field names an entry, a hint line shows under it (`tso → L:tso.example.com:992 (TLS, from ibm_hosts)`). The TLS box then shows the entry's TLS and is disabled.
+  - The TUI's prompt skips its `TLS [Y/n]:` question for a name.
+  - A recent's stored TLS applies only when its name matches no entry.
+- **The command line's `-insecure` reaches only the command line's host.** A host argument
+  naming an `L:` entry under `-insecure` is refused, as `-insecure L:host` is. The dialog, the
+  menu, Recent and the TUI's prompt follow the entry alone.
+- **A TLS failure on an `L:` entry** whose host does not answer TLS leads with `Remove L: from
+  NAME in ibm_hosts:`, since unticking the box would change nothing.
+
+**The File menu** lists the primaries first, in file order, then a separator, Connect…, Recent and Disconnect.
+- **Submenus.** A `>` name becomes a submenu, and names with the same parent share it. `vm>a`, `tk5`, `vm>b` gives one `vm` submenu holding `a` and `b`, before `tk5`.
+- **Labels.** Each item is labelled with its last component.
+- **Picking an entry** connects at once, as Recent does, and is enabled whenever Recent is.
+- **A pick connects by the name, as if typed**, which is x3270's rule. So two entries with the
+  same name (`vm>tso` and `mvs>tso`) both reach the first, and the launch's problem summary
+  reports the repeat.
+- **Recent** records the name you typed or picked (`tso`), not its target, with the TLS that
+  connect used. Its label (` (no TLS)` or not) comes from the entry while the name still matches
+  one.
+- **The dialog's suggestions** are the primaries' names, then the recents.
+
+**`-noother on`** (GUI, saved as `noother`) hides File → Connect…. Once there is at least one primary or recent, it also turns the dialog's host field into a drop-down of those suggestions.
+- A host on the command line still connects.
+- x3270's `noOther` also hides its Other font and keymap items, which have no counterpart here.
+
+**Problems are reported, not fatal.**
+- **Skipped and kept lines.** A line with fewer than three items, or with an empty `>`
+  component, is skipped. A repeated name is kept but loses to the first.
+- **One summary per launch.** Each launch reports these problems in one line starting
+  `ibm_hosts:`, which names the first of them.
+- **In the GUI** that line and any read error appear on the Connect dialog's error line at a
+  launch with no host. Otherwise they appear as a notice over the screen, which the next screen
+  update erases, while stderr keeps the lasting copy.
+- **The TUI** prints them to stderr before the screen starts.
+
+**Login actions are not run yet.** The rest of a line after the host (`vm primary vtam Tab()
+String(3) Enter()`) is kept. The first connect to such an entry in a launch says `ibm_hosts:
+login actions for NAME not run (not supported yet)`, and the connect goes ahead.
+
+**Differences from x3270, all deliberate:**
+- a CRLF file's carriage returns are stripped;
+- a byte-order mark (U+FEFF) at the start of the file is dropped, so the first entry can be
+  typed (x3270 keeps it as part of that name);
+- a typed name is trimmed of TABs and other white space too, not only blanks;
+- bad lines and repeated names are reported in one summary, where x3270 reports only short
+  lines, one message each;
+- lines have no length limit (x3270 splits them at 1024 bytes);
+- a default file that exists but cannot be read is reported (x3270 says nothing);
+- a relative `-hostsfile` is saved as an absolute path;
+- the file's directory is fixed to the app's own (x3270's `confDir`, which has no option there
+  either);
+- Recent stays a submenu when there are no primaries (x3270 lists recents flat then);
+- `~user`, `\$` escapes, `$TIMESTAMP` and `$UNIQUE` are not expanded in `-hostsfile`.
+
 ## Screen models
 
 `-model 3279-N` and `-model 3278-N`, each optionally with `-E`, or a bare `N`, accept N of 2, 3, 4
@@ -920,7 +1035,8 @@ does not speak TLS — a Hercules or other vintage system — use -insecure.
 **The remedy is worded for the front end you are in.** The two plaintext-host cases lead with
 `Untick TLS in the Connect dialog: ...` in the GUI's Connect dialog and with `Answer n to TLS: ...`
 at the TUI's no-host prompt (see *Installing* and *Using the TUI*); everywhere else they name
-`-insecure`, as above.
+`-insecure`, as above. A host named from the host list leads instead, in every front end, with
+`Remove L: from NAME in ibm_hosts:`, because the entry's `L:` decides TLS (*Host list*).
 
 **The TCP connect has a deadline too: 30 seconds** (`CONNECT_TIMEOUT_MS`), with TLS on or off.
 A host that silently drops packets gets `cannot connect to HOST:PORT: no answer within 30 s
@@ -1476,8 +1592,11 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      background, built-in light and dark terminal themes (which View → Appearance should then switch too, the user, 2026-11-27), and saving a set of colors as a named
      theme; x3270's `wrongTerminalName`; fixed-size windows. **C, connecting from a running window:
      done** (spec `docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md`): File →
-     Connect…, Recent and Disconnect, which cancels an attempt in flight; the host list
-     (`host-list`) is still missing. See *What is not implemented*.
+     Connect…, Recent and Disconnect, which cancels an attempt in flight. **The host list: built**
+     (spec `docs/superpowers/specs/2026-12-02-host-list-design.md`): x3270's `ibm_hosts` in the
+     GUI's File menu and Connect dialog and in names typed to the GUI and the TUI, `-hostsfile` and
+     `-noother`, with an entry's `L:` deciding TLS (`host-list`, partial until the user's live
+     pass; running an entry's login actions is `login-macro`). See *Host list*.
    - **15c. Code pages.** Only `bracket` and `cp037` exist (`packages/core/src/codepages/`), which is
      wrong for any host outside the US: 273 (Germany/Austria), 285 (UK), 297 (France), 500
      (international), 1047 (z/OS Unix), the 1140-family euro pages, and so on. The canvas draws
@@ -1685,7 +1804,7 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
 - **The GUI is a first slice, not a finished app.** `packages/gui` renders live 3270
   screens from both Hercules systems and takes typed input (see *Verification*). It has a menu
   bar, a preferences store, a Connect dialog at a launch with no host and `File` → `Connect…` once
-  disconnected, but no host list; a launch given a host still takes it, and every flag, from the
+  disconnected, and a host list (*Host list*); a launch given a host still takes it, and every flag, from the
   command line, exactly as the TUI does. Packaging exists: npm and native
   installers, with signing status under *Installing*.
 - **The web gateway is a first slice too, and shares fewer flags.** It renders live screens
@@ -1768,7 +1887,7 @@ live-host row below are run by hand, not in CI.
 | `transfer.mjs` — the GUI's transfer window under Xvfb | **pass** — **10 of 10 checks**: the window opens, the form draws its 7 applicable rows, a local path and a host file reach the model, submit is refused with `not in 3270 mode`, **the form still takes an edit after that refusal** — the 10th, added 2026-10-01 because a form frozen by a mis-ordered IPC completion passed all nine others — every step was understood, no load failure, no renderer throw, and the client exits on its own. Replay mode with the **native dialog stubbed** — a real modal under Xvfb has nobody to click it and would stall rather than fail. **This is not a live-host check and must not be read as one** |
 | `clicks.mjs` — real mouse events at real keypad buttons | **pass** — 9 buttons clicked by label in the GUI's keypad window, 10 actions in order (the `Ctrl-K` toggle plus one per button). No unit test reaches the HTML button's click handler and its IPC hop. The mutation once recorded for this row (a dead canvas `mousedown` listener, 2026-09-16) was measured on the canvas keypad deleted on 2026-10-06 and has not been re-measured on the HTML one |
 | `select.mjs` — a real drag on the GUI canvas | **runs in CI** — a real `mouseDown`/`mouseMove`/`mouseUp` through Chromium, the renderer's `cellAt`, the IPC hop and `clipboard.writeText`, then the OS clipboard read back and compared with the exact expected text of a replayed screen. Making the `mousedown` selection branch return early leaves build, typecheck and vitest clean and fails only here |
-| `connect.mjs` — the GUI's Connect dialog, at startup and from a running window | **13/13 locally (2026-11-30); in CI's harness list** — 7 cases at a launch with no host, and 6 driving File → Disconnect, Connect… and Recent, including cancelling an attempt in flight (to `10.255.255.1`, which must not answer; a runner whose network refuses it at once would fail those cases) in both modes. The form is filled through the DOM and submitted with the page's own button; servers are throwaway, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send. Each launch gets a throwaway userData and `recent-hosts.json` is checked. Every Electron PID it started is asserted gone afterwards |
+| `connect.mjs` — the GUI's Connect dialog, at startup and from a running window | **23/23 locally (2026-12-03); in CI's harness list** — 7 cases at a launch with no host, 6 driving File → Disconnect, Connect… and Recent, and 10 seeding an `ibm_hosts` (*Host list*: menu entries, a nested entry, an alias typed against the TLS box, a saved `cafile` with a plaintext entry, `-noother`, an unreadable `-hostsfile`, the bad-lines summary, the login notice, a stale recent, and an `L:` entry at a plaintext server), the first 13 cases including cancelling an attempt in flight (to `10.255.255.1`, which must not answer; a runner whose network refuses it at once would fail those cases) in both modes. The form is filled through the DOM and submitted with the page's own button; servers are throwaway, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send, and a TLS case only on the client's first bytes being a TLS record header (`16 03`). Each launch gets a throwaway userData and `recent-hosts.json` is checked. Every Electron PID it started is asserted gone afterwards |
 | `seam-errors.mjs` — a test seam whose file cannot be read or written | **runs in CI** (added 2026-11-12) — each case must exit non-zero, within a time bound, with one stderr line naming the path and the error code. It guards the CI failure where an unreadable `TN3270_GUI_REPLAY` trace left the sandboxed client hanging until the job killed it |
 | `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass** — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **24** phase-two checks (20 of 20 measured 2026-11-05; four added since: three on the transfer form 2026-11-12 and one 2026-11-13): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), eleven on the transfer form, **four on the keyboard**, and **seven on copy and paste**. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centred PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centred between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
 | `browser-lan-copy.mjs` — copy at a plain-`http` LAN address | **pass** — **2 of 2** (measured 2026-11-03): the page is loaded at the machine's own LAN address, where `isSecureContext` is false and there is no `navigator.clipboard`, and a drag then `Ctrl+Shift+C`, and a drag then Meta+C with the `copy` command, each put the text on the OS clipboard, read back from a separate Electron. Chromium only; Firefox and Safari there are a live-pass item. With no LAN IPv4 it exits 77, **SKIPPED, which is not a pass** |
