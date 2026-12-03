@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { isAbsolute } from 'node:path';
 import { absoluteForSave } from '@tn3270/frontend';
-import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupModel } from '../src/guiPrefs.js';
+import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel } from '../src/guiPrefs.js';
 import { UsageError } from '../src/args.js';
 import { connectModels, CONNECT_DEFAULT_MODEL } from '../src/connectDialog.js';
 
@@ -168,5 +168,20 @@ describe('guiPrefsToSave with the host list (15b, spec item 18)', () => {
       .toBe('$HOME/ibm_hosts');
     const abs = absoluteForSave('ibm_hosts', process.cwd());
     expect(guiPrefsToSave(['-hostsfile', abs], undefined, undefined, '/elsewhere')['hostsfile']).toBe(abs);
+  });
+});
+
+describe('startupHostsfile (15b item 3)', () => {
+  it('reads -hostsfile with a host and without one (a dialog launch has none)', () => {
+    expect(startupHostsfile(['-hostsfile', '/h/ibm_hosts'])).toBe('/h/ibm_hosts');
+    expect(startupHostsfile(['-hostsfile', '/h/ibm_hosts', 'vm'])).toBe('/h/ibm_hosts');
+    expect(startupHostsfile(['vm'])).toBeUndefined();
+    expect(startupHostsfile([])).toBeUndefined();
+  });
+  it('the typed flag beats the preferences file\'s, which comes first in the argv', () => {
+    expect(startupHostsfile(['-hostsfile', '/saved', '-hostsfile', '/typed'])).toBe('/typed');
+  });
+  it('THROWS on a bad argv rather than answering undefined, which would read the default file', () => {
+    expect(() => startupHostsfile(['--bogus'])).toThrow(UsageError);
   });
 });
