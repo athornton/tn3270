@@ -1,0 +1,154 @@
+import { readFileSync } from 'node:fs';
+import { isAbsolute, join, resolve, sep } from 'node:path';
+import { parseHostsFile, summarizeProblems, type HostEntry, type HostsProblem } from './hostsFile.js';
+
+/**
+ * The host list's FILE half (spec 2026-12-02-host-list-design.md items 3, 5, 17 and 18): where
+ * `ibm_hosts` is, reading it once, and the two lines that report what happened. The rules for what
+ * the file MEANS are in `hostsFile.ts`, which stays free of Node so a browser page could import it;
+ * this module is the one that touches `node:fs`, through an injected `HostsFs` as `prefs.ts` does.
+ */
+
+/** The file x3270 reads from `confDir` (`Common/host.c:140-142`); ours lives in the app's own directory. */
+const HOSTS_FILE_NAME = 'ibm_hosts';
+
+/** Where to read, and whether the user named it: only a named file's absence is an error (item 5). */
+export interface HostsPath { readonly path: string; readonly explicit: boolean }
+
+/**
+ * `$NAME` or `${NAME}`, a name being a letter or `_` then letters, digits and `_` -- x3270's
+ * `var_subst` (`Common/util.c:442-598`). Anything else after a `$` (`$1`, `${`, an unclosed
+ * `${NAME`) is left as typed, as there. NOT SUPPORTED (item 3): the `\$` escape and x3270's
+ * `$TIMESTAMP`/`$UNIQUE`, which here are ordinary variables.
+ */
+const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+
+/**
+ * Item 3's expansion, in x3270's order (`do_subst`, `Common/util.c:678-699`): variables first, an
+ * unset one becoming nothing, THEN a leading `~` (alone, or before `/`; also `\` on Windows, as
+ * x3270's Windows `tilde_subst`, `:657-674`). So a variable whose value starts with `~` is a home
+ * path, as there. `~user` is not expanded (item 3) and is then an ordinary relative name.
+ */
+function expand(value: string, env: Readonly<Record<string, string | undefined>>, home: string): string {
+  const v = value.replace(VARIABLE, (_m, braced: string | undefined, bare: string | undefined) =>
+    env[braced ?? bare ?? ''] ?? '');
+  if (v === '~') return home;
+  if (v.startsWith('~/') || (sep === '\\' && v.startsWith('~\\'))) return home + v.slice(1);
+  return v;
+}
+
+/**
+ * The file to read (item 3). With no `-hostsfile`, `ibm_hosts` in `defaultDir` (userData for the
+ * GUI, `tui.json`'s directory for the TUI), not expanded. With one, the expanded value taken from
+ * `cwd` when relative. An empty `-hostsfile` (or one that expands to nothing) is `cwd` itself, a
+ * directory, so the read fails with item 5's error rather than silently reading the default.
+ */
+export function hostsFilePath(o: {
+  explicit?: string | undefined; defaultDir: string;
+  env: Readonly<Record<string, string | undefined>>; home: string; cwd: string;
+}): HostsPath {
+  if (o.explicit === undefined) return { path: join(o.defaultDir, HOSTS_FILE_NAME), explicit: false };
+  return { path: resolve(o.cwd, expand(o.explicit, o.env, o.home)), explicit: true };
+}
+
+/** The one fs call the loader needs, injected so tests use memory. Throws Node-style errors (`.code`). */
+export interface HostsFs { readFile(path: string): string }
+
+/** The real filesystem. Every failure is thrown: `loadHostsFile` decides which ones are silent. */
+export const nodeHostsFs: HostsFs = {
+  readFile(path) { return readFileSync(path, 'utf8'); },
+};
+
+export type HostsLoad =
+  | { readonly state: 'read'; readonly path: string; readonly entries: readonly HostEntry[]; readonly problems: readonly HostsProblem[] }
+  | { readonly state: 'none'; readonly path: string; readonly entries: readonly []; readonly problems: readonly [] }
+  | { readonly state: 'error'; readonly path: string; readonly error: string; readonly entries: readonly []; readonly problems: readonly [] };
+
+/** "Does not exist", which is silent for the default file only (item 5). */
+const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+/** The codes a Mac App Store sandbox gives for a path outside the container (item 5). */
+const DENIED = new Set(['EPERM', 'EACCES']);
+
+/**
+ * Read and parse the file once (items 4-5). A default that does not exist is `none`; every other
+ * failure -- of the default or of a named file -- is `error`, with
+ * `cannot read hosts file PATH: <CODE> <text>` and, when `sandboxed` (the caller passes
+ * `process.mas`) and the code is EPERM/EACCES, ` (outside the app's sandbox)`. Never throws: the
+ * session goes on with no list.
+ */
+export function loadHostsFile(fs: HostsFs, p: HostsPath, opts: { sandboxed?: boolean | undefined } = {}): HostsLoad {
+  let text: string;
+  try {
+    text = fs.readFile(p.path);
+  } catch (err) {
+    const code = errorCode(err);
+    if (!p.explicit && code !== undefined && ABSENT.has(code)) {
+      return { state: 'none', path: p.path, entries: [], problems: [] };
+    }
+    const sandbox = opts.sandboxed === true && code !== undefined && DENIED.has(code)
+      ? ' (outside the app\'s sandbox)' : '';
+    return {
+      state: 'error', path: p.path, entries: [], problems: [],
+      error: `cannot read hosts file ${p.path}: ${errorDetail(err)}${sandbox}`,
+    };
+  }
+  const parsed = parseHostsFile(text);
+  return { state: 'read', path: p.path, entries: parsed.entries, problems: parsed.problems };
+}
+
+function errorCode(err: unknown): string | undefined {
+  const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/**
+ * `ENOENT no such file or directory`: the code and Node's text, without the `, open '/x'` Node
+ * appends, since the path is already in the line. The same trimming as the GUI's
+ * `describeFileError` (`packages/gui/src/seamFile.ts`), which this package cannot import. An
+ * error with no code is passed through whole; a thrown non-Error is stringified.
+ */
+function errorDetail(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const { code, syscall } = err as { code?: unknown; syscall?: unknown };
+  if (typeof code !== 'string') return err.message;
+  let text = err.message;
+  if (text.startsWith(`${code}: `)) text = text.slice(code.length + 2);
+  if (typeof syscall === 'string') text = text.replace(new RegExp(`, ${syscall}( '.*')?$`), '');
+  return `${code} ${text}`;
+}
+
+/**
+ * Item 17's seam line, exactly one per launch: `hosts: N entries from PATH (M problems)` (N is
+ * primaries plus aliases, M every problem, skipped or not, both always printed and never
+ * singularised, so a harness matches one pattern), `hosts: none (PATH)`, `hosts: error (PATH)`.
+ */
+export function hostsSeamLine(load: HostsLoad): string {
+  switch (load.state) {
+    case 'read': return `hosts: ${load.entries.length} entries from ${load.path} (${load.problems.length} problems)`;
+    case 'none': return `hosts: none (${load.path})`;
+    case 'error': return `hosts: error (${load.path})`;
+  }
+}
+
+/**
+ * What to tell the user about the file (item 16, item 19): the read error, or the bad-lines
+ * summary (item 1.2), or nothing. A load is one or the other -- an unread file has no lines.
+ */
+export function hostsMessage(load: HostsLoad): string | undefined {
+  switch (load.state) {
+    case 'error': return load.error;
+    case 'none': return undefined;
+    case 'read': return summarizeProblems(load.problems);
+  }
+}
+
+/**
+ * The `hostsfile` value Save Changed Options and the TUI's `-save` write (item 18): a relative path
+ * made absolute against the saving launch's `cwd`, so a later launch from Finder or the Start menu
+ * (another working directory) reads the same file. A value starting `~` or `$` is kept as typed
+ * (spec item 18), as are an absolute value and an empty one.
+ */
+export function absoluteForSave(value: string, cwd: string): string {
+  if (value === '' || value.startsWith('~') || value.startsWith('$') || isAbsolute(value)) return value;
+  return resolve(cwd, value);
+}

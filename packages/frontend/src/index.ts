@@ -51,6 +51,13 @@ export {
   savePrefs, nodePrefsFs,
 } from './prefs.js';
 export type { PrefKey, PrefsFs } from './prefs.js';
+// The host list's FILE half (spec 2026-12-02-host-list-design.md items 3, 5, 17, 18): where
+// `ibm_hosts` is, reading it once, and the seam line and user message that report it. It reads
+// through `node:fs`, so, like `prefs.js`, it is for the Node-side front ends only.
+export {
+  hostsFilePath, nodeHostsFs, loadHostsFile, hostsSeamLine, hostsMessage, absoluteForSave,
+} from './hostsFileIo.js';
+export type { HostsPath, HostsFs, HostsLoad } from './hostsFileIo.js';
 export { answerInfoFlag, infoFlag, versionText, windowTitle, COPYRIGHT } from './identity.js';
 
 // A model or oversize PICKED FROM A LIST (the GUI's Model menu, the web's Alt-M overlay): one
