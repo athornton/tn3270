@@ -32,18 +32,23 @@ const COMMON: readonly PrefKey[] = [
   { key: 'bind-limit', flag: '-bind-limit', type: 'onoff' },
   { key: 'ddm', flag: '-ddm', type: 'onoff' },
   { key: 'cafile', flag: '-cafile', type: 'string' },
+  // `hostsfile` in both (15b, spec items 3 and 19): c3270 reads ibm_hosts too. Stored AS TYPED but
+  // for a relative path, which the savers make absolute (`absoluteForSave`, spec item 18).
+  { key: 'hostsfile', flag: '-hostsfile', type: 'string' },
 ];
 
 // `cursorcolor` is the GUI's alone: a terminal draws its own cursor (the B2 spec's flag table).
 // `scale` and `appearance` likewise (B2 Part 2b): a terminal has no window to size or theme.
 // `efont` likewise (B3): a terminal draws in its own font. A plain string HERE, checked by the
 // GUI's parser (`parseFontName`): this package must not import `@tn3270/canvas`, which depends on it.
+// `noother` likewise (15b, spec item 14): x3270's noOther hides menu items, and c3270 has no menu.
 export const GUI_PREF_KEYS: readonly PrefKey[] = [
   ...COMMON,
   { key: 'cursorcolor', flag: '-cursorcolor', type: 'bare' },
   { key: 'scale', flag: '-scale', type: 'number' },
   { key: 'appearance', flag: '-appearance', type: 'string' },
   { key: 'efont', flag: '-efont', type: 'string' },
+  { key: 'noother', flag: '-noother', type: 'onoff' },
 ];
 export const TUI_PREF_KEYS: readonly PrefKey[] = [...COMMON, { key: 'colors', flag: '--colors', type: 'number' }];
 

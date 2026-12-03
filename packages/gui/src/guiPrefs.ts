@@ -1,6 +1,8 @@
 import { basename } from 'node:path';
 import type { GeometrySetting } from '@tn3270/core';
-import { argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs } from '@tn3270/frontend';
+import {
+  absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs,
+} from '@tn3270/frontend';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { Appearance } from './viewScale.js';
 import { DEFAULT_FONT, type FontName } from '@tn3270/canvas';
@@ -62,6 +64,7 @@ export interface RuntimeOptions {
 
 export function guiPrefsToSave(
   startupArgv: readonly string[], geometry: GeometrySetting | undefined, runtime?: RuntimeOptions,
+  cwd: string = process.cwd(),
 ): Record<string, unknown> {
   const prefs = argvToPrefs(startupArgv, GUI_PREF_KEYS);
   if (runtime !== undefined) {
@@ -94,6 +97,11 @@ export function guiPrefsToSave(
       delete prefs['oversize'];   // still the built-in default, and never set: leave it out
     }
   }
+  // A relative `-hostsfile` is saved ABSOLUTE, against the saving launch's working directory (15b,
+  // spec item 18): a later launch from Finder or the Start menu starts in another directory and
+  // would look for a different file. `~` and `$` values are kept as typed (`absoluteForSave`).
+  const hostsFile = prefs['hostsfile'];
+  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, cwd);
   return prefs;
 }
 

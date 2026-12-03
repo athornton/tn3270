@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { isAbsolute } from 'node:path';
+import { absoluteForSave } from '@tn3270/frontend';
 import { guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupModel } from '../src/guiPrefs.js';
 import { UsageError } from '../src/args.js';
 import { connectModels, CONNECT_DEFAULT_MODEL } from '../src/connectDialog.js';
@@ -33,6 +35,15 @@ describe('guiEffectiveArgv', () => {
       + '3270gt16, 3270-20, 3270gt24, 3270gt32, not "3270gt14"');
     expect(() => guiEffectiveArgv(['vm'], '/u/preferences.json', mem({ '/u/preferences.json': '{"efont":16}' }), () => {}))
       .toThrow(new UsageError('preferences.json: "efont" must be a string'));
+  });
+  it('a saved hostsfile and noother are read, and a bad one is reported against the file (15b)', () => {
+    const warnings: string[] = [];
+    expect(guiEffectiveArgv([], '/u/preferences.json',
+      mem({ '/u/preferences.json': '{"hostsfile":"/h/ibm_hosts","noother":true}' }), (w) => warnings.push(w)))
+      .toEqual(['-hostsfile', '/h/ibm_hosts', '-noother', 'on']);
+    expect(warnings).toEqual([]);
+    expect(() => guiEffectiveArgv(['vm'], '/u/preferences.json', mem({ '/u/preferences.json': '{"hostsfile":""}' }), () => {}))
+      .toThrow(new UsageError('preferences.json: -hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts'));
   });
 });
 
@@ -127,5 +138,35 @@ describe('guiPrefsToSave with the font (B3)', () => {
   it('without a runtime font, argv\'s is saved as it was', () => {
     expect(guiPrefsToSave(['-efont', '3270-20'], undefined)).toEqual({ efont: '3270-20' });
     expect(guiPrefsToSave(['-efont', '3270-20'], undefined, off)).toEqual({ efont: '3270-20' });
+  });
+});
+
+describe('guiPrefsToSave with the host list (15b, spec item 18)', () => {
+  const off = { scheme: 'default', highlightBold: false, cursorColor: false };
+  it('saves noother when set, on or off, and leaves it out when never set', () => {
+    expect(guiPrefsToSave(['-noother', 'on', 'vm'], undefined)).toEqual({ noother: true });
+    expect(guiPrefsToSave(['-noother', 'off'], undefined, off)).toEqual({ noother: false });
+    expect('noother' in guiPrefsToSave([], undefined, off)).toBe(false);
+  });
+  it('a relative hostsfile is saved absolute, against the given working directory', () => {
+    const saved = guiPrefsToSave(['-hostsfile', 'my_hosts', 'vm'], undefined, undefined, '/w')['hostsfile'];
+    expect(saved).toBe(absoluteForSave('my_hosts', '/w'));
+    expect(saved).not.toBe('my_hosts');
+    expect(isAbsolute(saved as string)).toBe(true);
+  });
+  it('so on the Save Changed Options path too, beside the menu settings', () => {
+    expect(guiPrefsToSave(['-hostsfile', 'my_hosts'], undefined, { ...off, scheme: 'green' }, '/w'))
+      .toEqual({ scheme: 'green', hostsfile: absoluteForSave('my_hosts', '/w') });
+  });
+  it('without a working directory given, the process\'s own', () => {
+    expect(guiPrefsToSave(['-hostsfile', 'my_hosts'], undefined)['hostsfile'])
+      .toBe(absoluteForSave('my_hosts', process.cwd()));
+  });
+  it('a value starting ~ or $ is kept as typed, and an absolute one unchanged', () => {
+    expect(guiPrefsToSave(['-hostsfile', '~/ibm_hosts'], undefined, undefined, '/w')['hostsfile']).toBe('~/ibm_hosts');
+    expect(guiPrefsToSave(['-hostsfile', '$HOME/ibm_hosts'], undefined, undefined, '/w')['hostsfile'])
+      .toBe('$HOME/ibm_hosts');
+    const abs = absoluteForSave('ibm_hosts', process.cwd());
+    expect(guiPrefsToSave(['-hostsfile', abs], undefined, undefined, '/elsewhere')['hostsfile']).toBe(abs);
   });
 });
