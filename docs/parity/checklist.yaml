@@ -8,7 +8,7 @@
   gui: "positional [prefix:][LU,LU@]host[:port]; the Connect dialog at a launch with no host, and File → Connect… whenever disconnected (disabled while connected or connecting, as x3270 hides its Connect menu then, x3270/menubar.c:668); the running dialog's Cancel cancels an attempt in flight; File → Connect… is hidden under -noother once a host is listed, and a bare name resolves through ibm_hosts (both host-list)"
   status: ours
   evidence:
-    code: [packages/gui/src/connectDialog.ts:33, packages/gui/src/main.ts:1828, packages/gui/src/menu.ts:413, packages/frontend/src/hostspec.ts:140]
+    code: [packages/gui/src/connectDialog.ts:35, packages/gui/src/main.ts:1828, packages/gui/src/menu.ts:416, packages/frontend/src/hostspec.ts:140]
     tests: [packages/gui/test/connectDialog.test.ts, packages/gui/test/connectAttempt.test.ts, packages/gui/test/menu.test.ts, packages/frontend/test/hostspec.test.ts]
     live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "the gateway's own command line picks the host (host:port only); the page has no connect dialog"
@@ -58,11 +58,11 @@
   title: Host list (ibm_hosts) in the Connect menu
   covers: [option:-hostsfile, resource:noOther, resource:confDir]
   x3270: "Connect menu entries from the hosts file (primaries; > submenus; aliases only when typed); a bare name resolves once, case-insensitively, on the command line, in Other… and in Connect()/Open() (Common/host.c:417-438, 589-601); -hostsfile; confDir locates ibm_hosts; noOther hides Other…"
-  gui: "File-menu entries from ibm_hosts: the primaries in file order, a > name as a submenu merged with an existing sibling of the same name, each labelled with its last component, then Connect…, Recent and Disconnect; a pick connects by that name as if typed, so a repeated name reaches its first match (as x3270/menubar.c:1413). A bare name (no : @ = [ or backslash) resolves once, case-insensitively, in the GUI's positional host, Connect dialog, File menu and Recent, and in the TUI's positional host and Host: prompt; the entry's L: or its absence decides TLS on every path (a plaintext entry needs no -insecure and drops -cafile/-verifycert/-noverifycert; -insecure still reaches only the positional host). The dialog suggests the primaries, then the recents, and shows a hint and the entry's TLS, disabled. -hostsfile PATH (GUI and TUI, saved; a relative path saved absolute); confDir is fixed to the app's data directory (the TUI's: beside tui.json) and not settable, as in x3270; -noother on|off (GUI, saved) hides Connect… and makes the dialog's host a drop-down once anything is listed; x3270's other noOther effects (Other font, the keymap item) have nothing to hide here. Declared differences: a CRLF file's carriage returns are stripped; a leading UTF-8 byte-order mark is dropped; a typed name is trimmed of any white space, not only blanks; short lines, empty > components and repeated names are reported in one summary per launch; no line-length limit; a default file that exists but cannot be read is reported; Recent stays a submenu with no primaries; login strings are kept, not run (login-macro), with a once-per-entry notice"
+  gui: "File-menu entries from ibm_hosts: the primaries in file order, a > name as a submenu merged with an existing sibling of the same name, each labelled with its last component, then Connect…, Recent and Disconnect; a pick connects by that name as if typed, so a repeated name reaches its first match (as x3270/menubar.c:1413). A bare name (no : @ = [ or backslash) resolves once, case-insensitively, in the GUI's positional host, Connect dialog, File menu and Recent, and in the TUI's positional host and Host: prompt; the entry's L: or its absence decides TLS on every path (a plaintext entry needs no -insecure and drops -cafile/-verifycert/-noverifycert; -insecure still reaches only the positional host). The dialog suggests the primaries, then the recents, and shows a hint and the entry's TLS, disabled. -hostsfile PATH (GUI and TUI, saved; a relative path saved absolute); confDir is fixed to the app's data directory (the TUI's: beside tui.json) and not settable, as in x3270; -noother on|off (GUI, saved) hides Connect… and makes the dialog's host a drop-down once anything is listed; x3270's other noOther effects (Other font, the keymap item) have nothing to hide here. Declared differences: a CRLF file's carriage returns are stripped; a leading UTF-8 byte-order mark is dropped; a typed name is trimmed of TABs and the other ASCII white space (C isspace), not only blanks; an entry whose name is not a bare name (lu@mvs, L:tso) is reported and not listed, where x3270 lists it and a pick dials the name; short lines, empty > components and repeated names are reported in one summary per launch; no line-length limit; a default file that exists but cannot be read is reported; Recent stays a submenu with no primaries; login strings are kept, not run (login-macro), with a once-per-entry notice"
   status: partial
-  gap: "the user's live pass is owed: a real ibm_hosts against VM/370, TK5 and pubvm.org from the GUI and the TUI (docs/live-testing.md, Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — owed); the code, the unit tests and the Xvfb harness are done, and the store probe's host-list checks run in CI's package workflow"
+  gap: "the user's live pass is owed: a real ibm_hosts against VM/370, TK5 and pubvm.org from the GUI and the TUI (docs/live-testing.md, Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — owed); the code, the unit tests and the Xvfb harness are done, and the store probe's host-list checks are written for CI's package workflow, not yet run"
   evidence:
-    code: [packages/frontend/src/hostsFile.ts:85, packages/frontend/src/hostsFile.ts:203, packages/frontend/src/hostsFile.ts:245, packages/frontend/src/hostsFileIo.ts:79, packages/gui/src/main.ts:658, packages/gui/src/menu.ts:344, packages/tui/src/main.ts:208, packages/tui/src/connectPrompt.ts:157]
+    code: [packages/frontend/src/hostsFile.ts:90, packages/frontend/src/hostsFile.ts:221, packages/frontend/src/hostsFile.ts:264, packages/frontend/src/hostsFileIo.ts:114, packages/gui/src/main.ts:658, packages/gui/src/menu.ts:344, packages/tui/src/main.ts:208, packages/tui/src/connectPrompt.ts:158]
     tests: [packages/frontend/test/hostsFile.test.ts, packages/frontend/test/hostsFileIo.test.ts, packages/frontend/test/tls.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/connectDialog.test.ts, packages/gui/test/connect-harness-flags.test.ts, packages/gui/test/startupHosts.test.ts, packages/gui/test/connectBoot.test.ts, packages/gui/test/recentHosts.test.ts, packages/gui/test/connectAttempt.test.ts, packages/gui/test/guiPrefs.test.ts, packages/gui/test/args.test.ts, packages/frontend/test/prefs.test.ts, packages/frontend/test/storeProbeHosts.test.ts, packages/tui/test/connectPrompt.test.ts, packages/tui/test/main.test.ts]
     live: "Host list (ibm_hosts) in the GUI, under Xvfb with throwaway servers — 2026-12-03"
   browser: "none: the web gateway reads no hosts file (spec decision 1)"
@@ -75,7 +75,7 @@
   status: partial
   gap: "no maxRecent or connectFileName setting (the list is always 5, the file always userData's); a host is recorded when its connect succeeds, not when it starts as x3270 does (deliberate: a typo stays out); the TLS choice is stored beside the host rather than as an L: prefix"
   evidence:
-    code: [packages/gui/src/recentHosts.ts:84, packages/gui/src/menu.ts:413]
+    code: [packages/gui/src/recentHosts.ts:84, packages/gui/src/menu.ts:416]
     tests: [packages/gui/test/recentHosts.test.ts, packages/gui/test/menu.test.ts]
     live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "none"
@@ -184,7 +184,7 @@
   status: partial
   gap: "--terminal-type also discards -model's screen size (24x80 only) and the Model menu (Disconnect is under File, in every mode, since 15b C), refuses -oversize, and replaces the TN3270E DEVICE-TYPE, where x3270's -tn changes only TERMINAL-TYPE (Common/telnet.c:2121-2122)."
   evidence:
-    code: [packages/core/src/termtype.ts:115, packages/core/src/termtype.ts:104, packages/gui/src/args.ts:136, packages/gui/src/main.ts:1380, packages/gui/src/menu.ts:417, packages/core/src/session.ts:1297]
+    code: [packages/core/src/termtype.ts:115, packages/core/src/termtype.ts:104, packages/gui/src/args.ts:136, packages/gui/src/main.ts:1380, packages/gui/src/menu.ts:420, packages/core/src/session.ts:1297]
     tests: [packages/core/test/termtype.test.ts, packages/gui/test/args.test.ts]
     live: "2. The selector rides on the TERMINAL-TYPE string, not on an LU name"
   browser: "the gateway does not accept --terminal-type"
@@ -974,7 +974,7 @@
   status: partial
   gap: "the menu bar is always shown (x3270's default) and cannot be hidden, and no mouse chord pops up a menu; only Alt-M, for the Model menu"
   evidence:
-    code: [packages/gui/src/main.ts:1559, packages/gui/src/main.ts:1718, packages/gui/src/menu.ts:417]
+    code: [packages/gui/src/main.ts:1559, packages/gui/src/main.ts:1718, packages/gui/src/menu.ts:420]
     tests: [packages/gui/test/menu.test.ts]
   browser: "no menu bar of its own; the Alt-M picker"
 - id: select-copy
@@ -1041,7 +1041,7 @@
   status: partial
   gap: "follows x3270's overlayPaste-off rules, not its default (see paste-modes): a newline goes to the next unprotected field and a protected cell stops the paste with a warning; no middle-click or PRIMARY paste. No live paste witness"
   evidence:
-    code: [packages/gui/src/menu.ts:349, packages/frontend/src/paste.ts:52, packages/frontend/src/pasteAction.ts:55]
+    code: [packages/gui/src/menu.ts:351, packages/frontend/src/paste.ts:52, packages/frontend/src/pasteAction.ts:55]
     tests: [packages/frontend/test/paste.test.ts, packages/frontend/test/pasteAction.test.ts, packages/gui/test/menu.test.ts]
     live: unwitnessed
   browser: "the page's own paste event (Ctrl-V/Cmd-V; Ctrl-Shift-V in Chromium)"
@@ -1457,7 +1457,7 @@
   status: partial
   gap: "nothing confirms before quitting a connected session, as x3270's Disconnect and Exit does."
   evidence:
-    code: [packages/canvas/src/keys.ts:126, packages/gui/src/main.ts:3164, packages/gui/src/quitChord.ts, packages/gui/src/main.ts:1628, packages/gui/src/menu.ts:423, packages/gui/src/main.ts:3168]
+    code: [packages/canvas/src/keys.ts:126, packages/gui/src/main.ts:3164, packages/gui/src/quitChord.ts, packages/gui/src/main.ts:1644, packages/gui/src/menu.ts:423, packages/gui/src/main.ts:3168]
     tests: [packages/canvas/test/keys.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/quitChord.test.ts]
     live: n/a
   browser: "n/a: closing the tab ends the session"
