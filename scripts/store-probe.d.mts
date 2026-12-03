@@ -66,6 +66,8 @@ export type Launch = (route: Route, args: string[], opts: {
   display?: (env: Record<string, string | undefined>) => Promise<Record<string, string | undefined>>;
 }) => Promise<Launched>;
 export const STAY_MS: number;
+/** The mac route's checks: package-checks' CHECKS, then hostsOutsideSandbox. */
+export const MAC_CHECKS: ReadonlyArray<readonly [string, Check]>;
 export const launchForProbe: Launch;
 
 export interface Io {
@@ -77,7 +79,7 @@ export interface Io {
   home: string;
   /** Default launchForProbe. */
   launch?: Launch;
-  /** Default package-checks' CHECKS. */
+  /** Default MAC_CHECKS on macOS, package-checks' CHECKS on Windows. */
   checks?: ReadonlyArray<readonly [string, Check]>;
   trace?: string;
   now?: () => number;
