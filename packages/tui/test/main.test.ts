@@ -2,9 +2,12 @@ import { createServer, type AddressInfo, type Server, type Socket } from 'node:n
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCHEMES } from '@tn3270/frontend';
-import { BANNER, buildSession, connectFirst, effectiveArgv, parseArgs, run, tuiPrefsPath, UsageError } from '../src/main.js';
+import { isAbsolute } from 'node:path';
+import {
+  BANNER, buildSession, connectFirst, effectiveArgv, parseArgs, run, tuiPrefsPath, tuiPrefsToSave, UsageError, USAGE,
+} from '../src/main.js';
 import type { HostProcess } from '../src/app.js';
-import { prefsToArgv, TUI_PREF_KEYS, resolveScheme } from '@tn3270/frontend';
+import { absoluteForSave, prefsToArgv, TUI_PREF_KEYS, resolveScheme } from '@tn3270/frontend';
 const SCHEME_OF = (n: string): unknown => resolveScheme(n);
 const COLORS_OF = (n: string): unknown => parseArgs(['--colors', n, 'vm']).colors;
 
@@ -455,6 +458,7 @@ describe('a flag beats the preferences file, for every stored key', () => {
     ['ddm', false, ['-ddm', 'on'], (a) => a.ddm, false, true],
     ['cafile', '/file.pem', ['-cafile', '/flag.pem'], (a) => (a.tls as { caFile?: string } | undefined)?.caFile, '/file.pem', '/flag.pem'],
     ['colors', 16, ['--colors', '256'], (a) => a.colors, COLORS_OF('16'), COLORS_OF('256')],
+    ['hostsfile', '/file_hosts', ['-hostsfile', '/flag_hosts'], (a) => a.hostsFile, '/file_hosts', '/flag_hosts'],
   ];
   for (const [key, fileValue, flag, read, fromFile, fromFlag] of rows) {
     it(key, () => {
@@ -510,6 +514,53 @@ describe('the preferences file (tui.json)', () => {
       .rejects.toThrow(UsageError);
     expect(JSON.parse(fs.files['/c/tui.json']!)).toEqual({ model: '3278-4-E' });
     expect(e.out.join('')).toContain('saved 1 setting to /c/tui.json');
+  });
+  it('-save stores a relative -hostsfile made absolute against the working directory (spec item 19)', async () => {
+    const fs = mem();
+    const e = err();
+    const host = { on: () => {}, exit: () => {}, stderr: e };
+    await expect(run(['-hostsfile', 'my_hosts', '-save'], host, undefined, { path: '/c/tui.json', fs }))
+      .rejects.toThrow(UsageError);
+    const saved = JSON.parse(fs.files['/c/tui.json']!) as Record<string, unknown>;
+    expect(saved).toEqual({ hostsfile: absoluteForSave('my_hosts', process.cwd()) });
+    expect(isAbsolute(saved['hostsfile'] as string)).toBe(true);
+  });
+  it('tuiPrefsToSave: relative made absolute against cwd; ~, $ and absolute kept', () => {
+    const rel = tuiPrefsToSave(['-hostsfile', 'my_hosts', '-model', '3278-2', 'vm'], '/w');
+    expect(rel).toEqual({ hostsfile: absoluteForSave('my_hosts', '/w'), model: '3278-2' });
+    expect(rel['hostsfile']).not.toBe('my_hosts');
+    expect(tuiPrefsToSave(['-hostsfile', '~/ibm_hosts'], '/w')).toEqual({ hostsfile: '~/ibm_hosts' });
+    expect(tuiPrefsToSave(['-hostsfile', '${XDG_CONFIG_HOME}/h'], '/w')).toEqual({ hostsfile: '${XDG_CONFIG_HOME}/h' });
+    expect(tuiPrefsToSave(['-save', 'vm'], '/w')).toEqual({});
+  });
+  it('noother in tui.json is an unknown key, warned and skipped: c3270 has no menu', () => {
+    const e = err();
+    expect(effectiveArgv(['vm'], e, { path: '/c/tui.json', fs: mem({ '/c/tui.json': '{"noother":true}' }) }))
+      .toEqual(['vm']);
+    expect(e.out.join('')).toContain('tui.json: ignoring unknown key "noother"');
+  });
+  it('an empty hostsfile in tui.json is reported against the file, as the GUI does', () => {
+    expect(() => effectiveArgv(['vm'], err(), { path: '/c/tui.json', fs: mem({ '/c/tui.json': '{"hostsfile":""}' }) }))
+      .toThrow(new UsageError('tui.json: -hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts'));
+  });
+});
+
+describe('-hostsfile (15b, spec item 19)', () => {
+  it('takes a path, kept AS TYPED (expansion is the loader\'s); absent is no key', () => {
+    expect(parseArgs(['-hostsfile', '~/my hosts', 'vm']).hostsFile).toBe('~/my hosts');
+    expect('hostsFile' in parseArgs(['vm'])).toBe(false);
+  });
+  it('with no value, or an empty one, is a usage error', () => {
+    for (const argv of [['-hostsfile'], ['-hostsfile', ''], ['-hostsfile', '', 'vm']]) {
+      expect(() => parseArgs(argv))
+        .toThrow(new UsageError('-hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts'));
+    }
+  });
+  it('has no -noother: c3270 has no menu to hide', () => {
+    expect(() => parseArgs(['-noother', 'on', 'vm'])).toThrow(new UsageError('unrecognized argument "-noother"'));
+  });
+  it('the usage names it', () => {
+    expect(USAGE).toContain('[-hostsfile PATH]');
   });
 });
 

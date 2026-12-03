@@ -11,8 +11,8 @@ import {
   resolveTerminalType, resolveAlternateSize, TerminalTypeError, type Session,
 } from '@tn3270/core';
 import {
-  answerInfoFlag, argvToPrefs, monoModelNotice, defaultSession, loadPrefs, nodePrefsFs, savePrefs, OVERSIZE_USAGE,
-  TLS_USAGE, TUI_PREF_KEYS, type PrefsFs,
+  absoluteForSave, answerInfoFlag, argvToPrefs, monoModelNotice, defaultSession, loadPrefs, nodePrefsFs, savePrefs,
+  OVERSIZE_USAGE, TLS_USAGE, TUI_PREF_KEYS, type PrefsFs,
 } from '@tn3270/frontend';
 import { homedir } from 'node:os';
 import { basename, join, posix, win32 } from 'node:path';
@@ -120,7 +120,7 @@ export async function connectFirst(
 /** The TUI's usage line: every flag `parseArgs` accepts (a test checks it). */
 export const USAGE = `usage: tn3270 [-model M] [--terminal-type T] [--colors N] [-scheme S] `
   + `[-tn3270e on|off] [-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] `
-  + `[-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-save] ${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
+  + `[-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-hostsfile PATH] [-save] ${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 /**
  * Where the TUI's preferences live (spec 2026-11-24-preferences-store-design.md section 1):
@@ -169,6 +169,18 @@ export function effectiveArgv(
   return [...loaded.argv, ...typed];
 }
 
+/**
+ * What `-save` writes: the run's stored settings (file and flags), with a relative `-hostsfile`
+ * made ABSOLUTE against `cwd` (15b, spec item 19, by the GUI's item 18 rule), so a later run from
+ * another directory reads the same file. `~` and `$` values are kept as typed. Exported for tests.
+ */
+export function tuiPrefsToSave(argv: readonly string[], cwd: string): Record<string, unknown> {
+  const prefs = argvToPrefs(argv, TUI_PREF_KEYS);
+  const hostsFile = prefs['hostsfile'];
+  if (typeof hostsFile === 'string') prefs['hostsfile'] = absoluteForSave(hostsFile, cwd);
+  return prefs;
+}
+
 export async function run(
   typed: readonly string[], host: HostProcess, interactive?: { input: Readable; output: Writable },
   /**
@@ -183,7 +195,7 @@ export async function run(
   if (modelNote !== undefined) host.stderr.write(`${modelNote}\n`);
   if (args.save === true && prefs !== undefined) {
     try {
-      const n = savePrefs(prefs.path, argvToPrefs(argv, TUI_PREF_KEYS), TUI_PREF_KEYS, prefs.fs);
+      const n = savePrefs(prefs.path, tuiPrefsToSave(argv, process.cwd()), TUI_PREF_KEYS, prefs.fs);
       host.stderr.write(`saved ${n} setting${n === 1 ? '' : 's'} to ${prefs.path}\n`);
     } catch (e) {
       host.stderr.write(`could not save ${prefs.path}: ${(e as Error).message}\n`);

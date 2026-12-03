@@ -215,16 +215,19 @@ launch starts from them. That includes a model chosen in the Model menu, which t
 then offers as its default. It's a flat JSON object keyed by flag name, e.g.
 `{"model": "3279-4-E", "scheme": "green", "codepage": "cp037", "visualbell": true}`. The stored
 keys are `model`, `oversize`, `scheme`, `codepage`, `visualbell`, `mono`, `highlightbold`,
-`tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `cursorcolor`, `scale`, `appearance` and `efont`. A
-flag on the command line beats the file. **`-insecure`, `-noverifycert`, the host, `-devname` and
+`tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `hostsfile`, `cursorcolor`, `scale`, `appearance`,
+`efont` and `noother`. A relative `hostsfile` is saved as an absolute path, so a later launch from
+Finder or the Start menu finds the same file; one starting `~` or `$` is kept as typed. A flag on
+the command line beats the file. **`-insecure`, `-noverifycert`, the host, `-devname` and
 `--terminal-type` are never stored**: a saved TLS weakening would apply to
 every connection. A bad value stops startup with the file's name; an unknown key is a warning.
 
 With no host it opens the Connect dialog (see *Installing*). The flags are the TUI's —
 `-model`, `--terminal-type`, `-oversize`, `-tn3270e on|off`, `-bind-image`, `-bind-limit`, `-ddm`,
-`-devname`, `-codepage`, `-scheme`, `-mono`, `-highlightbold`, `-visualbell`, the TLS set, and the
-full `[prefix:][LU,LU@]host[:port]` shape — except `--colors`, since a canvas draws 24-bit RGB
-straight from the scheme — plus four of the GUI's own, `-cursorcolor`, `-scale`, `-appearance` and `-efont`.
+`-devname`, `-codepage`, `-scheme`, `-mono`, `-highlightbold`, `-visualbell`, `-hostsfile PATH`, the TLS
+set, and the full `[prefix:][LU,LU@]host[:port]` shape — except `--colors`, since a canvas draws 24-bit RGB
+straight from the scheme — plus five of the GUI's own, `-cursorcolor`, `-scale`, `-appearance`, `-efont`
+and `-noother on|off`.
 That is not a coincidence: the front ends parse them with the same code in `packages/frontend`.
 `-scheme` and `-highlightbold` are not shared with the CLI, since a script-driven client has nothing
 to render; see *Using the TUI* for what `-scheme` picks between. (`-oversize auto` measures the display here; see *Oversize*.)
@@ -625,14 +628,14 @@ window and `Cmd-Q` end the process, so they are covered only by the fake-transfe
 ```sh
 node packages/tui/dist/main.js [-model M] [--terminal-type T] [--colors N] [-scheme S] \
     [-tn3270e on|off] [-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] \
-    [-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-save] [-oversize <cols>x<rows>|auto|none] [-insecure] [-noverifycert] \
+    [-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-hostsfile PATH] [-save] [-oversize <cols>x<rows>|auto|none] [-insecure] [-noverifycert] \
     [-verifycert] [-cafile FILE] [prefix:][LU,LU@]host[:port]
 ```
 
 **Preferences: `-save`** writes this run's settings (the file's plus the flags') to
 `$XDG_CONFIG_HOME/tn3270/tui.json` (`~/.config/tn3270/tui.json`; `%APPDATA%\tn3270\tui.json` on
 Windows), and later runs start from them. It has the GUI's `preferences.json` keys and rules (see
-*Using the GUI*), less the GUI-only `cursorcolor`, `scale`, `appearance` and `efont`, plus `colors`.
+*Using the GUI*), less the GUI-only `cursorcolor`, `scale`, `appearance`, `efont` and `noother`, plus `colors`.
 
 `-model 3279-2-E` is usually what you want: TSO rejects a plain `IBM-3279-2` (an IKT message on
 TK5, checked 2026-11-30). Port
