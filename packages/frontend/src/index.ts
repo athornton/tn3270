@@ -25,6 +25,12 @@ export type { HostSpec, ResolvedHost } from './hostspec.js';
 export { dialogToArgv } from './connectForm.js';
 export type { ConnectForm } from './connectForm.js';
 
+// x3270's host list (`ibm_hosts`): the file's grammar, its one-line problem summary, and the
+// name key every lookup must compare by -- for the GUI and the TUI (s3270 never reads the file, so
+// the CLI does not either). Pure, no Node imports.
+export { parseHostsFile, summarizeProblems, nameKey } from './hostsFile.js';
+export type { HostEntry, HostsProblem, ParsedHosts } from './hostsFile.js';
+
 // The TLS flags. Every front end parses the same ones and must resolve them by the same
 // rules -- they were already shared between two front ends for exactly this reason.
 // `tcpConnect` comes too: it is the one transport all of them need.
