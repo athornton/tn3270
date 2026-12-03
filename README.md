@@ -846,7 +846,7 @@ in x3270:
   one.
 - **The dialog's suggestions** are the primaries' names, then the recents.
 
-**`-noother on`** (GUI, saved as `noother`) hides File → Connect…. Once there is at least one primary or recent, it also turns the dialog's host field into a drop-down of those suggestions.
+**`-noother on`** (GUI, saved as `noother`), once there is at least one primary or recent, hides File → Connect… and turns the dialog's host field into a drop-down of those suggestions. With nothing listed it does nothing, as in x3270, so a first launch shows Connect… until its first connect adds a recent.
 - A host on the command line still connects.
 - x3270's `noOther` also hides its Other font and keymap items, which have no counterpart here.
 
@@ -877,7 +877,8 @@ login actions for NAME not run (not supported yet)`, and the connect goes ahead.
 - the file's directory is fixed to the app's own (x3270's `confDir`, which has no option there
   either);
 - Recent stays a submenu when there are no primaries (x3270 lists recents flat then);
-- `~user`, `\$` escapes, `$TIMESTAMP` and `$UNIQUE` are not expanded in `-hostsfile`.
+- `~user` and `\$` escapes are not expanded in `-hostsfile`, and x3270's special `$TIMESTAMP` and
+  `$UNIQUE` values are not supported (they are ordinary environment variables here).
 
 ## Screen models
 

@@ -9,8 +9,8 @@
   a typed name leads.
 - **An entry's own `L:` prefix decides TLS.** A plaintext entry connects without `-insecure`, and
   the Connect dialog's TLS box shows the entry's choice while its name is in the host field.
-- `-noother on` (GUI, saved) hides File → Connect… and turns the Connect dialog's host field into
-  a drop-down of the listed hosts.
+- `-noother on` (GUI, saved), once anything is listed, hides File → Connect… and turns the Connect
+  dialog's host field into a drop-down of the listed hosts.
 
 ### Other changes
 
