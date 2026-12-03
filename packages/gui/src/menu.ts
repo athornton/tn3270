@@ -19,7 +19,8 @@
  * the result to `Menu.buildFromTemplate`. That is the same split the transfer window used to stay
  * testable. `@tn3270/core` IS imported, by the Model menu below: it is plain data and pure
  * functions, and the model list and the size wording must come from the one place a connect
- * reads them, not from a copy here. `@tn3270/frontend` only for a type. `@tn3270/canvas` for
+ * reads them, not from a copy here. `@tn3270/frontend` for types and for `lookupHost`/`entryTls`
+ * (pure, `hostsFile.ts`), so a Recent label resolves exactly as a pick will. `@tn3270/canvas` for
  * View -> Font's list and labels (`FONT_NAMES`, `FONT_LABELS`), the one list `-efont` and the
  * atlas bake also read; `viewScale.ts` already imports that barrel.
  */
@@ -31,7 +32,7 @@ import {
   KNOWN_MODELS, describeSize, resolveTerminalType,
   type GeometrySetting, type Oversize, type Size,
 } from '@tn3270/core';
-import type { GeometryChoice } from '@tn3270/frontend';
+import { entryTls, lookupHost, type GeometryChoice, type HostEntry } from '@tn3270/frontend';
 
 /** The platform strings this file distinguishes. `process.platform`'s type. */
 export type Platform = 'darwin' | 'linux' | 'win32' | string;
@@ -158,6 +159,12 @@ export interface MenuHandlers {
   readonly onConnect?: () => void;
   /** One File -> Recent entry (15b C): connect to it at once. */
   readonly onRecent?: (entry: RecentHost) => void;
+  /**
+   * One File-menu host entry (15b host list, item 11): connect at once to its BASE NAME, as if
+   * typed. A name and not an index, as x3270's items carry (`menubar.c:1413-1416`), so repeated
+   * base names all reach the first match and the recent recorded means the same host.
+   */
+  readonly onHost?: (name: string) => void;
   /**
    * Help -> About TN3270 (and, on macOS, the app menu's About). PRESENT ONLY WITH THIS HANDLER:
    * without it the template keeps Electron's stock `appMenu` role on macOS and has no Help menu,
@@ -314,38 +321,122 @@ export interface FileMenu {
   readonly connecting: boolean;
   /** Newest first, as `recentHosts.ts` keeps them. */
   readonly recent: readonly RecentHost[];
+  /**
+   * EVERY ibm_hosts entry, in file order (15b host list): the tree shows the primaries, and a
+   * Recent label resolves against all of them. An id's `<i>` is the index here. Empty with no file.
+   */
+  readonly hosts: readonly HostEntry[];
+  /** `-noother` (item 14): hide Connect... when anything is listed. */
+  readonly noOther: boolean;
+}
+
+interface HostMenuNode { readonly kind: 'menu'; readonly id: string; readonly name: string; readonly children: HostNode[] }
+interface HostItemNode { readonly kind: 'host'; readonly index: number; readonly name: string }
+type HostNode = HostMenuNode | HostItemNode;
+
+/**
+ * THE PRIMARIES AS A TREE (item 10; x3270's `add_menu_hier`, `menubar.c:302-333`): in file order,
+ * each `>` component reusing a sibling SUBMENU of exactly (case-sensitively) the same name, else a
+ * new one appended -- so `vm>a`, `tk5`, `vm>b` gives one `vm` holding `a` and `b`, before `tk5`,
+ * and `VM>c` gets a submenu of its own. Only submenus merge: an item never absorbs a component.
+ * A submenu's id is its path (`file-host-menu:vm>x`), unique because merging is by exact name.
+ */
+function hostTree(hosts: readonly HostEntry[]): HostNode[] {
+  const root: HostNode[] = [];
+  hosts.forEach((e, index) => {
+    if (e.type !== 'primary') return;
+    let level = root;
+    const path: string[] = [];
+    for (const p of e.parents) {
+      path.push(p);
+      let sub = level.find((n): n is HostMenuNode => n.kind === 'menu' && n.name === p);
+      if (sub === undefined) {
+        sub = { kind: 'menu', id: `file-host-menu:${path.join('>')}`, name: p, children: [] };
+        level.push(sub);
+      }
+      level = sub.children;
+    }
+    level.push({ kind: 'host', index, name: e.name });
+  });
+  return root;
+}
+
+/** The tree's ids in menu order, each submenu before its children. */
+function hostIds(nodes: readonly HostNode[]): string[] {
+  return nodes.flatMap((n) => (n.kind === 'menu' ? [n.id, ...hostIds(n.children)] : [`file-host:${n.index}`]));
+}
+
+/**
+ * `-noother`'S CONDITION (item 14; x3270 `if (!any_hosts || !no_other)`, `menubar.c:1432`): hidden
+ * only with something to pick instead -- a primary or a recent. Evaluated per build, so a run that
+ * starts with nothing listed shows Connect... until its first recent (main rebuilds the menu then).
+ */
+function connectHidden(f: Partial<Pick<FileMenu, 'hosts' | 'noOther'>>, recentCount: number): boolean {
+  return f.noOther === true && ((f.hosts ?? []).some((e) => e.type === 'primary') || recentCount > 0);
+}
+
+/**
+ * What a pick of this recent will really do (item 12): the entry's TLS on a match, else absent.
+ * The same one lookup a pick makes (`lookupHost`, which `submitConnect`'s resolution calls): bare
+ * names only, `nameKey` comparison, first match, no chaining.
+ */
+function resolvedTls(hosts: readonly HostEntry[], host: string): boolean | undefined {
+  const entry = lookupHost(hosts, host);
+  return entry === undefined ? undefined : entryTls(entry);
 }
 
 /**
  * The File menu's states, for the template and for `main.ts`'s by-id refresh. Every Recent entry
  * (`file-recent:N`) carries its parent's state too: a disabled parent can still be opened on macOS.
- * Normal items, so no `checked` (`applyChoiceStates`' radio quirk cannot reach them).
+ * So does every host entry and host submenu (item 11: enabled exactly when Recent is). A hidden
+ * Connect... (item 14) has no state. Normal items, so no `checked` (`applyChoiceStates`' radio
+ * quirk cannot reach them). `hosts`/`noOther` optional, so a caller without a host list is unchanged.
  */
-export function fileMenuStates(f: Pick<FileMenu, 'connected' | 'connecting'>, recentCount: number): ChoiceState[] {
+export function fileMenuStates(
+  f: Pick<FileMenu, 'connected' | 'connecting'> & Partial<Pick<FileMenu, 'hosts' | 'noOther'>>, recentCount: number,
+): ChoiceState[] {
   const busy = f.connected || f.connecting;
   return [
-    { id: 'file-connect', enabled: !busy },
+    ...hostIds(hostTree(f.hosts ?? [])).map((id) => ({ id, enabled: !busy })),
+    ...(connectHidden(f, recentCount) ? [] : [{ id: 'file-connect', enabled: !busy }]),
     { id: 'file-recent', enabled: !busy },
     ...Array.from({ length: recentCount }, (_v, i) => ({ id: `file-recent:${i}`, enabled: !busy })),
     { id: 'file-disconnect', enabled: busy },
   ];
 }
 
-/** File's connection items: Connect..., Recent and Disconnect. */
+/**
+ * File's connection items (item 10): the primaries' tree, a separator only when there are
+ * primaries, Connect... (unless item 14 hides it), Recent and Disconnect. With no primaries this is
+ * exactly the 15b C menu. Recent stays a submenu even then (x3270 lists recents flat: declared).
+ */
 function fileConnectionItems(f: FileMenu, handlers: MenuHandlers | undefined): MenuItemTemplate[] {
   const states = new Map(fileMenuStates(f, f.recent.length).map((st) => [st.id, st.enabled]));
   const onRecent = handlers?.onRecent;
+  const onHost = handlers?.onHost;
   const recent: MenuItemTemplate[] = f.recent.length === 0
     ? [{ label: '(none)', enabled: false }]
     : f.recent.map((e, i) => ({
-      label: recentLabel(e), id: `file-recent:${i}`, enabled: states.get(`file-recent:${i}`)!,
+      label: recentLabel(e, resolvedTls(f.hosts, e.host)), id: `file-recent:${i}`,
+      enabled: states.get(`file-recent:${i}`)!,
       ...(onRecent !== undefined ? { click: () => { onRecent(e); } } : {}),
     }));
+  const toItem = (n: HostNode): MenuItemTemplate => (n.kind === 'menu'
+    ? { label: n.name, id: n.id, enabled: states.get(n.id)!, submenu: n.children.map(toItem) }
+    : {
+      label: n.name, id: `file-host:${n.index}`, enabled: states.get(`file-host:${n.index}`)!,
+      ...(onHost !== undefined ? { click: () => { onHost(n.name); } } : {}),
+    });
+  const tree = hostTree(f.hosts);
+  const separator: MenuItemTemplate[] = tree.length > 0 ? [{ type: 'separator' }] : [];
+  const connect: MenuItemTemplate[] = connectHidden(f, f.recent.length) ? [] : [{
+    label: 'Connect…', id: 'file-connect', enabled: states.get('file-connect')!,
+    ...(handlers?.onConnect !== undefined ? { click: handlers.onConnect } : {}),
+  }];
   return [
-    {
-      label: 'Connect…', id: 'file-connect', enabled: states.get('file-connect')!,
-      ...(handlers?.onConnect !== undefined ? { click: handlers.onConnect } : {}),
-    },
+    ...tree.map(toItem),
+    ...separator,
+    ...connect,
     { label: 'Recent', id: 'file-recent', enabled: states.get('file-recent')!, submenu: recent },
     {
       label: 'Disconnect', id: 'file-disconnect', enabled: states.get('file-disconnect')!,

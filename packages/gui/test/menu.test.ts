@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   KNOWN_MODELS, TERMINAL_TYPE, describeSize, type Oversize,
 } from '@tn3270/core';
-import type { GeometryChoice } from '@tn3270/frontend';
+import type { GeometryChoice, HostEntry } from '@tn3270/frontend';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
   type FileMenu,
@@ -714,7 +714,7 @@ describe('the File menu (15b C; x3270 menubar.c:650, :668)', () => {
   const handlers = {
     onCopy: noop, onPaste: noop, onKeypad: noop, onKeyboard: noop, onAbout: noop, onSaveOptions: noop,
   };
-  const free: FileMenu = { connected: false, connecting: false, recent: [] };
+  const free: FileMenu = { connected: false, connecting: false, recent: [], hosts: [], noOther: false };
   const fileOf = (t: readonly MenuItemTemplate[], platform: string): MenuItemTemplate =>
     platform === 'darwin' ? t[1]! : t[0]!;
   const ids = (m: MenuItemTemplate): (string | undefined)[] => m.submenu!.map((i) => i.id ?? i.type);
@@ -801,5 +801,142 @@ describe('the File menu (15b C; x3270 menubar.c:650, :668)', () => {
   it('without a FileMenu, the File menu is what it was', () => {
     expect(ids(buildMenuTemplate('linux', handlers)[0]!)).toEqual(['save-options', 'separator', 'quit']);
     expect(buildMenuTemplate('darwin', handlers).some((m) => m.label === 'File')).toBe(false);
+  });
+});
+
+describe('the File menu host entries (15b host list; spec items 10-12, 14; x3270 menubar.c:302-333, :1338-1474)', () => {
+  const noop = (): void => {};
+  const handlers = {
+    onCopy: noop, onPaste: noop, onKeypad: noop, onKeyboard: noop, onAbout: noop, onSaveOptions: noop,
+  };
+  const e = (name: string, hostSpec: string, line: number, parents: string[] = [],
+    type: 'primary' | 'alias' = 'primary'): HostEntry => ({ name, parents, type, hostSpec, line });
+  // vm>a, tk5, an alias, vm>b (vm again, not contiguous), VM>c (case differs: its own submenu),
+  // vm>x>d (two levels down). Indices 0-5 are the ids' <i>.
+  const hosts: HostEntry[] = [
+    e('a', 'a.example', 1, ['vm']),
+    e('tk5', 'L:tk5.example:3271', 2),
+    e('tso', 'mvs', 3, [], 'alias'),
+    e('b', 'b.example', 4, ['vm']),
+    e('c', 'c.example', 5, ['VM']),
+    e('d', 'd.example', 6, ['vm', 'x']),
+  ];
+  const free: FileMenu = { connected: false, connecting: false, recent: [], hosts: [], noOther: false };
+  const fileOf = (p: string, f: FileMenu, h: Parameters<typeof buildMenuTemplate>[1] = handlers): MenuItemTemplate => {
+    const t = buildMenuTemplate(p, h, undefined, undefined, undefined, f);
+    return p === 'darwin' ? t[1]! : t[0]!;
+  };
+  const shape = (items: readonly MenuItemTemplate[]): unknown[] => items.map((i) =>
+    i.type === 'separator' ? '-'
+      : i.submenu !== undefined ? { [`${i.id ?? '-'} ${i.label ?? ''}`]: shape(i.submenu) }
+        : `${i.id ?? '-'} ${i.label ?? ''}`);
+  const ids = (m: MenuItemTemplate): (string | undefined)[] => m.submenu!.map((i) => i.id ?? i.type);
+  const tree = [
+    { 'file-host-menu:vm vm': ['file-host:0 a', 'file-host:3 b', { 'file-host-menu:vm>x x': ['file-host:5 d'] }] },
+    'file-host:1 tk5',
+    { 'file-host-menu:VM VM': ['file-host:4 c'] },
+    '-',
+    'file-connect Connect…',
+    { 'file-recent Recent': ['- (none)'] },
+    'file-disconnect Disconnect',
+  ];
+
+  it.each(['linux', 'win32'] as const)('%s: primaries in file order, > merged by exact name, a separator, then today\'s items', (p) => {
+    expect(shape(fileOf(p, { ...free, hosts }).submenu!)).toEqual(
+      [...tree, '-', 'save-options Save Changed Options', '-', 'quit Quit']);
+  });
+
+  it('darwin: the separate File menu holds the same tree; Save and Quit stay in the app menu', () => {
+    expect(shape(fileOf('darwin', { ...free, hosts }).submenu!)).toEqual(tree);
+  });
+
+  it('aliases are not listed, and with no primaries the menu is exactly today\'s (no separator)', () => {
+    for (const h of [[], [hosts[2]!]]) {
+      expect(ids(fileOf('linux', { ...free, hosts: h })))
+        .toEqual(['file-connect', 'file-recent', 'file-disconnect', 'separator', 'save-options', 'separator', 'quit']);
+    }
+  });
+
+  it('a click passes the entry\'s BASE NAME, as typed (item 11); no handler, no click', () => {
+    const got: string[] = [];
+    const file = fileOf('linux', { ...free, hosts }, { ...handlers, onHost: (n: string) => { got.push(n); } });
+    const vm = file.submenu![0]!;
+    vm.submenu![1]!.click!();                // vm>b
+    vm.submenu![2]!.submenu![0]!.click!();   // vm>x>d
+    file.submenu![1]!.click!();              // tk5
+    expect(got).toEqual(['b', 'd', 'tk5']);
+    expect('click' in fileOf('linux', { ...free, hosts }).submenu![1]!).toBe(false);
+  });
+
+  it('repeated base names under different parents both pass the same name (x3270 menubar.c:1413-1416)', () => {
+    const got: string[] = [];
+    const file = fileOf('linux', { ...free, hosts: [e('tso', 'x.example', 1, ['vm']), e('tso', 'y.example', 2, ['mvs'])] },
+      { ...handlers, onHost: (n: string) => { got.push(n); } });
+    file.submenu![0]!.submenu![0]!.click!();
+    file.submenu![1]!.submenu![0]!.click!();
+    expect(got).toEqual(['tso', 'tso']);
+    expect(file.submenu![0]!.submenu![0]!.id).toBe('file-host:0');
+    expect(file.submenu![1]!.submenu![0]!.id).toBe('file-host:1');
+  });
+
+  it('fileMenuStates lists every host item and submenu in menu order, enabled exactly as Recent (item 11)', () => {
+    expect(fileMenuStates({ connected: false, connecting: false, hosts }, 0).map((s) => s.id)).toEqual([
+      'file-host-menu:vm', 'file-host:0', 'file-host:3', 'file-host-menu:vm>x', 'file-host:5', 'file-host:1',
+      'file-host-menu:VM', 'file-host:4', 'file-connect', 'file-recent', 'file-disconnect',
+    ]);
+    for (const [connected, connecting] of [[false, false], [true, false], [false, true]] as const) {
+      const st = new Map(fileMenuStates({ connected, connecting, hosts }, 0).map((s) => [s.id, s.enabled]));
+      expect(st.get('file-host:5')).toBe(st.get('file-recent'));
+      expect(st.get('file-host-menu:vm>x')).toBe(st.get('file-recent'));
+    }
+  });
+
+  it('the template\'s enabled states are fileMenuStates\'s, nested items included', () => {
+    const walk = (items: readonly MenuItemTemplate[], out: Map<string, boolean | undefined>): void => {
+      for (const i of items) {
+        if (i.id !== undefined) out.set(i.id, i.enabled);
+        if (i.submenu !== undefined) walk(i.submenu, out);
+      }
+    };
+    for (const f of [{ ...free, hosts }, { ...free, hosts, connected: true }, { ...free, hosts, connecting: true }]) {
+      const byId = new Map<string, boolean | undefined>();
+      walk(fileOf('linux', f).submenu!, byId);
+      expect(byId.has('file-host:5')).toBe(true);   // the nested item exists, so the comparison covers it
+      const st = fileMenuStates(f, 0);
+      expect(st.map((s) => s.id)).toEqual([...byId.keys()].filter((id) => id.startsWith('file-')));
+      for (const s of st) expect(byId.get(s.id), s.id).toBe(s.enabled);
+    }
+  });
+
+  it('-noother hides Connect… only when a primary or a recent is listed (item 14; menubar.c:1432)', () => {
+    const recent = [{ host: 'vm', tls: true, time: 1 }];
+    const hasConnect = (f: FileMenu): boolean => ids(fileOf('linux', f)).includes('file-connect');
+    expect(hasConnect({ ...free, hosts, noOther: true })).toBe(false);
+    expect(hasConnect({ ...free, recent, noOther: true })).toBe(false);
+    expect(hasConnect({ ...free, noOther: true })).toBe(true);                  // nothing listed
+    expect(hasConnect({ ...free, hosts: [hosts[2]!], noOther: true })).toBe(true); // an alias lists nothing
+    expect(hasConnect({ ...free, hosts, noOther: false })).toBe(true);
+    expect(fileMenuStates({ ...free, hosts, noOther: true }, 0).some((s) => s.id === 'file-connect')).toBe(false);
+    expect(fileMenuStates({ ...free, noOther: true }, 0).some((s) => s.id === 'file-connect')).toBe(true);
+    // The tree's three top-level nodes are vm, tk5 and VM, so slice(3) starts at the separator.
+    expect(ids(fileOf('linux', { ...free, hosts, noOther: true })).slice(3))
+      .toEqual(['separator', 'file-recent', 'file-disconnect', 'separator', 'save-options', 'separator', 'quit']);
+  });
+
+  it('a Recent label says what a pick will do: an entry\'s TLS, else the stored one (item 12)', () => {
+    const entries = [e('tso', 'L:tso.example:992', 1, [], 'alias'), e('vm', 'vm.example', 2)];
+    const recent = [
+      { host: 'tso', tls: false, time: 4 },    // stored plaintext; the entry is L:
+      { host: 'VM', tls: true, time: 3 },      // case-insensitive match to a plaintext entry
+      { host: 'vm:23', tls: true, time: 2 },   // not bare: never looked up
+      { host: 'other', tls: false, time: 1 },  // no entry
+    ];
+    const got: { host: string; tls: boolean }[] = [];
+    const file = fileOf('linux', { ...free, hosts: entries, recent },
+      { ...handlers, onRecent: (r) => { got.push({ host: r.host, tls: r.tls }); } });
+    const sub = file.submenu!.find((i) => i.id === 'file-recent')!.submenu!;
+    expect(sub.map((i) => i.label)).toEqual(['tso', 'VM (no TLS)', 'vm:23', 'other (no TLS)']);
+    sub[0]!.click!();
+    expect(got).toEqual([{ host: 'tso', tls: false }]);   // the entry as stored; main re-resolves it
   });
 });
