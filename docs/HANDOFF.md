@@ -47,6 +47,8 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
     with no host the file's message goes on the dialog's error line.
 - **Witness:**
   - `connect.mjs` scored 23/23: ten new cases, with TLS proven by the client's first bytes `16 03`;
+    25/25 after finding tls-1's fix, whose two cases show a plaintext entry no longer unticks the
+    running dialog's TLS box;
   - the unit suites;
   - the store probe's staged `ibm_hosts` in CI.
 

@@ -165,9 +165,15 @@ describe('parseConnectSeam', () => {
       .toEqual([{ host: 'a', model: '3278-2-E', tls: true }]);
   });
 
+  it('keeps "tls": "as-shown", which presses Connect with the box as the dialog set it (finding tls-1)', () => {
+    expect(parseConnectSeam('{"host":"a","model":"3278-2-E","tls":"as-shown"}'))
+      .toEqual([{ host: 'a', model: '3278-2-E', tls: 'as-shown' }]);
+  });
+
   it.each([
     ['not json'],
     ['[]'],
+    ['{"host":"h","model":"3278-2-E","tls":"as shown"}'],
     ['{"host":"h","model":"3278-2-E"}'],
     ['{"host":"h","model":"3278-2-E","tls":"no"}'],
     ['[{"host":"a"}]'],

@@ -820,6 +820,59 @@ const CASES = [
       return { r, srv: s, checks };
     },
   },
+  /*
+    FINDING tls-1: the running dialog's box and onHost's fallback are the USER's TLS default, never
+    the last entry's. `tls: 'as-shown'` presses Connect with the box as the dialog set it, so the
+    ClientHello at B is the default's doing, not the form's. MEASURED in both: with main.ts's
+    DialogInit.tls read from `tlsChoice` again, the box shows checked=false and B gets telnet.
+  */
+  {
+    name: 'ibm_hosts: after a plaintext POSITIONAL entry, File: Connect... starts TLS ticked (finding tls-1)',
+    async run() {
+      const a = await tracked(startServer());
+      const b = await tracked(startServer({ silent: true }));
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`plain primary 127.0.0.1:${a.port}`]);
+      const r = launch({ host: `127.0.0.1:${b.port}`, model: MODEL, tls: 'as-shown' }, ['plain'],
+        { TN3270_GUI_KEYS: 'menu:file-disconnect,menu:file-connect' }, ud);
+      await until(() => b.sawClientHello() || r.exited, 30_000);
+      const shown = linesOf(r, 'connect: tls ')[0] ?? '';
+      const checks = [
+        seamIs(r, `hosts: 1 entries from ${file} (0 problems)`),
+        ['plain reached A as PLAINTEXT (no ClientHello)', a.seen.connections >= 1 && !a.sawClientHello()],
+        ['the running dialog was shown', r.stdout.includes('connect: running dialog shown')],
+        [`its TLS box was enabled and TICKED (got "${shown}")`, shown === 'connect: tls disabled=false checked=true'],
+        ['the typed non-entry host reached B as TLS (its first bytes were a TLS record header)', b.sawClientHello()],
+      ];
+      return { r, srv: a, checks };
+    },
+  },
+  {
+    name: 'ibm_hosts: after a plaintext File-menu entry, File: Connect... starts TLS ticked (finding tls-1)',
+    async run() {
+      const a = await tracked(startServer());
+      const b = await tracked(startServer({ silent: true }));
+      const dead = await deadPort();
+      const ud = freshUserData();
+      const file = seedHosts(ud, [`plain primary 127.0.0.1:${a.port}`]);
+      // A TLS launch at a dead port: refused at once, so the entry is enabled and nothing else
+      // touches the default but the command line (TLS) and the entry (plaintext, which must not).
+      const r = launch({ host: `127.0.0.1:${b.port}`, model: MODEL, tls: 'as-shown' }, [`127.0.0.1:${dead}`],
+        { TN3270_GUI_KEYS: 'menu:file-host:0,menu:file-disconnect,menu:file-connect' }, ud);
+      await until(() => b.sawClientHello() || r.exited, 30_000);
+      const shown = linesOf(r, 'connect: tls ')[0] ?? '';
+      const clicks = linesOf(r, 'keys: clicked menu');
+      const checks = [
+        seamIs(r, `hosts: 1 entries from ${file} (0 problems)`),
+        ['plain was picked, enabled', clicks[0] === 'keys: clicked menu file-host:0'],
+        ['plain reached A as PLAINTEXT (WILL TERMINAL-TYPE back, no ClientHello)', a.willTtype() && !a.sawClientHello()],
+        ['the running dialog was shown', r.stdout.includes('connect: running dialog shown')],
+        [`its TLS box was enabled and TICKED (got "${shown}")`, shown === 'connect: tls disabled=false checked=true'],
+        ['the typed non-entry host reached B as TLS (its first bytes were a TLS record header)', b.sawClientHello()],
+      ];
+      return { r, srv: a, checks };
+    },
+  },
 ];
 
 let passed = 0;

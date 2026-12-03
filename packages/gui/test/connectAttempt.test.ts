@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { GeometrySetting } from '@tn3270/core';
 import { DEFAULT_TLS, type TlsOptions } from '@tn3270/frontend';
-import { makeConnector, type AttemptSession } from '../src/connectAttempt.js';
+import { makeConnector, userTlsAfter, type AttemptSession } from '../src/connectAttempt.js';
 import { parseGuiArgs } from '../src/args.js';
 
 /**
@@ -215,5 +215,52 @@ describe('makeConnector and the hosts-file remedy (spec item 9)', () => {
     expect(seen[0]).toEqual({ host: 'sec.example', port: 992, tls: true, entryName: 'sec' });
     expect(seen[1]).toEqual({ host: 'vm', port: 23, tls: false });
     expect(seen[1]).not.toHaveProperty('entryName');
+  });
+});
+
+/**
+ * THE USER'S TLS DEFAULT (review finding tls-1): what the running Connect dialog's box starts at and
+ * what a File-menu host entry's non-bare name falls back to. Only an attempt the USER's TLS choice
+ * decided moves it -- the box, a non-entry recent -- never an ibm_hosts entry's, whose TLS the
+ * user did not choose. `tls.current` (the socket factory's, and reconnect's) still follows every
+ * attempt.
+ */
+describe('userTlsAfter', () => {
+  const plain = parseGuiArgs(['-insecure', '-model', '3278-2-E', 'vm']);
+  const secure = parseGuiArgs(['-model', '3278-2-E', 'vm']);
+  it('takes a non-entry attempt\'s TLS', () => {
+    expect(userTlsAfter(true, plain, undefined)).toBe(false);
+    expect(userTlsAfter(false, secure, undefined)).toBe(true);
+  });
+  it('ignores an entry attempt\'s TLS, whichever way it goes', () => {
+    expect(userTlsAfter(true, plain, 'herc')).toBe(true);
+    expect(userTlsAfter(false, secure, 'sec')).toBe(false);
+  });
+});
+
+describe('makeConnector and the user\'s TLS default', () => {
+  it('moves the default for a non-entry attempt, not for an entry\'s, while tls.current follows both', async () => {
+    const f = fakeSession(geo, ['ok', 'ok', new Error('down')]);
+    const userTls = { current: true };
+    const c = makeConnector(f.session, f.tls, describeAs, userTls);
+    await c.attempt(parseGuiArgs(['-insecure', '-model', '3278-2-E', 'herc']), 'herc');
+    expect(f.tls.current.kind).toBe('plaintext');
+    expect(userTls.current).toBe(true);
+    await c.attempt(parseGuiArgs(['-insecure', '-model', '3278-2-E', 'vm']));
+    expect(userTls.current).toBe(false);
+    // A failed non-entry attempt still records the box the user pressed Connect with.
+    await c.attempt(parseGuiArgs(['-model', '3278-2-E', 'vm']));
+    expect(userTls.current).toBe(true);
+  });
+  it('leaves the default alone for an attempt refused as already connecting', async () => {
+    const f = fakeSession(geo, ['hang']);
+    const userTls = { current: true };
+    const c = makeConnector(f.session, f.tls, describeAs, userTls);
+    const first = c.attempt(parseGuiArgs(['-model', '3278-2-E', 'vm']));
+    expect(await c.attempt(parseGuiArgs(['-insecure', '-model', '3278-2-E', 'vm'])))
+      .toEqual({ ok: false, error: 'already connecting', modelLocked: false });
+    expect(userTls.current).toBe(true);
+    f.release();
+    await first;
   });
 });
