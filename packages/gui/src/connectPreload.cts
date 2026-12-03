@@ -14,13 +14,18 @@ import { contextBridge, ipcRenderer } from 'electron';
 type SubmitAnswer = { ok?: true; error?: string; modelLocked?: boolean };
 /** `DialogInit` in connectDialog.ts, restated: a preload imports no ESM. */
 type DialogInit = {
-  models: readonly string[]; default: string; mode: 'startup' | 'running'; tls: boolean; recent: readonly string[];
+  models: readonly string[]; default: string; mode: 'startup' | 'running'; tls: boolean;
+  recent: readonly { host: string; tls: boolean }[];
+  hosts: readonly { name: string; hostSpec: string; tls: boolean; primary: boolean }[];
+  noOther: boolean; notice?: string;
 };
 
 contextBridge.exposeInMainWorld('tn3270connect', {
   /**
    * What the page starts from: the dropdown's models and default (`KNOWN_MODELS` in main), the
-   * mode, the TLS box's start, and the recent hosts for the Host field's suggestions (15b C).
+   * mode, the TLS box's start, the recent hosts with the TLS each used (15b C, host-list item 12),
+   * the ibm_hosts entries and `-noother` the page builds its suggestions, hint and select from
+   * (items 13-14), and at a launch with no host the hosts file's message (item 16).
    */
   models: (): Promise<DialogInit> => ipcRenderer.invoke('connect:models') as Promise<DialogInit>,
   /**

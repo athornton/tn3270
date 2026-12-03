@@ -275,9 +275,14 @@ const SEAM = Object.freeze({
    * would skip exactly the plumbing that has never run. Read only when the dialog opens, i.e. a
    * launch with no host; with a host it is ignored, which is itself a fact the harness can check.
    *
-   * It prints `connect: dialog shown`; per form `connect: submitted`, and `connect: error <text>` if
-   * the dialog's error line has text once the submit has settled; and at the end `connect: dialog
-   * closed` or `connect: dialog still open` (or `connect: submit never settled`, which ends it).
+   * It prints `connect: dialog shown`; once, at load, `connect: host control select (N options)` or
+   * `connect: host control input`, and `connect: dialog notice <text>` if main gave the page a
+   * notice; per form `connect: tls disabled=true|false checked=true|false` (the box as the page
+   * shows it for that host, before the form's `tls` is written), `connect: hint <text>` if the hint
+   * line has text, then `connect: submitted`, and `connect: error <text>` if the dialog's error line
+   * has text once the submit has settled. `connect: no option <host>` (a select without that host)
+   * ends the drive. At the end it prints `connect: dialog closed` or `connect: dialog still open`
+   * (or `connect: submit never settled`, which ends it).
    * The text is the parser's or the connect failure's message about the host the harness chose,
    * never anything an operator typed, so it is safe to print.
    *
@@ -953,6 +958,16 @@ function connectWindow(win: BrowserWindow, owner: DialogOwner, onClosed: () => v
  * because the harness asserts on it: a failure that closed the dialog is the defect this retry
  * fixes.
  *
+ * THE HOST LIST'S REPORTS (15b, spec 2026-12-02-host-list-design, Testing): at load, which Host
+ * control the page built and any notice on its error line; per form, after setting the host and
+ * DISPATCHING `input` (assigning `.value` fires no event, and the page's hint listens for one), the
+ * TLS box's disabled AND checked state -- read before the form's `tls` is written, so a case can
+ * prove the box returns to the user's last value when the text stops matching (item 13). The form's
+ * `tls` is then written like a user's click: on an enabled box with a `change` event, so the page
+ * records it as the user's choice; on a DISABLED box with no event (a click there does nothing) but
+ * written all the same, so a seam form that contradicts an entry reaches main as such -- harness
+ * case 3 proves main's resolution (item 8), not the page's display.
+ *
  * A THROW HERE WOULD BE A HANG, so it is caught: this runs inside `app.whenReady()`'s promise.
  */
 async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[]): Promise<void> {
@@ -985,6 +1000,7 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
     return false;
   };
   try {
+    let loaded = false;
     for (const form of forms) {
       if (cw.isDestroyed()) break;
       if (!await until("document.querySelector('#connect').disabled === false", 10_000)) {
@@ -992,11 +1008,44 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
         process.stdout.write('connect: Connect never became enabled\n');
         return;
       }
-      await js(`(() => {
+      if (!loaded) {
+        loaded = true;
+        // `undefined` = the window closed under the call (see `js`).
+        const at = await js(`(() => {
+          const h = document.querySelector('#host');
+          const sel = h instanceof HTMLSelectElement;
+          return { select: sel, options: sel ? h.options.length : 0,
+            notice: document.querySelector('#connect-error').textContent ?? '' };
+        })()`) as { select: boolean; options: number; notice: string } | undefined;
+        if (at === undefined) break;
+        process.stdout.write(at.select
+          ? `connect: host control select (${at.options} options)\n` : 'connect: host control input\n');
+        if (at.notice !== '') process.stdout.write(`connect: dialog notice ${at.notice}\n`);
+      }
+      const shown = await js(`(() => {
         const f = ${JSON.stringify(form)};
-        document.querySelector('#host').value = f.host;
+        const h = document.querySelector('#host');
+        if (h instanceof HTMLSelectElement && ![...h.options].some((o) => o.value === f.host)) {
+          return { missing: true, disabled: false, checked: false, hint: '' };
+        }
+        h.value = f.host;
+        h.dispatchEvent(new Event('input', { bubbles: true }));
         document.querySelector('#model').value = f.model;
-        document.querySelector('#tls').checked = f.tls;
+        const t = document.querySelector('#tls');
+        return { missing: false, disabled: t.disabled, checked: t.checked,
+          hint: document.querySelector('#host-hint')?.textContent ?? '' };
+      })()`) as { missing: boolean; disabled: boolean; checked: boolean; hint: string } | undefined;
+      if (shown === undefined) break;
+      if (shown.missing) {
+        process.stdout.write(`connect: no option ${form.host}\n`);
+        break;
+      }
+      process.stdout.write(`connect: tls disabled=${String(shown.disabled)} checked=${String(shown.checked)}\n`);
+      if (shown.hint !== '') process.stdout.write(`connect: hint ${shown.hint}\n`);
+      await js(`(() => {
+        const t = document.querySelector('#tls');
+        t.checked = ${JSON.stringify(form.tls)};
+        if (!t.disabled) t.dispatchEvent(new Event('change', { bubbles: true }));
         document.querySelector('#connect').click();
       })()`);
       process.stdout.write('connect: submitted\n');
