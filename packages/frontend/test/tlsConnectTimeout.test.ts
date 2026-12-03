@@ -61,7 +61,7 @@ const {
 
 const TLS = { kind: 'tls', verify: true } as const;
 const settle = (p: Promise<unknown>) => p.then(() => 'resolved', (e: unknown) => e);
-const REMEDIES = ['flag', 'dialog', 'prompt'] as const;
+const REMEDIES = ['flag', 'dialog', 'prompt', 'hostsfile'] as const;
 
 beforeEach(() => { tlsSockets = []; netSockets = []; vi.useRealTimers(); });
 

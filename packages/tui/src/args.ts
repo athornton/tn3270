@@ -30,6 +30,11 @@ export interface TuiArgs {
   scheme?: Scheme;
   /** The bare hostname: prefixes and the LU list are stripped by `resolveHostSpec`. */
   host?: string;
+  /**
+   * The index in argv of the positional host token, as typed: the token an ibm_hosts lookup
+   * replaces (`resolvePositional` in main.ts; GuiArgs.hostIndex is the GUI's). Absent with no host.
+   */
+  hostIndex?: number;
   /** Resolved and range-checked. Absent only when no host was given at all. */
   port?: number;
   /** LU names from the host argument, in the order written. Empty if none. */
@@ -74,6 +79,13 @@ export interface TuiArgs {
    * one flag across every front end. Absent means the default, which is BEL.
    */
   visualBell?: boolean;
+  /**
+   * `-hostsfile PATH`: the `ibm_hosts` file to read instead of the default beside `tui.json` (15b,
+   * spec items 3 and 19). AS TYPED: `~` and `$NAME` are expanded when the file is loaded
+   * (`hostsFilePath`), and a relative path is made absolute only by `-save`. Absent means the
+   * default location.
+   */
+  hostsFile?: string;
   /** `-save`: write this run's stored settings (file and flags) to `tui.json`. Not itself stored. */
   save?: boolean;
 }
@@ -219,6 +231,14 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
       case '-visualbell':
         args.visualBell = true;
         break;
+      case '-hostsfile':
+        // Empty is refused, not taken as "the default": it would resolve to the working directory.
+        if (value === undefined || value === '') {
+          throw new UsageError('-hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts');
+        }
+        args.hostsFile = value;
+        i++;
+        break;
       case '-save':
         args.save = true;
         break;
@@ -230,6 +250,7 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
           throw new UsageError(`more than one host given: ${JSON.stringify(args.host)} and ${JSON.stringify(flag)}`);
         }
         args.host = flag;
+        args.hostIndex = i;
         break;
     }
   }

@@ -2,9 +2,16 @@ import { createServer, type AddressInfo, type Server, type Socket } from 'node:n
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCHEMES } from '@tn3270/frontend';
-import { BANNER, buildSession, connectFirst, effectiveArgv, parseArgs, run, tuiPrefsPath, UsageError } from '../src/main.js';
+import { isAbsolute } from 'node:path';
+import { homedir } from 'node:os';
+import {
+  BANNER, buildSession, connectFirst, effectiveArgv, parseArgs, resolvePositional, run, tuiHostsDir, tuiPrefsPath,
+  tuiPrefsToSave, UsageError, USAGE, type TuiHostsSource,
+} from '../src/main.js';
 import type { HostProcess } from '../src/app.js';
-import { prefsToArgv, TUI_PREF_KEYS, resolveScheme } from '@tn3270/frontend';
+import {
+  absoluteForSave, hostsFilePath, parseHostsFile, prefsToArgv, TUI_PREF_KEYS, resolveScheme, type HostEntry,
+} from '@tn3270/frontend';
 const SCHEME_OF = (n: string): unknown => resolveScheme(n);
 const COLORS_OF = (n: string): unknown => parseArgs(['--colors', n, 'vm']).colors;
 
@@ -22,14 +29,14 @@ const TLS = { kind: 'tls', verify: true } as const;
 describe('parseArgs', () => {
   it('takes a bare argument as the host', () => {
     expect(parseArgs(['127.0.0.1:3270']))
-      .toEqual({ host: '127.0.0.1', port: 3270, lus: [], tls: TLS });
+      .toEqual({ host: '127.0.0.1', hostIndex: 0, port: 3270, lus: [], tls: TLS });
   });
 
   it('parses the flags the CLI also has, with the same spellings', () => {
     expect(parseArgs(['-model', '3278-2-E', 'vm:3270']))
-      .toEqual({ model: '3278-2-E', host: 'vm', port: 3270, lus: [], tls: TLS });
+      .toEqual({ model: '3278-2-E', host: 'vm', hostIndex: 2, port: 3270, lus: [], tls: TLS });
     expect(parseArgs(['--terminal-type', 'IBM-DYNAMIC', 'vm']))
-      .toEqual({ terminalType: 'IBM-DYNAMIC', host: 'vm', port: 23, lus: [], tls: TLS });
+      .toEqual({ terminalType: 'IBM-DYNAMIC', host: 'vm', hostIndex: 2, port: 23, lus: [], tls: TLS });
   });
 
   it('understands every --colors spelling', () => {
@@ -455,6 +462,7 @@ describe('a flag beats the preferences file, for every stored key', () => {
     ['ddm', false, ['-ddm', 'on'], (a) => a.ddm, false, true],
     ['cafile', '/file.pem', ['-cafile', '/flag.pem'], (a) => (a.tls as { caFile?: string } | undefined)?.caFile, '/file.pem', '/flag.pem'],
     ['colors', 16, ['--colors', '256'], (a) => a.colors, COLORS_OF('16'), COLORS_OF('256')],
+    ['hostsfile', '/file_hosts', ['-hostsfile', '/flag_hosts'], (a) => a.hostsFile, '/file_hosts', '/flag_hosts'],
   ];
   for (const [key, fileValue, flag, read, fromFile, fromFlag] of rows) {
     it(key, () => {
@@ -511,6 +519,72 @@ describe('the preferences file (tui.json)', () => {
     expect(JSON.parse(fs.files['/c/tui.json']!)).toEqual({ model: '3278-4-E' });
     expect(e.out.join('')).toContain('saved 1 setting to /c/tui.json');
   });
+  it('-save stores a relative -hostsfile made absolute against the working directory (spec item 19)', async () => {
+    const fs = mem();
+    const e = err();
+    const host = { on: () => {}, exit: () => {}, stderr: e };
+    await expect(run(['-hostsfile', 'my_hosts', '-save'], host, undefined, { path: '/c/tui.json', fs }))
+      .rejects.toThrow(UsageError);
+    const saved = JSON.parse(fs.files['/c/tui.json']!) as Record<string, unknown>;
+    expect(saved).toEqual({ hostsfile: absoluteForSave('my_hosts', { cwd: process.cwd(), env: process.env, home: homedir() }) });
+    expect(isAbsolute(saved['hostsfile'] as string)).toBe(true);
+  });
+  it('-save decides by the hosts source\'s env, home and cwd when one is given', async () => {
+    const fs = mem();
+    const e = err();
+    const host = { on: () => {}, exit: () => {}, stderr: e };
+    const source: TuiHostsSource = {
+      defaultDir: '/c', env: { REL: 'rel' }, home: '/h', cwd: '/w',
+      fs: { readFile() { throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }); } },
+    };
+    await expect(run(['-hostsfile', '$REL/h', '-save'], host, undefined, { path: '/c/tui.json', fs }, source))
+      .rejects.toThrow(UsageError);
+    const saved = JSON.parse(fs.files['/c/tui.json']!) as Record<string, unknown>;
+    expect(saved).toEqual({ hostsfile: absoluteForSave('$REL/h', source) });
+    expect(saved['hostsfile']).not.toBe('$REL/h');
+  });
+  it('tuiPrefsToSave: relative made absolute against cwd; a value expanding to absolute kept', () => {
+    const W = { cwd: '/w', env: { REL: 'rel' }, home: '/h' };
+    const rel = tuiPrefsToSave(['-hostsfile', 'my_hosts', '-model', '3278-2', 'vm'], W);
+    expect(rel).toEqual({ hostsfile: absoluteForSave('my_hosts', W), model: '3278-2' });
+    expect(rel['hostsfile']).not.toBe('my_hosts');
+    expect(tuiPrefsToSave(['-hostsfile', '~/ibm_hosts'], W)).toEqual({ hostsfile: '~/ibm_hosts' });
+    expect(tuiPrefsToSave(['-hostsfile', '${XDG_CONFIG_HOME}/h'], W)).toEqual({ hostsfile: '${XDG_CONFIG_HOME}/h' });
+    for (const v of ['~bob/x', '$1x', '$REL/x']) {
+      expect(tuiPrefsToSave(['-hostsfile', v], W)).toEqual({ hostsfile: absoluteForSave(v, W) });
+      expect(tuiPrefsToSave(['-hostsfile', v], W)['hostsfile']).not.toBe(v);
+    }
+    expect(tuiPrefsToSave(['-save', 'vm'], W)).toEqual({});
+  });
+  it('noother in tui.json is an unknown key, warned and skipped: c3270 has no menu', () => {
+    const e = err();
+    expect(effectiveArgv(['vm'], e, { path: '/c/tui.json', fs: mem({ '/c/tui.json': '{"noother":true}' }) }))
+      .toEqual(['vm']);
+    expect(e.out.join('')).toContain('tui.json: ignoring unknown key "noother"');
+  });
+  it('an empty hostsfile in tui.json is reported against the file, as the GUI does', () => {
+    expect(() => effectiveArgv(['vm'], err(), { path: '/c/tui.json', fs: mem({ '/c/tui.json': '{"hostsfile":""}' }) }))
+      .toThrow(new UsageError('tui.json: -hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts'));
+  });
+});
+
+describe('-hostsfile (15b, spec item 19)', () => {
+  it('takes a path, kept AS TYPED (expansion is the loader\'s); absent is no key', () => {
+    expect(parseArgs(['-hostsfile', '~/my hosts', 'vm']).hostsFile).toBe('~/my hosts');
+    expect('hostsFile' in parseArgs(['vm'])).toBe(false);
+  });
+  it('with no value, or an empty one, is a usage error', () => {
+    for (const argv of [['-hostsfile'], ['-hostsfile', ''], ['-hostsfile', '', 'vm']]) {
+      expect(() => parseArgs(argv))
+        .toThrow(new UsageError('-hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts'));
+    }
+  });
+  it('has no -noother: c3270 has no menu to hide', () => {
+    expect(() => parseArgs(['-noother', 'on', 'vm'])).toThrow(new UsageError('unrecognized argument "-noother"'));
+  });
+  it('the usage names it', () => {
+    expect(USAGE).toContain('[-hostsfile PATH]');
+  });
 });
 
 describe('-mono', () => {
@@ -528,5 +602,199 @@ describe('-highlightbold', () => {
   });
   it('has no -cursorcolor: a terminal draws its own cursor', () => {
     expect(() => parseArgs(['-cursorcolor', 'vm'])).toThrow(UsageError);
+  });
+});
+
+/** Spec 2026-12-02-host-list-design.md items 3, 5, 6, 8, 9, 15 and 19 in the TUI's `run()`. */
+describe('the host list (ibm_hosts)', () => {
+  const FILE = 'tso primary L:127.0.0.1:992\nherc alias 127.0.0.1/3270\nbad primary P:127.0.0.1\n';
+  const entries = (text = FILE): readonly HostEntry[] => parseHostsFile(text).entries;
+
+  function recordingHost() {
+    const exits: number[] = [];
+    const errors: string[] = [];
+    const host = {
+      on: () => {}, exit: (c: number) => { exits.push(c); }, stderr: { write: (t: string) => { errors.push(t); return true; } },
+    };
+    return { host: host as HostProcess, exits, errors };
+  }
+  /** An in-memory hosts source whose `readFile` is `read`, recording every path asked for. */
+  function source(read: (path: string) => string): TuiHostsSource & { reads: string[] } {
+    const reads: string[] = [];
+    return {
+      defaultDir: '/c', env: {}, home: '/h', cwd: '/w', reads,
+      fs: { readFile: (p: string) => { reads.push(p); return read(p); } },
+    };
+  }
+  const failing = (code: string) => (): string => { throw Object.assign(new Error(`${code}: test`), { code }); };
+  // Host-native paths (Task 3's rule): on Windows hostsFilePath gives `\\c\\ibm_hosts` and `C:\\h\\hosts`.
+  const DEFAULT = hostsFilePath({ defaultDir: '/c', env: {}, home: '/h', cwd: '/w' }).path;
+  const NAMED = hostsFilePath({ explicit: '/h/hosts', defaultDir: '/c', env: {}, home: '/h', cwd: '/w' }).path;
+
+  let servers: Server[] = [];
+  const sockets: Socket[] = [];
+  afterEach(async () => {
+    for (const s of sockets.splice(0)) s.destroy();
+    await Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => r()))));
+    servers = [];
+  });
+  async function listen(onSocket: (s: Socket) => void = () => {}): Promise<number> {
+    const server = createServer((s) => { sockets.push(s); onSocket(s); });
+    servers.push(server);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    return (server.address() as AddressInfo).port;
+  }
+
+  it('the default file lives beside tui.json, by the platform\'s path rules (item 3)', () => {
+    expect(tuiHostsDir({ XDG_CONFIG_HOME: '/x' }, 'linux', '/h')).toBe('/x/tn3270');
+    expect(tuiHostsDir({}, 'linux', '/h')).toBe('/h/.config/tn3270');
+    expect(tuiHostsDir({ APPDATA: 'C:\\A' }, 'win32', 'C:\\H')).toBe('C:\\A\\tn3270');
+  });
+
+  it('parseArgs records where the host was, wherever it sits', () => {
+    expect(parseArgs(['-model', '3278-4-E', 'vm', '-mono']).hostIndex).toBe(2);
+    expect(parseArgs(['-mono']).hostIndex).toBeUndefined();
+  });
+
+  describe('resolvePositional (items 6 and 8)', () => {
+    const resolve = (argv: string[]) => resolvePositional(argv, parseArgs(argv), entries());
+
+    it('a plaintext entry: its target, plaintext, the other flags kept, TLS-verification flags dropped', () => {
+      const r = resolve(['-cafile', '/ca.pem', '-verifycert', 'HERC', '-model', '3278-4-E']);
+      expect(r.entry?.name).toBe('herc');
+      expect(r.args.host).toBe('127.0.0.1');
+      expect(r.args.port).toBe(3270);
+      expect(r.args.tls).toEqual({ kind: 'plaintext' });
+      expect(r.args.model).toBe('3278-4-E');
+    });
+
+    it('a plaintext entry drops -noverifycert too', () => {
+      expect(resolve(['-noverifycert', 'herc']).args.tls).toEqual({ kind: 'plaintext' });
+    });
+
+    it('a plaintext entry under -insecure: no contradiction', () => {
+      expect(resolve(['-insecure', 'herc']).args.tls).toEqual({ kind: 'plaintext' });
+    });
+
+    it('an L: entry keeps -cafile', () => {
+      const r = resolve(['-cafile', '/ca.pem', 'tso']);
+      expect(r.args.port).toBe(992);
+      expect(r.args.tls).toEqual({ kind: 'tls', verify: true, caFile: '/ca.pem' });
+    });
+
+    it('an L: entry under the command line\'s -insecure is refused as a typed L: host is, named', () => {
+      expect(() => resolve(['-insecure', 'tso'])).toThrow(UsageError);
+      expect(() => resolve(['-insecure', 'tso']))
+        .toThrow(/^tso: L:127\.0\.0\.1:992 asks for TLS with the L: prefix, but -insecure disables TLS$/);
+    });
+
+    it('an entry whose host the parser refuses is named (item 2)', () => {
+      expect(() => resolve(['bad'])).toThrow(/^bad: the P: host prefix /);
+    });
+
+    it('not bare, no match, or no host: the first parse, unchanged', () => {
+      for (const argv of [['tso:23'], ['vm'], ['-model', '3278-4-E']]) {
+        const parsed = parseArgs(argv);
+        const r = resolvePositional(argv, parsed, entries());
+        expect(r.args, argv.join(' ')).toBe(parsed);
+        expect(r.entry, argv.join(' ')).toBeUndefined();
+      }
+    });
+
+    it('the entry\'s host is not looked up again', () => {
+      const argv = ['tso'];
+      const r = resolvePositional(argv, parseArgs(argv), entries('tso primary mvs\nmvs alias L:x.example:992\n'));
+      expect(r.args.host).toBe('mvs');
+      expect(r.args.tls).toEqual({ kind: 'plaintext' });   // a plaintext entry: mvs has no L:
+      expect(r.args.port).toBe(23);
+    });
+  });
+
+  it('a usage error is reported before the file is read', async () => {
+    const { host } = recordingHost();
+    const s = source(() => FILE);
+    await expect(run(['-model'], host, undefined, undefined, s)).rejects.toThrow(UsageError);
+    expect(s.reads).toEqual([]);
+  });
+
+  it('an unreadable -hostsfile goes to stderr first, and the run goes on with no list (item 5)', async () => {
+    const { host, errors } = recordingHost();
+    const s = source(failing('EACCES'));
+    // No host and no terminal: the run gets as far as the usage error, past the file's.
+    await expect(run(['-hostsfile', '/h/hosts'], host, undefined, undefined, s)).rejects.toThrow(/usage: tn3270/);
+    expect(s.reads).toEqual([NAMED]);
+    expect(errors[0]!.startsWith(`cannot read hosts file ${NAMED}: `)).toBe(true);
+  });
+
+  it('with no -hostsfile the default beside tui.json is read, and a missing one says nothing (item 3)', async () => {
+    const { host, errors } = recordingHost();
+    const s = source(failing('ENOENT'));
+    await expect(run([], host, undefined, undefined, s)).rejects.toThrow(/usage: tn3270/);
+    expect(s.reads).toEqual([DEFAULT]);
+    expect(errors).toEqual([]);
+  });
+
+  it('the bad-lines summary goes to stderr (item 1.2)', async () => {
+    const { host, errors } = recordingHost();
+    await expect(run([], host, undefined, undefined, source(() => 'only two\n'))).rejects.toThrow(/usage: tn3270/);
+    expect(errors[0]).toMatch(/^ibm_hosts: 1 line/);
+  });
+
+  it('no source: nothing is read, even with -hostsfile', async () => {
+    const { host, errors } = recordingHost();
+    await expect(run(['-hostsfile', '/nope'], host)).rejects.toThrow(/usage: tn3270/);
+    expect(errors).toEqual([]);
+  });
+
+  it('item 9: a positional entry\'s TLS failure says to edit the file, code kept', async () => {
+    // Talks first and keeps answering, so the handshake fails at once rather than hanging
+    // (cli/test/tls-harness.test.ts: "errors cleanly only when the host keeps talking").
+    const port = await listen((s) => {
+      s.write(Buffer.from([0xff, 0xfd, 0x28]));
+      s.on('data', () => s.write(Buffer.from([0xff, 0xfb, 0x19])));
+    });
+    const { host } = recordingHost();
+    const err = await run(['tso'], host, undefined, undefined, source(() => `tso primary L:127.0.0.1:${port}\n`))
+      .then(() => undefined, (e: unknown) => e as Error & { code?: unknown });
+    expect(err?.message).toMatch(new RegExp(`^Remove L: from tso in ibm_hosts: 127\\.0\\.0\\.1:${port} `));
+    expect(typeof err?.code).toBe('string');
+  });
+
+  it('item 15: connectFirst says once that an entry\'s login actions were not run; none, nothing', async () => {
+    const port = await listen();
+    const [withLogin, without] = entries(
+      `tso primary 127.0.0.1:${port} String("logon")\nvm primary 127.0.0.1:${port}\n`);
+    for (const [entry, expected] of [
+      [withLogin!, ['ibm_hosts: login actions for tso not run (not supported yet)\n']],
+      [without!, []],
+    ] as const) {
+      const errors: string[] = [];
+      const args = parseArgs(['-insecure', `127.0.0.1:${port}`]);
+      const session = await connectFirst(args, { write: (t) => { errors.push(t); } },
+        () => ({ rows: 24, cols: 80 }), entry);
+      expect(errors, entry.name).toEqual(expected);
+      session.disconnect();
+    }
+  });
+
+  it('the prompt gets the list: a plaintext entry is not asked about TLS', async () => {
+    const port = await listen();
+    await new Promise<void>((r) => servers.pop()!.close(() => r()));   // nothing listens there now
+    const { host, exits } = recordingHost();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const answers = ['herc', ''];
+    let transcript = '';
+    output.on('data', (b: Buffer) => {
+      transcript += b.toString();
+      if (!/: $/.test(transcript)) return;
+      if (answers.length > 0) input.write(`${answers.shift()!}\n`); else input.end();
+    });
+    const s = source(() => `herc alias 127.0.0.1:${port}\n`);
+    expect(await run([], host, { input, output }, undefined, s)).toBe(1);
+    expect(exits).toEqual([1]);
+    expect(transcript).not.toContain('TLS [');
+    expect(transcript).toContain(`herc → 127.0.0.1:${port} (no TLS, from ibm_hosts)`);
+    expect(transcript).toContain(`cannot connect to 127.0.0.1:${port}: connection refused (ECONNREFUSED)`);
   });
 });

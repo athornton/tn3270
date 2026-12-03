@@ -146,3 +146,30 @@ describe('the efont key (B3)', () => {
     expect(() => prefsToArgv({ efont: 16 }, GUI_PREF_KEYS)).toThrow('"efont" must be a string');
   });
 });
+
+describe('the host-list keys (15b, spec items 18-19)', () => {
+  const key = (keys: typeof GUI_PREF_KEYS, k: string) => keys.find((d) => d.key === k);
+  it('hostsfile is a string key for both front ends: c3270 reads the file too', () => {
+    for (const keys of [GUI_PREF_KEYS, TUI_PREF_KEYS]) {
+      expect(key(keys, 'hostsfile')).toEqual({ key: 'hostsfile', flag: '-hostsfile', type: 'string' });
+    }
+  });
+  it('noother is an on/off key for the GUI only: c3270 has no menu to hide', () => {
+    expect(key(GUI_PREF_KEYS, 'noother')).toEqual({ key: 'noother', flag: '-noother', type: 'onoff' });
+  });
+  it('both round-trip, off included', () => {
+    const argv = prefsToArgv({ hostsfile: '/h/ibm_hosts', noother: false }, GUI_PREF_KEYS).argv;
+    expect(argv).toEqual(['-hostsfile', '/h/ibm_hosts', '-noother', 'off']);
+    expect(argvToPrefs([...argv, 'vm'], GUI_PREF_KEYS)).toEqual({ hostsfile: '/h/ibm_hosts', noother: false });
+    expect(argvToPrefs(['-hostsfile', '~/ibm_hosts', 'vm'], TUI_PREF_KEYS)).toEqual({ hostsfile: '~/ibm_hosts' });
+  });
+  it('the TUI warns about noother and skips it', () => {
+    expect(key(TUI_PREF_KEYS, 'noother')).toBeUndefined();
+    expect(prefsToArgv({ noother: true }, TUI_PREF_KEYS))
+      .toEqual({ argv: [], warnings: ['ignoring unknown key "noother"'] });
+  });
+  it('a value of the wrong type is refused with the key named', () => {
+    expect(() => prefsToArgv({ hostsfile: true }, TUI_PREF_KEYS)).toThrow('"hostsfile" must be a string');
+    expect(() => prefsToArgv({ noother: 'on' }, GUI_PREF_KEYS)).toThrow('"noother" must be true or false');
+  });
+});

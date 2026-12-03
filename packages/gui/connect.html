@@ -10,12 +10,18 @@
   preload, so this page never names a package and the bundle has no graph to resolve for it.
 
   A REAL <form>: Connect is its submit button, so Enter in any field submits through the one
-  listener a click uses. Escape and Quit go to `bridge.quit()` in the boot file.
+  listener a click uses (the Host `<select>` of item 14 by `requestSubmit` in the boot file, since
+  a select does not do it itself everywhere). Escape and Quit go to `bridge.quit()` in the boot file.
 
   TWO MODES (15b C, spec 2026-11-30-connect-from-running-window): 'startup', as above, and
   'running', opened by File -> Connect... over a live window, where the left button reads Cancel
   and it and Escape go to `bridge.cancel()` (cancel an attempt in flight, close; never quit). The
-  `#recent` datalist offers the recent hosts in both.
+  `#recent` datalist offers the ibm_hosts primaries' names, then the recent hosts, in both.
+
+  THE HOST LIST (15b, spec 2026-12-02-host-list-design items 13-14): `#host-hint`, hidden while
+  empty, says which entry the Host text names, and the TLS box then shows that entry's TLS,
+  disabled. Under `-noother`, when there is something to list, `connectBoot.ts` replaces the
+  `#host` input with a `<select id="host">` of the same items.
 
   NO `autofocus` ATTRIBUTE, though Host is focused on open: `connectBoot.ts` focuses it, and does
   so again after every refusal. With both, Chromium logs "Autofocus processing was blocked because
@@ -30,6 +36,7 @@
       <input id="host" type="text" placeholder="host:port" spellcheck="false" list="recent">
       <datalist id="recent"></datalist>
     </div>
+    <div id="host-hint" hidden></div>
     <div class="row">
       <label for="model">Model</label>
       <select id="model"></select>

@@ -6,8 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import type { Io, Launched, Ran } from '../../../../scripts/store-probe.mjs';
-import type { Check, CheckResult, Route } from '../../../../scripts/package-checks.mjs';
+import { MAC_CHECKS, type Io, type Launched, type Ran } from '../../../../scripts/store-probe.mjs';
+import { CHECKS, type Check, type CheckResult, type Route } from '../../../../scripts/package-checks.mjs';
 
 /** A fixture's captured text, its `#` provenance header removed (the tools never print one). */
 export const fx = (n: string) => readFileSync(fileURLToPath(new URL(`../fixtures/store-probe/${n}`, import.meta.url)), 'utf8')
@@ -77,8 +77,13 @@ export interface World {
   parents: (string | undefined)[];
 }
 
-/** Two checks named as package-checks' are, answering `probe` (a function of the check index). */
-export function fakeChecks(events: string[], probe: (i: number) => string | null = () => SANDBOXED_LINE, note = ''): ReadonlyArray<readonly [string, Check]> {
+/**
+ * Fakes of `list`'s checks, answering `probe` (a function of the check index). `list` defaults to
+ * package-checks' CHECKS; the mac world passes MAC_CHECKS. Each fake has the real check's ok-line
+ * name and function name.
+ */
+export function fakeChecks(events: string[], probe: (i: number) => string | null = () => SANDBOXED_LINE, note = '',
+  list: ReadonlyArray<readonly [string, Check]> = CHECKS): ReadonlyArray<readonly [string, Check]> {
   const mk = (i: number, name: string): Check => {
     const f = async (route: Route, work: string): Promise<CheckResult> => {
       events.push(`check ${name} ${work}`);
@@ -88,7 +93,7 @@ export function fakeChecks(events: string[], probe: (i: number) => string | null
     Object.defineProperty(f, 'name', { value: name });
     return f;
   };
-  return [['replays a trace and draws the synthetic-ispf golden', mk(0, 'drawsGolden')], ['with no host, opens the Connect dialog and connects', mk(1, 'dialogConnects')]];
+  return list.map(([n, fn], i) => [n, mk(i, fn.name)] as const);
 }
 
 export function macWorld(over: {
@@ -146,7 +151,7 @@ export function macWorld(over: {
       if (over.makesContainer !== false) paths.add(`${CONTAINER}/Data`);
       return { stdout: `${SANDBOXED_LINE}\nconnect: dialog shown\n`, during: null, held: true, pid: 4242, survivors: [], ...over.launched };
     }),
-    checks: fakeChecks(events),
+    checks: fakeChecks(events, undefined, '', MAC_CHECKS),
     now: (() => { let t = 0; return () => (t += 500); })(),
     ...over.io,
   };

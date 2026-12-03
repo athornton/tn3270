@@ -117,12 +117,25 @@ export interface GuiArgs {
    * Absent means the default, which is the audible beep.
    */
   visualBell?: boolean;
+  /**
+   * `-hostsfile PATH`: the `ibm_hosts` file to read instead of the default beside
+   * `preferences.json` (15b, spec item 3). AS TYPED: `~` and `$NAME` are expanded when the file is
+   * loaded (`hostsFilePath`), not here, and a relative path is made absolute only when saved (spec
+   * item 18). Saved as `hostsfile`. Absent means the default location.
+   */
+  hostsFile?: string;
+  /**
+   * `-noother on|off`: x3270's `noOther` (15b, spec item 14): with something to list, hide
+   * File -> Connect... and make the dialog's host field a drop-down. Saved as `noother`. Absent
+   * means the default, which is off.
+   */
+  noOther?: boolean;
 }
 
 export const USAGE =
   `usage: tn3270-gui [-model M] [--terminal-type T] [-scheme S] [-tn3270e on|off] `
   + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] `
-  + `[-scale N] [-efont NAME] [-appearance system|light|dark] `
+  + `[-scale N] [-efont NAME] [-appearance system|light|dark] [-hostsfile PATH] [-noother on|off] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseGuiArgs(argv: readonly string[]): GuiArgs {
@@ -255,6 +268,24 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
       case '-visualbell':
         args.visualBell = true;
         break;
+      case '-hostsfile':
+        // Empty is refused, not taken as "the default": `-hostsfile ''` (or `"hostsfile": ""` in the
+        // file) would otherwise resolve to the working directory and fail as a directory.
+        if (value === undefined || value === '') {
+          throw new UsageError('-hostsfile needs a file name, e.g. -hostsfile ~/ibm_hosts');
+        }
+        args.hostsFile = value;
+        i++;
+        break;
+      case '-noother': {
+        if (value === undefined) throw new UsageError('-noother needs a value, on or off');
+        if (value !== 'on' && value !== 'off') {
+          throw new UsageError(`-noother takes on or off, not ${JSON.stringify(value)}`);
+        }
+        args.noOther = value === 'on';
+        i++;
+        break;
+      }
       default:
         if (flag.startsWith('-')) {
           throw new UsageError(`unrecognized argument ${JSON.stringify(flag)}`);

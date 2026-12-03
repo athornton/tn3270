@@ -25,6 +25,15 @@ export type { HostSpec, ResolvedHost } from './hostspec.js';
 export { dialogToArgv } from './connectForm.js';
 export type { ConnectForm } from './connectForm.js';
 
+// x3270's host list (`ibm_hosts`): the file's grammar, its one-line problem summary, and the
+// name key every lookup must compare by -- for the GUI and the TUI (s3270 never reads the file, so
+// the CLI does not either). Pure, no Node imports.
+export {
+  parseHostsFile, summarizeProblems, nameKey, isBareName, isReachableName, trimSpace, lookupHost,
+  entryTls, entryArgv, resolveFormArgv,
+} from './hostsFile.js';
+export type { HostEntry, HostsProblem, ParsedHosts } from './hostsFile.js';
+
 // The TLS flags. Every front end parses the same ones and must resolve them by the same
 // rules -- they were already shared between two front ends for exactly this reason.
 // `tcpConnect` comes too: it is the one transport all of them need.
@@ -43,6 +52,13 @@ export {
   savePrefs, nodePrefsFs,
 } from './prefs.js';
 export type { PrefKey, PrefsFs } from './prefs.js';
+// The host list's FILE half (spec 2026-12-02-host-list-design.md items 3, 5, 17, 18): where
+// `ibm_hosts` is, reading it once, and the seam line and user message that report it. It reads
+// through `node:fs`, so, like `prefs.js`, it is for the Node-side front ends only.
+export {
+  hostsFilePath, nodeHostsFs, loadHostsFile, hostsSeamLine, hostsMessage, absoluteForSave,
+} from './hostsFileIo.js';
+export type { HostsPath, HostsFs, HostsLoad, SaveWhere } from './hostsFileIo.js';
 export { answerInfoFlag, infoFlag, versionText, windowTitle, COPYRIGHT } from './identity.js';
 
 // A model or oversize PICKED FROM A LIST (the GUI's Model menu, the web's Alt-M overlay): one
