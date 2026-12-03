@@ -223,8 +223,10 @@ system x3270 path; the CLI and the web gateway.
 
 - `parseHostsFile(text) → { entries: HostEntry[]; problems: HostsProblem[] }` — items 1-2 and
   item 11's duplicate-name problems. `HostsProblem { line, reason, skipped }`.
-- `trimSpace(typed)` — item 6's trim, C `isspace` off both ends; also the TUI's answer trim and
-  the Connect dialog's recent.
+- `trimSpace(typed)` — item 6's trim, C `isspace` off both ends; also the TUI's answer trim,
+  the Connect dialog's recent, and `dialogToArgv`'s host trim, so the token looked up is the token
+  dialled (a `tso` plus U+00A0 that misses the entry `tso` dials itself, never `tso`). Defined in
+  `connectForm.ts` (which `hostsFile.ts` imports) and re-exported here.
 - `isBareName(typed)` — item 6's test on the `trimSpace`d text: `!/[:@=[\\]/.test(t) && t !== ''`.
 - `isReachableName(name)` — item 1.6: `isBareName(name) && trimSpace(name) === name`.
 - `lookupHost(entries, typed) → HostEntry | undefined` — bare test, then first case-insensitive

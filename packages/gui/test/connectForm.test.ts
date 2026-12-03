@@ -32,6 +32,11 @@ describe('dialogToArgv', () => {
     expect(parseGuiArgs(argv).lus).toEqual(['LUA', 'LUB']);
   });
 
+  it('trims only C isspace, as the host-list lookup does: U+00A0 and U+3000 stay in the host', () => {
+    expect(dialogToArgv({ host: '\t tso\u00a0\r', model: '3278-2-E', tls: true }, []).at(-1)).toBe('tso\u00a0');
+    expect(dialogToArgv({ host: '\u3000tso ', model: '3278-2-E', tls: true }, []).at(-1)).toBe('\u3000tso');
+  });
+
   it('an empty host is refused BY parseGuiArgs, not by a second validator', () => {
     expect(() => parseGuiArgs(dialogToArgv({ host: '   ', model: '3278-2-E', tls: true }, []))).toThrow(UsageError);
   });
