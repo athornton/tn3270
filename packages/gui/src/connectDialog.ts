@@ -146,9 +146,14 @@ export type SubmitResult =
 /**
  * One `TN3270_GUI_CONNECT` form: the dialog's three fields, and optionally `cancelAfterMs`, which
  * presses the dialog's Cancel (or Quit) that long after Connect -- the witness for cancelling an
- * attempt in flight (15b C).
+ * attempt in flight (15b C). `tls: 'as-shown'` leaves the box as the dialog set it, so the press
+ * uses the dialog's own default -- the witness for finding tls-1. A NAMED value, not an absent
+ * field: a missing or misspelt `tls` is still refused.
  */
-export interface SeamForm extends ConnectForm { readonly cancelAfterMs?: number }
+export interface SeamForm extends Omit<ConnectForm, 'tls'> {
+  readonly tls: boolean | 'as-shown';
+  readonly cancelAfterMs?: number;
+}
 
 function isConnectForm(form: unknown): form is ConnectForm {
   if (typeof form !== 'object' || form === null) return false;
@@ -217,12 +222,18 @@ export function parseConnectSeam(raw: string): readonly SeamForm[] | undefined {
   } catch {
     value = undefined;
   }
-  const isSeamForm = (f: unknown): f is SeamForm => isConnectForm(f)
-    && (!('cancelAfterMs' in f) || (typeof f.cancelAfterMs === 'number' && f.cancelAfterMs >= 0));
+  const isSeamForm = (f: unknown): f is SeamForm => {
+    if (typeof f !== 'object' || f === null) return false;
+    // 'as-shown' is checked as if it were a boolean; anything else goes to `isConnectForm` as is.
+    const asShown = (f as Record<string, unknown>)['tls'] === 'as-shown';
+    if (!isConnectForm(asShown ? { ...f, tls: true } : f)) return false;
+    const after = (f as Record<string, unknown>)['cancelAfterMs'];
+    return !('cancelAfterMs' in f) || (typeof after === 'number' && after >= 0);
+  };
   const forms: readonly unknown[] | undefined = isSeamForm(value) ? [value]
     : Array.isArray(value) && value.length > 0 ? value : undefined;
   if (forms === undefined || !forms.every(isSeamForm)) {
-    throw new Error('TN3270_GUI_CONNECT must be JSON {"host": string, "model": string, "tls": boolean'
+    throw new Error('TN3270_GUI_CONNECT must be JSON {"host": string, "model": string, "tls": boolean | "as-shown"'
       + ', "cancelAfterMs"?: number} or a non-empty list of them, not ' + JSON.stringify(raw));
   }
   return forms.map((f) => ({

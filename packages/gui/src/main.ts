@@ -43,7 +43,7 @@ import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from './guiPrefs.js';
-import { loginNotice, resolveStartup } from './startupHosts.js';
+import { commandLineTls, loginNotice, resolveStartup } from './startupHosts.js';
 import { quitOnChord } from './quitChord.js';
 import { probeLine } from './probe.js';
 import { describeFileError } from './seamFile.js';
@@ -684,6 +684,7 @@ app.whenReady().then(async () => {
     await startSession(win, fail, resolved.args, resolved.entry !== undefined ? 'hostsfile' : 'flag', 'connect', {
       ...(resolved.entry !== undefined ? { entry: resolved.entry } : {}),
       ...(hostsNote !== undefined ? { notice: hostsNote } : {}),
+      userTls: commandLineTls(plan),
     });
     return;
   }
@@ -860,9 +861,11 @@ interface SessionHooks {
  * What a command-line launch knows about ibm_hosts when its session starts (spec 2026-12-02):
  * `entry`, the entry its positional host resolved to (`resolveStartup`), for the remedy's name
  * (item 9) and the login notice (item 15); and `notice`, the file's message (item 16), shown
- * before the connect so that a connect failure replaces it.
+ * before the connect so that a connect failure replaces it. `userTls`, the user's TLS default
+ * (`commandLineTls`: the command line's own `-insecure`, read before the entry resolved); absent
+ * is on, the startup dialog's default, for a dialog launch.
  */
-interface LaunchHosts { readonly entry?: HostEntry; readonly notice?: string }
+interface LaunchHosts { readonly entry?: HostEntry; readonly notice?: string; readonly userTls?: boolean }
 
 /**
  * THE HOST THE SESSION'S TARGET IS FOR, as typed, with its TLS choice (15b C), recorded in the
@@ -1063,8 +1066,11 @@ async function driveConnectDialog(cw: BrowserWindow, forms: readonly SeamForm[])
       if (shown.hint !== '') process.stdout.write(`connect: hint ${shown.hint}\n`);
       await js(`(() => {
         const t = document.querySelector('#tls');
-        t.checked = ${JSON.stringify(form.tls)};
-        if (!t.disabled) t.dispatchEvent(new Event('change', { bubbles: true }));
+        // 'as-shown': the box as the dialog set it, untouched (finding tls-1's witness).
+        if (${JSON.stringify(form.tls !== 'as-shown')}) {
+          t.checked = ${JSON.stringify(form.tls === true)};
+          if (!t.disabled) t.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         document.querySelector('#connect').click();
       })()`);
       process.stdout.write('connect: submitted\n');
@@ -1192,6 +1198,15 @@ async function startSession(
   // EXPLICIT choice, which is the TLS trap's rule (core `session.ts`, `reconnect()`).
   const tlsChoice = { current: args.tls ?? DEFAULT_TLS };
   /**
+   * THE USER'S TLS DEFAULT (review finding tls-1), NOT `tlsChoice`: what the running Connect
+   * dialog's box starts at and what `onHost` falls back to. `tlsChoice` follows every attempt, an
+   * ibm_hosts entry's included -- reconnect and the socket factory need the last attempt's real TLS
+   * -- so reading it for the box made one plaintext entry the default for every host typed after
+   * it. This one starts at the command line's own `-insecure` (before the entry resolved) and
+   * only a non-entry attempt moves it (`userTlsAfter`, connectAttempt.ts).
+   */
+  const userTls = { current: launch.userTls ?? true };
+  /**
    * WHETHER USER INPUT MAY REACH THE SESSION. True from the start for a command-line launch; in
    * 'dialog' mode false until the first successful connect (`goLive`), because the Connect dialog
    * stays up for retries AFTER this function has built the session. Without it the app menu's
@@ -1218,7 +1233,7 @@ async function startSession(
   // 'hostsfile' whichever connector made it: `Remove L: from NAME in ibm_hosts`, since the entry
   // ignores the box, the prompt and -insecure alike (spec 2026-12-02-host-list-design.md, item 9).
   const connector = makeConnector(session, tlsChoice,
-    (err, target) => explain(err, { ...target, remedy: target.entryName !== undefined ? 'hostsfile' : remedy }));
+    (err, target) => explain(err, { ...target, remedy: target.entryName !== undefined ? 'hostsfile' : remedy }), userTls);
   /**
    * FILE -> CONNECT... AND RECENT'S CONNECTOR: the same session, worded for the dialog whatever
    * started the run -- a TLS failure there says `Untick TLS in the Connect dialog`, not `use
@@ -1226,7 +1241,8 @@ async function startSession(
    */
   const runningConnector = remedy === 'dialog' ? connector
     : makeConnector(session, tlsChoice,
-      (err, target) => explain(err, { ...target, remedy: target.entryName !== undefined ? 'hostsfile' : 'dialog' }));
+      (err, target) => explain(err, { ...target, remedy: target.entryName !== undefined ? 'hostsfile' : 'dialog' }),
+      userTls);
   // Before any connect, so the first connect's notice is printed too -- see the function.
   printGeometryNotices(session, process.stderr);
   const modelNote = monoModelNotice(args.model);
@@ -2173,7 +2189,7 @@ async function startSession(
       // No `notice`: the hosts file's launch message is the startup dialog's (spec item 16).
       init: () => ({
         ...connectModels(modelKey(session.geometrySetting?.model)), mode: 'running',
-        tls: tlsChoice.current.kind !== 'plaintext',
+        tls: userTls.current,
         ...dialogLists(hosts.entries, recentList, args.noOther === true),
       }),
       submit: async (form) => {
@@ -2233,11 +2249,12 @@ async function startSession(
        * A File-menu host entry (15b host list, item 11): its base name, as if typed, at once,
        * through the same `connectHost` as Recent, so it resolves, records, words a failure and
        * gives the login notice exactly as the dialogs do (Task 7). The TLS passed is the running
-       * dialog's default. It matters only for a name that is not bare, which never looks itself
-       * up; a bare one always matches an entry, and the entry's TLS decides.
+       * dialog's default, `userTls` -- never `tlsChoice`, which may be the last entry's. It
+       * matters only for a name that is not bare, which never looks itself up; a bare one always
+       * matches an entry, and the entry's TLS decides.
        */
       onHost: ifLive((name: string) => {
-        connectHost(name, tlsChoice.current.kind !== 'plaintext').catch((err: unknown) => { fail(explain(err)); });
+        connectHost(name, userTls.current).catch((err: unknown) => { fail(explain(err)); });
       }),
       /**
        * ONE MODEL-MENU CHOICE, applied at the next connect. NOT gated on focus: it changes a

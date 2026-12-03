@@ -1,4 +1,4 @@
-import { entryArgv, lookupHost, type HostEntry } from '@tn3270/frontend';
+import { DEFAULT_TLS, entryArgv, lookupHost, type HostEntry } from '@tn3270/frontend';
 import { parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { StartupPlan } from './connectDialog.js';
 
@@ -49,6 +49,18 @@ export function resolveStartup(
     return { kind: 'fail', err };
   }
   return { kind: 'session', entry, args: { ...args, hostSpec: typed, hostIndex } };
+}
+
+/**
+ * THE USER'S TLS DEFAULT AT LAUNCH (review finding tls-1): what the running Connect dialog's box
+ * starts at until the user connects with a choice of their own (`userTlsAfter`, connectAttempt.ts).
+ * Read from `plan`, BEFORE `resolveStartup`: a positional entry's re-parsed args carry the ENTRY'S
+ * TLS, which the user did not choose, so `-insecure` as typed is the only command-line input. A
+ * launch with no host is the startup dialog's own default, on (its `DialogInit.tls`), which ignores
+ * `-insecure` too: the dialog's box owns it (`dialogToArgv`).
+ */
+export function commandLineTls(plan: StartupPlan): boolean {
+  return plan.kind !== 'session' || (plan.args.tls ?? DEFAULT_TLS).kind !== 'plaintext';
 }
 
 /**

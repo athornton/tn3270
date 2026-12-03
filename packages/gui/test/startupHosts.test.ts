@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseHostsFile, type HostEntry } from '@tn3270/frontend';
 import { planStartup, withoutIndex } from '../src/connectDialog.js';
 import { UsageError } from '../src/args.js';
-import { loginNotice, resolveStartup } from '../src/startupHosts.js';
+import { commandLineTls, loginNotice, resolveStartup } from '../src/startupHosts.js';
 
 /**
  * The positional host through ibm_hosts (spec 2026-12-02 items 6-8, "Resolution"), and the login
@@ -152,5 +152,28 @@ describe('main.ts wiring: a SOURCE SCAN that pins order and the call shapes; the
     expect(notice).toBeGreaterThan(connect);
     at('entryName: launch.entry.name');
     at('describeTlsError(code, target.host, target.port, target.remedy, target.entryName)');
+  });
+});
+
+/**
+ * THE USER'S TLS DEFAULT AT LAUNCH (review finding tls-1): the command line's own `-insecure`, read
+ * from the plan BEFORE entry resolution, so a plaintext positional entry does not make the running
+ * Connect dialog's box start unticked.
+ */
+describe('commandLineTls', () => {
+  it('is the typed command line\'s TLS, not a plaintext entry\'s', () => {
+    const plan = planStartup(['tso'], noSeams);
+    const r = resolveStartup(plan, ['tso'], entries);
+    expect(r.kind === 'session' && r.args.tls).toEqual({ kind: 'plaintext' });
+    expect(commandLineTls(plan)).toBe(true);
+  });
+  it('is off for a typed -insecure, entry or not', () => {
+    expect(commandLineTls(planStartup(['-insecure', 'vm.example.com'], noSeams))).toBe(false);
+    expect(commandLineTls(planStartup(['-insecure', 'tso'], noSeams))).toBe(false);
+  });
+  it('is the startup dialog\'s own default, on, for a launch with no host', () => {
+    const plan = planStartup(['-insecure'], noSeams);
+    expect(plan.kind).toBe('dialog');
+    expect(commandLineTls(plan)).toBe(true);
   });
 });

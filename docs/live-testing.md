@@ -993,6 +993,7 @@ T="node packages/tui/dist/main.js -hostsfile /tmp/hl/ibm_hosts"
 `docs/superpowers/plans/2026-12-02-host-list.md`, branch `host-list` at `edf81ea`.
 
 **The run.** `node packages/gui/scripts/connect.mjs`, which is in CI's harness loop, scored **23/23**: the 13 earlier cases (*File → Connect… from a running window, under Xvfb — 2026-11-30*) and ten new ones.
+- **Re-run after finding tls-1's fix (2026-12-03): 25/25.** Two more cases: after a plaintext entry (positional, and picked from the File menu) the running Connect dialog's TLS box is enabled and ticked, and a typed non-entry host pressed with the box as shown sends a ClientHello. With `DialogInit.tls` read from `tlsChoice` again, both fail.
 - **Setup.** Each new case writes an `ibm_hosts` into its own throwaway `--user-data-dir`. The oracle is throwaway `startServer` listeners from `scripts/smoke-lib.mjs`.
 - **Plaintext** is proven by `IAC WILL TERMINAL-TYPE` coming back with no ClientHello.
 - **TLS** is proven by the client's first bytes being a TLS record header, `16 03` (`sawClientHello`,
