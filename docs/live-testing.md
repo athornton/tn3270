@@ -927,14 +927,38 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
-## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — owed
+## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
-**Not yet run.** This is the user's live pass for 15b's host list (spec
-`docs/superpowers/specs/2026-12-02-host-list-design.md`, *Testing*, Live). When it has been run,
-this heading gets the run's date in place of `owed`, the results replace this paragraph, and
-`docs/parity/checklist.yaml`'s `host-list` row cites the heading and goes `ours`. Until then the
-row is `partial`. Its gap names this pass and the store probe's host-list checks, which are written
-for CI's package workflow (`edf81ea`) but have not yet run, because the branch has not been pushed.
+**Run 2026-12-03 by Claude, at the user's request,** on `host-list` at `73a10d6` (built at HEAD), on
+the Linux dev box: GUI under Xvfb driven through the `TN3270_GUI_CONNECT` and `TN3270_GUI_KEYS`
+seams (`wait:` on the host's own text, `menu:` clicks), TUI over a pty with `live-drive.py`'s screen
+parser. VM/370 CE on :3270 and TK5 on :3271 (local Hercules, brought up by the user), pubvm.org:623.
+No logon was typed anywhere. Every launch printed `hosts: 6 entries from /tmp/hl/ibm_hosts (0
+problems)` (step 9: `(1 problems)`). The driver scripts were scratch, outside the repo.
+
+Each step's wait was chosen so the previous screen could not satisfy it (TK5 → VM → pubvm →
+TK5), so a match is the new host's own paint, not a stale screen.
+
+| Step | What happened |
+|---|---|
+| GUI 1 | No host: dialog `host control input`; typing `tk` with the box ticked showed `connect: tls disabled=true checked=false` and the hint `tk → 127.0.0.1:3271 (no TLS, from ibm_hosts)`; Connect drew TK5 (`The MVS 3.8j`), title `127.0.0.1:3271`, recent `tk`. No `-insecure` anywhere. |
+| GUI 2-3 | Positional `tk5` drew TK5 without `-insecure`. After Disconnect, `file-host:3`'s path was `File > hercules > vm2` (hercules at File index 2, after vm and tk5: merged though not adjacent in the file); the pick drew `VM/370 Online` through the `host/port` spelling. |
+| GUI 4 | `file-host:4` (`File > pubvm`, index 3) drew `PUBNET System Menu`; Help → About: `Host: pubvm.org:623`, `TLS: on (certificate verified)`, with no TLS flag. |
+| GUI 5 | From `vm`, `file-host:5` (`File > hercules > tk5tls`): stderr `Remove L: from tk5tls in ibm_hosts: 127.0.0.1:3271 accepted the connection but never completed a TLS handshake, so it probably does not speak TLS — a Hercules or other vintage system.` |
+| GUI 6 | `recent-hosts.json` holds names with the TLS each attempt used (`pubvm` true, the rest false). Recent labels read `vm2 (no TLS)`, `tk (no TLS)`, `pubvm`; each pick reached its host (VM, TK5, pubvm) and moved to the top. |
+| GUI 7 | `-noother on`, no host: `host control select (6 options)` (the five primaries and the recent `tk`, which is no primary); choosing `vm` showed the box disabled and the hint, and drew VM; `menu:file-connect` → `NO MENU ITEM "file-connect"`. |
+| GUI 8 | `-insecure tk5tls`: refused at startup, `tk5tls: L:127.0.0.1:3271 asks for TLS with the L: prefix, but -insecure disables TLS` (the window then shows the message, as any startup failure). |
+| GUI 9 | `broken primary` appended: stderr and the dialog's error line (`connect: dialog notice`) both `ibm_hosts: 1 line skipped (line 8: needs a name, a type and a host)`; `vm` still connected. File restored. |
+| TUI 1 | `tk`: TK5 drew, no TLS question. |
+| TUI 2 | No host, `Host: vm`: the hint line `vm → 127.0.0.1:3270 (no TLS, from ibm_hosts)`, `Model [3279-2-E]:`, no `TLS [Y/n]:` question; VM drew. |
+| TUI 3 | `pubvm`: `PUBNET System Menu` over TLS. |
+| TUI 4 | `tk5tls`: `fatal: Remove L: from tk5tls in ibm_hosts: …`, exit 1 after the 10 s handshake deadline. |
+
+**Not witnessed here:** step 10 (the Mac `.dmg` build reading its default
+`~/Library/Application Support/TN3270/ibm_hosts`), owed to the user's Mac; the dialog's
+suggestion list itself (the `<datalist>`; the connect seam reports the control, hint and TLS box,
+not the options — unit-tested in `connectBoot.test.ts`/`connectDialog.test.ts`). The store probe's
+default-location checks on MAS and MSIX run in CI (`package.yml`).
 
 **Setup.**
 - **Hosts.** The local Hercules runs VM/370 CE on :3270 and TK5 on :3271. `pubvm.org` port 623 is real
