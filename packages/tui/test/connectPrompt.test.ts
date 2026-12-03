@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { PassThrough } from 'node:stream';
 import { TerminalTypeError } from '@tn3270/core';
-import { resolveScheme } from '@tn3270/frontend';
+import { parseHostsFile, resolveScheme, type HostEntry } from '@tn3270/frontend';
 import { promptConnect } from '../src/connectPrompt.js';
 import type { TuiArgs } from '../src/args.js';
 
@@ -14,6 +14,8 @@ function harness(answers: string[], outcomes: Array<Error | 'ok'>) {
   const output = new PassThrough();
   let transcript = '';
   const tried: TuiArgs[] = [];
+  /** The entry each attempt was handed (undefined: the host matched none), for the login notice. */
+  const triedEntries: Array<HostEntry | undefined> = [];
   output.on('data', (b: Buffer) => {
     transcript += b.toString();
     if (/(Host|Model|TLS)( \[[^\]]*\])?: $/.test(transcript) && answers.length > 0) {
@@ -22,13 +24,14 @@ function harness(answers: string[], outcomes: Array<Error | 'ok'>) {
       input.end();                                  // out of answers: EOF, as Ctrl-D
     }
   });
-  const attempt = async (args: TuiArgs) => {
+  const attempt = async (args: TuiArgs, entry?: HostEntry) => {
     tried.push(args);
+    triedEntries.push(entry);
     const o = outcomes.shift() ?? 'ok';
     if (o !== 'ok') throw o;
     return { connected: args } as never;
   };
-  return { input, output, tried, attempt, transcript: () => transcript };
+  return { input, output, tried, triedEntries, attempt, transcript: () => transcript };
 }
 
 const tlsError = (code: string) => Object.assign(new Error('flag wording'), { code });
@@ -348,5 +351,93 @@ describe('promptConnect in terminal mode', () => {
     expect(await p).toBeUndefined();
     expect(t.transcript()).toContain('Answer n to TLS: vm:23');
     expect(t.transcript()).not.toContain('Host [vm]');
+  });
+});
+
+/**
+ * Spec 2026-12-02-host-list-design.md items 6, 8, 9 and 19 at the `Host:` prompt. The entries
+ * come from the real parser, so `herc`'s `/` shows the rewrite to `:` (item 2).
+ */
+describe('promptConnect with an ibm_hosts list', () => {
+  const FILE = [
+    'tso primary L:127.0.0.1:992',
+    'herc alias 127.0.0.1/3270',
+    'bad primary P:127.0.0.1',
+    '',
+  ].join('\n');
+  const entries = (text = FILE): readonly HostEntry[] => parseHostsFile(text).entries;
+
+  it('a plaintext entry: no TLS question, the entry\'s target, plaintext, and the entry handed on', async () => {
+    const h = harness(['HERC', ''], ['ok']);           // host, model: nothing else is asked
+    await promptConnect([], h, h.attempt, entries());
+    expect(h.transcript()).not.toContain('TLS [');
+    expect(h.transcript()).toContain('herc → 127.0.0.1:3270 (no TLS, from ibm_hosts)');
+    expect(h.tried[0]!.host).toBe('127.0.0.1');
+    expect(h.tried[0]!.port).toBe(3270);
+    expect(h.tried[0]!.tls).toEqual({ kind: 'plaintext' });
+    expect(h.triedEntries[0]?.name).toBe('herc');
+  });
+
+  it('an L: entry is TLS without asking', async () => {
+    const h = harness(['tso', ''], ['ok']);
+    await promptConnect([], h, h.attempt, entries());
+    expect(h.transcript()).not.toContain('TLS [');
+    expect(h.transcript()).toContain('tso → L:127.0.0.1:992 (TLS, from ibm_hosts)');
+    expect(h.tried[0]!.port).toBe(992);
+    expect(h.tried[0]!.tls).toEqual({ kind: 'tls', verify: true });
+  });
+
+  it('item 8: a plaintext entry drops a command-line -cafile; an L: entry keeps -noverifycert', async () => {
+    const p = harness(['herc', ''], ['ok']);
+    await promptConnect(['-cafile', '/ca.pem'], p, p.attempt, entries());
+    expect(p.transcript()).not.toContain('-insecure disables TLS');
+    expect(p.tried[0]!.tls).toEqual({ kind: 'plaintext' });
+    const l = harness(['tso', ''], ['ok']);
+    await promptConnect(['-noverifycert'], l, l.attempt, entries());
+    expect(l.tried[0]!.tls).toEqual({ kind: 'tls', verify: false });
+  });
+
+  it('item 9: a TLS failure on an entry says to edit the file, and the next round offers the name', async () => {
+    const h = harness(['tso', '', '', ''], [tlsError('HANDSHAKE_TIMEOUT'), 'ok']);
+    await promptConnect([], h, h.attempt, entries());
+    expect(h.transcript()).toContain('Remove L: from tso in ibm_hosts: 127.0.0.1:992 accepted the connection');
+    expect(h.transcript()).not.toContain('Answer n to TLS');
+    expect(h.transcript()).toContain('Host [tso]: ');
+    expect(h.tried).toHaveLength(2);
+    expect(h.tried[1]!.port).toBe(992);
+  });
+
+  it('item 6: a host that is not bare is never looked up, and TLS is asked as today', async () => {
+    const h = harness(['tso:992', '', ''], ['ok']);
+    await promptConnect([], h, h.attempt, entries());
+    expect(h.transcript()).toContain('TLS [Y/n]: ');
+    expect(h.tried[0]!.host).toBe('tso');
+    expect(h.tried[0]!.port).toBe(992);
+    expect(h.triedEntries[0]).toBeUndefined();
+  });
+
+  it('item 6: a bare name with no entry is asked about TLS as today', async () => {
+    const h = harness(['vm', '', 'n'], ['ok']);
+    await promptConnect([], h, h.attempt, entries());
+    expect(h.transcript()).toContain('TLS [Y/n]: ');
+    expect(h.tried[0]!.host).toBe('vm');
+    expect(h.tried[0]!.tls).toEqual({ kind: 'plaintext' });
+  });
+
+  it('item 6: the entry\'s host is not looked up again', async () => {
+    const h = harness(['TSO', ''], ['ok']);
+    await promptConnect([], h, h.attempt, entries('tso primary mvs\nmvs alias L:x.example:992\n'));
+    expect(h.tried[0]!.host).toBe('mvs');
+    expect(h.tried[0]!.port).toBe(23);
+    expect(h.tried[0]!.tls).toEqual({ kind: 'plaintext' });
+  });
+
+  it('item 2: an entry whose host the parser refuses is named, and its name is not offered again', async () => {
+    const h = harness(['bad', '', 'herc', ''], ['ok']);
+    await promptConnect([], h, h.attempt, entries());
+    expect(h.transcript()).toMatch(/\nbad: the P: host prefix /);
+    expect(h.transcript()).toContain('\nHost: ');
+    expect(h.tried).toHaveLength(1);
+    expect(h.tried[0]!.port).toBe(3270);
   });
 });

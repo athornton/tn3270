@@ -1,7 +1,10 @@
 import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 import { resolveTerminalType, TerminalTypeError, KNOWN_MODELS, TERMINAL_TYPE, type Session } from '@tn3270/core';
-import { describeConnectError, describeTlsError, dialogToArgv, resolveHostSpec } from '@tn3270/frontend';
+import {
+  describeConnectError, describeTlsError, entryTls, lookupHost, resolveFormArgv, resolveHostSpec,
+  type HostEntry,
+} from '@tn3270/frontend';
 import { parseArgs, UsageError, type TuiArgs } from './args.js';
 
 /** The terminal the prompt runs on. `terminal` overrides readline's `output.isTTY` test (tests only). */
@@ -35,7 +38,13 @@ export interface PromptIo {
 export async function promptConnect(
   commandLine: readonly string[],
   io: PromptIo,
-  attempt: (args: TuiArgs) => Promise<Session>,
+  /** `entry`: the ibm_hosts entry the host resolved through, if any (its login notice, item 15). */
+  attempt: (args: TuiArgs, entry?: HostEntry) => Promise<Session>,
+  /**
+   * The ibm_hosts entries, in file order (spec 2026-12-02-host-list-design.md item 19). A typed host
+   * that resolves skips the TLS question: the entry's TLS decides (item 8).
+   */
+  entries: readonly HostEntry[] = [],
 ): Promise<Session | undefined> {
   const seed = parseArgs(commandLine);              // flags only: run() found no host in them
   // The check `buildSession` makes with a host: a model is looked up unless --terminal-type wins.
@@ -95,7 +104,7 @@ export async function promptConnect(
    * failure message. Outside terminal mode there are no keypress listeners, and a line typed with
    * no question pending is dropped by readline itself; EOF still closes the interface.
    */
-  const connect = async (args: TuiArgs): Promise<Session> => {
+  const connect = async (args: TuiArgs, entry: HostEntry | undefined): Promise<Session> => {
     const held = io.input.listeners('keypress') as Array<(...a: unknown[]) => void>;
     for (const l of held) io.input.off('keypress', l);
     const onKey = (_s: unknown, key?: { ctrl?: boolean; name?: string }): void => {
@@ -104,7 +113,7 @@ export async function promptConnect(
     io.input.on('keypress', onKey);
     connecting = true;
     try {
-      return await attempt(args);
+      return await attempt(args, entry);
     } finally {
       connecting = false;
       io.input.off('keypress', onKey);
@@ -121,7 +130,7 @@ export async function promptConnect(
       if (host === '') continue;
       // Refused HERE, before Model or TLS are asked: no host-spec form starts with `-`, and there
       // is no reason to ask two more questions about an answer already known to be wrong. This is
-      // the ONLY dash check now -- `host` is never reassigned between here and `dialogToArgv`
+      // the ONLY dash check now -- `host` is never reassigned between here and `resolveFormArgv`
       // below, so a second copy there would be unreachable dead code, not a second layer; the
       // `args.host === undefined` check further down guards a DIFFERENT case (parseArgs yielding
       // no host at all) and stays for that reason.
@@ -142,25 +151,39 @@ export async function promptConnect(
           say(`unknown model ${JSON.stringify(m)}: one of ${Object.keys(KNOWN_MODELS).join(', ')}`);
         }
       }
-      let t: string | undefined;
-      for (;;) {
-        t = await ask(`TLS [${tls ? 'Y/n' : 'y/N'}]: `);
-        if (t === undefined) return quit();
-        if (t === '' || /^(y|yes|n|no)$/i.test(t)) break;
-        say('answer y or n');
+      // A bare name in ibm_hosts brings its own TLS (spec 2026-12-02 items 6, 8): the question
+      // would ask about something no answer can change, so it is not asked. `tls` keeps the last
+      // real answer, for a later round whose host matches nothing.
+      const entry = lookupHost(entries, host);
+      if (entry === undefined) {
+        let t: string | undefined;
+        for (;;) {
+          t = await ask(`TLS [${tls ? 'Y/n' : 'y/N'}]: `);
+          if (t === undefined) return quit();
+          if (t === '' || /^(y|yes|n|no)$/i.test(t)) break;
+          say('answer y or n');
+        }
+        if (t !== '') tls = /^y/i.test(t);
+      } else {
+        // Said in place of the skipped question, so the user can see the target and its TLS.
+        say(`${entry.name} → ${entry.hostSpec} (${entryTls(entry) ? 'TLS' : 'no TLS'}, from ibm_hosts)`);
       }
-      if (t !== '') tls = /^y/i.test(t);
 
       let args: TuiArgs;
       try {
-        args = parseArgs(dialogToArgv({ host, model, tls }, commandLine));
+        // The argv the GUI's dialog builds: dialogToArgv with the entry's TLS, and with its
+        // TLS-verification flags dropped for a plaintext entry. resolveFormArgv repeats the lookup
+        // above on the same `host` and the same `entries`, so its entry is `entry`.
+        args = parseArgs(resolveFormArgv({ host, model, tls }, commandLine, entries).argv);
       } catch (err) {
         if (!(err instanceof UsageError)) throw err;
-        say(err.message);
+        // Item 2: an entry's refused host is named by the entry, since the user typed the name.
+        say(entry !== undefined ? `${entry.name}: ${err.message}` : err.message);
         // Forget the host only when it is what was refused (a bad port, say). Otherwise -- e.g.
         // TLS answered n against a -noverifycert on the command line -- every answer stays the
-        // default, and the message names what has to change.
-        if (!hostParses(host)) host = '';
+        // default, and the message names what has to change. For an entry, what was refused is
+        // its hostSpec, and offering the same name again would fail the same way.
+        if (!hostParses(entry?.hostSpec ?? host)) host = '';
         continue;
       }
       if (args.host === undefined) { say(`not a host: ${JSON.stringify(host)}`); host = ''; continue; }
@@ -169,12 +192,13 @@ export async function promptConnect(
       say(`Connecting to ${args.host}:${port}...`);
       let session: Session;
       try {
-        session = await connect(args);
+        session = await connect(args, entry);
       } catch (err) {
         const code = err instanceof Error ? (err as { code?: unknown }).code : undefined;
         if (typeof code !== 'string') throw err;   // not a connect failure: a bug, or fatal anyway
+        // Item 9: "Answer n" means nothing for an entry, whose TLS is the file's.
         say(args.tls?.kind === 'tls'
-          ? describeTlsError(code, args.host, port, 'prompt')
+          ? describeTlsError(code, args.host, port, entry !== undefined ? 'hostsfile' : 'prompt', entry?.name)
           : describeConnectError(code, args.host, port, (err as Error).message));
         if (cancelled) return quit();
         continue;

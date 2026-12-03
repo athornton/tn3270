@@ -30,6 +30,11 @@ export interface TuiArgs {
   scheme?: Scheme;
   /** The bare hostname: prefixes and the LU list are stripped by `resolveHostSpec`. */
   host?: string;
+  /**
+   * The index in argv of the positional host token, as typed: the token an ibm_hosts lookup
+   * replaces (`resolvePositional` in main.ts; GuiArgs.hostIndex is the GUI's). Absent with no host.
+   */
+  hostIndex?: number;
   /** Resolved and range-checked. Absent only when no host was given at all. */
   port?: number;
   /** LU names from the host argument, in the order written. Empty if none. */
@@ -245,6 +250,7 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
           throw new UsageError(`more than one host given: ${JSON.stringify(args.host)} and ${JSON.stringify(flag)}`);
         }
         args.host = flag;
+        args.hostIndex = i;
         break;
     }
   }
