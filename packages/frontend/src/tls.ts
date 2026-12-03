@@ -159,19 +159,24 @@ export function resolveTls(flags: TlsFlags, usageError: (message: string) => Err
  * line, where `-insecure` is the fix; `'dialog'` is the GUI's Connect dialog, where there is no
  * command line to add a flag to and the fix is its TLS checkbox (spec
  * 2026-11-05-packaging-design.md section 2, "TLS hang"). `'prompt'` is the TUI's no-host prompt,
- * whose fix is answering `n` to its TLS question.
+ * whose fix is answering `n` to its TLS question. `'hostsfile'` is a target that came from an
+ * `ibm_hosts` entry, on any path: the entry's `L:` decides its TLS and nothing else overrides it,
+ * so the only fix is the file (spec 2026-12-02-host-list-design.md items 8-9).
  */
-export type TlsRemedy = 'flag' | 'dialog' | 'prompt';
+export type TlsRemedy = 'flag' | 'dialog' | 'prompt' | 'hostsfile';
 
 /**
  * The remedy-first lead for the two plaintext-host cases in `describeTlsError`, keyed by
- * `TlsRemedy` so a fourth remedy that forgot an entry here is a compile error rather than a
- * silently `undefined` one. `'flag'`'s `undefined` keeps the plain command-line wording.
+ * `TlsRemedy` so a new remedy that forgot an entry here is a compile error rather than a
+ * silently `undefined` one. `'flag'`'s `undefined` keeps the plain command-line wording. A
+ * function, not a string, because `'hostsfile'`'s names the entry; the others ignore the name.
  */
-const REMEDY_LEAD: Readonly<Record<TlsRemedy, string | undefined>> = {
-  flag: undefined,
-  dialog: 'Untick TLS in the Connect dialog',
-  prompt: 'Answer n to TLS',
+const REMEDY_LEAD: Readonly<Record<TlsRemedy, (entryName: string | undefined) => string | undefined>> = {
+  flag: () => undefined,
+  dialog: () => 'Untick TLS in the Connect dialog',
+  prompt: () => 'Answer n to TLS',
+  // `the entry` only if a caller forgot the name: still the file, never a remedy that cannot work.
+  hostsfile: (entryName) => `Remove L: from ${entryName ?? 'the entry'} in ibm_hosts`,
 };
 
 /**
@@ -181,15 +186,19 @@ const REMEDY_LEAD: Readonly<Record<TlsRemedy, string | undefined>> = {
  * plaintext host is otherwise indistinguishable from a host being down, and the
  * fix — one flag — is not guessable from `ECONNRESET`.
  *
- * `remedy: 'dialog'` and `remedy: 'prompt'` reword only the two plaintext-host cases, the only
- * ones whose fix each has a control for -- the GUI's Connect dialog a TLS checkbox, the TUI's
- * prompt a yes/no question; the certificate cases name flags neither can set, which is still the
- * truth about how to fix them. BOTH REWORDINGS PUT THE REMEDY FIRST, because a message is read by
- * someone who may see only its start (memory note *fixed-width-messages-lose-their-point*).
- * The `'flag'` wording is left exactly as it shipped.
+ * `remedy: 'dialog'`, `'prompt'` and `'hostsfile'` reword only the two plaintext-host cases, the
+ * only ones whose fix each has a control for -- the GUI's Connect dialog a TLS checkbox, the TUI's
+ * prompt a yes/no question, an `ibm_hosts` entry its `L:` prefix, named by `entryName`: the entry's
+ * `HostEntry.name` as spelled in the file (lookup is case-insensitive, so not necessarily what was
+ * typed), not the host it resolved to. The certificate cases name flags none of them can set, which
+ * is still the truth about how to fix them. `entryName` is read only by `'hostsfile'`. EVERY
+ * REWORDING PUTS THE REMEDY FIRST, because a message is read by someone who may see only its start
+ * (memory note *fixed-width-messages-lose-their-point*). The `'flag'` wording is left exactly as
+ * it shipped.
  */
 export function describeTlsError(
   code: string | undefined, host: string, port: number, remedy: TlsRemedy = 'flag',
+  entryName?: string,
 ): string {
   // A failure BEFORE the TCP connection exists is not TLS's, even with TLS on: "TLS connection to
   // typo:23 failed (ENOTFOUND)" sends the reader to the TLS setting for a typo, and the Connect
@@ -198,7 +207,7 @@ export function describeTlsError(
   if (code !== undefined && Object.prototype.hasOwnProperty.call(CONNECT_WORDS, code)) {
     return describeConnectError(code, host, port);
   }
-  const lead = REMEDY_LEAD[remedy];
+  const lead = REMEDY_LEAD[remedy](entryName);
   switch (code) {
     case 'HANDSHAKE_TIMEOUT':
       return lead !== undefined
