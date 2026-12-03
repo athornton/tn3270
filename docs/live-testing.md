@@ -960,9 +960,8 @@ TK5), so a match is the new host's own paint, not a stale screen.
 "everything works as expected" -- the Connect dialog's suggestions (the primaries, not the alias
 `tk`; the one thing the Linux seams could not read), the `pubvm` hint and disabled TLS box, the
 `PUBNET System Menu`, the File menu (after the app menu) listing `vm`, `tk5`, `hercules ▸` and
-`pubvm` before Connect…, Recent and Disconnect, and `-noother on`. **Not reported:** About's TLS
-line on the Mac -- the recipe said Help → About, but on macOS About is under the TN3270 app menu
-(no Help menu there), so it was not found; the same line was witnessed on Linux in step 4. The
+`pubvm` before Connect…, Recent and Disconnect, and `-noother on`. About (TN3270 → About TN3270; macOS has no Help menu, which the recipe first got
+wrong) showed `TLS: on (certificate verified)` while connected to `pubvm` (the user, 2026-12-03). The
 store probe's default-location checks passed on MAS and MSIX in the same CI run (`ok mac-sandbox`
 5 of 5, `ok win-msix` 3 of 3).
 

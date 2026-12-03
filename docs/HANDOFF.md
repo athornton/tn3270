@@ -86,7 +86,7 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
     mutations.
   - **Nothing for the merge.** The Mac step (10) was witnessed by the user on 2026-12-03 (the
     CI `.dmg` reading `~/Library/Application Support/TN3270/ibm_hosts`; suggestions, File menu,
-    `-noother`). Not reported: About's TLS line on the Mac (it is under the TN3270 app menu).
+    `-noother`, and About's `TLS: on (certificate verified)` under the TN3270 app menu).
     CI run 47184374847 green 6/6 with the store probe's host-list checks.
 
 **2026-12-02, PREVIOUS: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
