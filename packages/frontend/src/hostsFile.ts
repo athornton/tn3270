@@ -27,6 +27,9 @@
  * match wins) makes unreachable.
  */
 
+import { dialogToArgv, type ConnectForm } from './connectForm.js';
+import { parseHostSpec } from './hostspec.js';
+
 export interface HostEntry {
   /** The last `>` component: what a lookup matches and a menu item is labelled with. */
   readonly name: string;
@@ -166,4 +169,115 @@ export function summarizeProblems(problems: readonly HostsProblem[]): string | u
     clauses.push(`${lineCount(listed.length)} unreachable (line ${firstListed.line}: ${firstListed.reason})`);
   }
   return clauses.length === 0 ? undefined : `ibm_hosts: ${clauses.join('; ')}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Resolving a typed name (spec items 6-8, and Design "Resolution").
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The characters that make a typed host NOT a bare name (item 6): `:` (a prefix or a port), `@`
+ * (an LU list), `=` (x3270's `=accept`), `[` (a bracketed IPv6 literal) and `\` (x3270's quote).
+ * Each is something `new_split_host` would split off, which is x3270's test for "needed"
+ * (`Common/host.c:589-601`, `Common/split_host.c`). A `]` alone splits nothing, so `a]` is bare.
+ */
+const NOT_BARE = /[:@=[\\]/;
+
+/**
+ * Whether `typed` is a name to look up in the file (item 6). Trimmed with `trim()`, the same trim
+ * `dialogToArgv` applies to the form's host, so the token this tests is the token `entryArgv`
+ * replaces. x3270 trims only spaces (`host.c:548-565`); see the task's Decisions.
+ */
+export function isBareName(typed: string): boolean {
+  const t = typed.trim();
+  return t !== '' && !NOT_BARE.test(t);
+}
+
+/**
+ * The entry a typed host names, or `undefined` (item 6): the bare test, then the FIRST entry in
+ * file order -- primary or alias -- whose `nameKey` equals the trimmed typed text's (ASCII
+ * letters folded, as `hostfile_lookup`'s `strcasecmp`, `host.c:417-438`; the same key the
+ * duplicate report uses). ONE lookup: the entry's `hostSpec` is never looked up again, so
+ * `tso primary mvs` reaches the host `mvs` even when `mvs` is itself an entry.
+ */
+export function lookupHost(entries: readonly HostEntry[], typed: string): HostEntry | undefined {
+  if (!isBareName(typed)) return undefined;
+  return entries.find((e) => nameKey(e.name) === nameKey(typed.trim()));
+}
+
+/**
+ * Whether an entry asks for TLS (items 2 and 8): an `L:` among `hostSpec`'s prefixes, found by
+ * the same prefix split every connect uses (`parseHostSpec`). A `hostSpec` that does not parse
+ * counts as no `L:`; it is listed anyway (item 2) and fails at connect with the parser's error.
+ */
+export function entryTls(entry: HostEntry): boolean {
+  try {
+    return parseHostSpec(entry.hostSpec).prefixes.includes('L');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Flags that only configure TLS, dropped for a plaintext entry (item 8), and `-insecure`, which
+ * is dropped too and then put back exactly once. `-no-verify` is `takeTlsFlag`'s second spelling
+ * of `-noverifycert` (`tls.ts`), so it goes with it.
+ */
+const TLS_ONLY_BARE = new Set(['-verifycert', '-noverifycert', '-no-verify', '-insecure']);
+
+/**
+ * `argv` with the host token at `hostIndex` (default: the last) replaced by `entry.hostSpec`
+ * (Design "Resolution"). For a plaintext entry, `-cafile` and its value, `-verifycert`,
+ * `-noverifycert`/`-no-verify` and every `-insecure` are removed, and one `-insecure` goes
+ * immediately before the host: the entry chose no TLS, so a saved `cafile` must not turn that
+ * into `resolveTls`'s `-insecure`/`-cafile` contradiction (item 8). An `L:` entry's argv is
+ * otherwise untouched, so a saved `cafile` still verifies it, and a command line's `-insecure`
+ * still meets the parser's `L:` refusal (item 8, third bullet).
+ *
+ * `argv` is one a front end's parser has accepted (or `dialogToArgv` built), and `hostIndex`
+ * is where that parser found the host. Values are found BY POSITION, as the parsers and
+ * `connectForm.ts`'s `dropOwned` read them: the token after `-cafile` is its value. Like
+ * `dropOwned`, this does not know other flags' values, so `-devname -insecure` would lose its
+ * value; no parser-accepted argv the front ends build has that shape. A `-cafile` right before
+ * `hostIndex` would make the host its value, so that throws rather than return an argv with
+ * no host.
+ */
+export function entryArgv(argv: readonly string[], entry: HostEntry, hostIndex = argv.length - 1): string[] {
+  if (!Number.isInteger(hostIndex) || hostIndex < 0 || hostIndex >= argv.length) {
+    throw new RangeError(`entryArgv: host index ${hostIndex} is outside an argv of ${argv.length} tokens`);
+  }
+  if (entryTls(entry)) return argv.map((t, i) => (i === hostIndex ? entry.hostSpec : t));
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (i === hostIndex) {
+      out.push('-insecure', entry.hostSpec);
+      continue;
+    }
+    const t = argv[i]!;
+    if (TLS_ONLY_BARE.has(t)) continue;
+    if (t === '-cafile') {
+      if (i + 1 === hostIndex) {
+        throw new RangeError(`entryArgv: host index ${hostIndex} is the value of -cafile`);
+      }
+      i++; // and its value
+      continue;
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+/**
+ * The Connect dialog's, a File-menu entry's, File -> Recent's and the TUI prompt's argv (item 7):
+ * one lookup of the form's host; on a match, `dialogToArgv` with the form's TLS replaced by the
+ * entry's (item 8: the box, a recent's stored TLS and the prompt's answer do not override an
+ * entry), then `entryArgv` on the host `dialogToArgv` put last. No match is exactly today's
+ * `dialogToArgv(form, commandLine)`, and the result then has no `entry` key.
+ */
+export function resolveFormArgv(
+  form: ConnectForm, commandLine: readonly string[], entries: readonly HostEntry[],
+): { argv: string[]; entry?: HostEntry } {
+  const entry = lookupHost(entries, form.host);
+  if (entry === undefined) return { argv: dialogToArgv(form, commandLine) };
+  return { argv: entryArgv(dialogToArgv({ ...form, tls: entryTls(entry) }, commandLine), entry), entry };
 }
