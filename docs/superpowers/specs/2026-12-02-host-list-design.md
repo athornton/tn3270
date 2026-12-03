@@ -200,8 +200,9 @@ confirmed, all folded in below). **Amended 2026-12-03**, after the build, where 
 18. **Preferences:** `hostsfile` (string) and `noother` (on/off) are stored keys; Save Changed
     Options writes them when set; a flag beats the file, as for every key. A relative `hostsfile`
     is made absolute against the saving launch's working directory before it is written (a value
-    starting `~` or `$` is kept as typed), so a later launch from Finder or the Start menu finds
-    the same file.
+    is kept as typed when it is empty or item 3's expansion of it is absolute, so `~/x` and
+    `$HOME/x` stay; `~bob/x` and `$1x`, which item 3 reads as relative, are resolved), so a later
+    launch from Finder or the Start menu finds the same file.
 
 ### The TUI
 
@@ -245,7 +246,7 @@ system x3270 path; the CLI and the web gateway.
 - `loadHostsFile(fs, { path, explicit }) → { entries, problems, error?, state: 'read' | 'none' |
   'error' }` — item 5: `ENOENT`/`ENOTDIR` on the default is `none`; every other failure is
   `error` with the message. Injected `fs`, as `nodePrefsFs` (`prefs.ts`).
-- `absoluteForSave(value, cwd)` — item 18.
+- `absoluteForSave(value, { cwd, env, home })` — item 18.
 
 ### Resolution: one site per connect, in the caller
 

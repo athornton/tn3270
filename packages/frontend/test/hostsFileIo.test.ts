@@ -18,7 +18,7 @@ import * as barrel from '../src/index.js';
 const CWD = resolve('/work');
 const HOME = resolve('/home/u');
 const DEFAULT_DIR = resolve('/config/tn3270');
-const ENV = { HOME: resolve('/env/home'), D_1: resolve('/d1'), T: '~', EMPTY: '' };
+const ENV = { HOME: resolve('/env/home'), D_1: resolve('/d1'), T: '~', EMPTY: '', H: 'hv' };
 
 function pathOf(explicit: string | undefined): string {
   return hostsFilePath({ explicit, defaultDir: DEFAULT_DIR, env: ENV, home: HOME, cwd: CWD }).path;
@@ -74,6 +74,31 @@ describe('hostsFilePath (item 3)', () => {
     expect(pathOf('$1/ibm_hosts')).toBe(resolve(CWD, '$1/ibm_hosts'));
     expect(pathOf('${HOME/ibm_hosts')).toBe(resolve(CWD, '${HOME/ibm_hosts'));
     expect(pathOf('a$/ibm_hosts')).toBe(resolve(CWD, 'a$/ibm_hosts'));
+  });
+
+  // x3270's `var_subst` (`Common/util.c:442-598`) is a left-to-right scan: a `$` (or `${`) that
+  // does not start a name is copied WITH the character after it, so that character never starts
+  // another variable. A regex that matches `$NAME` anywhere expands the second `$H` of `$$H`.
+  it('copies a $ that starts no name together with the next character, as var_subst does', () => {
+    expect(pathOf('/a/$$H')).toBe(resolve('/a/$$H'));
+    expect(pathOf('/a/$${H}')).toBe(resolve('/a/$${H}'));
+    expect(pathOf('/a/${$H')).toBe(resolve('/a/${$H'));
+    expect(pathOf('/a/$-$H')).toBe(resolve('/a/$-hv'));
+    expect(pathOf('/a/${}$H')).toBe(resolve('/a/${}hv'));
+  });
+
+  it('rescans the character that ends an unclosed ${NAME, so it can start a variable', () => {
+    expect(pathOf('/a/${H$H')).toBe(resolve('/a/${Hhv'));
+    expect(pathOf('/a/${H')).toBe(resolve('/a/${H'));
+  });
+
+  it('keeps a trailing $ or ${ as typed', () => {
+    expect(pathOf('/a/b$')).toBe(resolve('/a/b$'));
+    expect(pathOf('/a/b${')).toBe(resolve('/a/b${'));
+  });
+
+  it('does not support the \\$ escape (item 3): the backslash is ordinary and $H expands', () => {
+    expect(pathOf('/a/x\\$H')).toBe(resolve('/a/x\\hv'));
   });
 
   it('expands variables before ~, as x3270 does, so a variable holding ~ is a home path', () => {
@@ -245,18 +270,33 @@ describe('hostsMessage (items 16, 19)', () => {
 });
 
 describe('absoluteForSave (item 18)', () => {
+  const W = { cwd: CWD, env: ENV, home: HOME };
   it('makes a relative value absolute against the saving cwd', () => {
-    expect(absoluteForSave('ibm_hosts', CWD)).toBe(resolve(CWD, 'ibm_hosts'));
-    expect(absoluteForSave('./conf/ibm_hosts', CWD)).toBe(resolve(CWD, 'conf/ibm_hosts'));
-    expect(absoluteForSave('../ibm_hosts', CWD)).toBe(resolve(CWD, '../ibm_hosts'));
-    expect(absoluteForSave('conf/$USER/ibm_hosts', CWD)).toBe(resolve(CWD, 'conf/$USER/ibm_hosts'));
+    expect(absoluteForSave('ibm_hosts', W)).toBe(resolve(CWD, 'ibm_hosts'));
+    expect(absoluteForSave('./conf/ibm_hosts', W)).toBe(resolve(CWD, 'conf/ibm_hosts'));
+    expect(absoluteForSave('../ibm_hosts', W)).toBe(resolve(CWD, '../ibm_hosts'));
+    expect(absoluteForSave('conf/$USER/ibm_hosts', W)).toBe(resolve(CWD, 'conf/$USER/ibm_hosts'));
   });
 
-  it('keeps a value starting ~ or $, an absolute value, and an empty one exactly as typed', () => {
-    for (const v of ['~', '~/ibm_hosts', '~user/ibm_hosts', '$HOME/ibm_hosts', '${HOME}/ibm_hosts',
-      '/etc/x3270/ibm_hosts', '']) {
-      expect(absoluteForSave(v, CWD)).toBe(v);
+  it('keeps a value whose expansion is absolute, and an empty one, exactly as typed', () => {
+    for (const v of ['~', '~/ibm_hosts', '$HOME/ibm_hosts', '${HOME}/ibm_hosts', '$T/ibm_hosts',
+      '$NOPE/ibm_hosts', '/etc/x3270/ibm_hosts', '']) {
+      expect(absoluteForSave(v, W)).toBe(v);
     }
+  });
+
+  // hostsFilePath reads these from cwd, so a later launch elsewhere would read another file.
+  it('resolves a ~ or $ value that hostsFilePath reads as relative: ~user, $1, a relative variable', () => {
+    for (const v of ['~bob/x', '~user/ibm_hosts', '$1x', '$H/ibm_hosts', '${H}', '$NOPE', '$$H/x']) {
+      const saved = absoluteForSave(v, W);
+      expect(saved).toBe(resolve(CWD, v));
+      expect(pathOf(saved)).toBe(pathOf(v));
+    }
+  });
+
+  it('decides by the expansion it is given, not the process\'s', () => {
+    expect(absoluteForSave('$H/x', { cwd: CWD, env: { H: resolve('/abs') }, home: HOME })).toBe('$H/x');
+    expect(absoluteForSave('$H/x', { cwd: CWD, env: { H: 'rel' }, home: HOME })).toBe(resolve(CWD, '$H/x'));
   });
 });
 

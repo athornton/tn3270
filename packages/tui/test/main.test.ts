@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SCHEMES } from '@tn3270/frontend';
 import { isAbsolute } from 'node:path';
+import { homedir } from 'node:os';
 import {
   BANNER, buildSession, connectFirst, effectiveArgv, parseArgs, resolvePositional, run, tuiHostsDir, tuiPrefsPath,
   tuiPrefsToSave, UsageError, USAGE, type TuiHostsSource,
@@ -525,16 +526,35 @@ describe('the preferences file (tui.json)', () => {
     await expect(run(['-hostsfile', 'my_hosts', '-save'], host, undefined, { path: '/c/tui.json', fs }))
       .rejects.toThrow(UsageError);
     const saved = JSON.parse(fs.files['/c/tui.json']!) as Record<string, unknown>;
-    expect(saved).toEqual({ hostsfile: absoluteForSave('my_hosts', process.cwd()) });
+    expect(saved).toEqual({ hostsfile: absoluteForSave('my_hosts', { cwd: process.cwd(), env: process.env, home: homedir() }) });
     expect(isAbsolute(saved['hostsfile'] as string)).toBe(true);
   });
-  it('tuiPrefsToSave: relative made absolute against cwd; ~, $ and absolute kept', () => {
-    const rel = tuiPrefsToSave(['-hostsfile', 'my_hosts', '-model', '3278-2', 'vm'], '/w');
-    expect(rel).toEqual({ hostsfile: absoluteForSave('my_hosts', '/w'), model: '3278-2' });
+  it('-save decides by the hosts source\'s env, home and cwd when one is given', async () => {
+    const fs = mem();
+    const e = err();
+    const host = { on: () => {}, exit: () => {}, stderr: e };
+    const source: TuiHostsSource = {
+      defaultDir: '/c', env: { REL: 'rel' }, home: '/h', cwd: '/w',
+      fs: { readFile() { throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }); } },
+    };
+    await expect(run(['-hostsfile', '$REL/h', '-save'], host, undefined, { path: '/c/tui.json', fs }, source))
+      .rejects.toThrow(UsageError);
+    const saved = JSON.parse(fs.files['/c/tui.json']!) as Record<string, unknown>;
+    expect(saved).toEqual({ hostsfile: absoluteForSave('$REL/h', source) });
+    expect(saved['hostsfile']).not.toBe('$REL/h');
+  });
+  it('tuiPrefsToSave: relative made absolute against cwd; a value expanding to absolute kept', () => {
+    const W = { cwd: '/w', env: { REL: 'rel' }, home: '/h' };
+    const rel = tuiPrefsToSave(['-hostsfile', 'my_hosts', '-model', '3278-2', 'vm'], W);
+    expect(rel).toEqual({ hostsfile: absoluteForSave('my_hosts', W), model: '3278-2' });
     expect(rel['hostsfile']).not.toBe('my_hosts');
-    expect(tuiPrefsToSave(['-hostsfile', '~/ibm_hosts'], '/w')).toEqual({ hostsfile: '~/ibm_hosts' });
-    expect(tuiPrefsToSave(['-hostsfile', '${XDG_CONFIG_HOME}/h'], '/w')).toEqual({ hostsfile: '${XDG_CONFIG_HOME}/h' });
-    expect(tuiPrefsToSave(['-save', 'vm'], '/w')).toEqual({});
+    expect(tuiPrefsToSave(['-hostsfile', '~/ibm_hosts'], W)).toEqual({ hostsfile: '~/ibm_hosts' });
+    expect(tuiPrefsToSave(['-hostsfile', '${XDG_CONFIG_HOME}/h'], W)).toEqual({ hostsfile: '${XDG_CONFIG_HOME}/h' });
+    for (const v of ['~bob/x', '$1x', '$REL/x']) {
+      expect(tuiPrefsToSave(['-hostsfile', v], W)).toEqual({ hostsfile: absoluteForSave(v, W) });
+      expect(tuiPrefsToSave(['-hostsfile', v], W)['hostsfile']).not.toBe(v);
+    }
+    expect(tuiPrefsToSave(['-save', 'vm'], W)).toEqual({});
   });
   it('noother in tui.json is an unknown key, warned and skipped: c3270 has no menu', () => {
     const e = err();

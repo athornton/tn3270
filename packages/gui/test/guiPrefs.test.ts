@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isAbsolute } from 'node:path';
+import { homedir } from 'node:os';
 import { absoluteForSave } from '@tn3270/frontend';
 import {
   guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
@@ -150,26 +151,34 @@ describe('guiPrefsToSave with the host list (15b, spec item 18)', () => {
     expect(guiPrefsToSave(['-noother', 'off'], undefined, off)).toEqual({ noother: false });
     expect('noother' in guiPrefsToSave([], undefined, off)).toBe(false);
   });
+  const W = { cwd: '/w', env: { REL: 'rel' }, home: '/h' };
   it('a relative hostsfile is saved absolute, against the given working directory', () => {
-    const saved = guiPrefsToSave(['-hostsfile', 'my_hosts', 'vm'], undefined, undefined, '/w')['hostsfile'];
-    expect(saved).toBe(absoluteForSave('my_hosts', '/w'));
+    const saved = guiPrefsToSave(['-hostsfile', 'my_hosts', 'vm'], undefined, undefined, W)['hostsfile'];
+    expect(saved).toBe(absoluteForSave('my_hosts', W));
     expect(saved).not.toBe('my_hosts');
     expect(isAbsolute(saved as string)).toBe(true);
   });
   it('so on the Save Changed Options path too, beside the menu settings', () => {
-    expect(guiPrefsToSave(['-hostsfile', 'my_hosts'], undefined, { ...off, scheme: 'green' }, '/w'))
-      .toEqual({ scheme: 'green', hostsfile: absoluteForSave('my_hosts', '/w') });
+    expect(guiPrefsToSave(['-hostsfile', 'my_hosts'], undefined, { ...off, scheme: 'green' }, W))
+      .toEqual({ scheme: 'green', hostsfile: absoluteForSave('my_hosts', W) });
   });
-  it('without a working directory given, the process\'s own', () => {
+  it('without a place given, the process\'s own working directory, environment and home', () => {
+    const own = { cwd: process.cwd(), env: process.env, home: homedir() };
     expect(guiPrefsToSave(['-hostsfile', 'my_hosts'], undefined)['hostsfile'])
-      .toBe(absoluteForSave('my_hosts', process.cwd()));
+      .toBe(absoluteForSave('my_hosts', own));
   });
-  it('a value starting ~ or $ is kept as typed, and an absolute one unchanged', () => {
-    expect(guiPrefsToSave(['-hostsfile', '~/ibm_hosts'], undefined, undefined, '/w')['hostsfile']).toBe('~/ibm_hosts');
-    expect(guiPrefsToSave(['-hostsfile', '$HOME/ibm_hosts'], undefined, undefined, '/w')['hostsfile'])
+  it('a value that expands to an absolute path is kept as typed, and an absolute one unchanged', () => {
+    expect(guiPrefsToSave(['-hostsfile', '~/ibm_hosts'], undefined, undefined, W)['hostsfile']).toBe('~/ibm_hosts');
+    expect(guiPrefsToSave(['-hostsfile', '$HOME/ibm_hosts'], undefined, undefined, W)['hostsfile'])
       .toBe('$HOME/ibm_hosts');
-    const abs = absoluteForSave('ibm_hosts', process.cwd());
-    expect(guiPrefsToSave(['-hostsfile', abs], undefined, undefined, '/elsewhere')['hostsfile']).toBe(abs);
+    const abs = absoluteForSave('ibm_hosts', { ...W, cwd: process.cwd() });
+    expect(guiPrefsToSave(['-hostsfile', abs], undefined, undefined, { ...W, cwd: '/elsewhere' })['hostsfile']).toBe(abs);
+  });
+  it('a ~ or $ value read from the working directory is resolved, using the given env', () => {
+    for (const v of ['~bob/x', '$1x', '$REL/x']) {
+      expect(guiPrefsToSave(['-hostsfile', v], undefined, undefined, W)['hostsfile']).toBe(absoluteForSave(v, W));
+      expect(isAbsolute(guiPrefsToSave(['-hostsfile', v], undefined, undefined, W)['hostsfile'] as string)).toBe(true);
+    }
   });
 });
 
