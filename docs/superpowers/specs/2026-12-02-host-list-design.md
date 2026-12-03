@@ -201,8 +201,10 @@ confirmed, all folded in below). **Amended 2026-12-03**, after the build, where 
     Options writes them when set; a flag beats the file, as for every key. A relative `hostsfile`
     is made absolute against the saving launch's working directory before it is written (a value
     is kept as typed when it is empty or item 3's expansion of it is absolute, so `~/x` and
-    `$HOME/x` stay; `~bob/x` and `$1x`, which item 3 reads as relative, are resolved), so a later
-    launch from Finder or the Start menu finds the same file.
+    `$HOME/x` stay; `~bob/x` and `$1x`, which item 3 reads as relative, are resolved; a variable
+    in a resolved value keeps its segments, so `$R/../x` is saved `CWD/$R/../x`, not normalised to
+    `CWD/x` before `R` is expanded), so a later launch from Finder or the Start menu finds the same
+    file.
 
 ### The TUI
 

@@ -187,9 +187,20 @@ export interface SaveWhere { readonly cwd: string; readonly env: Env; readonly h
  * Decided by the EXPANSION, with the saving launch's `env` and `home`: a value is kept as typed
  * when it is empty or expands to an absolute path (`~/x`, `$HOME/x`, `/etc/x`), so a variable
  * stays a variable; anything else (`x`, `~bob/x`, `$1x`, a variable holding a relative path) is
- * `resolve(cwd, value)`, variables and all, which expands later to the path read today.
+ * prefixed with `cwd`, variables and all, so it expands later to the path read today:
+ * - `resolve(cwd, value)`, normalised, when that still names today's file;
+ * - else `cwd` + separator + `value`, unnormalised: `resolve` would let `$R/../x` drop the `$R`
+ *   segment before `R` (`sub/dir`, say, or `..`) is expanded, so the `..` waits for the read.
+ * The separator ends any name or unclosed `${`, so the joined value expands to `cwd` + separator +
+ * today's expansion -- unless `cwd` itself holds a `$NAME`, which `var_subst` (no escapes) cannot
+ * write literally; that one case is saved joined and names the directory the name expands to.
  */
 export function absoluteForSave(value: string, where: SaveWhere): string {
-  if (value === '' || isAbsolute(expand(value, where.env, where.home))) return value;
-  return resolve(where.cwd, value);
+  const { cwd, env, home } = where;
+  const expanded = expand(value, env, home);
+  if (value === '' || isAbsolute(expanded)) return value;
+  const normalised = resolve(cwd, value);
+  if (resolve(expand(normalised, env, home)) === resolve(cwd, expanded)) return normalised;
+  const base = resolve(cwd);
+  return base.endsWith(sep) ? base + value : base + sep + value;
 }
