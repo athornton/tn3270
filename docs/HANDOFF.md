@@ -48,7 +48,8 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 - **Witness:**
   - `connect.mjs` scored 23/23: ten new cases, with TLS proven by the client's first bytes `16 03`;
     25/25 after finding tls-1's fix, whose two cases show a plaintext entry no longer unticks the
-    running dialog's TLS box;
+    running dialog's TLS box; 30/30 after findings T2 and T3, whose five cases put the `L:` remedy
+    on the running window's three paths and the login notice on both dialogs;
   - the unit suites;
   - the store probe's staged `ibm_hosts` in CI.
 
