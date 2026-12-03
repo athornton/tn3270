@@ -1,11 +1,11 @@
-# Handoff — state as of 2026-12-03 (15b HOST LIST, BUILT on branch `host-list`, not merged; gate 97 until the user's live pass, then 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-03 (15b HOST LIST, BUILT on branch `host-list`, not merged; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: the user's host-list live pass, then merge `host-list`; then the deferred list
+## START HERE — LATEST FIRST; NEXT: CI on `host-list` (store probe), then merge `host-list`; then the deferred list
 
 **2026-12-03, LATEST: 15b HOST LIST, BUILT** on branch `host-list` (not merged).
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-02-host-list-design.md` (items 1-19), plan
@@ -15,12 +15,15 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   TUI writes the file's messages in `run()`), and *Resolution* (`resolveStartup`, `connectHost`,
   the per-attempt remedy).
 - **Suite.** 4835 tests passed and 1 skipped (185 files), build and typecheck clean (2026-12-03, after the review fixes).
-- **Parity.** The gate stays **97** (`node scripts/parity.mjs gate`: FAIL, 97 blocking, re-run
-  2026-12-03): `host-list` went from missing to **partial**. Its gap names the user's live pass and
-  the store probe's host-list checks, written for CI's package workflow but not yet run. It goes
-  `ours`, and the gate drops to **96**, once that pass is recorded
-  in `docs/live-testing.md` under *Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from
-  the GUI and the TUI*. That section's recipe is there now.
+- **Parity.** The gate is **96** (`node scripts/parity.mjs gate`: FAIL, 96 blocking, 2026-12-03):
+  `host-list` went from missing to **ours**, witnessed live in `docs/live-testing.md` under
+  *Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03*.
+- **Live, 2026-12-03 (run by Claude at the user's request, VM/370 and TK5 brought up by the user):**
+  GUI steps 1-9 and TUI steps 1-4 of that section's recipe all as specified, at `73a10d6`: alias
+  `tk` typed with TLS ticked connects plaintext with the hint and a disabled box; `hercules ▸`
+  merges `vm2` and `tk5tls`; `pubvm` verifies TLS with no flag; `tk5tls` leads with `Remove L:`;
+  Recent stores names and labels by the entry; `-noother` gives a 6-option select and no Connect…;
+  `-insecure tk5tls` is refused; a bad line reaches the dialog's error line.
 - **What changed:**
   - **Pure parsing and lookup.** `frontend/src/hostsFile.ts` holds `parseHostsFile`, `nameKey`,
     `summarizeProblems`, `isBareName`, `lookupHost`, `entryTls`, `entryArgv` and
@@ -81,9 +84,9 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
     been pushed, so no CI run has seen them. Push, dispatch `package.yml`, confirm `ok mac-sandbox`
     / `ok win-msix` and `connect.mjs` on dist and app, record the run id, then Task 12's two CI
     mutations.
-  - **The user's live pass.** That file's recipe covers the GUI and the TUI against VM/370, TK5
-    and pubvm.org, plus the Mac's File menu and default file location. After it, the `host-list`
-    row goes `ours`, the gate goes to 96, and the branch can merge.
+  - **The Mac step (10) of the live pass:** the `.dmg` build reading its default
+    `~/Library/Application Support/TN3270/ibm_hosts` and listing it in the File menu. Not a merge
+    blocker by itself (the store probe covers the default location packaged on MAS and MSIX).
 
 **2026-12-02, PREVIOUS: B3 OTHER FONTS MERGED** to `main` `--no-ff` from branch `other-fonts`
 (deleted after CI). Branch CI run 46780367978 green 6/6 on `6194692`, after fixing a hang in the
