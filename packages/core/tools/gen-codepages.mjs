@@ -102,17 +102,32 @@ function renderTable(page, table, corrections) {
   ].join('\n');
 }
 
+/**
+ * Thrown by `generate` when a page the rest of it assumes exists (`cp037`, `bracket`) is not in
+ * x3270's parsed tables. Without this, a missing page would surface several lines further down
+ * as a TypeError from reading a property of `undefined` -- true, but useless as a diagnosis.
+ */
+export class MissingPageError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'MissingPageError';
+  }
+}
+
 /** Returns file name -> text, for every file under src/codepages/ except cp037.ts. */
 export function generate(unicodeC, fbX3270, cp037) {
   const { pages, aliases } = parseUnicodeC(unicodeC);
   const sbcs = pages.filter((p) => !p.dbcs);
   const x037 = sbcs.find((p) => p.name === 'cp037');
+  if (x037 === undefined) throw new MissingPageError("unicode.c: no single-byte 'cp037' entry in uni[]");
   const bad = x037.codes.findIndex((c, i) => (c === 0 ? 0x20 : c) !== cp037[0x41 + i]);
   if (bad >= 0) {
     throw new Error(`cp037.ts disagrees with x3270's cp037 at byte 0x${(0x41 + bad).toString(16)}`);
   }
   const names = new Set(sbcs.map((p) => p.name));
-  const ordered = [sbcs.find((p) => p.name === 'bracket'), ...sbcs.filter((p) => p.name !== 'bracket')];
+  const bracket = sbcs.find((p) => p.name === 'bracket');
+  if (bracket === undefined) throw new MissingPageError("unicode.c: no single-byte 'bracket' entry in uni[]");
+  const ordered = [bracket, ...sbcs.filter((p) => p.name !== 'bracket')];
   const kept = aliases.filter((a) => names.has(a.canon));
   const canon = (n) => (names.has(n) ? n : kept.find((a) => a.alias === n)?.canon);
   const menu = parseCharsetList(fbX3270).map((m) => {

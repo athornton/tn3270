@@ -33,10 +33,24 @@ function groups(body) {
   return out;
 }
 
+/**
+ * `groups()` only matches braces, so an entry wrapped in a disabled `#if 0` ... `#endif` (or any
+ * other preprocessor conditional) would still parse as live data. Rather than try to evaluate the
+ * conditional, refuse the whole block: every preprocessor line in `uni[]` or `cpaliases[]` today
+ * is none, so one appearing means the vendored source changed in a way this parser doesn't
+ * understand yet.
+ */
+function rejectPreprocessor(body, where) {
+  const bad = body.split('\n').find((l) => /^\s*#/.test(l));
+  if (bad !== undefined) throw new Error(`unicode.c: preprocessor line inside ${where}: ${bad.trim()}`);
+}
+
 /** `uni[]` (unicode.c:93-295) and `cpaliases[]` (:376-424). */
 export function parseUnicodeC(text) {
   const src = stripComments(text);
-  const pages = groups(block(src, 'static uni_t uni[] = {'))
+  const uniBody = block(src, 'static uni_t uni[] = {');
+  rejectPreprocessor(uniBody, 'uni[]');
+  const pages = groups(uniBody)
     .filter((g) => !/^\s*NULL\s*$/.test(g))
     .map((g) => {
       const name = /^\s*"([^"]+)"/.exec(g)?.[1];
@@ -51,7 +65,9 @@ export function parseUnicodeC(text) {
       if (!m) throw new Error(`unicode.c: ${name}: cannot read host page, CGCSGID, DBCS flag and keyboard type`);
       return { name, codes, hostCodePage: m[1], cgcsgid: m[2], dbcs: m[3] === 'true', kybdtype: m[4] };
     });
-  const aliases = groups(block(src, 'cpalias_t cpaliases[] = {')).flatMap((g) => {
+  const aliasBody = block(src, 'cpalias_t cpaliases[] = {');
+  rejectPreprocessor(aliasBody, 'cpaliases[]');
+  const aliases = groups(aliasBody).flatMap((g) => {
     if (/^\s*NULL/.test(g)) return [];
     const m = /^\s*"([^"]+)"\s*,\s*"([^"]+)"\s*$/.exec(g);
     if (!m) throw new Error(`unicode.c: bad alias ${JSON.stringify(g)}`);
@@ -74,6 +90,12 @@ export function parseCharsetList(text) {
     const raw = lines[i];
     if (raw.startsWith('#ifdef X3270_DBCS')) { dbcs = true; continue; }
     if (raw.startsWith('#endif')) { dbcs = false; continue; }
+    // Anything else in the `#if` family: #else and #elif flip state this parser cannot track
+    // (there is no matching #ifdef to resume), and any other #if/#ifdef/#ifndef is a condition
+    // besides X3270_DBCS this parser does not understand. Refuse rather than mishandle.
+    if (/^\s*#\s*(if|ifdef|ifndef|else|elif)\b/.test(raw)) {
+      throw new Error(`fb-x3270: unexpected preprocessor line inside charsetList: ${raw.trim()}`);
+    }
     const body = (i === start ? raw.slice('x3270.charsetList:'.length) : raw).trim();
     const continued = body.endsWith('\\');
     const item = body.replace(/\\$/, '').replace(/\\n$/, '').trim();

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generate, readCp037 } from '../tools/gen-codepages.mjs';
+import { generate, readCp037, MissingPageError } from '../tools/gen-codepages.mjs';
 import { CodePage } from '../src/codepage.js';
 import { CP1158_TO_UNICODE } from '../src/codepages/cp1158.js';
 
@@ -30,6 +30,26 @@ describe('the generated code pages', () => {
     const bad = cp037.slice();
     bad[0xc1] = 0x5a;
     expect(() => generate(read('tools/x3270/unicode.c'), read('tools/x3270/fb-x3270'), bad)).toThrow(/cp037/);
+  });
+
+  // Both reads use `.find`, so a missing page would otherwise surface as a TypeError from the
+  // next line down (reading a property of undefined) -- true, but useless as a diagnosis.
+  it('throws a named MissingPageError, not a TypeError, if unicode.c has no cp037', () => {
+    const broken = read('tools/x3270/unicode.c').replace('"cp037", {', '"cp037x", {');
+    let caught: unknown;
+    try { generate(broken, read('tools/x3270/fb-x3270'), cp037); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(MissingPageError);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect((caught as Error).message).toMatch(/cp037/);
+  });
+
+  it('throws a named MissingPageError, not a TypeError, if unicode.c has no bracket', () => {
+    const broken = read('tools/x3270/unicode.c').replace('"bracket", {', '"bracketx", {');
+    let caught: unknown;
+    try { generate(broken, read('tools/x3270/fb-x3270'), cp037); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(MissingPageError);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect((caught as Error).message).toMatch(/bracket/);
   });
 });
 
