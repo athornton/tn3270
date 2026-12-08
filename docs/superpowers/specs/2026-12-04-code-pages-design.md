@@ -54,6 +54,10 @@ DBCS pages (930, 933, 935, 937, 939, 1364, 1388, 1390, 1399) are out of scope.
 - `unicode.c` and `fb-x3270` are vendored unmodified in `packages/core/tools/x3270/`, under BSD-3
   with their notices. A freshness test re-runs the generator and compares its output with the
   committed files, so the check always runs.
+- The generator's `CORRECTIONS` table fixes one slip found in `unicode.c`: byte 0xE1 of cp1158
+  (Ukrainian, euro) is U+0088, a control, there; IBM's CCSID 1158 has the euro sign (U+20AC) at
+  that byte, confirmed against `iconv`, and `CORRECTIONS` throws if x3270's value there ever
+  changes upstream.
 
 ### Names
 
