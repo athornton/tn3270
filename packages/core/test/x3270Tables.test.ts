@@ -52,6 +52,19 @@ describe('parseUnicodeC (the vendored unicode.c)', () => {
     const broken = unicodeC.replace('"cp273", {', '"cp273", { 0xzz,');
     expect(() => parseUnicodeC(broken)).toThrow(/cp273/);
   });
+
+  // Found 2026-12-08: groups() only looks for matching braces, so an entry's `{ "name", {...} }`
+  // inside a disabled `#if 0` ... `#endif` span would still parse as a live page. Neither block
+  // has one today, so these inject a directive to prove the guard, rather than wait for one.
+  it('rejects a preprocessor line inside uni[]', () => {
+    const broken = unicodeC.replace('static uni_t uni[] = {\n', 'static uni_t uni[] = {\n#if 0\n');
+    expect(() => parseUnicodeC(broken)).toThrow(/uni\[\].*#if 0|#if 0.*uni\[\]/);
+  });
+
+  it('rejects a preprocessor line inside cpaliases[]', () => {
+    const broken = unicodeC.replace('cpalias_t cpaliases[] = {\n', 'cpalias_t cpaliases[] = {\n#if 0\n');
+    expect(() => parseUnicodeC(broken)).toThrow(/cpaliases\[\].*#if 0|#if 0.*cpaliases\[\]/);
+  });
 });
 
 describe('parseCharsetList (the vendored fb-x3270)', () => {
@@ -69,5 +82,28 @@ describe('parseCharsetList (the vendored fb-x3270)', () => {
   it('rejects a malformed line', () => {
     expect(() => parseCharsetList(fbX3270.replace('German (CP 273): german', 'German (CP 273) german')))
       .toThrow(/German/);
+  });
+
+  // Only `#ifdef X3270_DBCS` and `#endif` are understood; today's file has no others inside the
+  // list, so these inject one each to prove a future `#else` (etc.) is refused, not silently
+  // mishandled (an `#else` while `dbcs` is already true would otherwise just vanish unparsed).
+  it('rejects a bare #else inside the list', () => {
+    const broken = fbX3270.replace('#ifdef X3270_DBCS\n', '#ifdef X3270_DBCS\n#else\n');
+    expect(() => parseCharsetList(broken)).toThrow(/#else/);
+  });
+
+  it('rejects a bare #elif inside the list', () => {
+    const broken = fbX3270.replace('#ifdef X3270_DBCS\n', '#ifdef X3270_DBCS\n#elif FOO\n');
+    expect(() => parseCharsetList(broken)).toThrow(/#elif/);
+  });
+
+  it('rejects an #ifdef other than X3270_DBCS inside the list', () => {
+    const broken = fbX3270.replace('#ifdef X3270_DBCS', '#ifdef OTHER_FLAG');
+    expect(() => parseCharsetList(broken)).toThrow(/OTHER_FLAG/);
+  });
+
+  it('rejects a bare #if inside the list', () => {
+    const broken = fbX3270.replace('#ifdef X3270_DBCS\n', '#if 1\n');
+    expect(() => parseCharsetList(broken)).toThrow(/#if 1/);
   });
 });
