@@ -37,9 +37,53 @@ function fullTable(codes, cp037) {
   return t;
 }
 
-function renderTable(page, table) {
+/**
+ * Known slips in x3270's uni[] table, corrected here after x3270's rows are in the table (not
+ * before: `applyCorrections` needs to see x3270's own value first, to check it is still there).
+ *
+ * cp1158 byte 0xE1: x3270's unicode.c has U+0088 (a C1 control, the euro sign's byte in
+ * Windows-1251) -- evidently a slip. IBM's real CCSID 1158 has the euro there:
+ *   $ printf '\xe1' | iconv -f IBM1158 -t UTF-8 | od -An -tx1
+ *   e2 82 ac                                        (U+20AC)
+ * cp1123 is CCSID 1123, cp1158 without the euro and otherwise identical; the same byte there is
+ * the section sign, the one byte where the two pages differ:
+ *   $ printf '\xe1' | iconv -f IBM1123 -t UTF-8 | od -An -tx1
+ *   c2 a7                                            (U+00A7)
+ */
+export const CORRECTIONS = [
+  {
+    page: 'cp1158', byte: 0xe1, x3270: 0x0088, ours: 0x20ac,
+    reason: "unicode.c has U+0088 (a control) at cp1158's euro byte; IBM CCSID 1158 has U+20AC "
+      + "there (iconv -f IBM1158 gives e2 82 ac; -f IBM1123, the non-euro twin, gives c2 a7 at "
+      + 'the same byte, the only byte where the two pages differ).',
+  },
+];
+
+/** `table`, with every `CORRECTIONS` entry for `name` applied. Throws if x3270 no longer agrees. */
+function applyCorrections(name, table) {
+  const t = table.slice();
+  for (const c of CORRECTIONS) {
+    if (c.page !== name) continue;
+    if (t[c.byte] !== c.x3270) {
+      throw new Error(
+        `CORRECTIONS: ${name} byte ${hex(c.byte)} is ${hex(t[c.byte])} in unicode.c now, not the `
+        + `${hex(c.x3270)} this correction was written against -- check whether x3270 fixed it `
+        + `(recorded reason: ${c.reason}), and drop the correction here if so.`,
+      );
+    }
+    t[c.byte] = c.ours;
+  }
+  return t;
+}
+
+function renderTable(page, table, corrections) {
   const rows = [];
   for (let r = 0; r < 256; r += 8) rows.push(`  ${table.slice(r, r + 8).map(hex).join(', ')},`);
+  const correctionLines = corrections.length === 0 ? [] : [
+    ' *',
+    ' * CORRECTED (see CORRECTIONS in tools/gen-codepages.mjs):',
+    ...corrections.map((c) => ` * - byte 0x${c.byte.toString(16)}: x3270 has ${hex(c.x3270)}, here it is ${hex(c.ours)}.`),
+  ];
   return [
     '/**',
     ` * x3270's '${page.name}' to Unicode: host code page ${page.hostCodePage}, CGCSGID ${page.cgcsgid}.`,
@@ -47,6 +91,7 @@ function renderTable(page, table) {
     ' * GENERATED FILE - do not edit by hand. Regenerate with: node packages/core/tools/gen-codepages.mjs',
     ' * Bytes 0x41-0xFE are x3270\'s (tools/x3270/unicode.c), an undefined entry as a space; the',
     ' * controls and 0x40 are cp037.ts\'s.',
+    ...correctionLines,
     ' */',
     '',
     '/** EBCDIC byte -> Unicode code point. */',
@@ -77,7 +122,10 @@ export function generate(unicodeC, fbX3270, cp037) {
   });
   const files = new Map();
   for (const p of ordered) {
-    if (p.name !== 'cp037') files.set(`${p.name}.ts`, renderTable(p, fullTable(p.codes, cp037)));
+    if (p.name === 'cp037') continue;
+    const corrections = CORRECTIONS.filter((c) => c.page === p.name);
+    const table = applyCorrections(p.name, fullTable(p.codes, cp037));
+    files.set(`${p.name}.ts`, renderTable(p, table, corrections));
   }
   files.set('index.ts', [
     '/**',
