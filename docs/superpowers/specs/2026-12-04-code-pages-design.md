@@ -89,7 +89,7 @@ DBCS pages (930, 933, 935, 937, 939, 1364, 1388, 1390, 1399) are out of scope.
    - **`CHARSET` = `(cgcsgid >> 16) & 0xffff`**, added. A default session sends `CHARSET=697`.
    - The comment at `session.ts:882` that says no honest value exists is wrong and is removed.
    - **`KBDTYPE` = the page's `kybdtype`** (`USB` for cp037 and bracket), sent after `CHARSET`.
-     x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:150`,
+     x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:151`,
      `telnet_new_environ.c:266-269`). The `session.ts` comment saying x3270 sends it only when
      configured is wrong too.
 2. **A Character Sets query reply (QCODE 0x85)**, the single-byte form of `do_qr_charsets`

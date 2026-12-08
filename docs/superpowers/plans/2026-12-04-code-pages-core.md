@@ -72,7 +72,7 @@ Six facts found while planning contradict the spec as committed. They're fixed f
 
    The generator is `packages/core/tools/gen-codepages.mjs`, beside `tools/gen-cp037.mjs`, not `scripts/`.
 5. **KBDTYPE.** In *What the host is told*, item 1, add:
-   > **`KBDTYPE` = the page's `kybdtype`** (`USB` for cp037 and bracket), sent after `CHARSET`. x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:150`, `telnet_new_environ.c:266-269`). The `session.ts` comment saying x3270 sends it only when configured is wrong too.
+   > **`KBDTYPE` = the page's `kybdtype`** (`USB` for cp037 and bracket), sent after `CHARSET`. x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:151`, `telnet_new_environ.c:266-269`). The `session.ts` comment saying x3270 sends it only when configured is wrong too.
 
    Add to *Out of scope*: "x3270's environment overrides for these variables (`getenv("CODEPAGE")`, `NO_CODEPAGE`)".
 6. **`-sbcscgcsgid` is a page variant.** Replace "The session's effective CGCSGID is the override if there is one" with:
@@ -1187,7 +1187,7 @@ Expected: the new tests FAIL; the old three pass.
         // CODEPAGE is the CGCSGID's low half, `%03d` under 100 else `%d`; CHARSET its high half
         // (GCSGID), which x3270 always has because a 16-bit CGCSGID gets DEFAULT_CGEN 0x02b9
         // (codepage.c:72) -- so the default sends CHARSET=697. KBDTYPE is the page's keyboard
-        // type from x3270's table (codepage.c:150), `USB` at the default. x3270's environment
+        // type from x3270's table (codepage.c:151), `USB` at the default. x3270's environment
         // overrides for all three (getenv, NO_CODEPAGE) are not copied: nothing here reads them.
         const page = this.codePage;
         const cpgid = page.cgcsgid & 0xffff;
