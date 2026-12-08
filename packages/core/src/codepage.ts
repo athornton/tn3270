@@ -1,8 +1,38 @@
-import { CP037_TO_UNICODE } from './codepages/cp037.js';
-import { BRACKET_TO_UNICODE } from './codepages/bracket.js';
+import { PAGES, ALIASES } from './codepages/index.js';
 
 /** EBCDIC substitute character — used for anything we cannot map. */
 const EBCDIC_SUB = 0x3f;
+
+/** x3270's DEFAULT_CGEN (Common/codepage.c:72): the GCSGID half a 16-bit CGCSGID gets. */
+export const DEFAULT_CGEN = 0x02b90000;
+
+/** x3270's rule for a CGCSGID that fits in 16 bits: OR in DEFAULT_CGEN (codepage.c:181-185). */
+function withDefaultCgen(cgcsgid: number): number {
+  return (cgcsgid & ~0xffff) === 0 ? (DEFAULT_CGEN | cgcsgid) >>> 0 : cgcsgid;
+}
+
+/**
+ * A CGCSGID as x3270's `set_cgcsgid` reads one (codepage.c:172-190): `strtoul(spec, &ptr, 0)`, so
+ * decimal, `0x` hex or leading-0 octal, the whole string consumed, nonzero, and 32 bits; then the
+ * 16-bit rule. Undefined for anything x3270 would refuse. Shared by the page table and
+ * `-sbcscgcsgid`.
+ */
+export function parseCgcsgid(spec: string): number | undefined {
+  let n: number;
+  if (/^0[xX][0-9a-fA-F]+$/.test(spec)) n = parseInt(spec.slice(2), 16);
+  else if (/^0[0-7]+$/.test(spec)) n = parseInt(spec.slice(1), 8);
+  else if (/^[1-9][0-9]*$/.test(spec)) n = parseInt(spec, 10);
+  else return undefined;
+  if (n === 0 || n > 0xffffffff) return undefined;
+  return withDefaultCgen(n);
+}
+
+export interface CodePageMeta {
+  /** x3270's host code page number (`uni_t.host_codepage`); About prints it. */
+  readonly hostCodePage?: string;
+  /** NEW-ENVIRON KBDTYPE; absent means the variable is not sent. */
+  readonly kybdtype?: string;
+}
 
 /**
  * A single-byte EBCDIC code page. Table-driven so that CP285, CP297, CP500 and
@@ -11,14 +41,17 @@ const EBCDIC_SUB = 0x3f;
 export class CodePage {
   readonly name: string;
   /**
-   * The page's CGCSGID, as x3270's table entry declares it (both cp037 and bracket say 37). Its
-   * low 16 bits are what NEW-ENVIRON's CODEPAGE reports (`telnet_new_environ.c:255-260`).
+   * The full 32-bit CGCSGID: GCSGID in the high half, CPGID in the low. A 16-bit value given to the
+   * constructor gets DEFAULT_CGEN, as x3270 gives every page (codepage.c:181-182), so cp037's 37 is
+   * 0x02b90025. NEW-ENVIRON sends both halves and the Character Sets query reply all four bytes.
    */
   readonly cgcsgid: number;
+  readonly hostCodePage: string;
+  readonly kybdtype: string | undefined;
   private readonly toUni: readonly number[];
   private readonly fromUni: Map<number, number>;
 
-  constructor(name: string, toUnicodeTable: readonly number[], cgcsgid: number) {
+  constructor(name: string, toUnicodeTable: readonly number[], cgcsgid: number, meta: CodePageMeta = {}) {
     if (!Number.isInteger(cgcsgid) || cgcsgid < 0 || cgcsgid > 0xffffffff) {
       throw new Error(`code page ${name}: cgcsgid is not a 32-bit unsigned integer: ${cgcsgid}`);
     }
@@ -34,7 +67,9 @@ export class CodePage {
       }
     }
     this.name = name;
-    this.cgcsgid = cgcsgid;
+    this.cgcsgid = withDefaultCgen(cgcsgid);
+    this.hostCodePage = meta.hostCodePage ?? String(cgcsgid & 0xffff);
+    this.kybdtype = meta.kybdtype;
     this.toUni = toUnicodeTable;
     this.fromUni = new Map();
     // Iterate high to low so the lowest EBCDIC byte is written last and
@@ -43,6 +78,13 @@ export class CodePage {
     for (let b = 255; b >= 0; b--) {
       this.fromUni.set(toUnicodeTable[b]!, b);
     }
+  }
+
+  /** The same page reporting another CGCSGID: `-sbcscgcsgid` (x3270's sbcsCgcsgid, codepage.c:152-154). */
+  withCgcsgid(cgcsgid: number): CodePage {
+    return new CodePage(this.name, this.toUni, cgcsgid, {
+      hostCodePage: this.hostCodePage, ...(this.kybdtype !== undefined ? { kybdtype: this.kybdtype } : {}),
+    });
   }
 
   /** EBCDIC byte to a single-character string. */
@@ -76,25 +118,27 @@ export class CodePage {
   }
 }
 
-export const cp037 = new CodePage('cp037', CP037_TO_UNICODE, 37);
+function parseCgcsgidOrThrow(name: string, spec: string): number {
+  const n = parseCgcsgid(spec);
+  if (n === undefined) throw new Error(`code page ${name}: x3270's CGCSGID '${spec}' does not parse`);
+  return n;
+}
 
-/** x3270's default (`Common/codepage.c:358`). CGCSGID 37, as x3270's table entry declares. */
-export const bracket = new CodePage('bracket', BRACKET_TO_UNICODE, 37);
+/** Registry, every x3270 single-byte page by canonical name, the default first (codepages/index.ts). */
+export const CODE_PAGES: ReadonlyMap<string, CodePage> = new Map(PAGES.map((p) => [p.name, new CodePage(
+  p.name, p.table, parseCgcsgidOrThrow(p.name, p.cgcsgid), { hostCodePage: p.hostCodePage, kybdtype: p.kybdtype },
+)]));
+
+export const cp037 = CODE_PAGES.get('cp037')!;
+
+/** x3270's default (`Common/codepage.c:358`). */
+export const bracket = CODE_PAGES.get('bracket')!;
 
 /** The page a session uses when none is chosen: x3270's default. */
 export const DEFAULT_CODE_PAGE = bracket;
 
-/** Registry, so a session can select a page by name. */
-export const CODE_PAGES = new Map<string, CodePage>([['bracket', bracket], ['cp037', cp037]]);
-
 /** Canonical names, default first: what `-codepage` accepts besides the aliases. */
 export const CODE_PAGE_NAMES: readonly string[] = [...CODE_PAGES.keys()];
-
-/** x3270's aliases for these two pages (`Common/unicode.c:381-422`). */
-const ALIASES = new Map<string, string>([
-  ['cp37', 'cp037'], ['us', 'cp037'], ['us-intl', 'cp037'],
-  ['oldibm', 'bracket'], ['bracket437', 'bracket'],
-]);
 
 /** A page by canonical name or x3270 alias, ignoring case. Throws, remedy first, if unknown. */
 export function resolveCodePage(name: string): CodePage {
@@ -104,6 +148,6 @@ export function resolveCodePage(name: string): CodePage {
   const lower = name.toLowerCase();
   const key = /^[0-9]+$/.test(lower) ? `cp${lower}` : lower;
   const cp = CODE_PAGES.get(ALIASES.get(key) ?? key);
-  if (!cp) throw new Error(`use one of ${CODE_PAGE_NAMES.join(', ')} (got '${name}')`);
+  if (!cp) throw new Error(`use -codepage help to list code pages (got '${name}')`);
   return cp;
 }
