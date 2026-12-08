@@ -1,10 +1,9 @@
 /**
- * x3270 'bracket' (its default code page) to Unicode.
+ * x3270's 'bracket' to Unicode: host code page 37, CGCSGID 37.
  *
- * cp037 with [ and ] moved to 0xAD/0xBD, as suite3270 4.5 Common/unicode.c:293 has it:
- * 0xAD Y-acute->[, 0xBA [->Y-acute, 0xBB ]->diaeresis, 0xBD diaeresis->]. Generated from
- * cp037.ts by the command in docs/superpowers/plans/2026-11-24-bracket-default-code-page.md;
- * codepage.test.ts checks every byte from 0x41 to 0xFE against x3270's own table.
+ * GENERATED FILE - do not edit by hand. Regenerate with: node packages/core/tools/gen-codepages.mjs
+ * Bytes 0x41-0xFE are x3270's (tools/x3270/unicode.c), an undefined entry as a space; the
+ * controls and 0x40 are cp037.ts's.
  */
 
 /** EBCDIC byte -> Unicode code point. */
