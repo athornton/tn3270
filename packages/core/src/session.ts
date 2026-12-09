@@ -16,7 +16,7 @@ import {
 import { parseRecord, ParseError, describeRecord } from './stream/parse.js';
 import { execute, ExecuteError } from './stream/execute.js';
 import { buildReadModified, buildReadBuffer } from './inbound.js';
-import { buildReply, DEFAULT_CAPABILITIES, withDdm, type QueryRequest } from './queryreply.js';
+import { buildReply, DEFAULT_CAPABILITIES, withCharacterSets, withDdm, type QueryRequest } from './queryreply.js';
 import { DftTransfer } from './ft/dft.js';
 import { AddressError } from './address.js';
 import { DEFAULT_CODE_PAGE, type CodePage } from './codepage.js';
@@ -1994,9 +1994,10 @@ export class Session {
     // on, while `-ddm off` must mean off. Written the same way in `ddmAdvertised`, and the
     // two MUST agree -- a front end tells the operator "DDM was not advertised" from that
     // getter, so a polarity mismatch would produce advice that contradicts the wire.
+    const base = withCharacterSets(DEFAULT_CAPABILITIES, this.codePage.cgcsgid);
     const capabilities = this.opts.ddm !== false
-      ? withDdm(DEFAULT_CAPABILITIES, this.dftBuffer ?? this.opts.dftBufferSize)
-      : DEFAULT_CAPABILITIES;
+      ? withDdm(base, this.dftBuffer ?? this.opts.dftBufferSize)
+      : base;
     this.sendInbound(buildReply(request, capabilities, geometry));
     // enterInhibit, not inhibit(EnterInhibit): it yields to a stronger inhibit
     // already in force. Before the host's first write that is
