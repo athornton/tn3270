@@ -82,6 +82,31 @@ describe('placeGlyph: FIT', () => {
     const expected = rows.map((r) => `${r}0`);
     expect(pic(placeGlyph(glyph, src, dst))).toEqual(expected);
   });
+
+  /**
+   * A genuinely non-zero, non-clamped baseline shift: every other FIT case above happens to land
+   * on top=0 (forced by tall==dst.height, or clamped there), so a mutation that hardcodes top=0
+   * (Task 9, mutation 4) survives all of them. This case's descents differ enough that top lands
+   * strictly inside (0, dst.height - tall), with room on both sides, so only the real formula
+   * produces it.
+   */
+  it('fits at k = 1 with a baseline shift strictly between 0 and its clamp', () => {
+    // SRC 8x10 descent 2, DST 9x14 descent 5.
+    // k: largest with k*8<=9 and k*10<=14 -> k=1 (k=2 needs 16<=9, false).
+    // left = floor((9-8)/2) = 0. tall = 10.
+    // top = (14-5) - 1*(10-2) = 9 - 8 = 1, clamped to [0, 14-10=4] -> 1 (unclamped).
+    const src: CellBox = { width: 8, height: 10, descent: 2 };
+    const dst: CellBox = { width: 9, height: 14, descent: 5 };
+    const rows = Array.from({ length: 10 }, (_, i) => bin8(i)); // 10 distinct rows, 0..9
+    const glyph = glyphOf(rows);
+    const expected = [
+      '000000000',
+      ...rows.map((r) => `${r}0`),
+      '000000000', '000000000', '000000000',
+    ];
+    expect(expected).toHaveLength(14);
+    expect(pic(placeGlyph(glyph, src, dst))).toEqual(expected);
+  });
 });
 
 describe('placeGlyph: STRETCH, when no k fits', () => {
