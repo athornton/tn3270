@@ -1,13 +1,41 @@
-# Handoff — state as of 2026-12-03 (15b HOST LIST, BUILT on branch `host-list`, not merged; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-09 (15c CODE PAGES PART 1 (CORE), BUILT on branch `code-pages-core`; gate 96, unchanged (code-page row stays partial); next: review, live checks 1-2, merge, then part 2's plan; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: CI on `host-list` (store probe), then merge `host-list`; then the deferred list
+## START HERE — LATEST FIRST; NEXT: review 15c part 1 (code-pages-core), live checks 1-2, then merge; then part 2's plan
 
-**2026-12-03, LATEST: 15b HOST LIST, BUILT** on branch `host-list` (not merged).
+**2026-12-09, LATEST: 15c CODE PAGES, PART 1 (CORE), BUILT** on branch `code-pages-core`.
+- **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md`, plan
+  `docs/superpowers/plans/2026-12-04-code-pages-core.md`. All 32 of x3270's single-byte code pages,
+  selectable by name or alias, with `-codepage help`, `-sbcscgcsgid`, a live `Session.setCodePage`,
+  and the host told the right CGCSGID in NEW-ENVIRON (`CODEPAGE`, `CHARSET`, `KBDTYPE`) and a new
+  Character Sets query reply (QCODE 0x85).
+- **Two defects found and fixed on this branch:** the query reply had no Character Sets unit at
+  all, and NEW-ENVIRON never sent `CHARSET` or `KBDTYPE`, both silently wrong for every host asking
+  either way.
+- **Suite.** 4929 tests passed and 1 skipped (188 files), build and typecheck clean (2026-12-09).
+- **Parity.** The gate is **FAIL, 96 blocking** (`node scripts/parity.mjs gate`, 2026-12-09), unchanged:
+  `code-page` stays `partial` (no Options → Code Page menu, part 3; the canvas still draws only
+  `3270cg-1a`'s characters, part 2; the ascii transfer remap, part 4).
+- **Next:** review, the spec's live checks 1 and 2 (`-codepage help`, a non-default page's CODEPAGE/
+  CHARSET/KBDTYPE and Character Sets reply, the GUI's About), then merge; then part 2's plan (the
+  canvas glyphs).
+- **For part 3 (the Options → Code Page menu), carry forward:**
+  - **`Session` has no getter for its current page.** `setCodePage` sets a private field; a front
+    end that did not pick the page itself (the GUI's menu will) has no way to read it back.
+  - **The GUI's About reads `args.codePage`** (`gui/src/main.ts` ~1420), the command-line/preference
+    value captured at startup, not the session's live page -- so once the menu can call
+    `setCodePage` without a restart, About goes stale until this reads the session instead.
+  - **x3270's `charsetList` maps both Polish and Slovenian to `cp870`** (`fb-x3270:142,144`). A menu
+    that marks "the current page" by matching a charsetList label must not mark both when `cp870`
+    is current; which one wins (or neither, or both) is for part 3 to decide.
+  - **`packages/core/test/parity.test.ts` timed out at 5 s once under full-suite load**, and passed
+    on an immediate rerun. Noted as an observed flake, not reproduced deliberately and not fixed.
+
+**2026-12-03, PREVIOUS: 15b HOST LIST, MERGED** `f287b93`, on branch `host-list`.
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-02-host-list-design.md` (items 1-19), plan
   `docs/superpowers/plans/2026-12-02-host-list.md`. The spec is amended where the build departs
   from it: item 1 (a leading BOM is dropped, difference 1.5; repeated names get their own
