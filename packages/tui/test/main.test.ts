@@ -423,8 +423,8 @@ describe('-codepage', () => {
     expect(parseArgs(['vm']).codePage).toBeUndefined();
   });
   it('an unknown name is a usage error, remedy first', () => {
-    expect(() => parseArgs(['-codepage', 'cp273', 'vm'])).toThrow(UsageError);
-    expect(() => parseArgs(['-codepage', 'cp273', 'vm'])).toThrow("-codepage: use one of bracket, cp037 (got 'cp273')");
+    expect(() => parseArgs(['-codepage', 'cp9999', 'vm'])).toThrow(UsageError);
+    expect(() => parseArgs(['-codepage', 'cp9999', 'vm'])).toThrow("-codepage: use -codepage help to list code pages (got 'cp9999')");
   });
   it('a missing value is a usage error', () => {
     expect(() => parseArgs(['-codepage'])).toThrow(UsageError);
