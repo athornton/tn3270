@@ -248,11 +248,19 @@ describe('parseCgcsgid (set_cgcsgid, codepage.c:172-190)', () => {
   it.each([
     ['37', 0x02b90025], ['0x25', 0x02b90025], ['1140', 0x02b90474],
     ['0x02b70474', 0x02b70474], ['045', 0x02b90025 /* base-0 octal, as strtoul */],
+    // Leading C-isspace whitespace and an optional '+', as strtoul(spec, &ptr, 0) accepts
+    // (x3270 takes `-sbcscgcsgid +37` / `' 37'`).
+    ['+37', 0x02b90025], [' 37', 0x02b90025], ['\t0x25', 0x02b90025],
   ])('%s -> 0x%s', (spec, want) => {
     expect(parseCgcsgid(spec)).toBe(want);
   });
 
-  it.each(['', '0', 'abc', '37x', '-1', '0x1ffffffff'])('rejects %j', (spec) => {
+  it.each([
+    '', '0', 'abc', '37x', '-1', '0x1ffffffff',
+    // A leading '-' is refused rather than negated to a garbage unsigned value, even with a
+    // space after it; a bare sign or prefix with no digits is refused too.
+    '- 37', '+', '0x',
+  ])('rejects %j', (spec) => {
     expect(parseCgcsgid(spec)).toBeUndefined();
   });
 });
