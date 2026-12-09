@@ -197,7 +197,7 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
     `placeGlyph`), detects this per glyph -- `src.width` even and every row's ink confined to the
     left half (a blank glyph counts as narrow) -- and crops to an 8×16 source before
     `placeGlyph` runs, so the bake places Thai from **8×16**, not from 16×16 stretched. One donor
-    code point, U+0E5B (the Thai currency sign), is a real 16-wide glyph and is placed from the
+    code point, U+0E5B (THAI CHARACTER KHOMUT), is a real 16-wide glyph and is placed from the
     full **16×16** instead, unstretched by `narrowed`.
 - **The placement rule (`placeGlyph`, new, beside `fillGlyph`).** This is not B3's APL rule, which
   stretches whenever widths differ and would duplicate a column of every 8-wide letter.

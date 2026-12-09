@@ -38,8 +38,8 @@ export function placeGlyph(glyph: Glyph, src: CellBox, dst: CellBox): Glyph {
  * says so; `parseBdf` pads the rest with zero columns). Feeding one of those straight to
  * `placeGlyph` as a 16-wide source would place it at Unifont's own donor weight (8x16) only by
  * accident of geometry, and feeding it as a literal 16-wide glyph would squash a half-width
- * character to fill the whole cell. A real 16-wide glyph exists too (U+0E5B, the Thai currency
- * sign) and must NOT be narrowed, or half of it is discarded.
+ * character to fill the whole cell. A real 16-wide glyph exists too (U+0E5B, THAI CHARACTER
+ * KHOMUT) and must NOT be narrowed, or half of it is discarded.
  *
  * So: when `src.width` is even and every row's ink (if any) lies entirely in the left
  * `src.width / 2` columns, return the glyph cropped to that left half, with a matching halved
