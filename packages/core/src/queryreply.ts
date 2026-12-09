@@ -1,4 +1,5 @@
 import { AID, Qcode, ReqTyp, Sfid, XAH } from './constants.js';
+import { DEFAULT_CODE_PAGE } from './codepage.js';
 import { Color } from './palette.js';
 
 /**
@@ -18,7 +19,12 @@ import { Color } from './palette.js';
  * color whether or not we ask — the committed trace fixture has 113 SA orders
  * against a client that advertised neither unit — so these two are for
  * correctness with better-behaved hosts, not a prerequisite. x3270 sends ten
- * units; we still send five. See the stage 2a design doc.
+ * units; we send six by default — summary, usable area, character sets,
+ * color, highlighting, implicit partition (`DEFAULT_CAPABILITIES` below) —
+ * plus a seventh, DDM, unless the caller passes `-ddm off` (`SessionOptions.ddm`;
+ * DDM has defaulted ON since 2026-09-29, see `withDdm`). See the stage 2a
+ * design doc. 15c added Character Sets, which x3270 always sends and we did
+ * not — a host had no CGCSGID from us at all until then.
  */
 
 export interface ScreenGeometry {
@@ -519,6 +525,55 @@ export function withDdm(
 }
 
 /**
+ * Character Sets (QCODE 0x85): the single-byte form of x3270's do_qr_charsets (Common/sf.c:822-887).
+ * x3270 always sends it; we did not until 15c, so a host had no CGCSGID from us at all. SET 0 is
+ * the session page's CGCSGID; SET 1 is the APL set our Graphic Escape draws (CGCSGID X'03C30136',
+ * "3179-style APL2", sf.c:878-881). SDW/SDH are x3270's canned 3279-2 cell, 9x12 (sf.c:54-55,
+ * SW_3279_2/SH_3279_2).
+ *
+ * Byte layout checked against both sf.c and the manual's base and descriptor tables
+ * (pages.txt:8844-8887, :9005-9027):
+ *   - flags byte 1, 0x82: ALT (GE escape supported, bit 0) and GF (CGCSGID present, bit 6);
+ *     MULTID/LOADABLE/EXT/MS/CH2 all 0. flags byte 2, 0x00: PSCS and CF (CCSID present) both 0.
+ *   - SDW/SDH, then FORM (4 reserved/no-load-PS bytes), then DL = 7: SET, FLAGS, LCID, CGCSGID
+ *     (4 bytes), since MS=0 and CH2=0 omit SW/SH/SUBSN from the descriptor.
+ *   - descriptor FLAGS 0x10: LOAD=0 (non-loadable), TRIPLE=0 (single-plane), CHAR=0 (single-byte),
+ *     CB=1 (no LCID compare) — matches x3270's "non-loadable, single-plane, single-byte,
+ *     no compare" comment exactly.
+ * The DBCS form (flags 0x8e, DL 11, SET 0x80) is out of scope with DBCS.
+ */
+export function characterSetsCapability(cgcsgid: number): Capability {
+  return {
+    qcode: Qcode.CHARACTER_SETS,
+    // Table 6-1: "Character Sets Yes X'85' Yes Yes" (pages.txt:8588) — Query column "Yes".
+    returnedForQuery: true,
+    params: () => [
+      0x82, 0x00,                       // flags: GE, CGCSGID present; more flags
+      0x09, 0x0c,                       // SDW, SDH
+      0x00, 0x00, 0x00, 0x00,           // no load PS
+      0x07,                             // DL: 7-byte descriptors
+      0x00, 0x10, 0x00,                 // SET 0, flags, LCID 0
+      (cgcsgid >>> 24) & 0xff, (cgcsgid >>> 16) & 0xff, (cgcsgid >>> 8) & 0xff, cgcsgid & 0xff,
+      0x01, 0x00, 0xf1,                 // SET 1, flags, LCID 0xf1
+      0x03, 0xc3, 0x01, 0x36,           // CGCSGID: APL2
+    ],
+  };
+}
+
+/**
+ * `base` with its Character Sets unit carrying `cgcsgid`: replaced in place, or inserted in
+ * ascending-QCODE position as withDdm does. The session calls it on every reply, so a page changed
+ * with setCodePage reaches the host at its next Query.
+ */
+export function withCharacterSets(base: readonly Capability[], cgcsgid: number): readonly Capability[] {
+  const unit = characterSetsCapability(cgcsgid);
+  const have = base.findIndex((c) => c.qcode === unit.qcode);
+  if (have >= 0) return [...base.slice(0, have), unit, ...base.slice(have + 1)];
+  const at = base.findIndex((c) => c.qcode > unit.qcode);
+  return at < 0 ? [...base, unit] : [...base.slice(0, at), unit, ...base.slice(at)];
+}
+
+/**
  * What we advertise. Adding a unit is one entry here.
  *
  * ORDER IS WIRE ORDER: buildQueryReply emits units in list order, so inserting
@@ -531,7 +586,7 @@ export function withDdm(
  * with x3270 captures, not conformance.
  */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = [
-  summary, usableArea, color, highlighting, implicitPartition,
+  summary, usableArea, characterSetsCapability(DEFAULT_CODE_PAGE.cgcsgid), color, highlighting, implicitPartition,
 ];
 
 /**
@@ -650,29 +705,26 @@ export function buildNullQueryReply(geometry: ScreenGeometry): Uint8Array {
  * THE ONE ENTRY POINT the session should use. The three REQTYP versions are
  * p. 6-20's table (pages.txt:8526-8560) and x3270's dispatch is sf.c:244-305.
  *
- * WHY SUMMARY IS FORCED IN, and where we knowingly differ from x3270. p. 6-96 is
- * unconditional: "The Summary Query Reply must always be sent inbound in reply
- * to a Read Partition / structured field specifying Query, or Query List (QCODE
- * List=X'80', / Equivalent, or All)." (pages.txt:11409-11411.) x3270 does NOT
- * honor that for a QCODE List — its filter is a plain membership test,
- * sf.c:268-272:
+ * SUMMARY'S PRESENCE ON EACH PATH, and an earlier version of this function that got it wrong.
+ * p. 6-96 reads, out of context, like an unconditional rule: "The Summary Query Reply must
+ * always be sent inbound in reply to a Read Partition / structured field specifying Query, or
+ * Query List (QCODE List=X'80', / Equivalent, or All)." (pages.txt:11409-11411.) But `X'80'`
+ * there is SUMMARY'S OWN QCODE substituted into the manual's boilerplate for this unit's
+ * section — the Null reply's own "always sent" sentence says `QCODE List=X'FF'`
+ * (pages.txt:10745-10746) and Begin/End of File's says `QCODE List=X'9F'` (pages.txt:8801-8802)
+ * — not a REQTYP value, so the sentence means "when the QCODE list names 0x80", not "whatever
+ * the list says, Summary rides along".
  *
- *     for (i = 0; i < NSR; i++) {
- *         if (memchr(&buf[6], (char)replies[i].code, buflen-6) && ...) {
- *             do_query_reply(replies[i].code);
- *
- * so a list naming only 0x81 gets 0x81 alone and no Summary. We follow the
- * MANUAL here rather than x3270, for the reason p. 6-20 gives: Summary is "the
- * only / indication of support of functions where the associated Query Reply is
- * returned in / reply to a Query List = QCODE List or All"
- * (pages.txt:8574-8576) — omit it and a host has no way to discover what else to
- * ask for. It is also strictly safer: an extra Summary is a unit the host asked
- * about implicitly and can ignore, whereas a missing one removes information.
- *
- * This does mean a QCODE-List reply can carry a unit that was not listed. That
- * is intended and is not a duplicate-reply violation; the no-duplicates rule
- * (pages.txt:8542-8544) is about sending the SAME QCODE twice, which the
- * de-duplication below prevents.
+ * Query, Equivalent and All all include Summary below, but not by a special case forcing it
+ * in: Summary's own `returnedForQuery` is true, same as every unit we currently support (see
+ * the note on that field), so the plain `returnedForQuery` filter below picks it up like any
+ * other capability would. A QCODE List is the one REQTYP that names units explicitly, and we
+ * return EXACTLY what was listed and nothing more — matching x3270's own filter, a plain
+ * membership test (`memchr(&buf[6], (char)replies[i].code, buflen-6)`, sf.c:268-272) — so a
+ * list naming only 0x81 gets 0x81 alone, no Summary, and the Null reply when nothing in the
+ * list is supported (sf.c:273-277). An EARLIER version of this function prepended Summary to
+ * every QCODE-List reply on the "always sent" misreading above; the QCODE_LIST case below has
+ * the fuller correction and is the one actually in force.
  *
  * A note on what "matching" means for the QCODE list: p. 5-52 says "All QCODE
  * values in the list are valid. Those QCODEs not supported are / ignored."

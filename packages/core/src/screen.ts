@@ -186,7 +186,7 @@ export class Screen {
    * paths zero it.
    */
   private ges = new Uint8Array(0);
-  private readonly codePage: CodePage;
+  private codePage: CodePage;
   /** Set by the session from its model and `-mono`; see `ScreenSnapshot.mode3279`. */
   mode3279 = true;
 
@@ -202,6 +202,9 @@ export class Screen {
     this.codePage = opts.codePage ?? DEFAULT_CODE_PAGE;
     this.allocate(rows, cols);
   }
+
+  /** Read every cell through another page from now on; the bytes are unchanged (x3270 keeps ea_buf). */
+  setCodePage(page: CodePage): void { this.codePage = page; }
 
   // ---- size switching ----
 

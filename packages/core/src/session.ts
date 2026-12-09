@@ -16,7 +16,7 @@ import {
 import { parseRecord, ParseError, describeRecord } from './stream/parse.js';
 import { execute, ExecuteError } from './stream/execute.js';
 import { buildReadModified, buildReadBuffer } from './inbound.js';
-import { buildReply, DEFAULT_CAPABILITIES, withDdm, type QueryRequest } from './queryreply.js';
+import { buildReply, DEFAULT_CAPABILITIES, withCharacterSets, withDdm, type QueryRequest } from './queryreply.js';
 import { DftTransfer } from './ft/dft.js';
 import { AddressError } from './address.js';
 import { DEFAULT_CODE_PAGE, type CodePage } from './codepage.js';
@@ -261,6 +261,8 @@ export class Session {
   readonly trace = new Trace();
 
   private readonly opts: SessionOptions;
+  /** The session's code page: the screen's, the keyboard's and the host's. `setCodePage` replaces it. */
+  private codePage: CodePage;
   private conn: Connection | undefined;
   private telnet: TelnetLayer | undefined;
   private error: string | undefined;
@@ -523,6 +525,7 @@ export class Session {
 
   constructor(opts: SessionOptions) {
     this.opts = opts;
+    this.codePage = opts.codePage ?? DEFAULT_CODE_PAGE;
     this.bindLimit = opts.bindLimit ?? true;
     if (opts.geometry !== undefined) {
       // ONE SOURCE OF GEOMETRY, refused rather than merged: with both, a reader of the call
@@ -548,7 +551,7 @@ export class Session {
         cols: g.default.cols,
         alternateRows: g.alternate.rows,
         alternateCols: g.alternate.cols,
-        ...(opts.codePage ? { codePage: opts.codePage } : {}),
+        codePage: this.codePage,
       });
       this.modelAlternate = g.alternate;
       this.ttype = g.terminalType;
@@ -558,7 +561,7 @@ export class Session {
         cols: opts.cols ?? MODEL_2.cols,
         ...(opts.alternateRows !== undefined ? { alternateRows: opts.alternateRows } : {}),
         ...(opts.alternateCols !== undefined ? { alternateCols: opts.alternateCols } : {}),
-        ...(opts.codePage ? { codePage: opts.codePage } : {}),
+        codePage: this.codePage,
       });
       // Captured from OPTIONS, not from `this.screen.alternateSize` -- see the field's own
       // comment for why reading it back off the screen would be the trap.
@@ -567,8 +570,24 @@ export class Session {
         cols: opts.alternateCols ?? opts.cols ?? MODEL_2.cols,
       };
     }
-    this.keyboard = new Keyboard(this.screen, this.oia, opts.codePage ?? DEFAULT_CODE_PAGE);
+    this.keyboard = new Keyboard(this.screen, this.oia, this.codePage);
     this.screen.mode3279 = this.colorMode();
+  }
+
+  /**
+   * Change the host code page now, connected or not (x3270's Options -> Code Page). The screen
+   * re-reads its bytes, typing encodes through the new page, and the next Query reply carries its
+   * CGCSGID. NEW-ENVIRON is not re-sent, and a host that asks again on this same connection still
+   * hears the OLD page: x3270's own CODEPAGE/CHARSET/KBDTYPE come from `environ_init()`, computed
+   * once at connect time (`Common/telnet.c:688`) and never recomputed for a later SEND, and
+   * `buildEnviron()` here keeps the values from that same connect-time moment the same way. Only
+   * the NEXT connect or reconnect reports the new page over NEW-ENVIRON.
+   */
+  setCodePage(page: CodePage): void {
+    this.codePage = page;
+    this.screen.setCodePage(page);
+    this.keyboard.setCodePage(page);
+    this.emit('screen');
   }
 
   /** The setting the next connect will resolve, or `undefined` in legacy mode. */
@@ -825,6 +844,13 @@ export class Session {
    * INCLUDING every reconnect. A counter that survived across `reconnect()` here would
    * offer a host `foo004` on a fresh connection where x3270 would offer `foo001`,
    * which is a real, observable divergence on the wire, not a cosmetic one.
+   *
+   * CODEPAGE/CHARSET/KBDTYPE ARE CAPTURED HERE TOO, for the same reason and against the same
+   * source: `environ_init()` resolves them once, from the page in force when IT runs, not when
+   * a later SEND does. See the capture a few lines into the method body, just before the
+   * returned object, for where that happens -- deliberately OUTSIDE the `uservars()` closure a
+   * SEND re-invokes, unlike DEVNAME's `dn.next()`, which must keep advancing on every SEND and
+   * so stays inside it.
    */
   private buildEnviron(): TelnetLayerOptions['environ'] {
     const { devname, user } = this.opts;
@@ -835,6 +861,21 @@ export class Session {
     vars.set('USER', resolvedUser);
 
     const dn = devname !== undefined ? new DeviceName(devname) : undefined;
+    // CAPTURED HERE, not read from `this.codePage` inside `uservars()` below: x3270 computes
+    // CODEPAGE/CHARSET/KBDTYPE once, in `environ_init()`, which `net_connect()` calls on every
+    // connect (`Common/telnet.c:688`, called from `host_connect()` at :645) -- NOT on every
+    // SEND. `buildEnviron()` is itself called exactly once per connect (see this method's own
+    // doc comment), so reading `this.codePage` right here, rather than inside the closure a
+    // later SEND re-invokes, is what makes a `setCodePage()` between two SENDs on the SAME
+    // connection invisible to the second one, matching x3270: only the NEXT connect's
+    // `environ_init()` moment -- the next call to `buildEnviron()` -- can pick up a new page.
+    // DEVNAME is deliberately NOT captured this way: `dn.next()` must still run once per SEND,
+    // which is why `dn` itself (not a resolved string) is what the closure below closes over.
+    const page = this.codePage;
+    const cpgid = page.cgcsgid & 0xffff;
+    const codepageValue = cpgid < 100 ? String(cpgid).padStart(3, '0') : String(cpgid);
+    const charsetValue = String((page.cgcsgid >>> 16) & 0xffff);
+    const kbdtypeValue = page.kybdtype ?? '*SYSVAL';
     return {
       vars,
       uservars: () => {
@@ -872,24 +913,21 @@ export class Session {
         // environment variable to read -- nothing in this codebase sets one -- so the
         // fallback is all we ever send, which is consistent with not supporting ELF.
         m.set('IBMAPPLID', 'None');
-        // CODEPAGE: x3270 derives this from `cgcsgid & 0xffff`, formatted `%03d` when
-        // under 100 else `%d` (telnet_new_environ.c:255-260), and so do we, from
-        // `CodePage.cgcsgid`. It used to be the page's NAME minus a 'cp' prefix, which was
-        // right only while cp037 was the one page: x3270's default, 'bracket', would have
-        // gone out as the word "bracket" where x3270 sends "037" (bracket declares
-        // CGCSGID 37, Common/unicode.c:293).
-        //
-        // CHARSET is deliberately NOT sent: x3270 derives it from `(cgcsgid >> 16) &
-        // 0xffff`, the GCSGID half. Our `cgcsgid` holds only what x3270's tables declare
-        // (37), which has no GCSGID half, so there is no honest value to send.
-        // KBDTYPE is deliberately NOT sent: x3270 only sends it when `kybdtype` is
-        // configured, which nothing in this codebase sets.
-        // Confirmed WORTH sending despite the original design spec's "no trace asks for
-        // this" belief: four traces (dbcs-wrap.trc among them) send an empty-body SEND,
-        // which parseEnvironSend expands to "every variable", and x3270 answers with all
-        // six -- so a real host asking for everything gets this one from x3270 today.
-        const cpgid = (this.opts.codePage ?? DEFAULT_CODE_PAGE).cgcsgid & 0xffff;
-        m.set('CODEPAGE', cpgid < 100 ? String(cpgid).padStart(3, '0') : String(cpgid));
+        // CODEPAGE, CHARSET and KBDTYPE, in x3270's order (telnet_new_environ.c:248-279), from
+        // the page CAPTURED ABOVE at connect time, not `this.codePage` -- see this method's
+        // doc comment just above `page`. CODEPAGE is the CGCSGID's low half, `%03d` under 100
+        // else `%d`; CHARSET its high half (GCSGID), which x3270 always has because a 16-bit
+        // CGCSGID gets DEFAULT_CGEN 0x02b9 (codepage.c:72) -- so the default sends CHARSET=697.
+        // KBDTYPE is the page's keyboard type from x3270's table (codepage.c:151), `USB` at the
+        // default, and the literal `*SYSVAL` for a page without one -- x3270's own fallback for
+        // any of the three it could not otherwise resolve (`#define SYSVAL "*SYSVAL"`,
+        // telnet_new_environ.c:75, applied at :275-277) rather than leaving the USERVAR out;
+        // CODEPAGE/CHARSET here are never `undefined` so only KBDTYPE can take that path.
+        // x3270's environment overrides for all three (getenv, NO_CODEPAGE) are not copied:
+        // nothing here reads them.
+        m.set('CODEPAGE', codepageValue);
+        m.set('CHARSET', charsetValue);
+        m.set('KBDTYPE', kbdtypeValue);
         return m;
       },
     };
@@ -1998,9 +2036,10 @@ export class Session {
     // on, while `-ddm off` must mean off. Written the same way in `ddmAdvertised`, and the
     // two MUST agree -- a front end tells the operator "DDM was not advertised" from that
     // getter, so a polarity mismatch would produce advice that contradicts the wire.
+    const base = withCharacterSets(DEFAULT_CAPABILITIES, this.codePage.cgcsgid);
     const capabilities = this.opts.ddm !== false
-      ? withDdm(DEFAULT_CAPABILITIES, this.dftBuffer ?? this.opts.dftBufferSize)
-      : DEFAULT_CAPABILITIES;
+      ? withDdm(base, this.dftBuffer ?? this.opts.dftBufferSize)
+      : base;
     this.sendInbound(buildReply(request, capabilities, geometry));
     // enterInhibit, not inhibit(EnterInhibit): it yields to a stronger inhibit
     // already in force. Before the host's first write that is

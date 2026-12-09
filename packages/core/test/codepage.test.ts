@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   CodePage, cp037, bracket, DEFAULT_CODE_PAGE, resolveCodePage, CODE_PAGE_NAMES,
+  CODE_PAGES, parseCgcsgid,
 } from '../src/codepage.js';
 
 describe('cp037', () => {
@@ -171,9 +172,9 @@ describe('bracket', () => {
     expect(bracket.encode('[]')).toEqual(new Uint8Array([0xad, 0xbd]));
   });
 
-  it('declares CGCSGID 37, as does cp037', () => {
-    expect(bracket.cgcsgid).toBe(37);
-    expect(cp037.cgcsgid).toBe(37);
+  it('declares CGCSGID 0x02b90025, as does cp037: x3270 ORs DEFAULT_CGEN onto a 16-bit 37 (codepage.c:72, :181-182)', () => {
+    expect(bracket.cgcsgid).toBe(0x02b90025);
+    expect(cp037.cgcsgid).toBe(0x02b90025);
   });
 
   it('is the default', () => {
@@ -186,15 +187,90 @@ describe('resolveCodePage', () => {
     ['cp037', 'cp037'], ['cp37', 'cp037'], ['037', 'cp037'], ['37', 'cp037'], ['us', 'cp037'],
     ['us-intl', 'cp037'], ['CP037', 'cp037'], ['bracket', 'bracket'], ['oldibm', 'bracket'],
     ['bracket437', 'bracket'], ['Bracket', 'bracket'],
+    ['german', 'cp273'], ['273', 'cp273'], ['uk-euro', 'cp1146'], ['slovenian', 'cp870'],
+    ['swedish', 'cp278'], ['finnish', 'cp278'], ['thai', 'cp1160'], ['hebrew-old', 'cp803'],
+    ['1047', 'cp1047'], ['GREEK', 'cp875'],
   ])('%s resolves to %s', (alias, canonical) => {
     expect(resolveCodePage(alias).name).toBe(canonical);
   });
 
-  it('rejects an unknown name, listing the choices first', () => {
-    expect(() => resolveCodePage('cp273')).toThrow("use one of bracket, cp037 (got 'cp273')");
+  it('rejects an unknown name with the remedy first', () => {
+    expect(() => resolveCodePage('cp9999')).toThrow("use -codepage help to list code pages (got 'cp9999')");
   });
 
-  it('lists the canonical names, default first', () => {
-    expect(CODE_PAGE_NAMES).toEqual(['bracket', 'cp037']);
+  it('rejects a DBCS page by name and by alias: out of scope, not silently single-byte', () => {
+    expect(() => resolveCodePage('cp930')).toThrow(/got 'cp930'/);
+    expect(() => resolveCodePage('japanese-kana')).toThrow(/got 'japanese-kana'/);
+  });
+
+  it('lists the 32 canonical names, default first', () => {
+    expect(CODE_PAGE_NAMES).toHaveLength(32);
+    expect(CODE_PAGE_NAMES[0]).toBe('bracket');
+    expect(CODE_PAGE_NAMES).toContain('cp1160');
+  });
+});
+
+describe('the registry against x3270\'s metadata', () => {
+  it.each([
+    ['cp037', 0x02b90025, '37', 'USB'],
+    ['cp273', 0x02b90111, '273', 'AGB'],
+    ['cp1047', 0x02b90417, '1047', 'USB'],
+    ['cp1140', 0x02b70474, '1140', 'USB'],
+    ['cp424', 0x054501a8, '424', 'NCB'],
+    ['cp1160', 0x05730488, '1160', 'THB'],
+  ])('%s: CGCSGID 0x%s, host page %s, KBDTYPE %s', (name, cgcsgid, host, kbd) => {
+    const p = CODE_PAGES.get(name)!;
+    expect(p.cgcsgid).toBe(cgcsgid);
+    expect(p.hostCodePage).toBe(host);
+    expect(p.kybdtype).toBe(kbd);
+  });
+
+  it('decodes cp273\'s moved characters (unicode.c cp273: 0x4A is Ä, 0xC0 is ä)', () => {
+    const p = resolveCodePage('german');
+    expect(p.toUnicode(0x4a)).toBe('Ä');
+    expect(p.toUnicode(0xc0)).toBe('ä');
+    expect(p.fromUnicode('ß')).toBe(0xa1);
+  });
+
+  it('decodes cp1140\'s euro at 0x9F, where cp037 has ¤', () => {
+    expect(resolveCodePage('us-euro').toUnicode(0x9f)).toBe('€');
+    expect(cp037.toUnicode(0x9f)).toBe('¤');
+  });
+
+  it('an undefined byte decodes as a space and a space still encodes as 0x40 (cp275 0xA0: unicode.c entry 95, the first byte after the table\'s shared lead-in at 0x41)', () => {
+    const p = resolveCodePage('brazilian');
+    expect(p.toUnicode(0xa0)).toBe(' ');
+    expect(p.fromUnicode(' ')).toBe(0x40);
+  });
+});
+
+describe('parseCgcsgid (set_cgcsgid, codepage.c:172-190)', () => {
+  it.each([
+    ['37', 0x02b90025], ['0x25', 0x02b90025], ['1140', 0x02b90474],
+    ['0x02b70474', 0x02b70474], ['045', 0x02b90025 /* base-0 octal, as strtoul */],
+    // Leading C-isspace whitespace and an optional '+', as strtoul(spec, &ptr, 0) accepts
+    // (x3270 takes `-sbcscgcsgid +37` / `' 37'`).
+    ['+37', 0x02b90025], [' 37', 0x02b90025], ['\t0x25', 0x02b90025],
+  ])('%s -> 0x%s', (spec, want) => {
+    expect(parseCgcsgid(spec)).toBe(want);
+  });
+
+  it.each([
+    '', '0', 'abc', '37x', '-1', '0x1ffffffff',
+    // A leading '-' is refused rather than negated to a garbage unsigned value, even with a
+    // space after it; a bare sign or prefix with no digits is refused too.
+    '- 37', '+', '0x',
+  ])('rejects %j', (spec) => {
+    expect(parseCgcsgid(spec)).toBeUndefined();
+  });
+});
+
+describe('CodePage.withCgcsgid', () => {
+  it('keeps the name and table, replaces the CGCSGID, leaves the original alone', () => {
+    const v = cp037.withCgcsgid(0x02b70474);
+    expect(v.name).toBe('cp037');
+    expect(v.toUnicode(0xc1)).toBe('A');
+    expect(v.cgcsgid).toBe(0x02b70474);
+    expect(cp037.cgcsgid).toBe(0x02b90025);
   });
 });

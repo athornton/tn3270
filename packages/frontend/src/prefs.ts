@@ -24,6 +24,7 @@ const COMMON: readonly PrefKey[] = [
   { key: 'oversize', flag: '-oversize', type: 'string' },
   { key: 'scheme', flag: '-scheme', type: 'string' },
   { key: 'codepage', flag: '-codepage', aliases: ['-charset'], type: 'string' },
+  { key: 'sbcscgcsgid', flag: '-sbcscgcsgid', type: 'string' },
   { key: 'visualbell', flag: '-visualbell', type: 'bare' },
   { key: 'mono', flag: '-mono', type: 'bare' },
   { key: 'highlightbold', flag: '-highlightbold', type: 'bare' },
@@ -67,7 +68,7 @@ const REFUSED = new Map<string, string>([
  */
 const VALUE_FLAGS = new Set([
   '-model', '--terminal-type', '--colors', '-scheme', '-tn3270e', '-bind-image', '-bind-limit', '-ddm',
-  '-devname', '-codepage', '-charset', '-oversize', '-cafile',
+  '-devname', '-codepage', '-charset', '-sbcscgcsgid', '-oversize', '-cafile',
 ]);
 
 /** A wrong-typed value: the message names the key, and the caller prefixes the file's name. */

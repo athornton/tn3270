@@ -1,0 +1,34 @@
+### Backwards-incompatible changes
+
+- **For code using `@tn3270/core` directly:** a `CodePage`'s `cgcsgid` is now the full 32-bit
+  value x3270 reports (`0x02b90025` for `cp037` and `bracket`, where it was `37`), and a 16-bit
+  value passed to the constructor gets x3270's `0x02b9` high half. `CODE_PAGES` is now a
+  `ReadonlyMap`, and `DEFAULT_CAPABILITIES` includes the Character Sets unit. Nothing was
+  removed. Releasing these as 0.2.0 marks the change.
+
+### New features
+
+- **All 32 of x3270's single-byte code pages**, by name or alias (`cp037`, `german`,
+  `uk-euro`, `1047`, `us-intl`, `oldibm`, …) — `bracket`, x3270's default and ours, has `[`
+  `]` at 0xAD/0xBD. `-codepage NAME` (alias `-charset`) picks one; `-codepage help`, given
+  alone, lists every canonical page with x3270's own menu labels and exits 0. The version
+  block's `Code pages:` line now reads `Code pages: 32 (default bracket; -codepage help
+  lists them)`, and an unknown name is refused with `use -codepage help to list code pages
+  (got 'NAME')`.
+- **`-sbcscgcsgid N`** (preference key `sbcscgcsgid`), x3270's `sbcsCgcsgid` resource:
+  overrides the chosen page's CGCSGID, on the wire and in About, with a decimal or `0x` hex
+  value.
+- **Every host now gets a Character Sets query reply (structured field 0x85)** in every
+  Query reply, carrying the session's code page as a CGCSGID, regardless of `-devname` or
+  NEW-ENVIRON.
+- **With `-devname`, NEW-ENVIRON now also sends `CHARSET` and `KBDTYPE`**, alongside the
+  existing `CODEPAGE` — `697` and `USB` at the default page, `*SYSVAL` for a page with no
+  keyboard type of its own. All three are fixed when the session connects, as x3270's are.
+- **Help → About** now shows "Host EBCDIC code page" (the page's name and host code page)
+  and "Host SBCS CGCSGID" (its GCSGID and CPGID) in place of the old single "Code page"
+  line.
+
+### Bug fixes
+
+- **cp1158's euro sign is now at the byte IBM's CCSID 1158 actually puts it, 0xE1** — a
+  slip in x3270's own `unicode.c` had a control character (U+0088) there instead.

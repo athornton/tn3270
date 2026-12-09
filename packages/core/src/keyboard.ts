@@ -30,8 +30,11 @@ export class Keyboard {
   constructor(
     private readonly screen: Screen,
     readonly oia: Oia,
-    private readonly codePage: CodePage = DEFAULT_CODE_PAGE,
+    private codePage: CodePage = DEFAULT_CODE_PAGE,
   ) {}
+
+  /** Encode typed characters through another page from now on. */
+  setCodePage(page: CodePage): void { this.codePage = page; }
 
   // ---- typing ----
 

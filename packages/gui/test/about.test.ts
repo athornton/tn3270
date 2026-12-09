@@ -3,7 +3,8 @@ import type { ConnectionInfo } from '@tn3270/core';
 import { aboutFont, aboutModel, aboutText, type AboutConfig } from '../src/about.js';
 
 const config: AboutConfig = {
-  model: '3278-2-E', colorMode: '3279 color', codePage: { name: 'bracket', cgcsgid: 37 },
+  model: '3278-2-E', colorMode: '3279 color',
+  codePage: { name: 'bracket', hostCodePage: '37', cgcsgid: 0x02b90025 },
   font: '3270 font (built in)', scheme: 'default', keymap: 'built in',
 };
 const on: ConnectionInfo = {
@@ -15,9 +16,10 @@ const on: ConnectionInfo = {
 describe('aboutText', () => {
   const t = aboutText('tn3270-gui 0.1.4', config, on, 'on (certificate verified)');
   it('starts with the version block', () => { expect(t.startsWith('tn3270-gui 0.1.4\n')).toBe(true); });
-  it('has the configuration, with the code page and its CGCSGID', () => {
+  it('has the configuration, with the code page and its CGCSGID as x3270 prints them (about.c:389-399)', () => {
     expect(t).toContain('Configuration');
-    expect(t).toContain('Code page: bracket (CGCSGID 37)');
+    expect(t).toContain('Host EBCDIC code page: bracket (37)');
+    expect(t).toContain('Host SBCS CGCSGID: GCSGID 697, CPGID 37');
     expect(t).toContain('Terminal type: IBM-3278-2-E');
   });
   it('has the connection: host, port, LU, TLS, TN3270E and the counters', () => {

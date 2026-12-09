@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  buildQueryReply, buildNullQueryReply, buildReply, DEFAULT_CAPABILITIES, withDdm,
+  buildQueryReply, buildNullQueryReply, buildReply, DEFAULT_CAPABILITIES, withCharacterSets, withDdm,
   DFT_BUF_DEFAULT, DFT_BUF_MIN, DFT_BUF_MAX, boundDftBufferSize,
   type Capability,
 } from '../src/queryreply.js';
@@ -66,16 +66,17 @@ describe('query reply', () => {
     expect(AID.SF).toBe(0x88);
   });
 
-  it('sends exactly the five units we honor', () => {
-    // WAS THREE. Color and Highlighting joined the list once SA execution and
+  it('sends exactly the six units we honor', () => {
+    // WAS THREE, then five. Color and Highlighting joined the list once SA execution and
     // render.ts's color resolution made them honest; the order is the wire order
     // and is asserted, because units go out in capability-list order.
+    // SIX since 15c: Character Sets, which x3270 always sends (sf.c:85).
     const parsed = units(buildQueryReply(DEFAULT_CAPABILITIES, GEOMETRY));
-    expect(parsed).toHaveLength(5);
+    expect(parsed).toHaveLength(6);
     // Every unit is SFID 0x81 (Query Reply) with its QCODE in byte 3.
-    expect(parsed.map((u) => u[2])).toEqual(new Array(5).fill(Sfid.QUERY_REPLY));
+    expect(parsed.map((u) => u[2])).toEqual(new Array(6).fill(Sfid.QUERY_REPLY));
     expect(parsed.map((u) => u[3])).toEqual([
-      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.COLOR, Qcode.HIGHLIGHTING,
+      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.CHARACTER_SETS, Qcode.COLOR, Qcode.HIGHLIGHTING,
       Qcode.IMPLICIT_PARTITION,
     ]);
   });
@@ -83,19 +84,19 @@ describe('query reply', () => {
   it('declares unit lengths that walk exactly to the end of the record', () => {
     // units() throws if the declared lengths do not land on the record end, so
     // the walk itself is the assertion. The expected sizes are pinned here so a
-    // changed unit has to be changed deliberately: Summary is 4 + 5 QCODEs,
-    // Usable Area is the 23-byte base, Color is 4 + 2 + 32, Highlighting is
-    // 4 + 1 + 10, Implicit Partition is 6 + 11.
+    // changed unit has to be changed deliberately: Summary is 4 + 6 QCODEs,
+    // Usable Area is the 23-byte base, Character Sets is 4 + 23, Color is
+    // 4 + 2 + 32, Highlighting is 4 + 1 + 10, Implicit Partition is 6 + 11.
     const parsed = units(buildQueryReply(DEFAULT_CAPABILITIES, GEOMETRY));
-    expect(parsed.map((u) => u.length)).toEqual([9, 23, 38, 15, 17]);
+    expect(parsed.map((u) => u.length)).toEqual([10, 23, 27, 38, 15, 17]);
     for (const u of parsed) {
       expect((u[0]! << 8) | u[1]!).toBe(u.length);
     }
     // Color's L and Highlighting's L against x3270's captured values, which is
     // the independent check on the two new arithmetic sums: the fixture's units
     // are `00 26 81 86` (38) and `00 0f 81 87` (15).
-    expect(parsed[2]!.length).toBe(0x26);
-    expect(parsed[3]!.length).toBe(0x0f);
+    expect(parsed[3]!.length).toBe(0x26);
+    expect(parsed[4]!.length).toBe(0x0f);
   });
 
   it('derives the Summary QCODE list from the capability list itself', () => {
@@ -105,7 +106,7 @@ describe('query reply', () => {
     // the capability list means it cannot disagree with what we send.
     const summary = units(buildQueryReply(DEFAULT_CAPABILITIES, GEOMETRY))[0]!;
     expect(Array.from(summary.subarray(4))).toEqual([
-      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.COLOR, Qcode.HIGHLIGHTING,
+      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.CHARACTER_SETS, Qcode.COLOR, Qcode.HIGHLIGHTING,
       Qcode.IMPLICIT_PARTITION,
     ]);
 
@@ -126,13 +127,13 @@ describe('query reply', () => {
     expect(DEFAULT_CAPABILITIES.map((c) => c.qcode)).not.toContain(extra.qcode);
     const grown = units(buildQueryReply([...DEFAULT_CAPABILITIES, extra], GEOMETRY));
     expect(Array.from(grown[0]!.subarray(4))).toEqual([
-      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.COLOR, Qcode.HIGHLIGHTING,
+      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.CHARACTER_SETS, Qcode.COLOR, Qcode.HIGHLIGHTING,
       Qcode.IMPLICIT_PARTITION, 0x83,
     ]);
     // And the new unit is really emitted, so Summary is not promising a reply
     // that never arrives — the drift this design exists to prevent.
-    expect(grown).toHaveLength(6);
-    expect(grown[5]![3]).toBe(0x83);
+    expect(grown).toHaveLength(7);
+    expect(grown[6]![3]).toBe(0x83);
   });
 
   it('encodes Usable Area per GA23-0059 p. 6-101', () => {
@@ -488,6 +489,34 @@ describe('Highlighting query reply', () => {
   });
 });
 
+describe('the Character Sets unit (do_qr_charsets, sf.c:822-887, single-byte case)', () => {
+  it('is x3270\'s bytes for the default page, CGCSGID 0x02b90025', () => {
+    expect(unitBody(buildQueryReply(DEFAULT_CAPABILITIES, GEOMETRY), Qcode.CHARACTER_SETS)).toEqual([
+      0x82, 0x00,             // flags: GE, CGCSGID present; more flags
+      0x09, 0x0c,             // SDW, SDH: canned 3279-2 (sf.c:54-55)
+      0x00, 0x00, 0x00, 0x00, // no load PS
+      0x07,                   // DL
+      0x00, 0x10, 0x00,       // SET 0: non-loadable, single-plane, single-byte, no compare; LCID 0
+      0x02, 0xb9, 0x00, 0x25, // CGCSGID
+      0x01, 0x00, 0xf1,       // SET 1, flags, LCID 0xf1
+      0x03, 0xc3, 0x01, 0x36, // CGCSGID: 3179-style APL2
+    ]);
+  });
+
+  it('withCharacterSets replaces the unit\'s CGCSGID, in place', () => {
+    const caps = withCharacterSets(DEFAULT_CAPABILITIES, 0x02b70474);
+    expect(caps.map((c) => c.qcode)).toEqual(DEFAULT_CAPABILITIES.map((c) => c.qcode));
+    expect(unitBody(buildQueryReply(caps, GEOMETRY), Qcode.CHARACTER_SETS).slice(12, 16))
+      .toEqual([0x02, 0xb7, 0x04, 0x74]);
+  });
+
+  it('withCharacterSets inserts it in ascending position when the base lacks it', () => {
+    const base = DEFAULT_CAPABILITIES.filter((c) => c.qcode !== Qcode.CHARACTER_SETS);
+    expect(withCharacterSets(base, 0x02b90025).map((c) => c.qcode))
+      .toEqual(DEFAULT_CAPABILITIES.map((c) => c.qcode));
+  });
+});
+
 describe('Summary lists the two new units', () => {
   it('names Color and Highlighting, so they were added to the list and not just defined', () => {
     // Summary's params are `all.map(c => c.qcode)`, so this is really an
@@ -556,9 +585,9 @@ describe('Query List selection', () => {
     for (const qcode of UNSUPPORTED) expect(supported).not.toContain(qcode);
   });
 
-  it('returns all five units a plain Query asks for', () => {
+  it('returns all six units a plain Query asks for', () => {
     expect(QUERY_SET).toEqual([
-      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.COLOR, Qcode.HIGHLIGHTING,
+      Qcode.SUMMARY, Qcode.USABLE_AREA, Qcode.CHARACTER_SETS, Qcode.COLOR, Qcode.HIGHLIGHTING,
       Qcode.IMPLICIT_PARTITION,
     ]);
   });

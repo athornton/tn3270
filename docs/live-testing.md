@@ -927,6 +927,41 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
+## 15c part 1: code pages (core) against VM/370, TK5 and pubvm.org — 2026-12-09
+
+**Run 2026-12-09 by Claude, at the user's request,** on `code-pages-core` at `98a8bf4` (built at HEAD),
+from the CLI (`packages/cli/dist/main.js`) with `Trace(on)`/`TraceText`. VM/370 CE on `127.0.0.1:3270`
+and TK5 on `:3271` (local Hercules, brought up by the user); `pubvm.org:623` over TLS. Scripts and
+outputs were kept outside the repo (`~/scratch/cp15c/live/`).
+
+**1. Every host still works with the new Character Sets query reply.** Each one sent a Read Partition
+Query, got our reply with the 0x85 unit `00 1b 81 85 82 00 09 0c 00 00 00 00 07 00 10 00 02 b9 00 25
+01 00 f1 03 c3 01 36` (Summary `80 81 85 86 87 95 a6`), and carried on normally:
+
+| host | query | result |
+|---|---|---|
+| VM/370 CE | `ReadPartition(type=0x03, reqtyp=0x80)` (Query List, All), twice | `record-vm.txt`'s run: logon, `IPL CMS`, `QUERY TERMINAL` (`AUTOCR OFF, MORE 050 010, HOLD ON`), `LOGOFF` |
+| TK5 (MVS 3.8j) | Read Partition Query | `record-mvs.txt`'s run with `-model 3278-2-E`: TSO logon, ISPF primary option menu, `X`, `READY`, `LOGOFF`, back at the logon panel; 0 errors |
+| pubvm.org | `ReadPartition(type=0x02)` (Query), twice | the PUBNET System Menu, then option 1, PUBVM (VM/SP 5): its logo and `Welcome to vm.pubvm.org!`. No logon (not needed for this check) |
+
+**NEW-ENVIRON could not be witnessed.** All three runs passed `-devname T15C===`, and no host sent
+`DO NEW-ENVIRON` (no `ff fd 27` in any trace), as recorded before for pubvm.org (TTYPE, EOR, BINARY
+only). The `CODEPAGE 037`/`CHARSET 697`/`KBDTYPE USB` exchange rests on the unit tests until a host
+that asks is available.
+
+**2. `-codepage german` (cp273) reaches the host as cp273's bytes.** VM/370, CMSUSER: `CP TERMINAL
+LINEDEL OFF CHARDEL OFF LINEND OFF ESCAPE OFF`, `EDIT T15C DATA A`, `INPUT`, `ÄÖÜß[]{}`, a null line,
+`FILE`, Clear, then `Transfer(Direction=receive,"HostFile=t15c data a",…,Mode=binary,Host=vm)`:
+80 bytes, `od -An -tx1` gives **`4a e0 5a a1 63 fc 43 dc`** then `40`s. Derived beforehand from
+`packages/core/src/codepages/cp273.ts`: Ä 0x4A, Ö 0xE0, Ü 0x5A, ß 0xA1, `[` 0x63, `]` 0xFC, `{` 0x43,
+`}` 0xDC. `TYPE T15C DATA A` displays `ÄÖÜß[]{}`. LOGOFF clean.
+
+**CP's line editing must be off first, and its effect is itself evidence.** On the first try, with
+CP's defaults, the `Ä` vanished: cp273's `Ä` is byte 0x4A, which is `¢` in CP's own page, and `¢`
+is VM/370's default line-delete character. So CP consumed it, which shows we sent 0x4A. The same run
+stopped at `MORE...` after `FILE` (Clear is needed before the transfer) and left CMSUSER
+disconnected; a `#CP LOGOFF` after reconnecting cleared it.
+
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
 **Run 2026-12-03 by Claude, at the user's request,** on `host-list` at `73a10d6` (built at HEAD), on
