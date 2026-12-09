@@ -21,6 +21,13 @@ describe('codePageFlag', () => {
       .toThrow("usage: -charset: use -codepage help to list code pages (got 'cp9999')");
   });
 
+  it('"help" alongside other arguments is a usage error, not an unknown page name', () => {
+    expect(() => codePageFlag('-codepage', 'help', err))
+      .toThrow('usage: -codepage help lists the code pages when given alone: run it with no other arguments');
+    expect(() => codePageFlag('-codepage', 'HELP', err))
+      .toThrow('usage: -codepage help lists the code pages when given alone: run it with no other arguments');
+  });
+
   it('resolves the new pages and their aliases', () => {
     expect(codePageFlag('-codepage', 'german', err).name).toBe('cp273');
     expect(codePageFlag('-codepage', '1047', err).name).toBe('cp1047');

@@ -82,11 +82,18 @@ describe('answerInfoFlag', () => {
     expect(out).toBe('');
   });
 
-  it('answers -codepage help (and -charset help) anywhere in argv with the listing, exit 0', () => {
-    for (const argv of [['-codepage', 'help'], ['host', '-charset', 'help'], ['-model', '3', '-codepage', 'HELP']]) {
+  it('answers a lone -codepage help / -charset help with the listing, exit 0', () => {
+    for (const argv of [['-codepage', 'help'], ['-charset', 'HELP']]) {
       let out = '';
       expect(answerInfoFlag(argv, 'cli', 'USAGE', (s) => { out += s; })).toBe(0);
       expect(out.split('\n')[0]).toBe('bracket  Bracket (CP 037, modified) (default)');
+    }
+  });
+  it('-codepage help/-charset help alongside anything else is not answered here (x3270.c:497-506)', () => {
+    for (const argv of [['host', '-charset', 'help'], ['-devname', '-codepage', 'help'], ['-codepage', 'help', 'vm']]) {
+      let out = '';
+      expect(answerInfoFlag(argv, 'cli', 'USAGE', (s) => { out += s; })).toBeUndefined();
+      expect(out).toBe('');
     }
     expect(answerInfoFlag(['-codepage', 'german'], 'cli', 'USAGE', () => {})).toBeUndefined();
   });

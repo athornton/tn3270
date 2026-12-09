@@ -237,9 +237,12 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
 
 ### Everywhere
 
-- `-codepage help` prints one line per canonical page: the name, then its menu labels joined by
-  `; `, or `(no menu entry)` (cp803 has none), and exits 0. The version block's `Code pages:` line
-  becomes `Code pages: 32 (default bracket; -codepage help lists them)`.
+- `-codepage help` / `-charset help`, but ONLY as the whole argument list (two tokens), like
+  `--help`: prints one line per canonical page, the name then its menu labels joined by `; `, or
+  `(no menu entry)` (cp803 has none), and exits 0. The version block's `Code pages:` line becomes
+  `Code pages: 32 (default bracket; -codepage help lists them)`. `-codepage help` with other
+  arguments alongside it (e.g. `-devname -codepage help`) is a usage error saying so, not the
+  listing and not "unknown code page 'help'".
 - `--help` and the README's flag tables list `-codepage` and `-sbcscgcsgid`.
 
 ## 4. The ascii transfer remap

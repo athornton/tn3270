@@ -67,10 +67,11 @@ export function answerInfoFlag(
   argv: readonly string[], frontend: string, usage: string, write: (s: string) => void,
   versions: { readonly node: string; readonly openssl: string; readonly electron?: string } = process.versions,
 ): number | undefined {
-  // `-codepage help` / `-charset help`, anywhere in argv: with 32 pages a usage error cannot list
-  // them, so the remedy it names is this. Answered before parsing, like --help.
-  const i = argv.findIndex((a, k) => (a === '-codepage' || a === '-charset') && argv[k + 1]?.toLowerCase() === 'help');
-  if (i >= 0) {
+  // `-codepage help` / `-charset help`, but ONLY as the whole argv (two tokens), like --help
+  // above: with 32 pages a usage error cannot list them, so the remedy it names is this. Answered
+  // before parsing. With anything else alongside, the front end's parser sees `-codepage`/
+  // `-charset` as usual, and `codePageFlag` throws its own usage error for the value `help`.
+  if (argv.length === 2 && (argv[0] === '-codepage' || argv[0] === '-charset') && argv[1]!.toLowerCase() === 'help') {
     write(`${codePageListing()}\n`);
     return 0;
   }
