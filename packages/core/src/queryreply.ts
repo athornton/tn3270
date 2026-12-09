@@ -19,9 +19,12 @@ import { Color } from './palette.js';
  * color whether or not we ask — the committed trace fixture has 113 SA orders
  * against a client that advertised neither unit — so these two are for
  * correctness with better-behaved hosts, not a prerequisite. x3270 sends ten
- * units; we still send six. See the stage 2a design doc. 15c added Character
- * Sets, which x3270 always sends and we did not — a host had no CGCSGID from
- * us at all until then.
+ * units; we send six by default — summary, usable area, character sets,
+ * color, highlighting, implicit partition (`DEFAULT_CAPABILITIES` below) —
+ * plus a seventh, DDM, unless the caller passes `-ddm off` (`SessionOptions.ddm`;
+ * DDM has defaulted ON since 2026-09-29, see `withDdm`). See the stage 2a
+ * design doc. 15c added Character Sets, which x3270 always sends and we did
+ * not — a host had no CGCSGID from us at all until then.
  */
 
 export interface ScreenGeometry {
@@ -702,29 +705,26 @@ export function buildNullQueryReply(geometry: ScreenGeometry): Uint8Array {
  * THE ONE ENTRY POINT the session should use. The three REQTYP versions are
  * p. 6-20's table (pages.txt:8526-8560) and x3270's dispatch is sf.c:244-305.
  *
- * WHY SUMMARY IS FORCED IN, and where we knowingly differ from x3270. p. 6-96 is
- * unconditional: "The Summary Query Reply must always be sent inbound in reply
- * to a Read Partition / structured field specifying Query, or Query List (QCODE
- * List=X'80', / Equivalent, or All)." (pages.txt:11409-11411.) x3270 does NOT
- * honor that for a QCODE List — its filter is a plain membership test,
- * sf.c:268-272:
+ * SUMMARY'S PRESENCE ON EACH PATH, and an earlier version of this function that got it wrong.
+ * p. 6-96 reads, out of context, like an unconditional rule: "The Summary Query Reply must
+ * always be sent inbound in reply to a Read Partition / structured field specifying Query, or
+ * Query List (QCODE List=X'80', / Equivalent, or All)." (pages.txt:11409-11411.) But `X'80'`
+ * there is SUMMARY'S OWN QCODE substituted into the manual's boilerplate for this unit's
+ * section — the Null reply's own "always sent" sentence says `QCODE List=X'FF'`
+ * (pages.txt:10745-10746) and Begin/End of File's says `QCODE List=X'9F'` (pages.txt:8801-8802)
+ * — not a REQTYP value, so the sentence means "when the QCODE list names 0x80", not "whatever
+ * the list says, Summary rides along".
  *
- *     for (i = 0; i < NSR; i++) {
- *         if (memchr(&buf[6], (char)replies[i].code, buflen-6) && ...) {
- *             do_query_reply(replies[i].code);
- *
- * so a list naming only 0x81 gets 0x81 alone and no Summary. We follow the
- * MANUAL here rather than x3270, for the reason p. 6-20 gives: Summary is "the
- * only / indication of support of functions where the associated Query Reply is
- * returned in / reply to a Query List = QCODE List or All"
- * (pages.txt:8574-8576) — omit it and a host has no way to discover what else to
- * ask for. It is also strictly safer: an extra Summary is a unit the host asked
- * about implicitly and can ignore, whereas a missing one removes information.
- *
- * This does mean a QCODE-List reply can carry a unit that was not listed. That
- * is intended and is not a duplicate-reply violation; the no-duplicates rule
- * (pages.txt:8542-8544) is about sending the SAME QCODE twice, which the
- * de-duplication below prevents.
+ * Query, Equivalent and All all include Summary below, but not by a special case forcing it
+ * in: Summary's own `returnedForQuery` is true, same as every unit we currently support (see
+ * the note on that field), so the plain `returnedForQuery` filter below picks it up like any
+ * other capability would. A QCODE List is the one REQTYP that names units explicitly, and we
+ * return EXACTLY what was listed and nothing more — matching x3270's own filter, a plain
+ * membership test (`memchr(&buf[6], (char)replies[i].code, buflen-6)`, sf.c:268-272) — so a
+ * list naming only 0x81 gets 0x81 alone, no Summary, and the Null reply when nothing in the
+ * list is supported (sf.c:273-277). An EARLIER version of this function prepended Summary to
+ * every QCODE-List reply on the "always sent" misreading above; the QCODE_LIST case below has
+ * the fuller correction and is the one actually in force.
  *
  * A note on what "matching" means for the QCODE list: p. 5-52 says "All QCODE
  * values in the list are valid. Those QCODEs not supported are / ignored."
