@@ -199,31 +199,40 @@ describe('staleness() -- app mode', () => {
 
 /**
  * canvas's BAKED atlases (`dist/atlas-*.bin`) go stale through inputs the src-vs-dist check never
- * looks at: a BDF, the licence, `scripts/build-atlas.mjs`, or a module the bake imports that a
- * bare `tsc --build` recompiled. `dist/atlas-3270.bin` is the stamp (the bake writes it last).
+ * looks at: a BDF, the licence, `scripts/build-atlas.mjs`, a module the bake imports that a bare
+ * `tsc --build` recompiled, or (15c) one of core's compiled code page tables, which the bake
+ * reads through `@tn3270/core` for its donor set. `dist/atlas-3270.bin` is the stamp (the bake
+ * writes it last).
  *
  * The temp tree's bake script is the REAL script's text, because `bakeStaleness` reads the bake's
  * `../dist/*.js` imports out of the script it finds, through the same `bakeImports` this file
  * reads them with. A tree with no bake script is not checked,
- * which is why every case above, whose canvas has none, is unaffected.
+ * which is why every case above, whose canvas has none, is unaffected. `@tn3270/core`'s own
+ * import is a bare package specifier, which `bakeImports` does not match by design, so
+ * `bakeStaleness` lists core's two paths directly instead -- `makeBake` below seeds them too.
  */
 const BAKE_SCRIPT = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'canvas', 'scripts', 'build-atlas.mjs'), 'utf8');
 const BAKE_IMPORTS: string[] = bakeImports(BAKE_SCRIPT);
 const STALE_BAKE = 'so the baked atlases are stale';
 
-/** canvas's bake inputs at `inputsAt`, and its stamp `dist/atlas-3270.bin` at `stampAt` (none when undefined). */
+/** canvas's bake inputs at `inputsAt`, and its stamp `dist/atlas-3270.bin` at `stampAt` (none when undefined).
+ *  Also seeds core's compiled code page tables (`dist/codepage.js`, `dist/codepages/cp037.js`) at
+ *  `inputsAt`, since the bake now imports `@tn3270/core` for the donor set (15c) and
+ *  `bakeStaleness` lists those two paths as inputs separately from `bakeImports`. */
 function makeBake(pkgRoot: string, inputsAt: number, stampAt: number | undefined): void {
-  const put = (rel: string, body: string, at: number): void => {
-    const p = join(pkgRoot, 'canvas', rel);
+  const put = (pkg: string, rel: string, body: string, at: number): void => {
+    const p = join(pkgRoot, pkg, rel);
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, body);
     utimesSync(p, at, at);
   };
-  put('scripts/build-atlas.mjs', BAKE_SCRIPT, inputsAt);
-  for (const f of ['3270.bdf', '3270gt16.bdf', 'LICENSE-3270-font.txt']) put(`assets/${f}`, '', inputsAt);
-  for (const f of BAKE_IMPORTS) put(`dist/${f}`, '', inputsAt);
-  if (stampAt !== undefined) put('dist/atlas-3270.bin', '', stampAt);
+  put('canvas', 'scripts/build-atlas.mjs', BAKE_SCRIPT, inputsAt);
+  for (const f of ['3270.bdf', '3270gt16.bdf', 'LICENSE-3270-font.txt']) put('canvas', `assets/${f}`, '', inputsAt);
+  for (const f of BAKE_IMPORTS) put('canvas', `dist/${f}`, '', inputsAt);
+  put('core', 'dist/codepage.js', '', inputsAt);
+  put('core', 'dist/codepages/cp037.js', '', inputsAt);
+  if (stampAt !== undefined) put('canvas', 'dist/atlas-3270.bin', '', stampAt);
 }
 const touch = (p: string, at: number): void => { utimesSync(p, at, at); };
 
@@ -268,13 +277,28 @@ describe('staleness() -- the baked atlases', () => {
   });
 
   it('refuses when a module the bake imports was recompiled after the bake (a bare tsc --build)', () => {
-    // The four the bake imports today, typed out: a fifth must be seen here, or this list is stale.
-    expect([...BAKE_IMPORTS].sort()).toEqual(['assets.js', 'bdf.js', 'fillGlyph.js', 'fonts.js']);
+    // The seven the bake imports today (via '../dist/...' lines), typed out: an eighth must be
+    // seen here, or this list is stale. `@tn3270/core` is NOT one of these -- it is a bare
+    // package import `bakeImports` does not match, checked separately below.
+    expect([...BAKE_IMPORTS].sort()).toEqual([
+      'assets.js', 'bdf.js', 'donors.js', 'fillGlyph.js', 'fonts.js', 'placeGlyph.js', 'uni2cg.js',
+    ]);
     for (const f of BAKE_IMPORTS) {
       const main = fresh();
       touch(join(tmp!, 'canvas', 'dist', f), 4000);
       expect(staleness(main, ['gui', 'canvas'], tmp)?.why, f).toBe(
         `packages/canvas/dist/${f} is NEWER than packages/canvas/dist/atlas-3270.bin, ${STALE_BAKE}`);
+      rmSync(tmp!, { recursive: true, force: true });
+    }
+    tmp = undefined;
+  });
+
+  it("refuses when a core code page table is newer than the stamp (15c: @tn3270/core is a bake input bakeImports can't see)", () => {
+    for (const rel of ['codepage.js', 'codepages/cp037.js']) {
+      const main = fresh();
+      touch(join(tmp!, 'core', 'dist', ...rel.split('/')), 4000);
+      expect(staleness(main, ['gui', 'canvas'], tmp)?.why, rel).toBe(
+        `packages/core/dist/${rel} is NEWER than packages/canvas/dist/atlas-3270.bin, ${STALE_BAKE}`);
       rmSync(tmp!, { recursive: true, force: true });
     }
     tmp = undefined;
