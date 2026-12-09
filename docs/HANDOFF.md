@@ -8,6 +8,7 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 ## START HERE — LATEST FIRST; NEXT: merge 15c part 1 (code-pages-core), then part 2's plan (glyphs)
 
 **2026-12-09, LATEST: 15c CODE PAGES, PART 1 (CORE), BUILT** on branch `code-pages-core`.
+- **Next release is 0.2.0, the user's decision (2026-12-09):** the library-facing semantics changed (32-bit `cgcsgid`, `CODE_PAGES` read-only, `DEFAULT_CAPABILITIES` gains 0x85); the changelog fragment says so under *Backwards-incompatible changes*. Bump at release, per `docs/releasing.md` step 1.
 - **Live, 2026-12-09 (Claude, hosts up by the user): PASSED.** VM/370, TK5 and pubvm.org (PUBVM, VM/SP 5) each queried and accepted the 0x85 Character Sets unit and worked normally; `-codepage german` typed `ÄÖÜß[]{}` reached VM/370 as `4a e0 5a a1 63 fc 43 dc` (binary receive). No host negotiates NEW-ENVIRON, so CHARSET/KBDTYPE have no live witness. See `docs/live-testing.md`, *15c part 1: code pages (core)*.
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md`, plan
   `docs/superpowers/plans/2026-12-04-code-pages-core.md`. All 32 of x3270's single-byte code pages,
