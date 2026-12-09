@@ -20,6 +20,23 @@ describe('uni2cg (display8.c 3270cg-1a, display8.c:49-113)', () => {
   });
 
   /**
+   * `parseDisplay8` must read the "3270cg-1a" table, not "3270cg-1": the vendored display8.c
+   * happens to give both the SAME 256 entries (measured, 2026-12-09), so neither the test above
+   * nor "is fresh" distinguishes which one was actually read. Mutation testing (Task 9, mutation
+   * 2: read "3270cg-1" instead) found this gap. A fabricated file with two DIFFERENT tables
+   * exercises the choice directly.
+   */
+  it('reads "3270cg-1a", not the differently-valued "3270cg-1"', () => {
+    const a = Array.from({ length: 256 }, (_, i) => `0x${i.toString(16).padStart(8, '0')}`);
+    const b = Array.from({ length: 256 }, (_, i) => `0x${(0xf000 + i).toString(16).padStart(8, '0')}`);
+    const fabricated = `static d8_t d8[] = {\n`
+      + `    { "3270cg-1a", { ${a.join(', ')} } },\n`
+      + `    { "3270cg-1", { ${b.join(', ')} } },\n`
+      + `};\n`;
+    expect(parseDisplay8(fabricated)).toEqual(a.map((v) => parseInt(v, 16)));
+  });
+
+  /**
    * Hardening, 2026-12-09 (review): a comment containing a stray `}` between the table's open
    * and close brace must not truncate it early. The old implementation took the first `}` after
    * the open one, which this fabricated table (otherwise a valid 256-entry `3270cg-1a`) would
