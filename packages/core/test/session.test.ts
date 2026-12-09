@@ -1600,14 +1600,12 @@ describe('the pending AID', () => {
 
 describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
   const a = (s: string): number[] => Array.from(s, (c) => c.charCodeAt(0));
-  /** The value the session sends for `name` when a host asks for every variable; undefined if not sent. */
-  async function varSent(name: string, opts: Partial<SessionOptions>): Promise<string | undefined> {
-    const { session, conn } = newSession({ devname: 'foo===', ...opts });
-    await session.connect('localhost', 3270);
-    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
-    // An empty SEND means "every variable" (parseEnvironSend), as four real traces send.
-    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1 /* SEND */, T.IAC, T.SE);
-    const sent = conn.sent;
+  /**
+   * The value `name` carries in an already-sent NEW-ENVIRON record, or `undefined` if it is not
+   * there. Split out of `varSent` so a test that needs several SENDs across one connection --
+   * or across a reconnect -- can parse each snapshot of `conn.sent` without reconnecting itself.
+   */
+  function extractVar(sent: readonly number[], name: string): string | undefined {
     const key = [...a(name), 1 /* VALUE */];
     for (let i = 0; i + key.length <= sent.length; i++) {
       if (key.every((b, k) => sent[i + k] === b)) {
@@ -1617,6 +1615,15 @@ describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
       }
     }
     return undefined;
+  }
+  /** The value the session sends for `name` when a host asks for every variable; undefined if not sent. */
+  async function varSent(name: string, opts: Partial<SessionOptions>): Promise<string | undefined> {
+    const { session, conn } = newSession({ devname: 'foo===', ...opts });
+    await session.connect('localhost', 3270);
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    // An empty SEND means "every variable" (parseEnvironSend), as four real traces send.
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1 /* SEND */, T.IAC, T.SE);
+    return extractVar(conn.sent, name);
   }
   const codepageSent = (opts: Partial<SessionOptions>) => varSent('CODEPAGE', opts);
 
@@ -1661,6 +1668,39 @@ describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
     const at = ['IBMAPPLID', 'CODEPAGE', 'CHARSET', 'KBDTYPE'].map((n) => text.indexOf(n));
     expect(at.every((p) => p >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  /**
+   * x3270 computes CODEPAGE/CHARSET/KBDTYPE once, in `environ_init()`, which `net_connect()`
+   * calls on every connect (`Common/telnet.c:688`, called from `host_connect()` at :645) --
+   * NOT on every SEND. A later `Options -> Code Page` change therefore does not reach a host
+   * that asks again on the SAME connection; only the NEXT connect's `environ_init()` sees it.
+   */
+  it('fixes CODEPAGE/CHARSET/KBDTYPE at connect time: a later setCodePage does not change a SEND on the same connection, only the next connect does', async () => {
+    const { session, conn } = newSession({ devname: 'foo===' });
+    await session.connect('localhost', 3270);
+    session.setCodePage(resolveCodePage('german'));
+
+    // Still bracket's values: setCodePage happened AFTER this connection's environ was built.
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1, T.IAC, T.SE);
+    expect(extractVar(conn.sent, 'CODEPAGE')).toBe('037');
+    expect(extractVar(conn.sent, 'CHARSET')).toBe('697');
+    expect(extractVar(conn.sent, 'KBDTYPE')).toBe('USB');
+
+    // A FRESH CONNECT, not reconnect(): reconnect() dials the same remembered target with no
+    // code-page change in between, so it would prove nothing a second SEND on the first
+    // connection didn't already. `connect()` again is the honest way to put a SECOND
+    // `environ_init()` moment in one test, and it goes through the very same `connectNow` a
+    // real reconnect does -- see `buildEnviron`'s own doc comment on being the one place both
+    // call. The german page set above is what THIS connect's environ captures.
+    conn.sent = [];
+    await session.connect('localhost', 3270);
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1, T.IAC, T.SE);
+    expect(extractVar(conn.sent, 'CODEPAGE')).toBe('273');
+    expect(extractVar(conn.sent, 'CHARSET')).toBe('697');
+    expect(extractVar(conn.sent, 'KBDTYPE')).toBe('AGB');
   });
 });
 

@@ -577,7 +577,11 @@ export class Session {
   /**
    * Change the host code page now, connected or not (x3270's Options -> Code Page). The screen
    * re-reads its bytes, typing encodes through the new page, and the next Query reply carries its
-   * CGCSGID. NEW-ENVIRON is not re-sent: x3270 answers it once, at negotiation.
+   * CGCSGID. NEW-ENVIRON is not re-sent, and a host that asks again on this same connection still
+   * hears the OLD page: x3270's own CODEPAGE/CHARSET/KBDTYPE come from `environ_init()`, computed
+   * once at connect time (`Common/telnet.c:688`) and never recomputed for a later SEND, and
+   * `buildEnviron()` here keeps the values from that same connect-time moment the same way. Only
+   * the NEXT connect or reconnect reports the new page over NEW-ENVIRON.
    */
   setCodePage(page: CodePage): void {
     this.codePage = page;
@@ -840,6 +844,13 @@ export class Session {
    * INCLUDING every reconnect. A counter that survived across `reconnect()` here would
    * offer a host `foo004` on a fresh connection where x3270 would offer `foo001`,
    * which is a real, observable divergence on the wire, not a cosmetic one.
+   *
+   * CODEPAGE/CHARSET/KBDTYPE ARE CAPTURED HERE TOO, for the same reason and against the same
+   * source: `environ_init()` resolves them once, from the page in force when IT runs, not when
+   * a later SEND does. See the capture a few lines into the method body, just before the
+   * returned object, for where that happens -- deliberately OUTSIDE the `uservars()` closure a
+   * SEND re-invokes, unlike DEVNAME's `dn.next()`, which must keep advancing on every SEND and
+   * so stays inside it.
    */
   private buildEnviron(): TelnetLayerOptions['environ'] {
     const { devname, user } = this.opts;
@@ -850,6 +861,21 @@ export class Session {
     vars.set('USER', resolvedUser);
 
     const dn = devname !== undefined ? new DeviceName(devname) : undefined;
+    // CAPTURED HERE, not read from `this.codePage` inside `uservars()` below: x3270 computes
+    // CODEPAGE/CHARSET/KBDTYPE once, in `environ_init()`, which `net_connect()` calls on every
+    // connect (`Common/telnet.c:688`, called from `host_connect()` at :645) -- NOT on every
+    // SEND. `buildEnviron()` is itself called exactly once per connect (see this method's own
+    // doc comment), so reading `this.codePage` right here, rather than inside the closure a
+    // later SEND re-invokes, is what makes a `setCodePage()` between two SENDs on the SAME
+    // connection invisible to the second one, matching x3270: only the NEXT connect's
+    // `environ_init()` moment -- the next call to `buildEnviron()` -- can pick up a new page.
+    // DEVNAME is deliberately NOT captured this way: `dn.next()` must still run once per SEND,
+    // which is why `dn` itself (not a resolved string) is what the closure below closes over.
+    const page = this.codePage;
+    const cpgid = page.cgcsgid & 0xffff;
+    const codepageValue = cpgid < 100 ? String(cpgid).padStart(3, '0') : String(cpgid);
+    const charsetValue = String((page.cgcsgid >>> 16) & 0xffff);
+    const kbdtypeValue = page.kybdtype ?? '*SYSVAL';
     return {
       vars,
       uservars: () => {
@@ -887,23 +913,21 @@ export class Session {
         // environment variable to read -- nothing in this codebase sets one -- so the
         // fallback is all we ever send, which is consistent with not supporting ELF.
         m.set('IBMAPPLID', 'None');
-        // CODEPAGE, CHARSET and KBDTYPE, in x3270's order (telnet_new_environ.c:248-279):
-        // CODEPAGE is the CGCSGID's low half, `%03d` under 100 else `%d`; CHARSET its high half
-        // (GCSGID), which x3270 always has because a 16-bit CGCSGID gets DEFAULT_CGEN 0x02b9
-        // (codepage.c:72) -- so the default sends CHARSET=697. KBDTYPE is the page's keyboard
-        // type from x3270's table (codepage.c:151), `USB` at the default. x3270's environment
-        // overrides for all three (getenv, NO_CODEPAGE) are not copied: nothing here reads them.
-        //
-        // A PAGE WITHOUT A KBDTYPE SENDS THE LITERAL `*SYSVAL`, not an omitted variable: x3270
-        // falls back to its `SYSVAL` constant for any of the three it could not otherwise
-        // resolve (`#define SYSVAL "*SYSVAL"`, telnet_new_environ.c:75, applied at :275-277)
-        // rather than leaving the USERVAR out, and CODEPAGE/CHARSET here are never `undefined`
-        // so only KBDTYPE can take that path.
-        const page = this.codePage;
-        const cpgid = page.cgcsgid & 0xffff;
-        m.set('CODEPAGE', cpgid < 100 ? String(cpgid).padStart(3, '0') : String(cpgid));
-        m.set('CHARSET', String((page.cgcsgid >>> 16) & 0xffff));
-        m.set('KBDTYPE', page.kybdtype ?? '*SYSVAL');
+        // CODEPAGE, CHARSET and KBDTYPE, in x3270's order (telnet_new_environ.c:248-279), from
+        // the page CAPTURED ABOVE at connect time, not `this.codePage` -- see this method's
+        // doc comment just above `page`. CODEPAGE is the CGCSGID's low half, `%03d` under 100
+        // else `%d`; CHARSET its high half (GCSGID), which x3270 always has because a 16-bit
+        // CGCSGID gets DEFAULT_CGEN 0x02b9 (codepage.c:72) -- so the default sends CHARSET=697.
+        // KBDTYPE is the page's keyboard type from x3270's table (codepage.c:151), `USB` at the
+        // default, and the literal `*SYSVAL` for a page without one -- x3270's own fallback for
+        // any of the three it could not otherwise resolve (`#define SYSVAL "*SYSVAL"`,
+        // telnet_new_environ.c:75, applied at :275-277) rather than leaving the USERVAR out;
+        // CODEPAGE/CHARSET here are never `undefined` so only KBDTYPE can take that path.
+        // x3270's environment overrides for all three (getenv, NO_CODEPAGE) are not copied:
+        // nothing here reads them.
+        m.set('CODEPAGE', codepageValue);
+        m.set('CHARSET', charsetValue);
+        m.set('KBDTYPE', kbdtypeValue);
         return m;
       },
     };
