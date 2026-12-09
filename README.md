@@ -214,9 +214,11 @@ or checkout launch, which starts Electron on a file, uses Electron's own, e.g. `
 launch starts from them. That includes a model chosen in the Model menu, which the Connect dialog
 then offers as its default. It's a flat JSON object keyed by flag name, e.g.
 `{"model": "3279-4-E", "scheme": "green", "codepage": "cp037", "visualbell": true}`. The stored
-keys are `model`, `oversize`, `scheme`, `codepage`, `visualbell`, `mono`, `highlightbold`,
+keys are `model`, `oversize`, `scheme`, `codepage`, `sbcscgcsgid`, `visualbell`, `mono`, `highlightbold`,
 `tn3270e`, `bind-image`, `bind-limit`, `ddm`, `cafile`, `hostsfile`, `cursorcolor`, `scale`, `appearance`,
-`efont` and `noother`. A relative `hostsfile` is saved as an absolute path, so a later launch from
+`efont` and `noother`. A saved `sbcscgcsgid` applies to whichever `-codepage` is in effect at the
+next launch, exactly as x3270's `sbcsCgcsgid` resource overrides whatever `codepage` resource is
+set. A relative `hostsfile` is saved as an absolute path, so a later launch from
 Finder or the Start menu finds the same file; one that expands to an absolute path (`~/x`,
 `$HOME/x`) is kept as typed. A flag on
 the command line beats the file. **`-insecure`, `-noverifycert`, the host, `-devname` and
@@ -1165,12 +1167,21 @@ shows `foo9` sent twice at the ceiling.
 `IAC WONT NEW-ENVIRON`, so nothing about an existing session's negotiation changes.
 
 **What goes on the wire, and one privacy consequence to know about.** Asked for the
-variables it knows, this client answers `USER`, `DEVNAME`, `IBMELF`, `IBMAPPLID` and
-`CODEPAGE`. **`USER` is your local account name**, resolved from `$USER`, then `$USERNAME`,
-then the literal `UNKNOWN`. x3270 sends it unconditionally and so do we, for
-compatibility — but it only ever leaves the machine if you asked for option 39 in the
-first place by passing `-devname`, and only to a host that asks for it. `CODEPAGE` is
-`037` for both pages, from the page's CGCSGID as x3270 sends it, rather than hardcoded.
+variables it knows, this client answers `USER`, `DEVNAME`, `IBMELF`, `IBMAPPLID`,
+`CODEPAGE`, `CHARSET` and `KBDTYPE`. **`USER` is your local account name**, resolved from
+`$USER`, then `$USERNAME`, then the literal `UNKNOWN`. x3270 sends it unconditionally and
+so do we, for compatibility — but it only ever leaves the machine if you asked for option
+39 in the first place by passing `-devname`, and only to a host that asks for it.
+`CODEPAGE`, `CHARSET` and `KBDTYPE` come from the session's code page — `037`, `697` and
+`USB` at the default — the same way x3270 derives them from its `cgcsgid`, and a page with
+no keyboard type of its own sends `*SYSVAL`, x3270's own fallback. All three are fixed at
+connect time: a `-codepage`/`setCodePage` change made mid-session reaches NEW-ENVIRON only
+on the NEXT connect, never retroactively on the one already open. Like the other five
+variables, these three go out only when option 39 is negotiated at all, which is to say
+only with `-devname`. Independently of all of that, every host — `-devname` or not — gets
+this client's code page a different way, as the CGCSGID in the Character Sets query reply
+(0x85) that every Query reply now carries (see `-codepage` and `-sbcscgcsgid` in the flags
+table).
 
 **`IBMELF: YES` advertises the Express Logon Feature, and we cannot currently honor
 it.** ELF replaces an interactive logon with a **client certificate**: the host's TN3270
@@ -1732,15 +1743,16 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   complete the exchange if a host took us up on it. See *Naming a session with `-devname`*.
   Nothing reachable from here implements ELF, so this is an untested gap rather than a
   measured failure.
-- **NEW-ENVIRON sends five variables; `CHARSET` and `KBDTYPE` are not among them.** Option 39
-  is implemented (see *Naming a session with `-devname`*), but only for the variables a host has actually been
-  recorded asking for: `USER`, `DEVNAME`, `IBMELF`, `IBMAPPLID` and `CODEPAGE`.
-  **`CHARSET` and `KBDTYPE` are deliberately absent** — x3270 derives both from a `cgcsgid`
-  this client does not model, and inventing values for them would put guesses on the wire.
-  A host that sends a bare "send everything" request gets the five we have; four traces in
-  x3270's collection do exactly that, so this is a real shape rather than a hypothetical.
-  **We also do not send an unsolicited `INFO`**, which RFC 1572 permits and no recorded host
-  uses.
+- **NEW-ENVIRON sends seven variables, but not x3270's environment overrides.** Option 39
+  is implemented (see *Naming a session with `-devname`*), for the variables a host has
+  actually been recorded asking for: `USER`, `DEVNAME`, `IBMELF`, `IBMAPPLID`, `CODEPAGE`,
+  `CHARSET` and `KBDTYPE`. A host that sends a bare "send everything" request gets all
+  seven; four traces in x3270's collection do exactly that, so this is a real shape rather
+  than a hypothetical. **x3270 lets `getenv()` override some of these** (`IBMAPPLID`, and
+  `CODEPAGE`/`CHARSET`/`KBDTYPE` via its own environment and `NO_CODEPAGE`) — this client
+  reads no such environment and always sends its own computed values, so an override that
+  works against x3270 has no equivalent here. **We also do not send an unsolicited
+  `INFO`**, which RFC 1572 permits and no recorded host uses.
 - **TN3270E is implemented but NOT verified against a live host.** The option, the
   DEVICE-TYPE/FUNCTIONS subnegotiation, the 5-byte header, SNA responses, SYSREQ and LU
   names all work (see *TN3270E*) — against real s3270 and an in-repo TN3270E server,

@@ -70,7 +70,7 @@ DBCS pages (930, 933, 935, 937, 939, 1364, 1388, 1390, 1399) are out of scope.
 
 ### CGCSGID
 
-- Each page carries x3270's CGCSGID string from its table entry. `resolveCgcsgid` follows
+- Each page carries x3270's CGCSGID string from its table entry. `parseCgcsgid` follows
   `set_cgcsgid` (`codepage.c:172-190`):
   - a value parsed with base-0 `strtoul` semantics;
   - one that fits in 16 bits gets `DEFAULT_CGEN` `0x02b90000` OR'd in (`codepage.c:72`);
@@ -248,7 +248,8 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   `--help`: prints one line per canonical page, the name then its menu labels joined by `; `, or
   `(no menu entry)` (cp803 has none), and exits 0. The version block's `Code pages:` line becomes
   `Code pages: 32 (default bracket; -codepage help lists them)`. `-codepage help` with other
-  arguments alongside it (e.g. `-devname -codepage help`) is a usage error saying so, not the
+  arguments alongside it (e.g. `-codepage help vm`, NOT `-devname -codepage help`, where
+  `-devname` itself consumes `-codepage` as its value) is a usage error saying so, not the
   listing and not "unknown code page 'help'".
 - `--help` and the README's flag tables list `-codepage` and `-sbcscgcsgid`.
 
