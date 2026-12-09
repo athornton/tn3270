@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ConnectCancelledError, Session, type Connection, type SessionOptions } from '../src/session.js';
-import { CodePage, cp037 } from '../src/codepage.js';
+import { CodePage, cp037, resolveCodePage } from '../src/codepage.js';
 import { CP037_TO_UNICODE } from '../src/codepages/cp037.js';
 import {
   TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, SnaCmd, Cmd, Order, AID, FA, Qcode, Sfid,
@@ -1597,26 +1597,27 @@ describe('the pending AID', () => {
   });
 });
 
-describe('NEW-ENVIRON CODEPAGE', () => {
+describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
   const a = (s: string): number[] => Array.from(s, (c) => c.charCodeAt(0));
-  /** The CODEPAGE value the session sends when a host asks for every variable. */
-  async function codepageSent(opts: Partial<SessionOptions>): Promise<string> {
+  /** The value the session sends for `name` when a host asks for every variable; undefined if not sent. */
+  async function varSent(name: string, opts: Partial<SessionOptions>): Promise<string | undefined> {
     const { session, conn } = newSession({ devname: 'foo===', ...opts });
     await session.connect('localhost', 3270);
     conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
     // An empty SEND means "every variable" (parseEnvironSend), as four real traces send.
     conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1 /* SEND */, T.IAC, T.SE);
     const sent = conn.sent;
-    const name = [...a('CODEPAGE'), 1 /* VALUE */];
-    for (let i = 0; i + name.length <= sent.length; i++) {
-      if (name.every((b, k) => sent[i + k] === b)) {
+    const key = [...a(name), 1 /* VALUE */];
+    for (let i = 0; i + key.length <= sent.length; i++) {
+      if (key.every((b, k) => sent[i + k] === b)) {
         let v = '';
-        for (let j = i + name.length; sent[j]! >= 0x20 && sent[j]! < 0x7f; j++) v += String.fromCharCode(sent[j]!);
+        for (let j = i + key.length; sent[j]! >= 0x20 && sent[j]! < 0x7f; j++) v += String.fromCharCode(sent[j]!);
         return v;
       }
     }
-    throw new Error('CODEPAGE not sent');
+    return undefined;
   }
+  const codepageSent = (opts: Partial<SessionOptions>) => varSent('CODEPAGE', opts);
 
   it('sends 037 at the default (bracket), from its CGCSGID, not its name', async () => {
     expect(await codepageSent({})).toBe('037');
@@ -1628,5 +1629,36 @@ describe('NEW-ENVIRON CODEPAGE', () => {
 
   it('formats a CGCSGID of 100 or more with no padding (%d)', async () => {
     expect(await codepageSent({ codePage: new CodePage('x', CP037_TO_UNICODE, 1047) })).toBe('1047');
+  });
+
+  it('sends CHARSET 697 and KBDTYPE USB at the default (telnet_new_environ.c:263-269)', async () => {
+    expect(await varSent('CHARSET', {})).toBe('697');
+    expect(await varSent('KBDTYPE', {})).toBe('USB');
+  });
+
+  it('sends cp1140\'s GCSGID 695 and CPGID 1140, and cp273\'s KBDTYPE AGB', async () => {
+    expect(await varSent('CHARSET', { codePage: resolveCodePage('cp1140') })).toBe('695');
+    expect(await varSent('CODEPAGE', { codePage: resolveCodePage('cp1140') })).toBe('1140');
+    expect(await varSent('KBDTYPE', { codePage: resolveCodePage('german') })).toBe('AGB');
+  });
+
+  it('follows -sbcscgcsgid (a withCgcsgid variant)', async () => {
+    const v = cp037.withCgcsgid(0x02b70474);
+    expect([await varSent('CHARSET', { codePage: v }), await varSent('CODEPAGE', { codePage: v })]).toEqual(['695', '1140']);
+  });
+
+  it('omits KBDTYPE for a page without one', async () => {
+    expect(await varSent('KBDTYPE', { codePage: new CodePage('x', CP037_TO_UNICODE, 37) })).toBeUndefined();
+  });
+
+  it('sends them in x3270\'s order, CODEPAGE, CHARSET, KBDTYPE, after IBMAPPLID', async () => {
+    const { session, conn } = newSession({ devname: 'foo===' });
+    await session.connect('localhost', 3270);
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1, T.IAC, T.SE);
+    const text = String.fromCharCode(...conn.sent);
+    const at = ['IBMAPPLID', 'CODEPAGE', 'CHARSET', 'KBDTYPE'].map((n) => text.indexOf(n));
+    expect(at.every((p) => p >= 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 });
