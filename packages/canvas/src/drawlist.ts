@@ -45,10 +45,12 @@
  */
 
 import {
-  CODE_PAGES, DEFAULT_CODE_PAGE, cp037, Color, type ResolvedCell, type Rgb, type ScreenSnapshot,
+  CODE_PAGES, DEFAULT_CODE_PAGE, cp037, Color, type CodePage, type ResolvedCell, type Rgb,
+  type ScreenSnapshot,
 } from '@tn3270/core';
 import { schemeRgb, type Scheme } from '@tn3270/frontend';
-import { ebcdicToCg, column, CG_PAGE_1, CG_DEFAULT_CHAR } from './cg.js';
+import { ebcdicToCg, column, CG_PAGE_1, CG_DEFAULT_CHAR, CG_BOXSOLID } from './cg.js';
+import { unicodeToCg } from './uni2cg.js';
 import type { AtlasGeometry, DrawCell } from './geometry.js';
 
 export interface DrawList {
@@ -93,31 +95,11 @@ export interface DrawListOptions {
 const EBCDIC_SPACE = 0x40;
 
 /**
- * Per page, each byte's cp037 byte for the same character. The glyph map (`cg.ts`) is cp037's,
- * so a cell drawn straight from its byte draws cp037's character: a bracket screen's 0xAD, its
- * `[`, would draw as Y-acute. Translating through Unicode first fixes that for any page with
- * cp037's character set, which bracket has (it only moves four bytes). Characters cp037 lacks
- * become its substitute; pages that have them are README *Staging* 15c, with `cg.ts`.
- */
-const CP037_BYTES = new Map<string, Uint8Array>();
-
-function cp037Bytes(name: string | undefined): Uint8Array {
-  const page = (name !== undefined ? CODE_PAGES.get(name) : undefined) ?? DEFAULT_CODE_PAGE;
-  let t = CP037_BYTES.get(page.name);
-  if (t === undefined) {
-    t = new Uint8Array(256);
-    for (let b = 0; b < 256; b++) t[b] = cp037.fromUnicode(page.toUnicode(b));
-    CP037_BYTES.set(page.name, t);
-  }
-  return t;
-}
-
-/**
- * One cell's atlas column.
+ * One cell's atlas column (15c, x3270's `font_index`, x3270/screen.c:2492-2506).
  *
  * A GE CELL DRAWS FROM PAGE 1, by its RAW byte: x3270 draws GE byte `e` as CG `0x100 |
  * ebc2cg0[e]` (`apl_display_char`, x3270/screen.c:1442-1446, and the `CS_BASE | CS_GE` case at
- * :2772-2777), and `ebcdicToCg` is `ebc2cg0` (cg.ts). Not through `toCp037`: a GE byte is a CP310
+ * :2772-2777), and `ebcdicToCg` is `ebc2cg0` (cg.ts). Not through the page: a GE byte is a CP310
  * code, which no session code page reinterprets.
  *
  * A PAGE-1 CODE THE FONT LACKS draws `CG_DEFAULT_CHAR` (514, a stipple), as x3270 shows: its X
@@ -130,16 +112,25 @@ function cp037Bytes(name: string | undefined): Uint8Array {
  * artefact of a missing glyph, not a designed marker, and a null is no character, so we draw it
  * blank. A GE space needs no rule: page 1's 0x110 is `apl_space`, blank.
  *
- * Every other cell goes through `toCp037`, then page 0, as before.
+ * EVERY OTHER CELL (bytes 0x40-0xFE) is read through the session's page to a Unicode code point,
+ * then drawn: from the 3270 font when `3270cg-1a` (`uni2cg.ts`) has it, else from the atlas's
+ * donor glyphs (`atlas.uni`, baked per font), else the solid box. Bytes below 0x40 and 0xFF go
+ * straight through `ebcdicToCg`, as before: they are controls and page-independent (x3270 blanks
+ * most of them; a declared difference, out of scope here).
  */
 function glyphFor(
-  raw: ScreenSnapshot['cells'][number], toCp037: Uint8Array, atlas: AtlasGeometry,
+  raw: ScreenSnapshot['cells'][number], page: CodePage, atlas: AtlasGeometry,
 ): number {
   if (raw.ge === true && raw.ebcdic !== 0x00) {
     const cg = CG_PAGE_1 | ebcdicToCg(raw.ebcdic);
     return column(atlas, atlas.index[cg] === undefined ? CG_DEFAULT_CHAR : cg);
   }
-  return column(atlas, ebcdicToCg(toCp037[raw.ebcdic ?? EBCDIC_SPACE]!));
+  const b = raw.ebcdic ?? EBCDIC_SPACE;
+  if (b < 0x40 || b === 0xff) return column(atlas, ebcdicToCg(b));
+  const u = page.toUnicode(b).codePointAt(0)!;
+  const cg = unicodeToCg(u);
+  if (cg !== undefined) return column(atlas, cg);
+  return atlas.uni?.[u] ?? column(atlas, CG_BOXSOLID);
 }
 
 // `scheme` comes BEFORE `oiaText`: an existing call passing OIA text positionally would
@@ -160,7 +151,8 @@ export function drawList(
   opts: DrawListOptions = {},
 ): DrawList {
   const blank = column(atlas, ebcdicToCg(EBCDIC_SPACE));
-  const toCp037 = cp037Bytes(snapshot.codePage);
+  const page = (snapshot.codePage !== undefined ? CODE_PAGES.get(snapshot.codePage) : undefined)
+    ?? DEFAULT_CODE_PAGE;
   const cells: DrawCell[] = [];
 
   for (let i = 0; i < snapshot.cells.length; i++) {
@@ -177,7 +169,7 @@ export function drawList(
     cells.push({
       x: col * atlas.cellWidth,
       y: row * atlas.cellHeight,
-      glyph: r.hidden ? blank : glyphFor(raw, toCp037, atlas),
+      glyph: r.hidden ? blank : glyphFor(raw, page, atlas),
       fg,
       bg,
       cursor: i === snapshot.cursor,
