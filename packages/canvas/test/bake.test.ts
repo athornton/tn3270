@@ -8,7 +8,6 @@ import { CODE_PAGES } from '@tn3270/core';
 import { ALL_ATLAS_FILES, FONT_LICENCE_FILE, readAtlas } from '../src/assets.js';
 import { parseBdf } from '../src/bdf.js';
 import { fillGlyph } from '../src/fillGlyph.js';
-import { placeGlyph, narrowed } from '../src/placeGlyph.js';
 import { FONT_NAMES, type FontName } from '../src/fonts.js';
 // From the BUILT tree, as the plan's Step 2 item 2 asks: the donor set must be computed against
 // what was actually baked, not against the source `unicodeToCg` (import-free, so the two agree,
@@ -27,8 +26,6 @@ const pkg = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(pkg, 'dist');
 const assets = join(pkg, 'assets');
 const bdf = (name: FontName) => parseBdf(readFileSync(join(assets, `${name}.bdf`), 'utf8'));
-/** Same, for a donor file (Terminus or `unifont-thai`), which is not one of the seven `FontName`s. */
-const donorBdf = (name: string) => parseBdf(readFileSync(join(assets, `${name}.bdf`), 'utf8'));
 
 /** One column of a baked atlas as rows of '0'/'1', found through THAT atlas's own index, as the renderer finds it. */
 function glyphAt(name: FontName, cg: number): string[] {
@@ -166,28 +163,86 @@ describe('the bake', () => {
       (_, x) => (coverage[y * stride + col * g.cellWidth + x] === 255 ? '1' : '0')).join(''));
   }
 
-  it("places alpha (U+03B1) in 3270's atlas from ter-u14n.bdf, through placeGlyph", () => {
-    const terU14n = donorBdf('ter-u14n');
-    const font3270 = bdf('3270');
-    const { glyph, src } = narrowed(terU14n.glyphs.get(0x3b1)!, terU14n);
-    const want = placeGlyph(glyph, src, font3270);
-    expect(uniGlyphAt('3270', 0x3b1)).toEqual(bits(want.rows));
+  /**
+   * These three tests used to call `narrowed`/`placeGlyph` to compute their own "want", the same
+   * functions the bake uses to produce "got" -- so a bug in either function (narrowed's Task 1
+   * item, say) would move both sides together and the test would stay green regardless. Rewritten
+   * (final review, 2026-12-09, item 2) to compare the baked atlas against a LITERAL bitmap worked
+   * out by hand from the donor BDF's own BITMAP lines, never by calling the code under test.
+   */
+  it("places alpha (U+03B1) in 3270's atlas from ter-u14n.bdf", () => {
+    // ter-u14n.bdf (8x14, descent 2; grep -n 'ENCODING 945' ter-u14n.bdf), hex rows, one BDF row
+    // per byte (width 8 needs no padding):
+    //   00,00,00,00,00, 3A,46,44,44,44,46,3A, 00,00
+    // -> 00000000 x5, 00111010, 01000110, 01000100, 01000100, 01000100, 01000110, 00111010,
+    //    00000000 x2.
+    // placeGlyph into 3270 (9x14, descent 3): k = largest with k*8<=9, k*14<=14 -> k=1 (k=2 needs
+    // 16<=9, false). left = floor((9-8)/2) = 0. tall = 14 = dst.height, so top is forced to 0
+    // regardless of the baseline term ((14-3)-(14-2) = -1, clamped to [0, 14-14=0] = 0). Rows map
+    // 1-for-1, columns 0-for-0, with an extra blank column (8) on the right of every row.
+    const want = [
+      '000000000', '000000000', '000000000', '000000000', '000000000',
+      '001110100', '010001100', '010001000', '010001000', '010001000',
+      '010001100', '001110100', '000000000', '000000000',
+    ];
+    expect(uniGlyphAt('3270', 0x3b1)).toEqual(want);
   });
 
-  it("places alpha (U+03B1) in 3270gt24's atlas from ter-u24b.bdf, through placeGlyph", () => {
-    const terU24b = donorBdf('ter-u24b');
-    const font24 = bdf('3270gt24');
-    const { glyph, src } = narrowed(terU24b.glyphs.get(0x3b1)!, terU24b);
-    const want = placeGlyph(glyph, src, font24);
-    expect(uniGlyphAt('3270gt24', 0x3b1)).toEqual(bits(want.rows));
+  it("places alpha (U+03B1) in 3270gt24's atlas from ter-u24b.bdf", () => {
+    // ter-u24b.bdf (12x24, descent 5; grep -n 'ENCODING 945' ter-u24b.bdf), hex rows, 4 hex
+    // digits (16 bits) per BDF row, glyph ink in the top 12 bits (width 12):
+    //   0000 x8, 3E60, 63C0, C180 x7, 63C0, 3E60, 0000 x5
+    // 3E60 = 0011111001100000 -> top12 001111100110; 63C0 = 0110001111000000 -> top12
+    // 011000111100; C180 = 1100000110000000 -> top12 110000011000.
+    // placeGlyph into 3270gt24 (14x24, descent 6): k = largest with k*12<=14, k*24<=24 -> k=1
+    // (k=2 needs 24<=14, false). left = floor((14-12)/2) = 1. tall = 24 = dst.height, so top is
+    // forced to 0. Rows map 1-for-1, columns shifted right by 1 (left=1), with blank columns 0
+    // and 13 on every row.
+    const want = [
+      '00000000000000', '00000000000000', '00000000000000', '00000000000000',
+      '00000000000000', '00000000000000', '00000000000000', '00000000000000',
+      '00011111001100', '00110001111000',
+      '01100000110000', '01100000110000', '01100000110000', '01100000110000',
+      '01100000110000', '01100000110000', '01100000110000',
+      '00110001111000', '00011111001100',
+      '00000000000000', '00000000000000', '00000000000000', '00000000000000', '00000000000000',
+    ];
+    expect(uniGlyphAt('3270gt24', 0x3b1)).toEqual(want);
   });
 
   it("places Thai ko kai (U+0E01) in 3270gt32's atlas from unifont-thai.bdf, narrowed first", () => {
-    const thai = donorBdf('unifont-thai');
-    const font32 = bdf('3270gt32');
-    const { glyph, src } = narrowed(thai.glyphs.get(0xe01)!, thai);
-    const want = placeGlyph(glyph, src, font32);
-    expect(uniGlyphAt('3270gt32', 0xe01)).toEqual(bits(want.rows));
+    // unifont-thai.bdf (font bounding box 16x16, descent 2; grep -n 'ENCODING 3585'
+    // unifont-thai.bdf). The glyph's own BBX is "8 16 0 -2" (8 wide), so parseBdf normalizes it
+    // into the 16-wide font box by padding 8 zero columns on the right (left = gx - boxX = 0).
+    // Hex rows (1 byte = 8 bits = the glyph's own 8 columns, then 8 padded zero columns):
+    //   00 x6, 3C,42,62,22,22,22,22,22, 00 x2
+    // -> every row's ink (rows 6-13) is confined to columns 0-7, so `narrowed` crops the 16-wide
+    // glyph back to those same 8 columns, src becomes {width:8, height:16, descent:2} -- i.e.
+    // exactly the un-padded BBX rows: 00 x6, 00111100,01000010,01100010,00100010 x5, 00 x2.
+    // placeGlyph into 3270gt32 (18x32, descent 8): k = largest with k*8<=18, k*16<=32 -> k=2
+    // (k=3 needs 24<=18, false). left = floor((18-16)/2) = 1. tall = 32 = dst.height, so top is
+    // forced to 0. Each source row becomes 2 output rows (y -> src row floor(y/2)); each source
+    // column becomes 2 output columns, shifted right by 1, with blank columns 0 and 17 always.
+    // Source rows 0-5 and 14-15 are blank; rows 6-13 double to:
+    //   row 6  00111100 -> doubled 0000111111110000, shifted -> 000001111111100000
+    //   row 7  01000010 -> doubled 0011000000001100, shifted -> 000110000000011000
+    //   row 8  01100010 -> doubled 0011110000001100, shifted -> 000111100000011000
+    //   rows 9-13 (all 00100010) -> doubled 0000110000001100, shifted -> 000001100000011000
+    const blank = '0'.repeat(18);
+    const row6 = '000001111111100000';
+    const row7 = '000110000000011000';
+    const row8 = '000111100000011000';
+    const row9 = '000001100000011000';
+    const want = [
+      ...Array.from({ length: 12 }, () => blank), // src rows 0-5, doubled = out rows 0-11
+      row6, row6,                                // src row 6, doubled = out rows 12-13
+      row7, row7,                                // src row 7, doubled = out rows 14-15
+      row8, row8,                                // src row 8, doubled = out rows 16-17
+      ...Array.from({ length: 10 }, () => row9),  // src rows 9-13, doubled = out rows 18-27
+      ...Array.from({ length: 4 }, () => blank),  // src rows 14-15, doubled = out rows 28-31
+    ];
+    expect(want).toHaveLength(32);
+    expect(uniGlyphAt('3270gt32', 0xe01)).toEqual(want);
   });
 
   /**
