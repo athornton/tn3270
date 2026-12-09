@@ -80,7 +80,13 @@ function place(glyph: Glyph, src: CellBox, dst: CellBox, k: number): Glyph {
   return { rows };
 }
 
-function stretch(glyph: Glyph, src: CellBox, dst: CellBox): Glyph {
+/**
+ * Nearest-neighbour stretch to the whole cell, exported so `placeGlyph.ts` (Task 4) shares this
+ * one copy rather than keep a second: its own "no whole k fits" case (5x8 from 6x12; Thai into
+ * 7x12 and 9x14) is the identical B3 formula, and `placeGlyph` has already run the same
+ * glyph/src shape check `fillGlyph` runs above, so calling straight into this is safe.
+ */
+export function stretch(glyph: Glyph, src: CellBox, dst: CellBox): Glyph {
   const rows = blank(dst);
   for (let y = 0; y < dst.height; y++) {
     const from = glyph.rows[Math.floor((y * src.height) / dst.height)]!;
