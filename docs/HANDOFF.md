@@ -93,6 +93,7 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 
 **2026-12-09, PREVIOUS: 15c CODE PAGES, PART 1 (CORE), MERGED** `ac4a98a` (built on branch
 `code-pages-core`).
+- **Before 0.2.0, two audits (user, 2026-12-10):** (1) package `license` fields as accurate SPDX expressions. Canvas, core and gui ship BSD-3-Clause x3270 material, and canvas and gui also ship the HPND-style `3270-12`/NCD `3270-20` notices and OFL-1.1 Terminus/Unifont glyphs, while every field says `MIT`. Confirm the exact SPDX ids against the notice texts. (2) US spelling throughout ("license", not "licence"), listing identifier renames such as `FONT_LICENCE_FILE` for a decision, since they are public API.
 - **Next release is 0.2.0, the user's decision (2026-12-09):** the library-facing semantics changed (32-bit `cgcsgid`, `CODE_PAGES` read-only, `DEFAULT_CAPABILITIES` gains 0x85); the changelog fragment says so under *Backwards-incompatible changes*. Bump at release, per `docs/releasing.md` step 1.
 - **Live, 2026-12-09 (Claude, hosts up by the user): PASSED.** VM/370, TK5 and pubvm.org (PUBVM, VM/SP 5) each queried and accepted the 0x85 Character Sets unit and worked normally; `-codepage german` typed `ÄÖÜß[]{}` reached VM/370 as `4a e0 5a a1 63 fc 43 dc` (binary receive). No host negotiates NEW-ENVIRON, so CHARSET/KBDTYPE have no live witness. See `docs/live-testing.md`, *15c part 1: code pages (core)*.
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md`, plan
