@@ -190,6 +190,55 @@ describe('the bake', () => {
     expect(uniGlyphAt('3270gt32', 0xe01)).toEqual(bits(want.rows));
   });
 
+  /**
+   * BUG (final review, 2026-12-09, item 1): `narrowed` was called for EVERY donor glyph,
+   * including Terminus ones, on the theory that it is a no-op for Terminus. It is not. These two
+   * tests do NOT call `narrowed`/`placeGlyph` to compute their expectation -- unlike the three
+   * above, which would stay green under this bug (they run the same, possibly-buggy, functions
+   * on both sides) -- they read the baked atlas and compare it with a LITERAL bitmap worked out
+   * by hand from `ter-u12n.bdf`'s own BITMAP lines.
+   *
+   * ter-u12n.bdf (6x12, descent 2) ENCODING 1493 (afii57669, Hebrew vav, U+05D5), hand-read hex,
+   * one BDF row per hex byte, top 6 of the padded 8 bits are the glyph (grep -n 'ENCODING 1493'
+   * ter-u12n.bdf, then the 12 lines of BITMAP after it):
+   *   row  0: 00 -> 000000      row  6: 20 -> 001000
+   *   row  1: 00 -> 000000      row  7: 20 -> 001000
+   *   row  2: C0 -> 110000      row  8: 20 -> 001000
+   *   row  3: 20 -> 001000      row  9: 20 -> 001000
+   *   row  4: 20 -> 001000      row 10: 00 -> 000000
+   *   row  5: 20 -> 001000      row 11: 00 -> 000000
+   * Every row's ink sits in columns 0-2 -- which is exactly why the buggy code treated this
+   * TERMINUS glyph as one of Unifont's half-width Thai glyphs and cropped it to 3 wide before
+   * placeGlyph ever ran.
+   */
+  it("places Hebrew vav (U+05D5) in 3270gt8's atlas undistorted by Unifont's narrowing rule (BUG, item 1)", () => {
+    // CORRECT (no narrowing): placeGlyph(vav, {width:6,height:12,descent:2}, 3270gt8={width:5,
+    // height:8,descent:2}). No k>=1 fits (k=1 needs 6<=5, false), so it's the nearest-neighbour
+    // STRETCH: out[y][x] = src.rows[floor(y*12/8)][floor(x*6/5)].
+    //   y (0..7) -> src row floor(1.5y):     0, 1, 3, 4, 6, 7, 9, 10
+    //   x (0..4) -> src col floor(6x/5):     0, 1, 2, 3, 4
+    // src row 0,1,10,11 are blank (000000); rows 3,4,6,7,9 are 001000 (ink only at column 2).
+    // Sampled columns 0-4 of "001000" are 0,0,1,0,0 -- so every non-blank output row is 00100.
+    const want = ['00000', '00000', '00100', '00100', '00100', '00100', '00100', '00000'];
+    expect(uniGlyphAt('3270gt8', 0x05d5)).toEqual(want);
+  });
+
+  it("places Hebrew vav (U+05D5) in 3270-12's atlas on Terminus's own baseline, not shifted right by narrowing (BUG, item 1)", () => {
+    // CORRECT (no narrowing): placeGlyph(vav, {width:6,height:12,descent:2}, 3270-12={width:7,
+    // height:12,descent:2}). k=1 fits (6<=7, 12<=12; k=2 needs 12<=7, false).
+    // left = floor((7-6)/2) = 0. tall = 12 = dst.height, so top is forced to 0 regardless of the
+    // baseline term. Rows map 1-for-1 (src row y -> out row y); columns 0-5 = src columns 0-5
+    // (left=0), column 6 always blank.
+    // Buggy behaviour, for contrast (not asserted here): narrowing first crops vav to 3 wide,
+    // then placeGlyph's left-centring for a 3-wide source in a 7-wide cell is
+    // floor((7-3)/2) = 2, shifting the whole glyph two columns right of this.
+    const want = [
+      '0000000', '0000000', '1100000', '0010000', '0010000', '0010000',
+      '0010000', '0010000', '0010000', '0010000', '0000000', '0000000',
+    ];
+    expect(uniGlyphAt('3270-12', 0x05d5)).toEqual(want);
+  });
+
   it("draws 3270gt16's CG 313 (apl_rho) as 3270's glyph, one row lower, on 3270gt16's baseline", () => {
     // EXACT, k = 1: top = (16 - 4) - (14 - 3) = 1, so 3270's rows 0-13 land on rows 1-14.
     // 3270.bdf:5972-5985 hex 0000 x4, 1c00, 2200, 4100 x3, 6200, 5c00, 4000 x3.

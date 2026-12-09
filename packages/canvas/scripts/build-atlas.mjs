@@ -8,10 +8,16 @@
  * a byte 0x41-0xFE to, that `unicodeToCg` (3270cg-1a) lacks. The set is the same for every font,
  * computed once, so every atlas's `uni` map has the same keys in the same columns. Each glyph
  * comes from the font's own Terminus donor (`DONORS`) or, for Thai, `unifont-thai` (`isThai`),
- * cropped by `narrowed` (Unifont's half-width convention) and placed by `placeGlyph` -- NOT
- * `fillGlyph`, which is the APL/fill-from-3270 rule for a CODE the font lacks, a different
- * problem with a different rule (`placeGlyph.ts`). A code point neither donor has is a bake
- * error naming it and the font, not a silent gap.
+ * and placed by `placeGlyph` -- NOT `fillGlyph`, which is the APL/fill-from-3270 rule for a CODE
+ * the font lacks, a different problem with a different rule (`placeGlyph.ts`). A code point
+ * neither donor has is a bake error naming it and the font, not a silent gap.
+ *
+ * `narrowed` (Unifont's half-width convention, `placeGlyph.ts`) is called ONLY for a glyph that
+ * actually came from `unifont-thai` -- NOT unconditionally for every donor glyph. Several
+ * Terminus glyphs (ter-u12n's Hebrew vav/yod/final-nun and its right single quote, among others)
+ * also happen to keep all their ink in the left half of their own even-width cell, and calling
+ * `narrowed` on them too (the bug this comment replaces, found in final review 2026-12-09, item
+ * 1) wrongly cropped them before `placeGlyph` ever ran.
  *
  * GENERATED, NEVER COMMITTED. A committed binary derived from a committed source is two
  * things to keep in step, and this project has been bitten by a second copy of a rule
@@ -152,18 +158,20 @@ function bake(name) {
     const secondary = thai ? ownDonor : thaiDonor;
     const secondaryName = thai ? ownDonorName : THAI_DONOR;
     let src = primary;
+    let srcName = primaryName;
     let glyph = primary.glyphs.get(u);
     if (glyph === undefined) {
       src = secondary;
+      srcName = secondaryName;
       glyph = secondary.glyphs.get(u);
       if (glyph === undefined) {
         throw new Error(`donor: neither ${primaryName} nor ${secondaryName} has U+${u.toString(16).padStart(4, '0')}, `
           + `needed by ${name}'s atlas`);
       }
     }
-    // `narrowed` is called for EVERY donor glyph: a no-op for Terminus (and for Unifont's own
-    // full-width exception, U+0E5B), and the fix for Unifont's half-width Thai convention.
-    const n = narrowed(glyph, src);
+    // `narrowed` only undoes Unifont's half-width convention, so only call it for a glyph that
+    // actually came from THAI_DONOR (Unifont) -- never for a Terminus glyph (BUG, item 1).
+    const n = srcName === THAI_DONOR ? narrowed(glyph, src) : { glyph, src };
     paint(cgCols + i, placeGlyph(n.glyph, n.src, font));
   });
 
