@@ -4,12 +4,17 @@ import { resolveCodePage, parseCgcsgid, CODE_PAGES, CODE_PAGE_MENU, DEFAULT_CODE
  * `-codepage NAME` / `-charset NAME` (x3270.c:156, :159), shared by every front end. The error
  * factory is injected because each front end has its own `UsageError`, as `takeTlsFlag` does.
  * The message puts the remedy first, so a truncated line still says what to type. With 32 pages
- * the remedy is `-codepage help`, not the list itself.
+ * the remedy is `-codepage help`, not the list itself. `answerInfoFlag` answers `-codepage help`
+ * only when it is the whole argv; alongside anything else, the value `help` reaches here and is
+ * refused with a usage error that says why, rather than being looked up as an unknown page name.
  */
 export function codePageFlag(
   flag: string, value: string | undefined, usageError: (m: string) => Error,
 ): CodePage {
   if (value === undefined) throw usageError(`${flag} needs a value; -codepage help lists them`);
+  if (value.toLowerCase() === 'help') {
+    throw usageError(`${flag} help lists the code pages when given alone: run it with no other arguments`);
+  }
   try {
     return resolveCodePage(value);
   } catch (e) {

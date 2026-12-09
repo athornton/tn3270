@@ -1573,7 +1573,7 @@ ONE agent in the checkout. **Commit everything before starting.** Each mutation 
 | 11 | `setCodePage`: drop `this.keyboard.setCodePage(page)` | the setCodePage test |
 | 12 | `setCodePage`: drop `this.emit('screen')` | the setCodePage test |
 | 13 | `withSbcsCgcsgid`: return `page` always | `codepageFlag.test.ts` |
-| 14 | `answerInfoFlag`: `argv[k + 1]?.toLowerCase()` → `argv[k + 1]` | `identity.test.ts` (`HELP`) |
+| 14 | `answerInfoFlag`: `argv[1]!.toLowerCase()` → `argv[1]` | `identity.test.ts` (`HELP`) |
 | 15 | One front end's parser: drop the fold before `return args` | that front end's `-sbcscgcsgid` test |
 
 - [ ] **Step 2: For any mutation that SURVIVES,** write the missing test, check it fails under the mutation, revert the mutation, and commit the test. Record all 15 results in HANDOFF's entry: `mutation, test that killed it`.
