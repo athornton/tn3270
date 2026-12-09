@@ -9,7 +9,8 @@
 
 import { resolveGeometry, OversizeError, type CodePage, type Oversize } from '@tn3270/core';
 import {
-  codePageFlag, resolveHostSpec, resolveScheme, SCHEME_NAMES, takeTlsFlag, takeOversizeFlag, resolveTls,
+  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, resolveHostSpec, resolveScheme, SCHEME_NAMES, takeTlsFlag,
+  takeOversizeFlag, resolveTls,
   type Scheme, type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
 import type { Depth } from './colors.js';
@@ -61,6 +62,8 @@ export interface TuiArgs {
   devname?: string;
   /** `-codepage NAME` / `-charset NAME`: the host code page. Absent means core's default, `bracket`. */
   codePage?: CodePage;
+  /** -sbcscgcsgid N: x3270's sbcsCgcsgid; folded into codePage by withSbcsCgcsgid at the end of parsing. */
+  sbcsCgcsgid?: number;
   /** `-mono`: every model is a mono 3278 (x3270's -mono). */
   mono?: boolean;
   /** `-highlightbold`: intensified fields in SGR bold in 3279 mode (x3270's highlightBold). */
@@ -221,6 +224,10 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
         args.codePage = codePageFlag(flag, value, (m) => new UsageError(m));
         i++;
         break;
+      case '-sbcscgcsgid':
+        args.sbcsCgcsgid = sbcsCgcsgidFlag(flag, value, (m) => new UsageError(m));
+        i++;
+        break;
       case '-devname':
         if (value === undefined) throw new UsageError('-devname needs a value, e.g. -devname foo===');
         args.devname = value;
@@ -306,5 +313,7 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
       args.tn3270e = false;
     }
   }
+  const page = withSbcsCgcsgid(args.codePage, args.sbcsCgcsgid);
+  if (page !== undefined) args.codePage = page;
   return args;
 }

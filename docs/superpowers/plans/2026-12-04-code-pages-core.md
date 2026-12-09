@@ -72,7 +72,7 @@ Six facts found while planning contradict the spec as committed. They're fixed f
 
    The generator is `packages/core/tools/gen-codepages.mjs`, beside `tools/gen-cp037.mjs`, not `scripts/`.
 5. **KBDTYPE.** In *What the host is told*, item 1, add:
-   > **`KBDTYPE` = the page's `kybdtype`** (`USB` for cp037 and bracket), sent after `CHARSET`. x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:150`, `telnet_new_environ.c:266-269`). The `session.ts` comment saying x3270 sends it only when configured is wrong too.
+   > **`KBDTYPE` = the page's `kybdtype`** (`USB` for cp037 and bracket), sent after `CHARSET`. x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:151`, `telnet_new_environ.c:266-269`). The `session.ts` comment saying x3270 sends it only when configured is wrong too.
 
    Add to *Out of scope*: "x3270's environment overrides for these variables (`getenv("CODEPAGE")`, `NO_CODEPAGE`)".
 6. **`-sbcscgcsgid` is a page variant.** Replace "The session's effective CGCSGID is the override if there is one" with:
@@ -1187,7 +1187,7 @@ Expected: the new tests FAIL; the old three pass.
         // CODEPAGE is the CGCSGID's low half, `%03d` under 100 else `%d`; CHARSET its high half
         // (GCSGID), which x3270 always has because a 16-bit CGCSGID gets DEFAULT_CGEN 0x02b9
         // (codepage.c:72) -- so the default sends CHARSET=697. KBDTYPE is the page's keyboard
-        // type from x3270's table (codepage.c:150), `USB` at the default. x3270's environment
+        // type from x3270's table (codepage.c:151), `USB` at the default. x3270's environment
         // overrides for all three (getenv, NO_CODEPAGE) are not copied: nothing here reads them.
         const page = this.codePage;
         const cpgid = page.cgcsgid & 0xffff;
@@ -1243,7 +1243,7 @@ The 5 tests this breaks (measured 2026-12-04, with a 0x85 unit added to `DEFAULT
 ```ts
   /**
    * Character Sets. Table 6-1 lists it as returned for a Query; x3270's 3270ds.h QR_CHARSETS 0x85,
-   * built by do_qr_charsets (Common/sf.c:822-897).
+   * built by do_qr_charsets (Common/sf.c:822-887).
    */
   CHARACTER_SETS: 0x85,
 ```
@@ -1259,7 +1259,7 @@ Before writing "Table 6-1", check the manual text the repo cites (`pages.txt`; `
   Then add:
 
 ```ts
-describe('the Character Sets unit (do_qr_charsets, sf.c:822-897, single-byte case)', () => {
+describe('the Character Sets unit (do_qr_charsets, sf.c:822-887, single-byte case)', () => {
   it('is x3270\'s bytes for the default page, CGCSGID 0x02b90025', () => {
     expect(unitBody(buildQueryReply(DEFAULT_CAPABILITIES, GEOMETRY), Qcode.CHARACTER_SETS)).toEqual([
       0x82, 0x00,             // flags: GE, CGCSGID present; more flags
@@ -1316,7 +1316,7 @@ Expected: FAIL. The unit doesn't exist yet and `withCharacterSets` is missing.
 
 ```ts
 /**
- * Character Sets (QCODE 0x85): the single-byte form of x3270's do_qr_charsets (Common/sf.c:822-897).
+ * Character Sets (QCODE 0x85): the single-byte form of x3270's do_qr_charsets (Common/sf.c:822-887).
  * x3270 always sends it; we did not until 15c, so a host had no CGCSGID from us at all. SET 0 is
  * the session page's CGCSGID; SET 1 is the APL set our Graphic Escape draws (CGCSGID X'03C30136',
  * "3179-style APL2", sf.c:878-881). SDW/SDH are x3270's canned 3279-2 cell, 9x12 (sf.c:54-55).
@@ -1573,7 +1573,7 @@ ONE agent in the checkout. **Commit everything before starting.** Each mutation 
 | 11 | `setCodePage`: drop `this.keyboard.setCodePage(page)` | the setCodePage test |
 | 12 | `setCodePage`: drop `this.emit('screen')` | the setCodePage test |
 | 13 | `withSbcsCgcsgid`: return `page` always | `codepageFlag.test.ts` |
-| 14 | `answerInfoFlag`: `argv[k + 1]?.toLowerCase()` → `argv[k + 1]` | `identity.test.ts` (`HELP`) |
+| 14 | `answerInfoFlag`: `argv[1]!.toLowerCase()` → `argv[1]` | `identity.test.ts` (`HELP`) |
 | 15 | One front end's parser: drop the fold before `return args` | that front end's `-sbcscgcsgid` test |
 
 - [ ] **Step 2: For any mutation that SURVIVES,** write the missing test, check it fails under the mutation, revert the mutation, and commit the test. Record all 15 results in HANDOFF's entry: `mutation, test that killed it`.

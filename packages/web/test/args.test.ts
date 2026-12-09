@@ -272,8 +272,8 @@ describe('-codepage', () => {
     expect(parseWebArgs(['127.0.0.1:3270']).codePage).toBeUndefined();
   });
   it('an unknown name is a usage error, remedy first', () => {
-    expect(() => parseWebArgs(['-codepage', 'cp273', '127.0.0.1:3270'])).toThrow(UsageError);
-    expect(() => parseWebArgs(['-codepage', 'cp273', '127.0.0.1:3270'])).toThrow("-codepage: use one of bracket, cp037 (got 'cp273')");
+    expect(() => parseWebArgs(['-codepage', 'cp9999', '127.0.0.1:3270'])).toThrow(UsageError);
+    expect(() => parseWebArgs(['-codepage', 'cp9999', '127.0.0.1:3270'])).toThrow("-codepage: use -codepage help to list code pages (got 'cp9999')");
   });
   it('a missing value is a usage error', () => {
     expect(() => parseWebArgs(['-codepage'])).toThrow(UsageError);
@@ -282,6 +282,17 @@ describe('-codepage', () => {
     const a = parseWebArgs(['-codepage', 'cp037', '127.0.0.1:3270']);
     const { session } = buildSession(a, { kind: 'plain' } as never, { width: 8, height: 16 }, undefined);
     expect(session.screen.snapshot().codePage).toBe('cp037');
+  });
+  it('-sbcscgcsgid overrides the page\'s CGCSGID, before or after -codepage', () => {
+    for (const argv of [
+      ['-sbcscgcsgid', '0x02b70474', '-codepage', 'cp037', '127.0.0.1:3270'],
+      ['-codepage', 'cp037', '-sbcscgcsgid', '0x02b70474', '127.0.0.1:3270'],
+    ]) {
+      const a = parseWebArgs(argv);
+      expect([a.codePage?.name, a.codePage?.cgcsgid]).toEqual(['cp037', 0x02b70474]);
+    }
+    expect(parseWebArgs(['-sbcscgcsgid', '1140', '127.0.0.1:3270']).codePage?.name).toBe('bracket');
+    expect(() => parseWebArgs(['-sbcscgcsgid', 'x', '127.0.0.1:3270'])).toThrow(/-sbcscgcsgid takes/);
   });
 });
 

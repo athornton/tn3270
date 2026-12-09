@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ConnectCancelledError, Session, type Connection, type SessionOptions } from '../src/session.js';
-import { CodePage, cp037 } from '../src/codepage.js';
+import { CodePage, cp037, resolveCodePage } from '../src/codepage.js';
 import { CP037_TO_UNICODE } from '../src/codepages/cp037.js';
+import { resolve } from '../src/render.js';
 import {
   TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, SnaCmd, Cmd, Order, AID, FA, Qcode, Sfid,
   WCC,
@@ -1597,26 +1598,34 @@ describe('the pending AID', () => {
   });
 });
 
-describe('NEW-ENVIRON CODEPAGE', () => {
+describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
   const a = (s: string): number[] => Array.from(s, (c) => c.charCodeAt(0));
-  /** The CODEPAGE value the session sends when a host asks for every variable. */
-  async function codepageSent(opts: Partial<SessionOptions>): Promise<string> {
+  /**
+   * The value `name` carries in an already-sent NEW-ENVIRON record, or `undefined` if it is not
+   * there. Split out of `varSent` so a test that needs several SENDs across one connection --
+   * or across a reconnect -- can parse each snapshot of `conn.sent` without reconnecting itself.
+   */
+  function extractVar(sent: readonly number[], name: string): string | undefined {
+    const key = [...a(name), 1 /* VALUE */];
+    for (let i = 0; i + key.length <= sent.length; i++) {
+      if (key.every((b, k) => sent[i + k] === b)) {
+        let v = '';
+        for (let j = i + key.length; sent[j]! >= 0x20 && sent[j]! < 0x7f; j++) v += String.fromCharCode(sent[j]!);
+        return v;
+      }
+    }
+    return undefined;
+  }
+  /** The value the session sends for `name` when a host asks for every variable; undefined if not sent. */
+  async function varSent(name: string, opts: Partial<SessionOptions>): Promise<string | undefined> {
     const { session, conn } = newSession({ devname: 'foo===', ...opts });
     await session.connect('localhost', 3270);
     conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
     // An empty SEND means "every variable" (parseEnvironSend), as four real traces send.
     conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1 /* SEND */, T.IAC, T.SE);
-    const sent = conn.sent;
-    const name = [...a('CODEPAGE'), 1 /* VALUE */];
-    for (let i = 0; i + name.length <= sent.length; i++) {
-      if (name.every((b, k) => sent[i + k] === b)) {
-        let v = '';
-        for (let j = i + name.length; sent[j]! >= 0x20 && sent[j]! < 0x7f; j++) v += String.fromCharCode(sent[j]!);
-        return v;
-      }
-    }
-    throw new Error('CODEPAGE not sent');
+    return extractVar(conn.sent, name);
   }
+  const codepageSent = (opts: Partial<SessionOptions>) => varSent('CODEPAGE', opts);
 
   it('sends 037 at the default (bracket), from its CGCSGID, not its name', async () => {
     expect(await codepageSent({})).toBe('037');
@@ -1628,5 +1637,103 @@ describe('NEW-ENVIRON CODEPAGE', () => {
 
   it('formats a CGCSGID of 100 or more with no padding (%d)', async () => {
     expect(await codepageSent({ codePage: new CodePage('x', CP037_TO_UNICODE, 1047) })).toBe('1047');
+  });
+
+  it('sends CHARSET 697 and KBDTYPE USB at the default (telnet_new_environ.c:263-269)', async () => {
+    expect(await varSent('CHARSET', {})).toBe('697');
+    expect(await varSent('KBDTYPE', {})).toBe('USB');
+  });
+
+  it('sends cp1140\'s GCSGID 695 and CPGID 1140, and cp273\'s KBDTYPE AGB', async () => {
+    expect(await varSent('CHARSET', { codePage: resolveCodePage('cp1140') })).toBe('695');
+    expect(await varSent('CODEPAGE', { codePage: resolveCodePage('cp1140') })).toBe('1140');
+    expect(await varSent('KBDTYPE', { codePage: resolveCodePage('german') })).toBe('AGB');
+  });
+
+  it('follows -sbcscgcsgid (a withCgcsgid variant)', async () => {
+    const v = cp037.withCgcsgid(0x02b70474);
+    expect([await varSent('CHARSET', { codePage: v }), await varSent('CODEPAGE', { codePage: v })]).toEqual(['695', '1140']);
+  });
+
+  it('sends KBDTYPE *SYSVAL for a page without one, as x3270 does (telnet_new_environ.c:275-277)', async () => {
+    expect(await varSent('KBDTYPE', { codePage: new CodePage('x', CP037_TO_UNICODE, 37) })).toBe('*SYSVAL');
+  });
+
+  it('sends them in x3270\'s order, CODEPAGE, CHARSET, KBDTYPE, after IBMAPPLID', async () => {
+    const { session, conn } = newSession({ devname: 'foo===' });
+    await session.connect('localhost', 3270);
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1, T.IAC, T.SE);
+    const text = String.fromCharCode(...conn.sent);
+    const at = ['IBMAPPLID', 'CODEPAGE', 'CHARSET', 'KBDTYPE'].map((n) => text.indexOf(n));
+    expect(at.every((p) => p >= 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  /**
+   * x3270 computes CODEPAGE/CHARSET/KBDTYPE once, in `environ_init()`, which `net_connect()`
+   * calls on every connect (`Common/telnet.c:688`, called from `host_connect()` at :645) --
+   * NOT on every SEND. A later `Options -> Code Page` change therefore does not reach a host
+   * that asks again on the SAME connection; only the NEXT connect's `environ_init()` sees it.
+   */
+  it('fixes CODEPAGE/CHARSET/KBDTYPE at connect time: a later setCodePage does not change a SEND on the same connection, only the next connect does', async () => {
+    const { session, conn } = newSession({ devname: 'foo===' });
+    await session.connect('localhost', 3270);
+    session.setCodePage(resolveCodePage('german'));
+
+    // Still bracket's values: setCodePage happened AFTER this connection's environ was built.
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1, T.IAC, T.SE);
+    expect(extractVar(conn.sent, 'CODEPAGE')).toBe('037');
+    expect(extractVar(conn.sent, 'CHARSET')).toBe('697');
+    expect(extractVar(conn.sent, 'KBDTYPE')).toBe('USB');
+
+    // A FRESH CONNECT, not reconnect(): reconnect() dials the same remembered target with no
+    // code-page change in between, so it would prove nothing a second SEND on the first
+    // connection didn't already. `connect()` again is the honest way to put a SECOND
+    // `environ_init()` moment in one test, and it goes through the very same `connectNow` a
+    // real reconnect does -- see `buildEnviron`'s own doc comment on being the one place both
+    // call. The german page set above is what THIS connect's environ captures.
+    conn.sent = [];
+    await session.connect('localhost', 3270);
+    conn.host(T.IAC, T.DO, O.NEW_ENVIRON);
+    conn.host(T.IAC, T.SB, O.NEW_ENVIRON, 1, T.IAC, T.SE);
+    expect(extractVar(conn.sent, 'CODEPAGE')).toBe('273');
+    expect(extractVar(conn.sent, 'CHARSET')).toBe('697');
+    expect(extractVar(conn.sent, 'KBDTYPE')).toBe('AGB');
+  });
+});
+
+describe('setCodePage, live (x3270 changes the page without reconnecting)', () => {
+  it('moves the screen\'s reading, the keyboard and the snapshot together', async () => {
+    const { session, conn } = newSession({});
+    await session.connect('localhost', 3270);
+    conn.negotiate();
+    // An ordinary host panel -- SF at 0 (unprotected) -- clears AwaitingFirstWrite so the
+    // keyboard is typable below. See `midSession` above for this pattern.
+    conn.host(SnaCmd.EW, 0x02, Order.SF, 0x00, T.IAC, T.EOR);
+    const german = resolveCodePage('german');
+    // Written BEFORE setCodePage, so this is the OTHER half of "the screen keeps its
+    // bytes": not just a byte set afterwards reading correctly, but a byte already on
+    // the screen surviving the page change untouched. 0x4A is ¢ in bracket, Ä in cp273,
+    // the same pair the post-setCodePage setChar below uses.
+    session.screen.setChar(3, 0x4a);
+    let screens = 0;
+    session.on('screen', () => { screens++; });
+    session.setCodePage(german);
+    expect(screens).toBe(1);
+    expect(session.screen.snapshot().codePage).toBe('cp273');
+    // The pre-existing byte's EBCDIC value is unchanged; only its reading is.
+    expect(session.screen.cellAt(3).ebcdic).toBe(0x4a);
+    expect(resolve(session.screen.snapshot())[3]!.text).toBe('Ä');
+    // The screen keeps its bytes; only the reading changes. 0x4A is ¢ in bracket, Ä in cp273.
+    session.screen.setChar(0, 0x4a);
+    expect(session.screen.snapshot().codePage).toBe('cp273');
+    expect(resolve(session.screen.snapshot())[0]!.text).toBe('Ä');
+    // The keyboard encodes through it.
+    session.screen.setFieldAttribute(1, 0x00);
+    session.screen.cursor = 2;
+    session.keyboard.type('Ä');
+    expect(session.screen.cellAt(2).ebcdic).toBe(0x4a);
   });
 });

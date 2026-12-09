@@ -428,6 +428,11 @@ export const Qcode = {
   SUMMARY: 0x80,
   USABLE_AREA: 0x81,
   /**
+   * Character Sets. Table 6-1: "Character Sets Yes X'85' Yes Yes" (pages.txt:8588); x3270's
+   * 3270ds.h:141 QR_CHARSETS 0x85, built by do_qr_charsets (Common/sf.c:822-887).
+   */
+  CHARACTER_SETS: 0x85,
+  /**
    * Color. Table 6-1: "Color Yes X'86' Yes Yes" (pages.txt:8589) — that row is
    * OCR-clean, and the unit's own byte table agrees: "3 QCODE X'86' Identifies
    * this Query Reply as Color" (pages.txt:9214). x3270's 3270ds.h:142

@@ -95,16 +95,31 @@ describe('package manifests', () => {
     }
   });
 
-  it('every published package carries the root LICENSE, byte for byte', () => {
+  it('every published package carries the root LICENSE, byte for byte (core may append to it)', () => {
     // npm packs a LICENSE only from the package's own directory -- the root one reached no tarball
     // (found 2026-11-08, before the first publish) -- and MIT requires the notice with every copy.
     // Tracked copies rather than a pack-time copy, so `npm publish` from a package directory gets
     // one too; this keeps them from drifting. pack.mjs separately checks each finished tarball.
+    //
+    // core's LICENSE is the one exception: it appends a third-party BSD-3 section for the
+    // code-page tables derived from x3270's unicode.c (codepagesLicence.test.ts checks that
+    // section, not this test), since npm packs a LICENSE from the package's own directory
+    // regardless of `files`, and canvas's alternative -- a separate asset copied into dist/ --
+    // would still need core's own LICENSE to carry the notice, there being no dist/-copy build
+    // step for a file this small. So it must start with the root LICENSE, byte for byte, with
+    // only an appendix after it; every OTHER published package's LICENSE must still equal the
+    // root LICENSE exactly, with nothing appended.
     const licence = readFileSync(join(packagesDir, '..', 'LICENSE'));
-    for (const { dir } of published) {
+    for (const { dir, m } of published) {
       const p = join(packagesDir, dir, 'LICENSE');
       expect(existsSync(p), `packages/${dir}/LICENSE`).toBe(true);
-      expect(readFileSync(p).equals(licence), `packages/${dir}/LICENSE differs from the root LICENSE`).toBe(true);
+      const text = readFileSync(p);
+      if (m.name === '@tn3270/core') {
+        expect(text.subarray(0, licence.length).equals(licence), `packages/${dir}/LICENSE does not start with the root LICENSE`).toBe(true);
+        expect(text.length, `packages/${dir}/LICENSE has nothing appended after the root LICENSE`).toBeGreaterThan(licence.length);
+      } else {
+        expect(text.equals(licence), `packages/${dir}/LICENSE differs from the root LICENSE`).toBe(true);
+      }
     }
   });
 
