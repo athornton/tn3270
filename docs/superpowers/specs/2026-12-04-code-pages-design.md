@@ -143,7 +143,7 @@ DBCS pages (930, 933, 935, 937, 939, 1364, 1388, 1390, 1399) are out of scope.
 This follows x3270's `font_index` (`screen.c:2492-2506`).
 
 - For a cell byte 0x40–0xFE that is not GE, the page decodes it to a code point `u`.
-  1. `UNI2CG[u]` (new, in `cg.ts`) gives a CG code → `column(atlas, cg)`.
+  1. `UNI2CG[u]` (new, in a generated module, `src/uni2cg.ts`) gives a CG code → `column(atlas, cg)`.
   2. Otherwise `atlas.uni[u]` gives the donor column.
   3. Otherwise the cell draws the solid box (`CG_BOXSOLID`), as an unmapped byte does today.
 - `UNI2CG` is generated from `display8.c`'s `3270cg-1a` (`display8.c:49-113`). Where two CG codes
@@ -164,8 +164,8 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   these glyphs in the same columns after the CG glyphs, and the geometry JSON gains
   `uni: { [codePoint]: column }`.
 - **The sources** are vendored in `packages/canvas/assets/`.
-  - **Terminus 4.49.1**, normal weight, unmodified: `ter-u12n.bdf`, `ter-u14n.bdf`, `ter-u16n.bdf`,
-    `ter-u20n.bdf`, `ter-u24n.bdf`, `ter-u32n.bdf`, with `OFL.TXT`.
+  - **Terminus 4.49.1**, unmodified: `ter-u12n.bdf`, `ter-u14n.bdf`, `ter-u16n.bdf`,
+    `ter-u20b.bdf`, `ter-u24b.bdf`, `ter-u32n.bdf`, with `OFL.TXT`.
     - Terminus has the Reserved Font Name "Terminus Font", so no file we produce is called
       Terminus.
     - `LICENSE-3270-font.txt` (or a sibling licence file copied to `dist/`) gains a line for each
@@ -173,8 +173,9 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   - **Unifont 18.0.02, Thai block only** (U+0E00–0E7F), as `unifont-thai.bdf`.
     - It is made by `scripts/subset-unifont.mjs` from the release BDF. The script and the full
       file's SHA-256 are committed.
-    - First, Unifont's OFL notice must be checked for a Reserved Font Name. If it has one, the
-      full release file is vendored gzipped and selected at bake time instead.
+    - Unifont's OFL notice declares no Reserved Font Name (checked 2026-12-09 in
+      `unifont-18.0.02/OFL-1.1.txt`), so the Thai subset is vendored. The release BDF's SHA-256 is
+      `3a57d60d5824ee760dcfb6d3c3b0927454633addd144f1815e5eaddad6c162c2`.
   - Only `dist` ships in npm packages, so none of these reaches an install except as baked atlases.
 - **Donor for each font:**
 
@@ -184,8 +185,8 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   | `3270gt8` | 5×8 | `ter-u12n` | 6×12 |
   | `3270-12` | 7×12 | `ter-u12n` | 6×12 |
   | `3270gt16` | 9×16 | `ter-u16n` | 8×16 |
-  | `3270-20` | 10×20 | `ter-u20n` | 10×20 |
-  | `3270gt24` | 14×24 | `ter-u24n` | 12×24 |
+  | `3270-20` | 10×20 | `ter-u20b` | 10×20 |
+  | `3270gt24` | 14×24 | `ter-u24b` | 12×24 |
   | `3270gt32` | 18×32 | `ter-u32n` | 16×32 |
 
   Thai comes from `unifont-thai` (8×16) for all seven fonts. A code point the chosen donor lacks
@@ -198,9 +199,10 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
      pixel on the right. Its baseline is placed on the destination's, using `fillGlyph`'s formula,
      clamped into the cell.
   3. If not, B3's nearest-neighbour stretch is used (5×8 from 6×12; Thai into 7×12 and 9×14).
-- **The weight is checked, not assumed.** During part 2, the donor glyphs at each size are rendered
-  beside `3270`'s own Latin letters, and the image goes to the user. Normal weight stays unless the
-  user picks bold. The result is recorded here as an amendment.
+- **The weight is chosen per font (user, 2026-12-09)** after a rendered comparison
+  (`~/scratch/cp15c/weights.png`). `3270-20` and `3270gt24` have heavy strokes and take Terminus
+  bold. The other five are thin and take normal weight. `3270gt8` is illegible at either weight:
+  5×8 is stretched from 6×12, the same compromise B3 accepted for APL.
 
 ## 3. Front ends
 
