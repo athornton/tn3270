@@ -1,3 +1,11 @@
+### Backwards-incompatible changes
+
+- **For code using `@tn3270/core` directly:** a `CodePage`'s `cgcsgid` is now the full 32-bit
+  value x3270 reports (`0x02b90025` for `cp037` and `bracket`, where it was `37`), and a 16-bit
+  value passed to the constructor gets x3270's `0x02b9` high half. `CODE_PAGES` is now a
+  `ReadonlyMap`, and `DEFAULT_CAPABILITIES` includes the Character Sets unit. Nothing was
+  removed. Releasing these as 0.2.0 marks the change.
+
 ### New features
 
 - **All 32 of x3270's single-byte code pages**, by name or alias (`cp037`, `german`,
