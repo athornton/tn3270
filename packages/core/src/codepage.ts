@@ -38,7 +38,7 @@ export function parseCgcsgid(spec: string): number | undefined {
 export interface CodePageMeta {
   /** x3270's host code page number (`uni_t.host_codepage`); About prints it. */
   readonly hostCodePage?: string;
-  /** NEW-ENVIRON KBDTYPE; absent means the variable is not sent. */
+  /** NEW-ENVIRON KBDTYPE; absent means the variable is sent as `*SYSVAL`, x3270's own fallback. */
   readonly kybdtype?: string;
 }
 
