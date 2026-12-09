@@ -4,6 +4,7 @@ import { Session, type Connection, type SessionOptions } from '../src/session.js
 import { DftTransfer } from '../src/ft/dft.js';
 import { TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, Qcode } from '../src/constants.js';
 import { ddmCapability } from '../src/queryreply.js';
+import { resolveCodePage } from '../src/codepage.js';
 
 describe('parseStructuredFields, SF_TRANSFER_DATA', () => {
   it('yields a transferData variant, not an unknownSf', () => {
@@ -424,37 +425,40 @@ function replyUnits(sent: number[]): { qcode: number; body: number[] }[] {
   return out;
 }
 
+/**
+ * Drive a real Read Partition (Query) from the host and return what we replied.
+ *
+ * THIS EXISTS BECAUSE THE CONSTANT-LEVEL TESTS CANNOT CATCH THE REAL DEFECT.
+ * Measured 2026-09-25: replacing `this.opts.ddm ? withDdm(...) : DEFAULT_CAPABILITIES`
+ * with an unconditional `withDdm(...)` left ALL 2071 tests green -- including the six
+ * new ones in queryreply.test.ts, which test the CONSTANT and the helper, not the
+ * session's choice between them.
+ *
+ * That mutation is not a cosmetic one. Advertising DDM changes which protocol a
+ * LIVE HOST speaks: TK5 offers DFT on seeing 0x95 and stays on CUT without it. So
+ * the unfalsified line was the one standing between `npm test` being green and
+ * every CUT live witness in this project being invalidated.
+ *
+ * Module scope since 15c, so the Character Sets describe block below can reuse it too.
+ */
+async function queryReplyBytes(opts: Partial<SessionOptions>): Promise<number[]> {
+  const { session, conn } = newSession(opts);
+  await session.connect('localhost', 3270);
+  conn.negotiate();
+  conn.sent = [];
+  // WriteStructuredField carrying Read Partition: L L SFID=0x01, PID=0xff,
+  // TYPE=0x02 (Query).
+  //
+  // THE PID IS SENT AS `IAC IAC`, NOT A LONE 0xff. 0xff is the telnet escape, so a
+  // bare one is consumed by the telnet layer and the record silently never arrives
+  // -- which is exactly what happened when this test was first written: all four
+  // cases failed with NOTHING on the wire, which reads like a broken product rather
+  // than a malformed test input. session.test.ts:859 spells it the same way.
+  conn.host(0xf3, 0x00, 0x05, 0x01, T.IAC, T.IAC, 0x02, T.IAC, T.EOR);
+  return conn.sent;
+}
+
 describe('the DDM advertisement through a Session', () => {
-  /**
-   * Drive a real Read Partition (Query) from the host and return what we replied.
-   *
-   * THIS EXISTS BECAUSE THE CONSTANT-LEVEL TESTS CANNOT CATCH THE REAL DEFECT.
-   * Measured 2026-09-25: replacing `this.opts.ddm ? withDdm(...) : DEFAULT_CAPABILITIES`
-   * with an unconditional `withDdm(...)` left ALL 2071 tests green -- including the six
-   * new ones in queryreply.test.ts, which test the CONSTANT and the helper, not the
-   * session's choice between them.
-   *
-   * That mutation is not a cosmetic one. Advertising DDM changes which protocol a
-   * LIVE HOST speaks: TK5 offers DFT on seeing 0x95 and stays on CUT without it. So
-   * the unfalsified line was the one standing between `npm test` being green and
-   * every CUT live witness in this project being invalidated.
-   */
-  async function queryReplyBytes(opts: Partial<SessionOptions>): Promise<number[]> {
-    const { session, conn } = newSession(opts);
-    await session.connect('localhost', 3270);
-    conn.negotiate();
-    conn.sent = [];
-    // WriteStructuredField carrying Read Partition: L L SFID=0x01, PID=0xff,
-    // TYPE=0x02 (Query).
-    //
-    // THE PID IS SENT AS `IAC IAC`, NOT A LONE 0xff. 0xff is the telnet escape, so a
-    // bare one is consumed by the telnet layer and the record silently never arrives
-    // -- which is exactly what happened when this test was first written: all four
-    // cases failed with NOTHING on the wire, which reads like a broken product rather
-    // than a malformed test input. session.test.ts:859 spells it the same way.
-    conn.host(0xf3, 0x00, 0x05, 0x01, T.IAC, T.IAC, 0x02, T.IAC, T.EOR);
-    return conn.sent;
-  }
 
   it('PUTS 0x95 ON THE WIRE BY DEFAULT as of 2026-09-29, so a DFT host can choose DFT', async () => {
     // THE FLIP. This test used to assert the OPPOSITE -- "puts NO 0x95 on the wire by
@@ -505,9 +509,10 @@ describe('the DDM advertisement through a Session', () => {
 
   it('adds DDM as its own unit AND to the summary, changing nothing else', async () => {
     // MEASURED with a direct probe after two wrong guesses, and the numbers are worth
-    // recording: a plain Query reply is 5 units, and `-ddm on` makes it 6 --
-    // 0x80(10) 0x81(23) 0x86(38) 0x87(15) 0x95(12) 0xa6(17), against
-    // 0x80(9) 0x81(23) 0x86(38) 0x87(15) 0xa6(17) by default.
+    // recording: a plain Query reply is 6 units (Character Sets joined in 15c), and
+    // `-ddm on` makes it 7 --
+    // 0x80(11) 0x81(23) 0x85(27) 0x86(38) 0x87(15) 0x95(12) 0xa6(17), against
+    // 0x80(10) 0x81(23) 0x85(27) 0x86(38) 0x87(15) 0xa6(17) by default.
     //
     // So DDM does two things and both are pinned: it appends its own 12-byte unit
     // BEFORE Implicit Partition (0x95 < 0xa6, so order is preserved), and it adds one
@@ -515,14 +520,14 @@ describe('the DDM advertisement through a Session', () => {
     // what makes this an ADDITION rather than a protocol change dressed as one.
     //
     // `{ ddm: false }`, NOT `{}`, SINCE THE 2026-09-29 FLIP. With the default now ON, `{}`
-    // produces the SIX-unit reply and this test compared it against itself -- both sides
+    // produces the SEVEN-unit reply and this test compared it against itself -- both sides
     // identical, so the whole "DDM adds exactly one unit and one summary byte" claim would
     // have evaporated while the assertions still read correctly. Exactly the shape this
     // project keeps recording: a comparison whose inputs stopped differing.
     const off = replyUnits(await queryReplyBytes({ ddm: false }));
     const on = replyUnits(await queryReplyBytes({ ddm: true }));
-    expect(off.map((u) => u.qcode)).toEqual([0x80, 0x81, 0x86, 0x87, 0xa6]);
-    expect(on.map((u) => u.qcode)).toEqual([0x80, 0x81, 0x86, 0x87, 0x95, 0xa6]);
+    expect(off.map((u) => u.qcode)).toEqual([0x80, 0x81, 0x85, 0x86, 0x87, 0xa6]);
+    expect(on.map((u) => u.qcode)).toEqual([0x80, 0x81, 0x85, 0x86, 0x87, 0x95, 0xa6]);
 
     // The summary lists the qcodes, so it grows by exactly one and stays sorted.
     expect(off[0]!.body).not.toContain(0x95);
@@ -751,5 +756,16 @@ describe('a registered DFT transfer is releasable', () => {
     conn.close();
 
     expect(session.dftTransfer).toBeUndefined();
+  });
+});
+
+describe('the Character Sets unit through a Session', () => {
+  const cgcsgidIn = async (opts: Partial<SessionOptions>): Promise<number[]> =>
+    replyUnits(await queryReplyBytes(opts)).find((u) => u.qcode === Qcode.CHARACTER_SETS)!.body.slice(12, 16);
+
+  it('carries the session page\'s CGCSGID', async () => {
+    expect(await cgcsgidIn({})).toEqual([0x02, 0xb9, 0x00, 0x25]);
+    expect(await cgcsgidIn({ codePage: resolveCodePage('cp1140') })).toEqual([0x02, 0xb7, 0x04, 0x74]);
+    expect(await cgcsgidIn({ codePage: resolveCodePage('german') })).toEqual([0x02, 0xb9, 0x01, 0x11]);
   });
 });
