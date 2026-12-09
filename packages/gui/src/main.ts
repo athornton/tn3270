@@ -1421,7 +1421,7 @@ async function startSession(
     return aboutText(versionText('gui', process.versions), {
       model: aboutModel(session.geometrySetting, args.model),
       colorMode: session.colorMode() ? '3279 color' : '3278 mono',
-      codePage: { name: page.name, cgcsgid: page.cgcsgid },
+      codePage: { name: page.name, hostCodePage: page.hostCodePage, cgcsgid: page.cgcsgid },
       font: aboutFont(chosenFont),
       scheme: schemeName,
       keymap: 'built in',
