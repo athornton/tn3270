@@ -435,6 +435,14 @@ describe('-codepage', () => {
     expect(buildSession(parseArgs(['--terminal-type', 'IBM-3278-2', '-codepage', 'cp037', 'vm']), term as never)
       .screen.snapshot().codePage).toBe('cp037');
   });
+  it('-sbcscgcsgid overrides the page\'s CGCSGID, before or after -codepage', () => {
+    for (const argv of [['-sbcscgcsgid', '0x02b70474', '-codepage', 'cp037', 'vm'], ['-codepage', 'cp037', '-sbcscgcsgid', '0x02b70474', 'vm']]) {
+      const a = parseArgs(argv);
+      expect([a.codePage?.name, a.codePage?.cgcsgid]).toEqual(['cp037', 0x02b70474]);
+    }
+    expect(parseArgs(['-sbcscgcsgid', '1140', 'vm']).codePage?.name).toBe('bracket');
+    expect(() => parseArgs(['-sbcscgcsgid', 'x', 'vm'])).toThrow(/-sbcscgcsgid takes/);
+  });
 });
 
 describe('usage covers every flag', () => {
@@ -456,6 +464,7 @@ describe('a flag beats the preferences file, for every stored key', () => {
     ['oversize', 'auto', ['-oversize', 'none'], (a) => a.oversize?.kind, 'auto', 'none'],
     ['scheme', 'green', ['-scheme', 'default'], (a) => a.scheme, SCHEME_OF('green'), SCHEME_OF('default')],
     ['codepage', 'cp037', ['-charset', 'bracket'], (a) => a.codePage?.name, 'cp037', 'bracket'],
+    ['sbcscgcsgid', '0x02b70474', ['-sbcscgcsgid', '1140'], (a) => a.codePage?.cgcsgid, 0x02b70474, 0x02b90474],
     ['tn3270e', true, ['-tn3270e', 'off'], (a) => a.tn3270e, true, false],
     ['bind-image', false, ['-bind-image', 'on'], (a) => a.bindImage, false, true],
     ['bind-limit', false, ['-bind-limit', 'on'], (a) => a.bindLimit, false, true],

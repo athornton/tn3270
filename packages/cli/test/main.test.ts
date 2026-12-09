@@ -241,6 +241,14 @@ describe('-codepage', () => {
       .screen.snapshot().codePage).toBe('cp037');
     expect(buildSession(parseArgs([])).screen.snapshot().codePage).toBe('bracket');
   });
+  it('-sbcscgcsgid overrides the page\'s CGCSGID, before or after -codepage', () => {
+    for (const argv of [['-sbcscgcsgid', '0x02b70474', '-codepage', 'cp037'], ['-codepage', 'cp037', '-sbcscgcsgid', '0x02b70474']]) {
+      const a = parseArgs(argv);
+      expect([a.codePage?.name, a.codePage?.cgcsgid]).toEqual(['cp037', 0x02b70474]);
+    }
+    expect(parseArgs(['-sbcscgcsgid', '1140']).codePage?.name).toBe('bracket');
+    expect(() => parseArgs(['-sbcscgcsgid', 'x'])).toThrow(/-sbcscgcsgid takes/);
+  });
 });
 
 describe('usage covers every flag', () => {

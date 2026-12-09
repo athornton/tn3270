@@ -3,7 +3,8 @@ import {
   resolveGeometry, OversizeError, TerminalTypeError, type CodePage, type Oversize, type Session,
 } from '@tn3270/core';
 import {
-  codePageFlag, defaultSession, resolveHostSpec, takeOversizeFlag, takeTlsFlag, OVERSIZE_USAGE, TLS_USAGE,
+  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, defaultSession, resolveHostSpec, takeOversizeFlag, takeTlsFlag,
+  OVERSIZE_USAGE, TLS_USAGE,
   type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
 import { FONT_NAMES, parseFontName, type FontName } from '@tn3270/canvas';
@@ -168,7 +169,8 @@ function nonNegativeInt(raw: string, flag: string): number {
 export const USAGE = 'usage: tn3270-web [--bind ADDR] [--listen PORT] [--token TOKEN] [--auth on|off] '
   + '[--allow-origin ORIGIN]... [--grace SECONDS] [--max-sessions N] [--tls-cert FILE --tls-key FILE '
   + '[--tls-chain FILE]] [--replay TRACE] [--log-actions] [-model M] [-scheme S] [-bind-image on|off] '
-  + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-efont NAME] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] '
+  + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-sbcscgcsgid N] [-efont NAME] '
+  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseWebArgs(argv: readonly string[]): WebArgs {
@@ -195,6 +197,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
   let bindLimit: boolean | undefined;
   let devname: string | undefined;
   let codePage: CodePage | undefined;
+  let sbcsCgcsgid: number | undefined;
   let mono: boolean | undefined;
   let highlightBold: boolean | undefined;
   let cursorColor: boolean | undefined;
@@ -264,6 +267,8 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
       case '-codepage':
       case '-charset':
         codePage = codePageFlag(a, args[i + 1], (m) => new UsageError(m)); i += 1; continue;
+      case '-sbcscgcsgid':
+        sbcsCgcsgid = sbcsCgcsgidFlag(a, args[i + 1], (m) => new UsageError(m)); i += 1; continue;
       case '-efont': {
         // The missing-value message names the seven, as `-codepage`'s does (codePageFlag) and the
         // GUI's `-efont` does, rather than `value()`'s bare "needs a value".
@@ -376,7 +381,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
     ...(ddm === undefined ? {} : { ddm }),
     ...(bindLimit === undefined ? {} : { bindLimit }),
     ...(devname === undefined ? {} : { devname }),
-    ...(codePage === undefined ? {} : { codePage }),
+    ...(codePage === undefined && sbcsCgcsgid === undefined ? {} : { codePage: withSbcsCgcsgid(codePage, sbcsCgcsgid)! }),
     ...(mono === undefined ? {} : { mono }),
     ...(highlightBold === undefined ? {} : { highlightBold }),
     ...(cursorColor === undefined ? {} : { cursorColor }),
