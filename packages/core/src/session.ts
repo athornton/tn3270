@@ -893,11 +893,17 @@ export class Session {
         // (codepage.c:72) -- so the default sends CHARSET=697. KBDTYPE is the page's keyboard
         // type from x3270's table (codepage.c:151), `USB` at the default. x3270's environment
         // overrides for all three (getenv, NO_CODEPAGE) are not copied: nothing here reads them.
+        //
+        // A PAGE WITHOUT A KBDTYPE SENDS THE LITERAL `*SYSVAL`, not an omitted variable: x3270
+        // falls back to its `SYSVAL` constant for any of the three it could not otherwise
+        // resolve (`#define SYSVAL "*SYSVAL"`, telnet_new_environ.c:75, applied at :275-277)
+        // rather than leaving the USERVAR out, and CODEPAGE/CHARSET here are never `undefined`
+        // so only KBDTYPE can take that path.
         const page = this.codePage;
         const cpgid = page.cgcsgid & 0xffff;
         m.set('CODEPAGE', cpgid < 100 ? String(cpgid).padStart(3, '0') : String(cpgid));
         m.set('CHARSET', String((page.cgcsgid >>> 16) & 0xffff));
-        if (page.kybdtype !== undefined) m.set('KBDTYPE', page.kybdtype);
+        m.set('KBDTYPE', page.kybdtype ?? '*SYSVAL');
         return m;
       },
     };

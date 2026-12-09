@@ -1648,8 +1648,8 @@ describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
     expect([await varSent('CHARSET', { codePage: v }), await varSent('CODEPAGE', { codePage: v })]).toEqual(['695', '1140']);
   });
 
-  it('omits KBDTYPE for a page without one', async () => {
-    expect(await varSent('KBDTYPE', { codePage: new CodePage('x', CP037_TO_UNICODE, 37) })).toBeUndefined();
+  it('sends KBDTYPE *SYSVAL for a page without one, as x3270 does (telnet_new_environ.c:275-277)', async () => {
+    expect(await varSent('KBDTYPE', { codePage: new CodePage('x', CP037_TO_UNICODE, 37) })).toBe('*SYSVAL');
   });
 
   it('sends them in x3270\'s order, CODEPAGE, CHARSET, KBDTYPE, after IBMAPPLID', async () => {
