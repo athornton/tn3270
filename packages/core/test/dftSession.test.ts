@@ -768,4 +768,15 @@ describe('the Character Sets unit through a Session', () => {
     expect(await cgcsgidIn({ codePage: resolveCodePage('cp1140') })).toEqual([0x02, 0xb7, 0x04, 0x74]);
     expect(await cgcsgidIn({ codePage: resolveCodePage('german') })).toEqual([0x02, 0xb9, 0x01, 0x11]);
   });
+
+  it('carries the NEW page\'s CGCSGID after setCodePage, on a live session', async () => {
+    const { session, conn } = newSession({});
+    await session.connect('localhost', 3270);
+    conn.negotiate();
+    session.setCodePage(resolveCodePage('german'));
+    conn.sent = [];
+    conn.host(0xf3, 0x00, 0x05, 0x01, T.IAC, T.IAC, 0x02, T.IAC, T.EOR);
+    const body = replyUnits(conn.sent).find((u) => u.qcode === Qcode.CHARACTER_SETS)!.body.slice(12, 16);
+    expect(body).toEqual([0x02, 0xb9, 0x01, 0x11]);
+  });
 });
