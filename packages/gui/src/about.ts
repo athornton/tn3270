@@ -5,7 +5,7 @@ import { FONT_LABELS, type FontName } from '@tn3270/canvas';
 export interface AboutConfig {
   readonly model: string;
   readonly colorMode: string;
-  readonly codePage: { readonly name: string; readonly cgcsgid: number };
+  readonly codePage: { readonly name: string; readonly hostCodePage: string; readonly cgcsgid: number };
   readonly font: string;
   readonly scheme: string;
   readonly keymap: string;
@@ -37,7 +37,8 @@ export function aboutText(
     `  Model: ${config.model}`,
     `  Terminal type: ${info.terminalType ?? '(not known)'}`,
     `  Color mode: ${config.colorMode}`,
-    `  Code page: ${config.codePage.name} (CGCSGID ${config.codePage.cgcsgid})`,
+    `  Host EBCDIC code page: ${config.codePage.name} (${config.codePage.hostCodePage})`,
+    `  Host SBCS CGCSGID: GCSGID ${(config.codePage.cgcsgid >>> 16) & 0xffff}, CPGID ${config.codePage.cgcsgid & 0xffff}`,
     `  Font: ${config.font}`,
     `  Color scheme: ${config.scheme}`,
     `  Keymap: ${config.keymap}`,
