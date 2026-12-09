@@ -95,9 +95,16 @@ DBCS pages (930, 933, 935, 937, 939, 1364, 1388, 1390, 1399) are out of scope.
    - **`KBDTYPE` = the page's `kybdtype`** (`USB` for cp037 and bracket), sent after `CHARSET`.
      x3270 sends it whenever the page defines one, and every single-byte page does (`codepage.c:151`,
      `telnet_new_environ.c:266-269`). The `session.ts` comment saying x3270 sends it only when
-     configured is wrong too.
+     configured is wrong too. A page with no keyboard type sends the literal `KBDTYPE=*SYSVAL`,
+     not an omitted variable: x3270 falls back to its `SYSVAL` constant
+     (`#define SYSVAL "*SYSVAL"`, `telnet_new_environ.c:75`, applied at `:275-277`) for any of
+     CODEPAGE, CHARSET or KBDTYPE it cannot otherwise resolve, rather than leaving the USERVAR out.
+   - **All three are fixed at connect time**, not recomputed on a later SEND: x3270 resolves them
+     in `environ_init()`, which `net_connect()` calls once per connect (`Common/telnet.c:688`, via
+     `host_connect()` at `:645`). A `setCodePage()` between two SENDs on the same connection must
+     not change what a second NEW-ENVIRON SEND reports; only the next connect picks up the new page.
 2. **A Character Sets query reply (QCODE 0x85)**, the single-byte form of `do_qr_charsets`
-   (`sf.c:822-897`):
+   (`sf.c:822-887`):
 
    ```
    82 00          flags: GE, CGCSGID present; more flags
@@ -214,9 +221,9 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
 - It works disconnected; the next connect uses the page.
 - A `-codepage` given on the command line wins over the preference for that run, as other keys
   already do.
-- **About** follows `about.c:389-399`:
-  - `Code page: NAME (NUMBER)`
-  - `SBCS CGCSGID: GCSGID G, CPGID C`
+- **About** follows `about.c:389-399`, with x3270's own labels (`fb-x3270:1030`, `Common/fb-messages:59`):
+  - `Host EBCDIC code page: NAME (NUMBER)`
+  - `Host SBCS CGCSGID: GCSGID G, CPGID C`
 
 ### TUI
 

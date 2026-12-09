@@ -225,7 +225,7 @@ every connection. A bad value stops startup with the file's name; an unknown key
 
 With no host it opens the Connect dialog (see *Installing*). The flags are the TUI's —
 `-model`, `--terminal-type`, `-oversize`, `-tn3270e on|off`, `-bind-image`, `-bind-limit`, `-ddm`,
-`-devname`, `-codepage`, `-scheme`, `-mono`, `-highlightbold`, `-visualbell`, `-hostsfile PATH`, the TLS
+`-devname`, `-codepage`, `-sbcscgcsgid`, `-scheme`, `-mono`, `-highlightbold`, `-visualbell`, `-hostsfile PATH`, the TLS
 set, and the full `[prefix:][LU,LU@]host[:port]` shape — except `--colors`, since a canvas draws 24-bit RGB
 straight from the scheme — plus five of the GUI's own, `-cursorcolor`, `-scale`, `-appearance`, `-efont`
 and `-noother on|off`.
@@ -630,7 +630,7 @@ window and `Cmd-Q` end the process, so they are covered only by the fake-transfe
 ```sh
 node packages/tui/dist/main.js [-model M] [--terminal-type T] [--colors N] [-scheme S] \
     [-tn3270e on|off] [-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] \
-    [-codepage|-charset NAME] [-mono] [-highlightbold] [-visualbell] [-hostsfile PATH] [-save] [-oversize <cols>x<rows>|auto|none] [-insecure] [-noverifycert] \
+    [-codepage|-charset NAME] [-sbcscgcsgid N] [-mono] [-highlightbold] [-visualbell] [-hostsfile PATH] [-save] [-oversize <cols>x<rows>|auto|none] [-insecure] [-noverifycert] \
     [-verifycert] [-cafile FILE] [prefix:][LU,LU@]host[:port]
 ```
 
@@ -1095,7 +1095,8 @@ assumed — see *Verification*.
 | `-bind-image on\|off` | request the BIND-IMAGE function (default **on**); `off` means the gate below never closes, because it is conditional on the host having *agreed* the function |
 | `-bind-limit on\|off` | range-check a BIND's geometry before honoring it (default **on**); see below |
 | `-devname NAME` | offer telnet option 39 (NEW-ENVIRON) and answer a host's `DEVNAME` request; see *Naming a session with `-devname`* |
-| `-codepage NAME` | the host code page (alias `-charset`): `bracket`, x3270's default and ours, or `cp037`; x3270's aliases work too (`oldibm`, `37`, `us`, ...). `[` and `]` are 0xAD/0xBD in `bracket` and 0xBA/0xBB in `cp037`; pick `cp037` if a host shows Ý and ¨ where you typed brackets |
+| `-codepage NAME` | the host code page (alias `-charset`): any of x3270's 32 single-byte pages by name or alias (`german`, `uk-euro`, `1047`, …); `-codepage help` lists them. `bracket`, x3270's default and ours, has `[` `]` at 0xAD/0xBD; pick `cp037` if a host shows Ý and ¨ where you typed brackets |
+| `-sbcscgcsgid N` | the CGCSGID reported to the host (NEW-ENVIRON and the Character Sets query reply) in place of the page's own: decimal or `0x` hex; a 16-bit value gets x3270's `0x02b9` high half |
 
 The host argument's full shape is `[prefix:][LU,LU@]host[:port]`. In the CLI an LU list
 must be **quoted** — `Connect("LUA,LUB@host")` — because the LU separator and the
@@ -1413,7 +1414,7 @@ Its own options are double-dashed (`--listen`, `--bind`, `--auth`, `--token`, `-
 `--max-sessions`, `--allow-origin`, `--tls-cert`, `--tls-key`, `--tls-chain`, and the harness
 flags `--replay` and `--log-actions`); the client options it inherits keep s3270's single dash
 (`-insecure`, `-cafile`, `-noverifycert`, `-verifycert`, `-model`, `-oversize`, `-scheme`,
-`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-efont`, `-mono`,
+`-bind-image`, `-bind-limit`, `-ddm`, `-devname`, `-codepage`/`-charset`, `-sbcscgcsgid`, `-efont`, `-mono`,
 `-highlightbold`, `-cursorcolor`, `-visualbell`; the gateway's
 `-codepage` applies to every session it serves, and its `-efont` font is the one every browser
 draws). `-oversize auto`
@@ -1529,8 +1530,9 @@ The history behind each item — who decided what, when, and why the order chang
 Done (numbers are the ones the rest of the docs cite):
 
 - **1. Protocol core + s3270-style CLI.** *Using the CLI*.
-- **2. Extended data stream + Query Reply** — configurable terminal type, five Query Reply units,
-  SFE; what MVS/TSO requires. *Using the CLI*.
+- **2. Extended data stream + Query Reply** — configurable terminal type, six Query Reply units by
+  default (Summary, Usable Area, Character Sets, Color, Highlighting, Implicit Partition) plus DDM
+  unless `-ddm off`, SFE; what MVS/TSO requires. *Using the CLI*.
 - **Alternate screen sizes**, models 3, 4 and 5, live-verified; the geometry rides in the
   terminal-type string, so they never depended on TN3270E.
 - **3. `IND$FILE`**, both directions: CUT on both hosts, DFT on TSO. *File transfer (IND$FILE)*.
@@ -1615,7 +1617,11 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      through a cp037-fixed glyph table (`canvas/src/cg.ts`): `drawList` maps each byte to cp037's
      byte for the same character first, so pages with characters cp037 lacks need `cg.ts` work too. A correctness gap
      rather than a feature. **DBCS** (Japanese, Chinese and Korean hosts) is a separate, larger item,
-     deferred in the checklist.
+     deferred in the checklist. **Part 1 (core) done:** all 32 pages, `-codepage help`,
+     `-sbcscgcsgid`, the Character Sets query reply, and NEW-ENVIRON's `CHARSET` and `KBDTYPE`
+     (along the way, a corrected cp1158: x3270's own table has a control byte where IBM's real
+     CCSID 1158 has the euro sign). The canvas still draws only `3270cg-1a`'s characters correctly
+     (part 2); the TUI already shows every page.
    - **15d. The mouse: click-to-place-cursor, then the light pen** (`move-cursor`,
      `mouse-light-pen`, `cursor-select`), and the selection extras (`select-extend`, `cut`,
      `select-url`, `paste-modes`). See *What is not implemented*.

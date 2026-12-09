@@ -1243,7 +1243,7 @@ The 5 tests this breaks (measured 2026-12-04, with a 0x85 unit added to `DEFAULT
 ```ts
   /**
    * Character Sets. Table 6-1 lists it as returned for a Query; x3270's 3270ds.h QR_CHARSETS 0x85,
-   * built by do_qr_charsets (Common/sf.c:822-897).
+   * built by do_qr_charsets (Common/sf.c:822-887).
    */
   CHARACTER_SETS: 0x85,
 ```
@@ -1259,7 +1259,7 @@ Before writing "Table 6-1", check the manual text the repo cites (`pages.txt`; `
   Then add:
 
 ```ts
-describe('the Character Sets unit (do_qr_charsets, sf.c:822-897, single-byte case)', () => {
+describe('the Character Sets unit (do_qr_charsets, sf.c:822-887, single-byte case)', () => {
   it('is x3270\'s bytes for the default page, CGCSGID 0x02b90025', () => {
     expect(unitBody(buildQueryReply(DEFAULT_CAPABILITIES, GEOMETRY), Qcode.CHARACTER_SETS)).toEqual([
       0x82, 0x00,             // flags: GE, CGCSGID present; more flags
@@ -1316,7 +1316,7 @@ Expected: FAIL. The unit doesn't exist yet and `withCharacterSets` is missing.
 
 ```ts
 /**
- * Character Sets (QCODE 0x85): the single-byte form of x3270's do_qr_charsets (Common/sf.c:822-897).
+ * Character Sets (QCODE 0x85): the single-byte form of x3270's do_qr_charsets (Common/sf.c:822-887).
  * x3270 always sends it; we did not until 15c, so a host had no CGCSGID from us at all. SET 0 is
  * the session page's CGCSGID; SET 1 is the APL set our Graphic Escape draws (CGCSGID X'03C30136',
  * "3179-style APL2", sf.c:878-881). SDW/SDH are x3270's canned 3279-2 cell, 9x12 (sf.c:54-55).
