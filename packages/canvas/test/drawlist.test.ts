@@ -353,13 +353,18 @@ describe('the 15c draw path: Unicode -> CG -> donor -> box (plan Task 6)', () =>
     expect(dl.cells[0]!.glyph).toBe(atlas.uni![0x0e01]);
   });
 
-  it('a german (cp273) screen draws Ä (U+00C4) from the 3270 font, not a donor', () => {
+  it('a german (cp273) screen draws Ä (U+00C4) from the 3270 font (CG 0x70), not a donor', () => {
+    // Pinned against the vendored table itself rather than against `unicodeToCg(0xc4)` (which
+    // would pass even if uni2cg.ts were generated wrong, since both sides would then agree on
+    // the same wrong value): tools/x3270/display8.c:78, the "3270cg-1a" table, row "/* CG 070 */"
+    // -- its first entry, 0x000000c4, is U+00C4, so the CG code is 0x70.
+    const CG_ADIAERESIS = 0x70;
     const page = resolveCodePage('german');
     const b = byteFor(page, 0x00c4);
     const dl = listFor(screenWithPage(page, [[0, b]]));
-    expect(unicodeToCg(0x00c4)).toBeDefined();
+    expect(unicodeToCg(0x00c4)).toBe(CG_ADIAERESIS);
     // A donor would also be wrong even if present: the 3270 font column must win.
-    expect(dl.cells[0]!.glyph).toBe(column(atlas, unicodeToCg(0x00c4)!));
+    expect(dl.cells[0]!.glyph).toBe(column(atlas, CG_ADIAERESIS));
   });
 
   it('a Greek letter draws the solid box on an atlas with no donor glyphs (hand-built)', () => {
