@@ -117,6 +117,9 @@ const EBCDIC_SPACE = 0x40;
  * donor glyphs (`atlas.uni`, baked per font), else the solid box. Bytes below 0x40 and 0xFF go
  * straight through `ebcdicToCg`, as before: they are controls and page-independent (x3270 blanks
  * most of them; a declared difference, out of scope here).
+ *
+ * @internal Exported for a direct unit test (`drawlist.test.ts`'s `b < 0x40` boundary case); not
+ * part of the package's public `index.ts`.
  */
 export function glyphFor(
   raw: ScreenSnapshot['cells'][number], page: CodePage, atlas: AtlasGeometry,

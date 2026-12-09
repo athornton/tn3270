@@ -1005,8 +1005,9 @@ width. Both were confirmed non-blank (4 colours) and, on inspection (below), und
   size but `3270gt8`: at 5x8 the bitmap is too coarse to tell individual Greek or Cyrillic letters
   apart (expected -- the plan's own stated exception), though something is clearly drawn, not a
   blank or a box. No solid boxes anywhere on either sheet.
-- **hebrew:** same. cp424's undefined bytes (the gap in row `7X`, between `Π` and the next
-  printable glyph) draw as the plain background colour -- checked by sampling the region's pixels
+- **hebrew:** same. cp424's undefined bytes (the gap in row `7X`, between tav (U+05EA, cp424
+  byte 0x71 -- easily misread as the Greek capital `Π`, which it is not) and the next printable
+  glyph) draw as the plain background colour -- checked by sampling the region's pixels
   directly: exactly two colours present (background and the row's foreground elsewhere), no third
   "box" colour -- matching the plan's stated exception for cp424 (and cp803, not shot here).
 - **thai:** Unifont's consonants (rows `4X`-`BX`) are legible and sit on the baseline at every

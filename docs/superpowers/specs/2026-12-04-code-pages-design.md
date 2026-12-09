@@ -165,14 +165,15 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   `uni: { [codePoint]: column }`.
 - **The sources** are vendored in `packages/canvas/assets/`.
   - **Terminus 4.49.1**, unmodified: `ter-u12n.bdf`, `ter-u14n.bdf`, `ter-u16n.bdf`,
-    `ter-u20b.bdf`, `ter-u24b.bdf`, `ter-u32n.bdf`, with `OFL.TXT`.
+    `ter-u20b.bdf`, `ter-u24b.bdf`, `ter-u32n.bdf`; the OFL text is included in
+    `assets/LICENSE-3270-font.txt`.
     - Terminus has the Reserved Font Name "Terminus Font", so no file we produce is called
       Terminus.
     - `LICENSE-3270-font.txt` (or a sibling licence file copied to `dist/`) gains a line for each
       file.
   - **Unifont 18.0.02, Thai block only** (U+0E00–0E7F), as `unifont-thai.bdf`.
-    - It is made by `scripts/subset-unifont.mjs` from the release BDF. The script and the full
-      file's SHA-256 are committed.
+    - It is made by `packages/canvas/tools/subset-unifont.mjs` from the release BDF. The script
+      and the full file's SHA-256 are committed.
     - Unifont's OFL notice declares no Reserved Font Name (checked 2026-12-09 in
       `unifont-18.0.02/OFL-1.1.txt`), so the Thai subset is vendored. The release BDF's SHA-256 is
       `3a57d60d5824ee760dcfb6d3c3b0927454633addd144f1815e5eaddad6c162c2`.

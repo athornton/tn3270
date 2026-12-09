@@ -237,10 +237,12 @@ Copyright (C) 2020 Dimitar Toshkov Zhekov
 
 These six files are copied byte for byte, unmodified, from Terminus Font 4.49.1
 (terminus-font-4.49.1.tar.gz, sha256 d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79).
-Terminus Font declares the Reserved Font Name "Terminus Font" (each file's own NOTICE property);
-no file this repository produces -- including the glyph atlases baked from these files, which are
-a derived work -- is named Terminus or uses that Reserved Font Name. They are licensed under the
-SIL Open Font License, Version 1.1, reproduced in full below.
+Terminus Font declares the Reserved Font Name "Terminus Font": OFL.TXT's own copyright line
+reads, verbatim, 'Copyright (C) 2020 Dimitar Toshkov Zhekov, with Reserved Font Name "Terminus
+Font".' (each BDF's own NOTICE property, by contrast, only says "Licensed under the SIL Open Font
+License, Version 1.1" and does not repeat the RFN); no file this repository produces -- including
+the glyph atlases baked from these files, which are a derived work -- is named Terminus or uses that Reserved Font Name. They are licensed under the SIL Open Font License, Version 1.1, reproduced
+in full below.
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

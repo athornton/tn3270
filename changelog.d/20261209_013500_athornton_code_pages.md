@@ -30,9 +30,9 @@
 - **The GUI and the browser now draw every one of the 32 code pages**, instead of solid
   boxes for any character outside the 3270 font: Greek, Cyrillic, Hebrew, Polish, Turkish
   and Thai characters the font lacks are drawn from two donor fonts baked into the
-  atlases — Terminus Font 4.49.1 (bold at the 20- and 24-point sizes) for everything but
-  Thai, and GNU Unifont 18.0.02's Thai block for Thai. Both are SIL Open Font License
-  fonts, named with their notices in `LICENSE-3270-font.txt`.
+  atlases — Terminus Font 4.49.1 (bold for the `3270-20` and `3270gt24` fonts) for
+  everything but Thai, and GNU Unifont 18.0.02's Thai block for Thai. Both are SIL Open
+  Font License fonts, named with their notices in `LICENSE-3270-font.txt`.
 
 ### Bug fixes
 
