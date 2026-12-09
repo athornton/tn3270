@@ -9,12 +9,33 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The 256 code points of `3270cg-1a`, by CG position. Throws if the block isn't exactly 256. */
+/**
+ * The 256 code points of `3270cg-1a`, by CG position. Throws if the block isn't exactly 256.
+ *
+ * THE CLOSING BRACE IS FOUND BY BRACE-BALANCE, NOT BY THE FIRST `}` AFTER THE OPEN ONE (hardening,
+ * 2026-12-09, review). The original version took `text.indexOf('}', open + 1)`: correct against
+ * the vendored `display8.c`, where nothing between the braces contains one, but silently wrong
+ * the day a re-vendored file adds a comment with a stray `}` before the table's real end -- that
+ * would truncate `body` early, and the 256-entry check below would catch SOME such truncations by
+ * accident (a wrong count) but not one that happens to also remove exactly 256 entries' worth of
+ * trailing commentary, or less obviously, not a `}` inside a comment positioned so the slice still
+ * contains 256 commas. Comments are stripped FIRST, from the whole remainder of the file, so a
+ * `}` inside one never reaches the balance count; then the matching close is the point where the
+ * depth (starting at 1, for the open brace already consumed) returns to 0.
+ */
 export function parseDisplay8(text) {
   const start = text.indexOf('{ "3270cg-1a", {');
   if (start < 0) throw new Error('display8.c: no 3270cg-1a table');
-  const end = text.indexOf('}', text.indexOf('{', start + 2) + 1);
-  const body = text.slice(text.indexOf('{', start + 2) + 1, end).replace(/\/\*[\s\S]*?\*\//g, '');
+  const open = text.indexOf('{', start + 2);
+  const rest = text.slice(open + 1).replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 1;
+  let i = 0;
+  for (; i < rest.length; i++) {
+    if (rest[i] === '{') depth++;
+    else if (rest[i] === '}') { depth--; if (depth === 0) break; }
+  }
+  if (depth !== 0) throw new Error('display8.c: 3270cg-1a: unterminated table (unbalanced braces)');
+  const body = rest.slice(0, i);
   const vals = body.split(',').map((t) => t.trim()).filter((t) => t !== '').map((t) => {
     if (!/^0x[0-9a-fA-F]+$/.test(t)) throw new Error(`display8.c: 3270cg-1a: bad value '${t}'`);
     return parseInt(t, 16);
