@@ -17,6 +17,14 @@ tools/x3270/display8.c, a different vendored x3270 source from the BDF fonts abo
 covered by any font's notice above: display8.c's own BSD-3 notice is reproduced at the end of
 this file, verbatim from the comment at the top of the file, under its own heading.
 
+Six more BDFs are vendored here as donor glyphs, drawn when `3270cg-1a` has no code point to draw
+(see `src/donors.ts`, `src/placeGlyph.ts`): Terminus Font 4.49.1's ter-u12n.bdf, ter-u14n.bdf,
+ter-u16n.bdf, ter-u20b.bdf, ter-u24b.bdf and ter-u32n.bdf, copied unmodified, and a generated
+Thai-block subset of GNU Unifont 18.0.02, unifont-thai.bdf, made from the release BDF by
+tools/subset-unifont.mjs. Both are licensed under the SIL Open Font License, Version 1.1 -- a
+different licence from every x3270 notice above -- whose own notices and full text follow,
+after display8.c's.
+
 ==== 3270.bdf ====
 
 Copyright (c) 1993-2009, Paul Mattes.
@@ -222,3 +230,116 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
 STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
 IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+---- Terminus Font 4.49.1 (packages/canvas/assets/ter-u12n.bdf, ter-u14n.bdf, ter-u16n.bdf, ter-u20b.bdf, ter-u24b.bdf, ter-u32n.bdf) ----
+
+Copyright (C) 2020 Dimitar Toshkov Zhekov
+
+These six files are copied byte for byte, unmodified, from Terminus Font 4.49.1
+(terminus-font-4.49.1.tar.gz, sha256 d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79).
+Terminus Font declares the Reserved Font Name "Terminus Font" (each file's own NOTICE property);
+no file this repository produces -- including the glyph atlases baked from these files, which are
+a derived work -- is named Terminus or uses that Reserved Font Name. They are licensed under the
+SIL Open Font License, Version 1.1, reproduced in full below.
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+---- GNU Unifont 18.0.02, Thai block subset (packages/canvas/assets/unifont-thai.bdf) ----
+
+Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al. License: SIL Open Font License version 1.1 and GPLv2+: GNU GPL version 2 or later <http://gnu.org/licenses/gpl.html> with the GNU Font Embedding Exception.
+
+That is the `COPYRIGHT` property of GNU Unifont 18.0.02's released unifont-18.0.02.bdf (sha256
+3a57d60d5824ee760dcfb6d3c3b0927454633addd144f1815e5eaddad6c162c2), reproduced verbatim.
+unifont-thai.bdf is a subset of that file -- its Thai block, U+0E00-U+0E7F, nothing else -- made by
+tools/subset-unifont.mjs, which checks the release file's SHA-256 before subsetting it; the subset
+keeps that COPYRIGHT property and records its own source and hash in a COMMENT.
+
+It is used here under the first of Unifont's two licences, the SIL Open Font License, Version 1.1:
+Unifont's copy of that licence's text is identical to Terminus Font's above but for its own header
+(checked 2026-12-09), so it is not repeated. Unifont's OFL notice declares no Reserved Font Name,
+so this subset may be vendored under its own name, unifont-thai.bdf.
