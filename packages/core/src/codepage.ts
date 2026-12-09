@@ -14,16 +14,22 @@ function withDefaultCgen(cgcsgid: number): number {
 }
 
 /**
- * A CGCSGID as x3270's `set_cgcsgid` reads one (codepage.c:172-190): `strtoul(spec, &ptr, 0)`, so
- * decimal, `0x` hex or leading-0 octal, the whole string consumed, nonzero, and 32 bits; then the
- * 16-bit rule. Undefined for anything x3270 would refuse. Shared by the page table and
- * `-sbcscgcsgid`.
+ * A CGCSGID as x3270's `set_cgcsgid` reads one (codepage.c:172-190): `strtoul(spec, &ptr, 0)` —
+ * C's `isspace` leading whitespace, then an optional `+`, then decimal, `0x` hex or leading-0
+ * octal, the whole string consumed, nonzero; then the 16-bit rule. Two deliberate refusals,
+ * where we are NOT just mirroring strtoul: a leading `-` is rejected rather than accepted and
+ * negated to a huge unsigned wraparound value (x3270 would do that; we never want it), and a
+ * value above 0xffffffff is rejected to hold `CodePage.cgcsgid`'s 32-bit invariant, where a
+ * 64-bit `strtoul` would accept one. Shared by the page table and `-sbcscgcsgid`.
  */
 export function parseCgcsgid(spec: string): number | undefined {
+  // C's isspace (LC_ALL=C): space, \t, \n, \v, \f, \r.
+  let s = spec.replace(/^[ \t\n\v\f\r]+/, '');
+  if (s.startsWith('+')) s = s.slice(1);
   let n: number;
-  if (/^0[xX][0-9a-fA-F]+$/.test(spec)) n = parseInt(spec.slice(2), 16);
-  else if (/^0[0-7]+$/.test(spec)) n = parseInt(spec.slice(1), 8);
-  else if (/^[1-9][0-9]*$/.test(spec)) n = parseInt(spec, 10);
+  if (/^0[xX][0-9a-fA-F]+$/.test(s)) n = parseInt(s.slice(2), 16);
+  else if (/^0[0-7]+$/.test(s)) n = parseInt(s.slice(1), 8);
+  else if (/^[1-9][0-9]*$/.test(s)) n = parseInt(s, 10);
   else return undefined;
   if (n === 0 || n > 0xffffffff) return undefined;
   return withDefaultCgen(n);
