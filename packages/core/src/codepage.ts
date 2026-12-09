@@ -1,5 +1,7 @@
 import { PAGES, ALIASES } from './codepages/index.js';
 
+export { MENU as CODE_PAGE_MENU } from './codepages/index.js';
+
 /** EBCDIC substitute character — used for anything we cannot map. */
 const EBCDIC_SUB = 0x3f;
 
