@@ -148,7 +148,7 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   3. Otherwise the cell draws the solid box (`CG_BOXSOLID`), as an unmapped byte does today.
 - `UNI2CG` is generated from `display8.c`'s `3270cg-1a` (`display8.c:49-113`). Where two CG codes
   carry one code point, the lower CG code wins (`display8_lookup` searches upward, `display8.c:1148-1152`). A
-  test checks it against the source, skipped when the source is absent.
+  test checks it against the vendored `display8.c` (`packages/canvas/tools/x3270/`) on every run.
 - **Unchanged:**
   - Bytes 0x00–0x3F and 0xFF go through `ebcdicToCg` as now. x3270 blanks most controls
     (`EUO_BLANK_UNDEF`); that is an existing difference, out of scope here.
