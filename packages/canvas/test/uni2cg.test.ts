@@ -68,6 +68,22 @@ describe('uni2cg (display8.c 3270cg-1a, display8.c:49-113)', () => {
   });
 
   /**
+   * `renderUni2cg` directly, with a FABRICATED table: the real `3270cg-1a` has no duplicate code
+   * point (measured, 2026-12-09), so neither the "is fresh" test above nor "gives the lowest CG
+   * for a code point listed twice" (which checks the ALREADY-GENERATED `unicodeToCg`, not
+   * `renderUni2cg` itself) exercises the tie-break at all against the vendored file. Mutation
+   * testing (Task 9, mutation 1: last CG wins, not first) found this gap.
+   */
+  it('renderUni2cg keeps the LOWEST cg for a code point duplicated in its input table', () => {
+    const table = new Array(256).fill(0);
+    table[5] = 0x41;
+    table[10] = 0x41; // U+0041 at both CG 5 and CG 10: the lower, 5, must win.
+    const rendered = renderUni2cg(table);
+    expect(rendered).toContain('[0x0041, 0x05],');
+    expect(rendered).not.toContain('[0x0041, 0x0a],');
+  });
+
+  /**
    * Measured by the controller on 2026-12-09: inverting display8.c's 3270cg-1a (lowest CG first)
    * gives exactly the same CG as today's ebc2cg0 path (cg.ts), for every cp037 byte 0x40-0xFE --
    * the two tables were generated from unrelated x3270 sources (display8.c vs xtables.c) and agree
