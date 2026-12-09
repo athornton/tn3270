@@ -57,6 +57,10 @@ describe('argvToPrefs, the inverse', () => {
     const prefs = { model: '3278-4-E', oversize: 'auto', codepage: 'cp037', tn3270e: true, cafile: '/c' };
     expect(argvToPrefs(prefsToArgv(prefs, GUI_PREF_KEYS).argv, GUI_PREF_KEYS)).toEqual(prefs);
   });
+  it('round-trips sbcscgcsgid, stored as the string the flag takes', () => {
+    const prefs = { codepage: 'cp037', sbcscgcsgid: '0x02b70474' };
+    expect(argvToPrefs(prefsToArgv(prefs, GUI_PREF_KEYS).argv, GUI_PREF_KEYS)).toEqual(prefs);
+  });
 });
 
 describe('oversizeFlagValue', () => {

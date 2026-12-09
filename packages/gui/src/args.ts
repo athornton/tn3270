@@ -5,7 +5,8 @@ import {
   type CodePage, type GeometrySetting, type Oversize, type Session, type Size,
 } from '@tn3270/core';
 import {
-  codePageFlag, defaultSession, resolveHostSpec, takeTlsFlag, takeOversizeFlag, resolveTls, resolveScheme, canonicalSchemeName, SCHEME_NAMES,
+  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, defaultSession, resolveHostSpec, takeTlsFlag, takeOversizeFlag,
+  resolveTls, resolveScheme, canonicalSchemeName, SCHEME_NAMES,
   OVERSIZE_USAGE, TLS_USAGE, type TlsFlags, type TlsOptions, type Scheme,
 } from '@tn3270/frontend';
 
@@ -85,6 +86,8 @@ export interface GuiArgs {
   devname?: string;
   /** `-codepage NAME` / `-charset NAME`: the host code page. Absent means core's default, `bracket`. */
   codePage?: CodePage;
+  /** -sbcscgcsgid N: x3270's sbcsCgcsgid; folded into codePage by withSbcsCgcsgid at the end of parsing. */
+  sbcsCgcsgid?: number;
   /** `-mono`: every model is a mono 3278 (x3270's -mono). */
   mono?: boolean;
   /** `-scheme`'s canonical name (`canonicalSchemeName`), kept for About and saving. */
@@ -134,7 +137,8 @@ export interface GuiArgs {
 
 export const USAGE =
   `usage: tn3270-gui [-model M] [--terminal-type T] [-scheme S] [-tn3270e on|off] `
-  + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] `
+  + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] `
+  + `[-sbcscgcsgid N] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] `
   + `[-scale N] [-efont NAME] [-appearance system|light|dark] [-hostsfile PATH] [-noother on|off] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
@@ -260,6 +264,10 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
         args.codePage = codePageFlag(flag, value, (m) => new UsageError(m));
         i++;
         break;
+      case '-sbcscgcsgid':
+        args.sbcsCgcsgid = sbcsCgcsgidFlag(flag, value, (m) => new UsageError(m));
+        i++;
+        break;
       case '-devname':
         if (value === undefined) throw new UsageError('-devname needs a value, e.g. -devname foo===');
         args.devname = value;
@@ -341,6 +349,11 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
     }
     args.tn3270e = false;
   }
+
+  // Kept rather than deleted (unlike the other front ends' fold): part 3's menu reads
+  // args.sbcsCgcsgid to know whether a page picked there should carry the override too.
+  const page = withSbcsCgcsgid(args.codePage, args.sbcsCgcsgid);
+  if (page !== undefined) args.codePage = page;
   return args;
 }
 

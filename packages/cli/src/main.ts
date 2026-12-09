@@ -7,7 +7,8 @@ import {
 } from '@tn3270/core';
 import { Runner } from './runner.js';
 import {
-  answerInfoFlag, codePageFlag, monoModelNotice, takeTlsFlag, takeOversizeFlag, resolveTls, defaultSession,
+  answerInfoFlag, codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, monoModelNotice, takeTlsFlag, takeOversizeFlag,
+  resolveTls, defaultSession,
   OVERSIZE_USAGE, TLS_USAGE,
   type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
@@ -46,6 +47,8 @@ export interface CliArgs {
   devname?: string;
   /** `-codepage NAME` / `-charset NAME`: the host code page. Absent means core's default, `bracket`. */
   codePage?: CodePage;
+  /** -sbcscgcsgid N: x3270's sbcsCgcsgid; folded into codePage by withSbcsCgcsgid at the end of parsing. */
+  sbcsCgcsgid?: number;
   /** `-mono`: every model is a mono 3278 (x3270's -mono). */
   mono?: boolean;
   /**
@@ -73,7 +76,8 @@ export interface CliArgs {
  */
 /** The CLI's usage line: every flag `parseArgs` accepts (a test checks it). */
 export const USAGE = 'usage: tn3270-cli [-model M] [--terminal-type T] [-tn3270e on|off] '
-  + '[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-mono] '
+  + '[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] '
+  + '[-sbcscgcsgid N] [-mono] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE}  (s3270-style actions on stdin, e.g. Connect(host:port))`;
 
 export function parseArgs(argv: readonly string[]): CliArgs {
@@ -152,6 +156,10 @@ export function parseArgs(argv: readonly string[]): CliArgs {
         args.codePage = codePageFlag(flag, value, (m) => new UsageError(m));
         i++;
         break;
+      case '-sbcscgcsgid':
+        args.sbcsCgcsgid = sbcsCgcsgidFlag(flag, value, (m) => new UsageError(m));
+        i++;
+        break;
       case '-devname':
         if (value === undefined) throw new UsageError('-devname needs a value, e.g. -devname foo===');
         args.devname = value;
@@ -180,6 +188,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     }
   }
   args.tls = resolveTls(tlsFlags, (m) => new UsageError(m));
+  const page = withSbcsCgcsgid(args.codePage, args.sbcsCgcsgid);
+  if (page !== undefined) args.codePage = page;
   return args;
 }
 

@@ -1,4 +1,4 @@
-import { resolveCodePage, CODE_PAGES, CODE_PAGE_MENU, DEFAULT_CODE_PAGE, type CodePage } from '@tn3270/core';
+import { resolveCodePage, parseCgcsgid, CODE_PAGES, CODE_PAGE_MENU, DEFAULT_CODE_PAGE, type CodePage } from '@tn3270/core';
 
 /**
  * `-codepage NAME` / `-charset NAME` (x3270.c:156, :159), shared by every front end. The error
@@ -24,4 +24,25 @@ export function codePageListing(): string {
     const shown = labels.length > 0 ? labels.join('; ') : '(no menu entry)';
     return `${name}  ${shown}${name === DEFAULT_CODE_PAGE.name ? ' (default)' : ''}`;
   }).join('\n');
+}
+
+/** `-sbcscgcsgid N`: x3270's sbcsCgcsgid resource (codepage.c:152-154), parsed as set_cgcsgid does. */
+export function sbcsCgcsgidFlag(
+  flag: string, value: string | undefined, usageError: (m: string) => Error,
+): number {
+  if (value === undefined) throw usageError(`${flag} needs a number, e.g. ${flag} 1140 or 0x02b70474`);
+  const n = parseCgcsgid(value);
+  if (n === undefined) {
+    throw usageError(`${flag} takes a nonzero number up to 0xffffffff, e.g. 1140 or 0x02b70474 (got '${value}')`);
+  }
+  return n;
+}
+
+/**
+ * The page a session gets: the chosen one (or the default) with the override's CGCSGID. Undefined
+ * when neither was given, so callers keep passing "absent" as they do today.
+ */
+export function withSbcsCgcsgid(page: CodePage | undefined, override: number | undefined): CodePage | undefined {
+  if (override === undefined) return page;
+  return (page ?? DEFAULT_CODE_PAGE).withCgcsgid(override);
 }
