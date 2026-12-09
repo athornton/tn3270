@@ -551,7 +551,7 @@ export class Session {
         cols: g.default.cols,
         alternateRows: g.alternate.rows,
         alternateCols: g.alternate.cols,
-        ...(opts.codePage ? { codePage: opts.codePage } : {}),
+        codePage: this.codePage,
       });
       this.modelAlternate = g.alternate;
       this.ttype = g.terminalType;
@@ -561,7 +561,7 @@ export class Session {
         cols: opts.cols ?? MODEL_2.cols,
         ...(opts.alternateRows !== undefined ? { alternateRows: opts.alternateRows } : {}),
         ...(opts.alternateCols !== undefined ? { alternateCols: opts.alternateCols } : {}),
-        ...(opts.codePage ? { codePage: opts.codePage } : {}),
+        codePage: this.codePage,
       });
       // Captured from OPTIONS, not from `this.screen.alternateSize` -- see the field's own
       // comment for why reading it back off the screen would be the trap.
@@ -570,8 +570,20 @@ export class Session {
         cols: opts.alternateCols ?? opts.cols ?? MODEL_2.cols,
       };
     }
-    this.keyboard = new Keyboard(this.screen, this.oia, opts.codePage ?? DEFAULT_CODE_PAGE);
+    this.keyboard = new Keyboard(this.screen, this.oia, this.codePage);
     this.screen.mode3279 = this.colorMode();
+  }
+
+  /**
+   * Change the host code page now, connected or not (x3270's Options -> Code Page). The screen
+   * re-reads its bytes, typing encodes through the new page, and the next Query reply carries its
+   * CGCSGID. NEW-ENVIRON is not re-sent: x3270 answers it once, at negotiation.
+   */
+  setCodePage(page: CodePage): void {
+    this.codePage = page;
+    this.screen.setCodePage(page);
+    this.keyboard.setCodePage(page);
+    this.emit('screen');
   }
 
   /** The setting the next connect will resolve, or `undefined` in legacy mode. */

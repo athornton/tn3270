@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { ConnectCancelledError, Session, type Connection, type SessionOptions } from '../src/session.js';
 import { CodePage, cp037, resolveCodePage } from '../src/codepage.js';
 import { CP037_TO_UNICODE } from '../src/codepages/cp037.js';
+import { resolve } from '../src/render.js';
 import {
   TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, SnaCmd, Cmd, Order, AID, FA, Qcode, Sfid,
   WCC,
@@ -1660,5 +1661,31 @@ describe('NEW-ENVIRON CODEPAGE, CHARSET and KBDTYPE', () => {
     const at = ['IBMAPPLID', 'CODEPAGE', 'CHARSET', 'KBDTYPE'].map((n) => text.indexOf(n));
     expect(at.every((p) => p >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+});
+
+describe('setCodePage, live (x3270 changes the page without reconnecting)', () => {
+  it('moves the screen\'s reading, the keyboard and the snapshot together', async () => {
+    const { session, conn } = newSession({});
+    await session.connect('localhost', 3270);
+    conn.negotiate();
+    // An ordinary host panel -- SF at 0 (unprotected) -- clears AwaitingFirstWrite so the
+    // keyboard is typable below. See `midSession` above for this pattern.
+    conn.host(SnaCmd.EW, 0x02, Order.SF, 0x00, T.IAC, T.EOR);
+    const german = resolveCodePage('german');
+    let screens = 0;
+    session.on('screen', () => { screens++; });
+    session.setCodePage(german);
+    expect(screens).toBe(1);
+    expect(session.screen.snapshot().codePage).toBe('cp273');
+    // The screen keeps its bytes; only the reading changes. 0x4A is ¢ in bracket, Ä in cp273.
+    session.screen.setChar(0, 0x4a);
+    expect(session.screen.snapshot().codePage).toBe('cp273');
+    expect(resolve(session.screen.snapshot())[0]!.text).toBe('Ä');
+    // The keyboard encodes through it.
+    session.screen.setFieldAttribute(1, 0x00);
+    session.screen.cursor = 2;
+    session.keyboard.type('Ä');
+    expect(session.screen.cellAt(2).ebcdic).toBe(0x4a);
   });
 });
