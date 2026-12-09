@@ -1,6 +1,13 @@
 Notices for the bitmap fonts of @tn3270/canvas: the seven BDF files in its source repository's
 packages/canvas/assets/, and the glyph atlases baked from them.
 
+SPDX identifiers, as the package.json "license" fields of @tn3270/canvas and @tn3270/gui use
+them (`MIT AND BSD-3-Clause AND HPND AND LicenseRef-x3270-3270-12 AND OFL-1.1`): BSD-3-Clause is
+the x3270 notices below that say so (3270.bdf, 3270gt8/gt24, 3270gt16/gt32, 3270-20's x3270
+part, display8.c); HPND is NCD's notice on 3270-20.bdf; LicenseRef-x3270-3270-12 is the notice
+under "==== 3270-12.bdf ====", which has HPND's permission clause but not its name clause and
+matches no SPDX identifier; OFL-1.1 is Terminus's and Unifont's. MIT is the packages' own code.
+
 The BDF files are x3270's own fonts, copied byte for byte from suite3270 4.5 (x3270/). The
 atlases keep none of a BDF's comments, so each font's notice is reproduced below, verbatim from
 the COMMENT lines of its BDF, under a line naming the file or files it covers. Where two fonts
