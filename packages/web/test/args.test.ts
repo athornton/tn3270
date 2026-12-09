@@ -272,8 +272,8 @@ describe('-codepage', () => {
     expect(parseWebArgs(['127.0.0.1:3270']).codePage).toBeUndefined();
   });
   it('an unknown name is a usage error, remedy first', () => {
-    expect(() => parseWebArgs(['-codepage', 'cp273', '127.0.0.1:3270'])).toThrow(UsageError);
-    expect(() => parseWebArgs(['-codepage', 'cp273', '127.0.0.1:3270'])).toThrow("-codepage: use one of bracket, cp037 (got 'cp273')");
+    expect(() => parseWebArgs(['-codepage', 'cp9999', '127.0.0.1:3270'])).toThrow(UsageError);
+    expect(() => parseWebArgs(['-codepage', 'cp9999', '127.0.0.1:3270'])).toThrow("-codepage: use -codepage help to list code pages (got 'cp9999')");
   });
   it('a missing value is a usage error', () => {
     expect(() => parseWebArgs(['-codepage'])).toThrow(UsageError);

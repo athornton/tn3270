@@ -18,8 +18,8 @@ describe('guiEffectiveArgv', () => {
       .toEqual(['-model', '3278-4-E', 'vm']);
   });
   it('a bad value names the file', () => {
-    expect(() => guiEffectiveArgv([], '/u/preferences.json', mem({ '/u/preferences.json': '{"codepage":"cp273"}' }), () => {}))
-      .toThrow(/^preferences\.json: -codepage: use one of/);
+    expect(() => guiEffectiveArgv([], '/u/preferences.json', mem({ '/u/preferences.json': '{"codepage":"cp9999"}' }), () => {}))
+      .toThrow(/^preferences\.json: -codepage: use -codepage help to list code pages/);
   });
   it('a missing file is nothing', () => {
     expect(guiEffectiveArgv(['vm'], '/u/preferences.json', mem({}), () => {})).toEqual(['vm']);
