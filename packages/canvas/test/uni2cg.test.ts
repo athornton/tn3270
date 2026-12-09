@@ -19,6 +19,25 @@ describe('uni2cg (display8.c 3270cg-1a, display8.c:49-113)', () => {
     expect(parseDisplay8(display8)).toHaveLength(256);
   });
 
+  /**
+   * Hardening, 2026-12-09 (review): a comment containing a stray `}` between the table's open
+   * and close brace must not truncate it early. The old implementation took the first `}` after
+   * the open one, which this fabricated table (otherwise a valid 256-entry `3270cg-1a`) would
+   * have broken; the fix strips comments first and then finds the matching close by brace depth.
+   */
+  it("is not fooled by a '}' inside a comment before the table's real end", () => {
+    const values = Array.from({ length: 256 }, (_, i) => `0x${i.toString(16).padStart(8, '0')}`);
+    const fabricated = `static d8_t d8[] = {\n`
+      + `    { "3270cg-1a", {\n`
+      + `\t/* a stray } inside a comment, which must not end the table early */\n`
+      + `\t ${values.join(', ')} } },\n`
+      + `    { "3270cg-1", { ${values.join(', ')} } },\n`
+      + `};\n`;
+    const parsed = parseDisplay8(fabricated);
+    expect(parsed).toHaveLength(256);
+    expect(parsed).toEqual(values.map((v) => parseInt(v, 16)));
+  });
+
   it('maps the CG order x3270 and the font agree on: space 0x10, A 0xA0, a 0x80, 0 0x20', () => {
     expect(unicodeToCg(0x20)).toBe(0x10);
     expect(unicodeToCg(0x41)).toBe(0xa0);
