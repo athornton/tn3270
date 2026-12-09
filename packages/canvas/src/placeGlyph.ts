@@ -48,8 +48,14 @@ export function placeGlyph(glyph: Glyph, src: CellBox, dst: CellBox): Glyph {
  * `src.width / 2` or beyond (U+0E5B) -- both arguments come back unchanged, so a caller can
  * always pass this function's result straight into `placeGlyph`.
  *
- * Pure, like `placeGlyph`; the bake calls this first for every donor glyph (Task 5). It is a
- * no-op for Terminus, whose glyphs fill their declared cell edge to edge.
+ * Pure, like `placeGlyph`. The bake (`scripts/build-atlas.mjs`) must call this ONLY for a glyph
+ * that actually came from the Unifont donor (`THAI_DONOR`), never for one from a Terminus donor
+ * file: this is not a no-op for Terminus. Several Terminus glyphs -- `ter-u12n`'s Hebrew
+ * vav/yod/final-nun and its right single quote, among others -- also keep all their ink in the
+ * left half of their own even-width cell, so calling this on them too (a bug found in final
+ * review 2026-12-09) wrongly crops them before `placeGlyph` ever runs: the stretch into
+ * `3270gt8` draws a right-edge bar instead of the letter, and the fit into `3270-12` draws the
+ * letter shifted two pixels right of Terminus's own design.
  */
 export function narrowed(glyph: Glyph, src: CellBox): { glyph: Glyph; src: CellBox } {
   if (src.width % 2 !== 0) return { glyph, src };
