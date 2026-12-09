@@ -215,7 +215,7 @@
   x3270: "newEnviron resource (on by default)"
   gui: "on only when -devname is given"
   status: partial
-  gap: "option 39 is refused unless -devname is given, where x3270 accepts a host's DO NEW-ENVIRON by default (Common/telnet.c:1913-1922); CHARSET and KBDTYPE are never sent"
+  gap: "option 39 is refused unless -devname is given, where x3270 accepts a host's DO NEW-ENVIRON by default (Common/telnet.c:1913-1922); x3270's getenv overrides of CODEPAGE, CHARSET and KBDTYPE are not copied"
   evidence:
     code: [packages/core/src/telnet.ts:445, packages/core/src/newenviron.ts:195]
     tests: [packages/core/test/newenviron.test.ts, packages/core/test/telnet.test.ts]

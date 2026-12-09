@@ -261,6 +261,8 @@ export class Session {
   readonly trace = new Trace();
 
   private readonly opts: SessionOptions;
+  /** The session's code page: the screen's, the keyboard's and the host's. `setCodePage` replaces it (Task 9). */
+  private codePage: CodePage;
   private conn: Connection | undefined;
   private telnet: TelnetLayer | undefined;
   private error: string | undefined;
@@ -523,6 +525,7 @@ export class Session {
 
   constructor(opts: SessionOptions) {
     this.opts = opts;
+    this.codePage = opts.codePage ?? DEFAULT_CODE_PAGE;
     this.bindLimit = opts.bindLimit ?? true;
     if (opts.geometry !== undefined) {
       // ONE SOURCE OF GEOMETRY, refused rather than merged: with both, a reader of the call
@@ -872,24 +875,17 @@ export class Session {
         // environment variable to read -- nothing in this codebase sets one -- so the
         // fallback is all we ever send, which is consistent with not supporting ELF.
         m.set('IBMAPPLID', 'None');
-        // CODEPAGE: x3270 derives this from `cgcsgid & 0xffff`, formatted `%03d` when
-        // under 100 else `%d` (telnet_new_environ.c:255-260), and so do we, from
-        // `CodePage.cgcsgid`. It used to be the page's NAME minus a 'cp' prefix, which was
-        // right only while cp037 was the one page: x3270's default, 'bracket', would have
-        // gone out as the word "bracket" where x3270 sends "037" (bracket declares
-        // CGCSGID 37, Common/unicode.c:293).
-        //
-        // CHARSET is deliberately NOT sent: x3270 derives it from `(cgcsgid >> 16) &
-        // 0xffff`, the GCSGID half. Our `cgcsgid` holds only what x3270's tables declare
-        // (37), which has no GCSGID half, so there is no honest value to send.
-        // KBDTYPE is deliberately NOT sent: x3270 only sends it when `kybdtype` is
-        // configured, which nothing in this codebase sets.
-        // Confirmed WORTH sending despite the original design spec's "no trace asks for
-        // this" belief: four traces (dbcs-wrap.trc among them) send an empty-body SEND,
-        // which parseEnvironSend expands to "every variable", and x3270 answers with all
-        // six -- so a real host asking for everything gets this one from x3270 today.
-        const cpgid = (this.opts.codePage ?? DEFAULT_CODE_PAGE).cgcsgid & 0xffff;
+        // CODEPAGE, CHARSET and KBDTYPE, in x3270's order (telnet_new_environ.c:248-279):
+        // CODEPAGE is the CGCSGID's low half, `%03d` under 100 else `%d`; CHARSET its high half
+        // (GCSGID), which x3270 always has because a 16-bit CGCSGID gets DEFAULT_CGEN 0x02b9
+        // (codepage.c:72) -- so the default sends CHARSET=697. KBDTYPE is the page's keyboard
+        // type from x3270's table (codepage.c:151), `USB` at the default. x3270's environment
+        // overrides for all three (getenv, NO_CODEPAGE) are not copied: nothing here reads them.
+        const page = this.codePage;
+        const cpgid = page.cgcsgid & 0xffff;
         m.set('CODEPAGE', cpgid < 100 ? String(cpgid).padStart(3, '0') : String(cpgid));
+        m.set('CHARSET', String((page.cgcsgid >>> 16) & 0xffff));
+        if (page.kybdtype !== undefined) m.set('KBDTYPE', page.kybdtype);
         return m;
       },
     };
