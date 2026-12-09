@@ -157,3 +157,49 @@ describe(LICENCE, () => {
     expect([...named].sort()).toEqual(VENDORED.map((v) => v.file).sort());
   });
 });
+
+/**
+ * `src/uni2cg.ts` (generated) and its compiled form ship the same way the atlases do -- npm's
+ * `files` field ships only `dist/`, and this file is copied into `dist/` at bake time -- but they
+ * are derived from a different vendored x3270 source, `tools/x3270/display8.c`, not any BDF font.
+ * Its own BSD-3 notice (a different copyright year and line wrap from every font notice above) is
+ * demanded here verbatim, under its own heading, the way codepagesLicence.test.ts does for core's
+ * `packages/core/LICENSE` -- except here the notice lives in this asset file, not in
+ * `packages/canvas/LICENSE`, since manifests.test.ts requires every published package's LICENSE
+ * besides core's to equal the root LICENSE byte for byte.
+ */
+describe(`${LICENCE}: display8.c`, () => {
+  const display8 = readFileSync(join(dirname(dirname(fileURLToPath(import.meta.url))), 'tools', 'x3270', 'display8.c'), 'utf8');
+
+  /** The first `/* ... *\/` block comment in a C file, its ` * ` / `/*` / ` *\/` markers stripped. */
+  function cHeaderComment(text: string): string[] {
+    const m = /^\/\*([\s\S]*?)\*\//.exec(text);
+    expect(m, 'display8.c: no header comment').not.toBeNull();
+    const lines = m![1]!.split('\n').map((l) => l.replace(/^ \*\s?/, ''));
+    while (lines.length > 0 && lines[0]!.trim() === '') lines.shift();
+    while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop();
+    return lines;
+  }
+
+  /** From the first `Copyright` line to the end of the block: the BSD-3 notice, nothing before it. */
+  function notice(lines: string[]): string[] {
+    const first = lines.findIndex((l) => l.startsWith('Copyright'));
+    expect(first, 'display8.c: no Copyright line').toBeGreaterThanOrEqual(0);
+    return lines.slice(first);
+  }
+
+  it("carries display8.c's BSD-3 notice verbatim, under a heading naming it", () => {
+    const block = notice(cHeaderComment(display8));
+    expect(block.length).toBeGreaterThan(10); // a parser that matched nothing would pass vacuously
+    const text = licence();
+    const at = findRun(text, block);
+    expect(at, "display8.c's notice is not in LICENSE-3270-font.txt line for line").toBeGreaterThanOrEqual(0);
+    let h = at - 1;
+    while (h >= 0 && text[h] === '') h--;
+    expect(text[h] ?? '', 'the line above display8.c\'s notice').toContain('display8.c');
+  });
+
+  it('says what the notice covers', () => {
+    expect(licence()).toContain('This file also carries the notice for packages/canvas/src/uni2cg.ts (generated) and its compiled');
+  });
+});
