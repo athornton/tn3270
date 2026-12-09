@@ -165,3 +165,54 @@ describe('synthetic APL panel specifics', () => {
     expect(s.rowText(7)).toBe(' PLAIN ABCXYZ abcxyz 0123456789'.padEnd(80));
   });
 });
+
+/**
+ * `synthetic-code-page-bytes.trace` (Task 7) is the screen Task 8's GUI replay paints every byte
+ * 0x41-0xFE from, under every `-codepage` and `-efont`. Unlike the other synthetic fixtures, the
+ * grid's DATA bytes are never passed through a code page's encoder -- they are the literal byte
+ * values under test -- so this only has to pin a few of them landing at the addresses
+ * tools/make-codepage-fixture.mjs's header says they do, by high nibble: a full row (0x8_), and
+ * the two short rows that skip 0x40 and 0xff.
+ */
+describe('synthetic code page bytes panel specifics', () => {
+  const hex = (b: number) => b.toString(16).padStart(2, '0');
+  const bytesAt = (addrs: readonly number[]): string[] => {
+    const buf = replayFixture('synthetic-code-page-bytes.trace').screen.readBuffer();
+    return addrs.map((a) => hex(buf[a]!));
+  };
+
+  it('labels row 0x4_ "4X" and starts its data at 0x41, skipping the 0x40 slot', () => {
+    // address 160: row 2's SF-adjacent label 'F4'/'E7' = cp037 '4'/'X'; 162-164 blank (the label's
+    // third column, then the skipped 0x40 slot); 165 the first real byte, 0x41.
+    expect(bytesAt([160, 161, 162, 163, 164, 165, 166])).toEqual(['f4', 'e7', '00', '00', '00', '41', '42']);
+  });
+
+  it('fills a full row (0x8_) with all sixteen bytes, back to back', () => {
+    const row = 2 + (0x80 - 0x40) / 0x10; // row index for high nibble 8
+    const base = row * 80 + 4;
+    expect(bytesAt(Array.from({ length: 16 }, (_, i) => base + i)))
+      .toEqual(Array.from({ length: 16 }, (_, i) => hex(0x80 + i)));
+  });
+
+  it('labels row 0xf_ "FX" and stops its data at 0xfe, skipping the 0xff slot', () => {
+    // address 1040: row 13's label 'C6'/'E7' = cp037 'F'/'X'; data starts right at column 4 (no
+    // skip at the start of this row); the last byte is 0xfe at column 18, and column 19 is blank.
+    expect(bytesAt([1040, 1041, 1042, 1043, 1044, 1057, 1058, 1059]))
+      .toEqual(['c6', 'e7', '00', '00', 'f0', 'fd', 'fe', '00']);
+  });
+
+  it('has an intensified title field and a normal field for the rest of the screen', () => {
+    const fields = replayFixture('synthetic-code-page-bytes.trace').screen.fields();
+    expect(fields.map((f) => [f.attrAddr, f.protected, f.intensified])).toEqual([
+      [0, true, true],
+      [80, true, false],
+    ]);
+  });
+
+  it('draws the title and the first and last row labels in cp037, readably', () => {
+    const s = replayFixture('synthetic-code-page-bytes.trace').screen;
+    expect(s.rowText(1)).toBe(' CODE PAGE BYTES 41-FE'.padEnd(80));
+    expect(s.rowText(3).startsWith('4X')).toBe(true);
+    expect(s.rowText(14).startsWith('FX')).toBe(true);
+  });
+});
