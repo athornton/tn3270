@@ -20,7 +20,8 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   donor columns plus `AtlasGeometry.uni`; `src/donors.ts`, `src/placeGlyph.ts`). A new fixture,
   `packages/fixtures/traces/synthetic-code-page-bytes.trace` (every EBCDIC byte 0x41-0xFE, from
   `packages/core/tools/make-codepage-fixture.mjs`), exists for screenshotting every page.
-- **Suite.** 5018 tests passed and 1 skipped (192 files), build and typecheck clean (2026-12-09).
+- **Suite.** 5029 tests passed and 1 skipped (192 files), build and typecheck clean (2026-12-09,
+  after final review fixes).
 - **Parity.** Gate **FAIL, 96 blocking** (`node scripts/parity.mjs gate`, 2026-12-09), unchanged:
   `code-page`'s `gui` text now describes the Unicode → `uni2cg` → donor → box path, and its `gap`
   dropped the "solid boxes" clause (what remains: no Options → Code Page menu, part 3; the ascii
@@ -46,17 +47,21 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   byte-identical.
 - **Measured `drawList` cost (review), unchanged enough that no cache was added:** 24x80 went from
   0.176 ms to 0.213 ms, 62x160 from 0.949 ms to 1.075 ms.
-- **Mutation pass (Task 9), 2026-12-09: 16 mutations, 16 killed, 4 survivors, all now killed by a
-  new test.** The plan's table (12 rows) was adapted to the code as it now stands (`narrowed`'s
-  Unifont half-width cropping in `placeGlyph.ts`, `placeGlyph`'s stretch reused from `fillGlyph`'s
-  exported `stretch`, the page resolved in `drawList` rather than inside `glyphFor`, and
-  `gen-uni2cg.mjs` brace-balancing the table's end), and four rows (13-16) were added for those same
-  changes. Three of the twelve original rows (6, 7, 8) crashed `npm run build -w @tn3270/canvas`
-  outright before `dist/` was ever rewritten, which counts as killed without needing the named
-  test to see fresh output. One finding, not a survivor: mutation 13 (`narrowed`: never narrow)
-  is KILLED by `placeGlyph.test.ts` but NOT by `bake.test.ts`'s Thai-column test, which recomputes
-  its own "want" by calling the same (mutated) `narrowed`/`placeGlyph` the bake used -- a vacuous
-  check against this mutation family, left as-is since the row is already killed elsewhere.
+- **Mutation pass (Task 9), 2026-12-09: 16 mutations, 12 killed on the first run, 4 survivors, all
+  16 now killed by tests.** The plan's table (12 rows) was adapted to the code as it now stands
+  (`narrowed`'s Unifont half-width cropping in `placeGlyph.ts`, `placeGlyph`'s stretch reused from
+  `fillGlyph`'s exported `stretch`, the page resolved in `drawList` rather than inside `glyphFor`,
+  and `gen-uni2cg.mjs` brace-balancing the table's end), and four rows (13-16) were added for those
+  same changes. Three of the twelve original rows (6, 7, 8) crashed `npm run build -w
+  @tn3270/canvas` outright before `dist/` was ever rewritten, which counts as killed without
+  needing the named test to see fresh output. One finding, not a survivor: mutation 13
+  (`narrowed`: never narrow) was KILLED by `placeGlyph.test.ts` but NOT by `bake.test.ts`'s
+  Thai-column test, which recomputed its own "want" by calling the same (mutated)
+  `narrowed`/`placeGlyph` the bake used -- a vacuous check against this mutation family. The
+  final review on 2026-12-09 fixed that: `bake.test.ts`'s donor placement tests (alpha, Thai ko
+  kai, and a new Hebrew vav case) now compare against literal hand-derived bitmaps instead, which
+  is also what caught `narrowed` being wrongly applied to Terminus glyphs in the first place (a
+  real, shipped bug this mutation pass had not found).
 
   | # | mutation as applied | killed by |
   |---|---|---|
@@ -79,6 +84,11 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 
   Four new regression tests committed (`10c4ea9`, `c708b4a`, `aebd998`, `29de25c`), each shown to
   fail under its mutation and pass after reverting it, before being committed alone.
+- **For later:** `atlas-3270gt32`'s geometry is 776 columns (431 CG + 345 donor) at 18px each =
+  13,968 px wide, close to the common 16,384px GPU texture size limit -- a future donor set with
+  roughly 2,400 more code points than today's 345 would cross it, and nothing in the bake checks
+  for that. Also, unrelated to this branch: a `vitest run` leaves `tn3270-goldens-test-*` and
+  `tn3270-web-tls-*` directories behind in `/tmp` (pre-existing, not caused or fixed here).
 - **Next:** review, then part 3's plan (the Options → Code Page menu).
 
 **2026-12-09, PREVIOUS: 15c CODE PAGES, PART 1 (CORE), MERGED** `ac4a98a` (built on branch

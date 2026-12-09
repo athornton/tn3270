@@ -1632,8 +1632,8 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      `-sbcscgcsgid`, the Character Sets query reply, and NEW-ENVIRON's `CHARSET` and `KBDTYPE`
      (along the way, a corrected cp1158: x3270's own table has a control byte where IBM's real
      CCSID 1158 has the euro sign). **Part 2 (glyphs) done:** the canvas draws all 32 pages;
-     characters the 3270 fonts lack come from Terminus (bold for the 20- and 24-point fonts) and,
-     for Thai, Unifont. The TUI already shows every page.
+     characters the 3270 fonts lack come from Terminus (bold for the `3270-20` and `3270gt24`
+     fonts) and, for Thai, Unifont. The TUI already shows every page.
    - **15d. The mouse: click-to-place-cursor, then the light pen** (`move-cursor`,
      `mouse-light-pen`, `cursor-select`), and the selection extras (`select-extend`, `cut`,
      `select-url`, `paste-modes`). See *What is not implemented*.
