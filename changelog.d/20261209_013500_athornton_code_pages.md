@@ -15,7 +15,7 @@
   NEW-ENVIRON.
 - **With `-devname`, NEW-ENVIRON now also sends `CHARSET` and `KBDTYPE`**, alongside the
   existing `CODEPAGE` — `697` and `USB` at the default page, `*SYSVAL` for a page with no
-  keyboard type of its own — fixed at connect time the same way `CODEPAGE` already was.
+  keyboard type of its own. All three are fixed when the session connects, as x3270's are.
 - **Help → About** now shows "Host EBCDIC code page" (the page's name and host code page)
   and "Host SBCS CGCSGID" (its GCSGID and CPGID) in place of the old single "Code page"
   line.
