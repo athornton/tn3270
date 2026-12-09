@@ -157,3 +157,117 @@ describe(LICENCE, () => {
     expect([...named].sort()).toEqual(VENDORED.map((v) => v.file).sort());
   });
 });
+
+/**
+ * `src/uni2cg.ts` (generated) and its compiled form ship the same way the atlases do -- npm's
+ * `files` field ships only `dist/`, and this file is copied into `dist/` at bake time -- but they
+ * are derived from a different vendored x3270 source, `tools/x3270/display8.c`, not any BDF font.
+ * Its own BSD-3 notice (a different copyright year and line wrap from every font notice above) is
+ * demanded here verbatim, under its own heading, the way codepagesLicence.test.ts does for core's
+ * `packages/core/LICENSE` -- except here the notice lives in this asset file, not in
+ * `packages/canvas/LICENSE`, since manifests.test.ts requires every published package's LICENSE
+ * besides core's to equal the root LICENSE byte for byte.
+ */
+describe(`${LICENCE}: display8.c`, () => {
+  const display8 = readFileSync(join(dirname(dirname(fileURLToPath(import.meta.url))), 'tools', 'x3270', 'display8.c'), 'utf8');
+
+  /** The first `/* ... *\/` block comment in a C file, its ` * ` / `/*` / ` *\/` markers stripped. */
+  function cHeaderComment(text: string): string[] {
+    const m = /^\/\*([\s\S]*?)\*\//.exec(text);
+    expect(m, 'display8.c: no header comment').not.toBeNull();
+    const lines = m![1]!.split('\n').map((l) => l.replace(/^ \*\s?/, ''));
+    while (lines.length > 0 && lines[0]!.trim() === '') lines.shift();
+    while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop();
+    return lines;
+  }
+
+  /** From the first `Copyright` line to the end of the block: the BSD-3 notice, nothing before it. */
+  function notice(lines: string[]): string[] {
+    const first = lines.findIndex((l) => l.startsWith('Copyright'));
+    expect(first, 'display8.c: no Copyright line').toBeGreaterThanOrEqual(0);
+    return lines.slice(first);
+  }
+
+  it("carries display8.c's BSD-3 notice verbatim, under a heading naming it", () => {
+    const block = notice(cHeaderComment(display8));
+    expect(block.length).toBeGreaterThan(10); // a parser that matched nothing would pass vacuously
+    const text = licence();
+    const at = findRun(text, block);
+    expect(at, "display8.c's notice is not in LICENSE-3270-font.txt line for line").toBeGreaterThanOrEqual(0);
+    let h = at - 1;
+    while (h >= 0 && text[h] === '') h--;
+    expect(text[h] ?? '', 'the line above display8.c\'s notice').toContain('display8.c');
+  });
+
+  it('says what the notice covers', () => {
+    expect(licence()).toContain('This file also carries the notice for packages/canvas/src/uni2cg.ts (generated) and its compiled');
+  });
+});
+
+/**
+ * The donor fonts (spec section 2, "Donor glyphs"; plan Task 3): Terminus 4.49.1's six BDFs and a
+ * generated Thai-block subset of GNU Unifont 18.0.02. Both are under the SIL Open Font License,
+ * Version 1.1 -- a different licence from every notice above, including display8.c's BSD-3 -- so
+ * this uses its own heading marker (`---- ... ----`, like display8.c's) rather than the `====`
+ * marker the generic VENDORED tests above check is used for exactly the seven x3270 BDFs and
+ * nothing else.
+ */
+describe(`${LICENCE}: donor fonts`, () => {
+  const TERMINUS_FILES = [
+    'ter-u12n.bdf', 'ter-u14n.bdf', 'ter-u16n.bdf', 'ter-u20b.bdf', 'ter-u24b.bdf', 'ter-u32n.bdf',
+  ] as const;
+
+  it('names every Terminus BDF in one heading', () => {
+    const text = licence();
+    const at = text.findIndex((l) => l.startsWith('---- Terminus Font 4.49.1'));
+    expect(at, "Terminus's heading").toBeGreaterThanOrEqual(0);
+    for (const file of TERMINUS_FILES) expect(text[at], file).toContain(file);
+  });
+
+  it.each(TERMINUS_FILES)("carries %s's COPYRIGHT property as a whole line", (file) => {
+    const text = licence();
+    const copyrights = copyrightProperties(file);
+    expect(copyrights.length, file).toBeGreaterThan(0);
+    for (const value of copyrights) expect(text, `${file}: ${value}`).toContain(value);
+  });
+
+  it('declares the Terminus Font Reserved Font Name, and that the atlases do not use it', () => {
+    const text = licence().join('\n');
+    expect(text).toContain('Reserved Font Name "Terminus Font"');
+    expect(text).toContain('is named Terminus or uses that Reserved Font Name');
+  });
+
+  it('names unifont-thai.bdf in its own heading', () => {
+    const text = licence();
+    const at = text.findIndex((l) => l.startsWith('---- GNU Unifont 18.0.02'));
+    expect(at, "Unifont's heading").toBeGreaterThanOrEqual(0);
+    expect(text[at]).toContain('unifont-thai.bdf');
+  });
+
+  it("carries unifont-thai.bdf's COPYRIGHT property verbatim", () => {
+    const value = copyrightProperties('unifont-thai.bdf');
+    expect(value.length, 'unifont-thai.bdf has no COPYRIGHT property').toBeGreaterThan(0);
+    const text = licence();
+    for (const v of value) expect(text, v).toContain(v);
+  });
+
+  it('says Unifont declares no Reserved Font Name, and that the subset is made by subset-unifont.mjs', () => {
+    const text = licence().join('\n');
+    expect(text).toContain('declares no Reserved Font Name');
+    expect(text).toContain('tools/subset-unifont.mjs');
+  });
+
+  it('includes the OFL 1.1 licence text exactly once, long enough to be the real thing', () => {
+    const text = licence();
+    expect(text.filter((l) => l === 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007')).toHaveLength(1);
+    const preamble = text.findIndex((l) => l === 'PREAMBLE');
+    const disclaimer = text.findIndex((l) => l === 'DISCLAIMER');
+    const end = text.findIndex((l) => l === 'OTHER DEALINGS IN THE FONT SOFTWARE.');
+    const unifont = text.findIndex((l) => l.startsWith('---- GNU Unifont 18.0.02'));
+    expect(preamble, 'PREAMBLE').toBeGreaterThan(0);
+    expect(disclaimer, 'DISCLAIMER').toBeGreaterThan(preamble);
+    expect(end, "the OFL text's last line").toBeGreaterThan(disclaimer);
+    expect(text.filter((l) => l === 'OTHER DEALINGS IN THE FONT SOFTWARE.'), 'not repeated').toHaveLength(1);
+    expect(unifont, "Unifont's heading, after the OFL text").toBeGreaterThan(end);
+  });
+});

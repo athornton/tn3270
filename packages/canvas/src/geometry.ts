@@ -35,6 +35,12 @@ export interface AtlasGeometry {
   readonly cols: number;
   /** CG code to atlas column. Sparse: the font's encodings run 0..543 with holes. */
   readonly index: Readonly<Record<number, number>>;
+  /**
+   * Unicode code point -> atlas column, for the donor glyphs (15c): characters some code page
+   * needs that the 3270 font lacks. Optional, so a hand-built test atlas needn't carry one;
+   * a miss draws the solid box.
+   */
+  readonly uni?: Readonly<Record<number, number>>;
 }
 
 export interface DrawCell {

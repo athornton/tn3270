@@ -88,6 +88,17 @@ const BAKE_SCRIPT = 'scripts/build-atlas.mjs';
  *
  * A TREE WITHOUT THE BAKE SCRIPT IS NOT CHECKED, which keeps `xvfbStaleness.test.ts`'s temp trees
  * out of it unless they ask for it.
+ *
+ * CORE'S COMPILED CODE PAGE TABLES ARE A BAKE INPUT TOO (15c): the bake now computes its donor
+ * set from `@tn3270/core`'s `CODE_PAGES`, imported as a bare package specifier
+ * (`import { CODE_PAGES } from '@tn3270/core';`), not a `../dist/...` line -- `bakeImports` below
+ * only recognises the latter, by design (it is reading the bake script for its OWN relative
+ * compiled modules, and a package import resolves through `node_modules`, not a path this
+ * function can read off the text). So `packages/core/dist/codepage.js` and every
+ * `packages/core/dist/codepages/*.js` are listed here directly, rather than taught to
+ * `bakeImports` as a second import shape for one case. A code page edited and recompiled (a new
+ * CGCSGID, a fixed table entry) without a fresh canvas bake would otherwise leave the atlases'
+ * `uni` map silently wrong.
  */
 export function bakeStaleness(packagesRoot) {
   const canvas = join(packagesRoot, 'canvas');
@@ -113,6 +124,23 @@ export function bakeStaleness(packagesRoot) {
     if (existsSync(p) && statSync(p).mtimeMs > bakedAt) {
       return {
         why: `packages/canvas/${rel} is NEWER than packages/canvas/${BAKE_STAMP}, so the baked atlases are stale`,
+        forceHint: '',
+      };
+    }
+  }
+  const coreDist = join(packagesRoot, 'core', 'dist');
+  const coreCodepages = join(coreDist, 'codepages');
+  const coreInputs = [
+    'codepage.js',
+    ...(existsSync(coreCodepages)
+      ? readdirSync(coreCodepages).filter((f) => f.endsWith('.js')).sort().map((f) => `codepages/${f}`)
+      : []),
+  ];
+  for (const rel of coreInputs) {
+    const p = join(coreDist, ...rel.split('/'));
+    if (existsSync(p) && statSync(p).mtimeMs > bakedAt) {
+      return {
+        why: `packages/core/dist/${rel} is NEWER than packages/canvas/${BAKE_STAMP}, so the baked atlases are stale`,
         forceHint: '',
       };
     }

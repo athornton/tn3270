@@ -1,12 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { Screen, resolve, Color, cp037, type ResolvedCell } from '@tn3270/core';
+import {
+  Screen, resolve, Color, cp037, CodePage as CodePageClass, resolveCodePage,
+  type ResolvedCell, type CodePage,
+} from '@tn3270/core';
 import { SCHEMES, schemeRgb, type Scheme } from '@tn3270/frontend';
-import { drawList, FIXED_CURSOR_RGB } from '../src/drawlist.js';
+import { drawList, glyphFor, FIXED_CURSOR_RGB } from '../src/drawlist.js';
 import type { AtlasGeometry } from '../src/geometry.js';
 import { ebcdicToCg, CG_BOXSOLID, column } from '../src/cg.js';
 import { readAtlas } from '../src/assets.js';
+import { unicodeToCg } from '../src/uni2cg.js';
 
 /** The real 3270 atlas, so the glyph indices under test are the ones that will be drawn. */
 const atlas: AtlasGeometry = readAtlas('3270',
@@ -23,6 +27,24 @@ const listFor = (s: Screen, scheme: Scheme = SCHEMES.default!, oia?: string) => 
   const snap = s.snapshot();
   return drawList(snap, resolve(snap), atlas, scheme, oia);
 };
+
+/** A 24x80 screen using the given code page, with the given EBCDIC bytes placed at the given addresses. */
+function screenWithPage(page: CodePage, chars: readonly [number, number][]): Screen {
+  const s = new Screen({ rows: 24, cols: 80, codePage: page });
+  for (const [addr, ebcdic] of chars) s.setChar(addr, ebcdic);
+  return s;
+}
+
+/**
+ * The EBCDIC byte `page` decodes to `codePoint`, scanned rather than hardcoded -- per the task,
+ * found from `resolveCodePage`, not from memory.
+ */
+function byteFor(page: CodePage, codePoint: number): number {
+  for (let b = 0; b <= 0xff; b++) {
+    if (page.toUnicode(b).codePointAt(0) === codePoint) return b;
+  }
+  throw new Error(`page ${page.name} has no byte for U+${codePoint.toString(16)}`);
+}
 
 describe('drawList', () => {
   it('emits one entry per screen cell', () => {
@@ -270,5 +292,117 @@ describe('the screen\'s code page', () => {
     const dl = listFor(s);
     expect(dl.cells.slice(0, 4).map((c) => c.glyph))
       .toEqual([0xad, 0xba, 0xbb, 0xbd].map((b) => column(atlas, ebcdicToCg(b))));
+  });
+});
+
+describe('the 15c draw path: Unicode -> CG -> donor -> box (plan Task 6)', () => {
+  // The PRE-15c formula, reproduced here rather than imported (`cp037Bytes` is gone): a byte
+  // became cp037's byte for the same character, then cp037's CG map. MEASURED (2026-12-09): for
+  // bracket and cp037, every byte 0x40-0xFE gives the same CG this way as the new
+  // Unicode -> unicodeToCg path, and (checked again for this task) 0x00-0x3F and 0xFF too -- those
+  // controls round-trip through cp037 unchanged on both pages. So this is a REGRESSION GUARD, not
+  // a new pin: if it ever fails, the new path diverged from the old one.
+  const oldColumn = (page: CodePage, b: number): number =>
+    column(atlas, ebcdicToCg(cp037.fromUnicode(page.toUnicode(b))));
+
+  it('a bracket (default) screen draws every byte 0x00-0xFF exactly as the pre-15c path did', () => {
+    const page = resolveCodePage('bracket');
+    const chars: [number, number][] = [];
+    for (let b = 0; b < 256; b++) chars.push([b, b]);
+    const dl = listFor(screenWith(chars));
+    for (let b = 0; b < 256; b++) expect(dl.cells[b]!.glyph).toBe(oldColumn(page, b));
+  });
+
+  it('a cp037 screen draws every byte 0x00-0xFF exactly as the pre-15c path did', () => {
+    const chars: [number, number][] = [];
+    for (let b = 0; b < 256; b++) chars.push([b, b]);
+    const dl = listFor(screenWithPage(cp037, chars));
+    for (let b = 0; b < 256; b++) expect(dl.cells[b]!.glyph).toBe(oldColumn(cp037, b));
+  });
+
+  it('a greek (cp875) screen draws alpha from the donor glyph, not the box', () => {
+    const page = resolveCodePage('greek');
+    const b = byteFor(page, 0x3b1);                     // α, found from the page, not memorized
+    const dl = listFor(screenWithPage(page, [[0, b]]));
+    expect(atlas.uni?.[0x3b1]).toBeDefined();
+    expect(dl.cells[0]!.glyph).toBe(atlas.uni![0x3b1]);
+    expect(dl.cells[0]!.glyph).not.toBe(column(atlas, CG_BOXSOLID));
+  });
+
+  it('a russian (cp880) screen draws а (U+0430) from the donor glyph', () => {
+    const page = resolveCodePage('russian');
+    const b = byteFor(page, 0x0430);
+    const dl = listFor(screenWithPage(page, [[0, b]]));
+    expect(atlas.uni?.[0x0430]).toBeDefined();
+    expect(dl.cells[0]!.glyph).toBe(atlas.uni![0x0430]);
+  });
+
+  it('a hebrew (cp424) screen draws א (U+05D0) from the donor glyph', () => {
+    const page = resolveCodePage('hebrew');
+    const b = byteFor(page, 0x05d0);
+    const dl = listFor(screenWithPage(page, [[0, b]]));
+    expect(atlas.uni?.[0x05d0]).toBeDefined();
+    expect(dl.cells[0]!.glyph).toBe(atlas.uni![0x05d0]);
+  });
+
+  it('a thai (cp1160) screen draws ก (U+0E01) from the donor glyph', () => {
+    const page = resolveCodePage('thai');
+    const b = byteFor(page, 0x0e01);
+    const dl = listFor(screenWithPage(page, [[0, b]]));
+    expect(atlas.uni?.[0x0e01]).toBeDefined();
+    expect(dl.cells[0]!.glyph).toBe(atlas.uni![0x0e01]);
+  });
+
+  it('a german (cp273) screen draws Ä (U+00C4) from the 3270 font (CG 0x70), not a donor', () => {
+    // Pinned against the vendored table itself rather than against `unicodeToCg(0xc4)` (which
+    // would pass even if uni2cg.ts were generated wrong, since both sides would then agree on
+    // the same wrong value): tools/x3270/display8.c:78, the "3270cg-1a" table, row "/* CG 070 */"
+    // -- its first entry, 0x000000c4, is U+00C4, so the CG code is 0x70.
+    const CG_ADIAERESIS = 0x70;
+    const page = resolveCodePage('german');
+    const b = byteFor(page, 0x00c4);
+    const dl = listFor(screenWithPage(page, [[0, b]]));
+    expect(unicodeToCg(0x00c4)).toBe(CG_ADIAERESIS);
+    // A donor would also be wrong even if present: the 3270 font column must win.
+    expect(dl.cells[0]!.glyph).toBe(column(atlas, CG_ADIAERESIS));
+  });
+
+  it('a Greek letter draws the solid box on an atlas with no donor glyphs (hand-built)', () => {
+    // Hand-built: the real atlas's own geometry, minus `uni` -- `AtlasGeometry.uni` is optional
+    // exactly so a test atlas need not carry donor glyphs.
+    const noUniAtlas: AtlasGeometry = {
+      cellWidth: atlas.cellWidth, cellHeight: atlas.cellHeight, cols: atlas.cols, index: atlas.index,
+    };
+    const page = resolveCodePage('greek');
+    const b = byteFor(page, 0x3b1);
+    const snap = screenWithPage(page, [[0, b]]).snapshot();
+    const dl = drawList(snap, resolve(snap), noUniAtlas, SCHEMES.default!);
+    expect(dl.cells[0]!.glyph).toBe(column(noUniAtlas, CG_BOXSOLID));
+  });
+
+  it('controls (below 0x40 and 0xFF) are unchanged on every page', () => {
+    for (const page of [resolveCodePage('bracket'), cp037, resolveCodePage('greek')]) {
+      const dl = listFor(screenWithPage(page, [[0, 0x01], [1, 0xff]]));
+      expect(dl.cells[0]!.glyph).toBe(column(atlas, ebcdicToCg(0x01)));
+      expect(dl.cells[1]!.glyph).toBe(column(atlas, ebcdicToCg(0xff)));
+    }
+  });
+
+  /**
+   * The `b < 0x40` boundary, EXACTLY: byte 0x40 is NOT a control for this purpose -- `b < 0x40`
+   * is false for it, so it falls through to the page's Unicode mapping like any other
+   * "ordinary" byte (0x41-0xFE). Every REGISTERED code page happens to decode 0x40 to space too
+   * (measured, 2026-12-09), so no real page can distinguish `b < 0x40` from `b < 0x41` --
+   * `drawList`'s own tests above cannot catch an off-by-one here, since the two branches agree
+   * on every real page. `glyphFor` is called directly with a fabricated page whose table
+   * (wrongly, on purpose) decodes 0x40 to 'A', to observe which branch actually runs.
+   */
+  it('glyphFor routes byte 0x40 through the page (b < 0x40 is false for it), not the control branch', () => {
+    const table = Array.from({ length: 256 }, (_, b) => b);
+    table[0x40] = 0x41; // a fabricated page claiming 0x40 decodes to 'A'
+    const weirdPage = new CodePageClass('weird-0x40-test', table, 1);
+    const glyph = glyphFor({ kind: 'char', ebcdic: 0x40 }, weirdPage, atlas);
+    expect(glyph).toBe(column(atlas, unicodeToCg(0x41)!));
+    expect(glyph).not.toBe(column(atlas, ebcdicToCg(0x40)));
   });
 });
