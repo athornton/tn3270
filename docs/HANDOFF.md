@@ -17,6 +17,33 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   all, and NEW-ENVIRON never sent `CHARSET` or `KBDTYPE`, both silently wrong for every host asking
   either way.
 - **Suite.** 4929 tests passed and 1 skipped (188 files), build and typecheck clean (2026-12-09).
+- **Mutation pass (Task 12), 2026-12-09: 19 mutations, 19 killed, 0 survivors.** The plan's table
+  (15 rows) was adapted to the code as it now stands (`parseCgcsgid`'s leading whitespace/`+`,
+  `answerInfoFlag`'s lone-pair `-codepage help`, `buildEnviron`'s connect-time capture, the
+  `*SYSVAL` KBDTYPE fallback, the generator's `CORRECTIONS` table and parser preprocessor checks),
+  and four rows (16-19) were added for those same changes. No survivor, so no new test was needed.
+
+  | # | mutation as applied | killed by |
+  |---|---|---|
+  | 1 | `codepage.ts` `withDefaultCgen`: `(DEFAULT_CGEN \| cgcsgid) >>> 0` → `cgcsgid` | `codepage.test.ts` (`CodePage.withCgcsgid`) + `session.test.ts` (CHARSET/KBDTYPE at the default) |
+  | 2 | `codepage.ts` `parseCgcsgid`: drop the octal branch | `codepage.test.ts` (`045` → `0x02b90025`) |
+  | 3 | `codepage.ts` `resolveCodePage`: drop the `ALIASES.get` lookup | `codepage.test.ts` (`resolveCodePage` alias cases, e.g. `german` → `cp273`) |
+  | 4 | `tools/gen-codepages.mjs` `fullTable`: `0x0020` → `0x0000` | `codepagesGenerated.test.ts` (are fresh) |
+  | 5 | `tools/gen-codepages.mjs`: skip the cp037 agreement check | `codepagesGenerated.test.ts` (refuse a cp037.ts whose rows disagree) |
+  | 6 | `tools/x3270-tables.mjs` `parseCharsetList`: ignore `#ifdef X3270_DBCS` | `x3270Tables.test.ts` (32 single-byte menu lines, the DBCS ones dropped) |
+  | 7 | `session.ts` `buildEnviron`: CHARSET's `>>> 16` → `>>> 8` | `session.test.ts` (CHARSET 697 at the default) |
+  | 8 | `session.ts` `buildEnviron`: drop the `m.set('KBDTYPE', ...)` line | `session.test.ts` (CHARSET 697 and KBDTYPE USB at the default) |
+  | 9 | `queryreply.ts` `characterSetsCapability`: flags byte `0x82` → `0x80` | `queryreply.test.ts` (Character Sets unit, default page) |
+  | 10 | `session.ts` `answerQuery`: `this.codePage.cgcsgid` → `DEFAULT_CODE_PAGE.cgcsgid` | `dftSession.test.ts` (Character Sets unit through a Session) |
+  | 11 | `session.ts` `setCodePage`: drop `this.keyboard.setCodePage(page)` | `session.test.ts` (setCodePage, live: the keyboard encodes) |
+  | 12 | `session.ts` `setCodePage`: drop `this.emit('screen')` | `session.test.ts` (setCodePage, live: `screens` count) |
+  | 13 | `codepageFlag.ts` `withSbcsCgcsgid`: return `page` always | `codepageFlag.test.ts` (withSbcsCgcsgid: the override applies to the chosen page or the default) |
+  | 14 | `identity.ts` `answerInfoFlag`: `argv[1]!.toLowerCase()` → `argv[1]` | `identity.test.ts` (`-charset HELP`, uppercase) |
+  | 15 | `cli/src/main.ts`: drop the `withSbcsCgcsgid` fold before `return args` | `cli/test/main.test.ts` (`-sbcscgcsgid` overrides the page's CGCSGID) |
+  | 16 | `session.ts` `buildEnviron`: drop the `*SYSVAL` KBDTYPE fallback (`page.kybdtype ?? '*SYSVAL'` → `page.kybdtype!`) | `session.test.ts` (sends KBDTYPE `*SYSVAL` for a page without one) |
+  | 17 | `session.ts` `buildEnviron`: move CODEPAGE/CHARSET/KBDTYPE computation back inside the per-SEND `uservars` closure, reading `this.codePage` live | `session.test.ts` (fixes CODEPAGE/CHARSET/KBDTYPE at connect time: a later `setCodePage` must not change a SEND on the same connection) |
+  | 18 | `tools/gen-codepages.mjs` `generate`: skip the `applyCorrections` call | `codepagesGenerated.test.ts` (are fresh; cp1158's euro byte: throws if x3270's recorded value changed upstream) |
+  | 19 | `tools/x3270-tables.mjs` `parseUnicodeC`: drop the `rejectPreprocessor(uniBody, 'uni[]')` check | `x3270Tables.test.ts` (rejects a preprocessor line inside `uni[]`) |
 - **Parity.** The gate is **FAIL, 96 blocking** (`node scripts/parity.mjs gate`, 2026-12-09), unchanged:
   `code-page` stays `partial` (no Options → Code Page menu, part 3; the canvas still draws only
   `3270cg-1a`'s characters, part 2; the ascii transfer remap, part 4).
