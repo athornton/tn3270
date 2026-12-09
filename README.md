@@ -1631,8 +1631,9 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      deferred in the checklist. **Part 1 (core) done:** all 32 pages, `-codepage help`,
      `-sbcscgcsgid`, the Character Sets query reply, and NEW-ENVIRON's `CHARSET` and `KBDTYPE`
      (along the way, a corrected cp1158: x3270's own table has a control byte where IBM's real
-     CCSID 1158 has the euro sign). The canvas still draws only `3270cg-1a`'s characters correctly
-     (part 2); the TUI already shows every page.
+     CCSID 1158 has the euro sign). **Part 2 (glyphs) done:** the canvas draws all 32 pages;
+     characters the 3270 fonts lack come from Terminus (bold for the 20- and 24-point fonts) and,
+     for Thai, Unifont. The TUI already shows every page.
    - **15d. The mouse: click-to-place-cursor, then the light pen** (`move-cursor`,
      `mouse-light-pen`, `cursor-select`), and the selection extras (`select-extend`, `cut`,
      `select-url`, `paste-modes`). See *What is not implemented*.
@@ -1975,6 +1976,18 @@ with every copy of the atlases. The bake copies it into `@tn3270/canvas`'s `dist
 package ships, and the GUI bundle copies it into `app/`, which the `@tn3270/gui` package and the
 installers ship. `bundleVerify.mjs` and `pack.mjs` refuse a bundle or tarball without it, and
 `bake.test.ts` fails if the bake stops copying it.
+
+**Characters the 3270 fonts lack (15c part 2) are drawn from two donor fonts, neither x3270's.**
+`packages/canvas/assets/ter-u12n.bdf`, `ter-u14n.bdf`, `ter-u16n.bdf`, `ter-u20b.bdf`, `ter-u24b.bdf`
+and `ter-u32n.bdf` are Terminus Font 4.49.1, unmodified, one per emulator font (`src/donors.ts`);
+`3270-20` and `3270gt24` take the bold weight (`ter-u20b`/`ter-u24b`), the rest a normal weight.
+`packages/canvas/assets/unifont-thai.bdf` is a generated Thai-block subset of GNU Unifont 18.0.02
+(`tools/subset-unifont.mjs`), used for Thai's combining marks and consonants, which Terminus does
+not have. Both are licensed under the SIL Open Font License, Version 1.1 — a different licence
+from every x3270 font notice above — reproduced in full, with their own notices, in the same
+[`LICENSE-3270-font.txt`](packages/canvas/assets/LICENSE-3270-font.txt); Terminus Font declares the
+Reserved Font Name "Terminus Font" (so a modified copy may not use that name), and Unifont's OFL
+notice declares none.
 
 The rest of the reference material this project was built against is **not** redistributed here:
 IBM's GA23-0059 3270 Data Stream Programmer's Reference, x3270's source beyond those fonts and

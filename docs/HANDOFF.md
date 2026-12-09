@@ -1,13 +1,55 @@
-# Handoff — state as of 2026-12-09 (15c CODE PAGES PART 1 (CORE), BUILT on branch `code-pages-core`, reviewed and live-passed 2026-12-09; gate 96, unchanged (code-page row stays partial); next: merge, then part 2's plan; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-09 (15c CODE PAGES PART 2 (GLYPHS), BUILT on branch `code-pages-glyphs`; gate FAIL 96 blocking, unchanged (code-page row stays partial: the menu and the ascii transfer remap remain); next: review, then part 3 (the Options → Code Page menu); 15c PART 1 (CORE), MERGED `ac4a98a`, reviewed and live-passed 2026-12-09, gate 96; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: merge 15c part 1 (code-pages-core), then part 2's plan (glyphs)
+## START HERE — LATEST FIRST; NEXT: review 15c part 2 (glyphs), then part 3's plan (the Options → Code Page menu)
 
-**2026-12-09, LATEST: 15c CODE PAGES, PART 1 (CORE), BUILT** on branch `code-pages-core`.
+**2026-12-09, LATEST: 15c CODE PAGES, PART 2 (GLYPHS), BUILT** on branch `code-pages-glyphs`
+(from `main` at `95cf0dd`, which already has part 1 merged, `ac4a98a`).
+- **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md` section 2 and
+  *Build order* part 2, plan `docs/superpowers/plans/2026-12-09-code-pages-glyphs.md`. The canvas
+  (GUI and browser) now draws every character of all 32 code pages: a cell's byte decodes through
+  the session's page to Unicode, then draws from the 3270 font when x3270's `3270cg-1a` table
+  (vendored `display8.c`, generated `src/uni2cg.ts`) has the code point, else a donor glyph baked
+  into every atlas (Terminus Font 4.49.1, bold at the 20- and 24-point sizes; GNU Unifont
+  18.0.02's Thai block for Thai — 345 donor code points, 258 Terminus and 87 Thai), else the solid
+  box (`drawlist.ts`'s `glyphFor`; `scripts/build-atlas.mjs` computes the donor set and bakes the
+  donor columns plus `AtlasGeometry.uni`; `src/donors.ts`, `src/placeGlyph.ts`). A new fixture,
+  `packages/fixtures/traces/synthetic-code-page-bytes.trace` (every EBCDIC byte 0x41-0xFE, from
+  `packages/core/tools/make-codepage-fixture.mjs`), exists for screenshotting every page.
+- **Suite.** 5018 tests passed and 1 skipped (192 files), build and typecheck clean (2026-12-09).
+- **Parity.** Gate **FAIL, 96 blocking** (`node scripts/parity.mjs gate`, 2026-12-09), unchanged:
+  `code-page`'s `gui` text now describes the Unicode → `uni2cg` → donor → box path, and its `gap`
+  dropped the "solid boxes" clause (what remains: no Options → Code Page menu, part 3; the ascii
+  transfer remap, part 4).
+- **Screenshots, 2026-12-09 (Claude), under a private Xvfb (`:99`, 1280x1024x24):** 42 PNGs (six
+  pages — `greek`, `russian`, `hebrew`, `thai`, `german`, `bracket` — at all seven `-efont`
+  values), replaying the new fixture through the GUI, driver scripts outside the repo in
+  `~/scratch/cp15c/render/`, captures in `~/scratch/cp15c/shots/` (not committed). All 42 read
+  back non-blank and decodable; six contact sheets built with PIL and looked at directly:
+  `~/scratch/cp15c/sheets/greek.png`, `russian.png`, `hebrew.png`, `thai.png`, `german.png`,
+  `bracket.png`. **Findings:** donor letters (Terminus, Unifont) are legible and sit on the
+  baseline at every size but `3270gt8` (5x8, the plan's own stated exception); no solid boxes
+  anywhere — cp424's (hebrew) undefined bytes draw as the true background colour, confirmed by
+  pixel sampling, not a box; Thai's combining tone/vowel marks draw correctly shaped but sit high
+  in their own cell with blank space below, since each occupies one grid cell with no base
+  consonant to stack onto (inherent to one-byte-per-cell, not a defect); `german` and `bracket`
+  need no donor glyph at all and look unchanged from the rest of the GUI's bracket-page captures
+  (no existing golden shares this screen and code page to diff pixel-for-pixel against). Full
+  detail in `docs/live-testing.md`, *15c part 2: every code page drawn, from a replayed screen*.
+- **GUI screenshot goldens, rerun independently a third time, 2026-12-09, at HEAD `a4f1a06`:
+  `12/12 goldens matched`** — same result as Task 6's own run and a prior independent rerun, both
+  at `96b4921` (the draw-path commit). The rewritten draw path left every existing golden
+  byte-identical.
+- **Measured `drawList` cost (review), unchanged enough that no cache was added:** 24x80 went from
+  0.176 ms to 0.213 ms, 62x160 from 0.949 ms to 1.075 ms.
+- **Next:** review, then part 3's plan (the Options → Code Page menu).
+
+**2026-12-09, PREVIOUS: 15c CODE PAGES, PART 1 (CORE), MERGED** `ac4a98a` (built on branch
+`code-pages-core`).
 - **Next release is 0.2.0, the user's decision (2026-12-09):** the library-facing semantics changed (32-bit `cgcsgid`, `CODE_PAGES` read-only, `DEFAULT_CAPABILITIES` gains 0x85); the changelog fragment says so under *Backwards-incompatible changes*. Bump at release, per `docs/releasing.md` step 1.
 - **Live, 2026-12-09 (Claude, hosts up by the user): PASSED.** VM/370, TK5 and pubvm.org (PUBVM, VM/SP 5) each queried and accepted the 0x85 Character Sets unit and worked normally; `-codepage german` typed `ÄÖÜß[]{}` reached VM/370 as `4a e0 5a a1 63 fc 43 dc` (binary receive). No host negotiates NEW-ENVIRON, so CHARSET/KBDTYPE have no live witness. See `docs/live-testing.md`, *15c part 1: code pages (core)*.
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md`, plan
