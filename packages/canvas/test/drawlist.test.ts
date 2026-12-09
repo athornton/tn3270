@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { Screen, resolve, Color, cp037, resolveCodePage, type ResolvedCell, type CodePage } from '@tn3270/core';
+import {
+  Screen, resolve, Color, cp037, CodePage as CodePageClass, resolveCodePage,
+  type ResolvedCell, type CodePage,
+} from '@tn3270/core';
 import { SCHEMES, schemeRgb, type Scheme } from '@tn3270/frontend';
-import { drawList, FIXED_CURSOR_RGB } from '../src/drawlist.js';
+import { drawList, glyphFor, FIXED_CURSOR_RGB } from '../src/drawlist.js';
 import type { AtlasGeometry } from '../src/geometry.js';
 import { ebcdicToCg, CG_BOXSOLID, column } from '../src/cg.js';
 import { readAtlas } from '../src/assets.js';
@@ -378,5 +381,23 @@ describe('the 15c draw path: Unicode -> CG -> donor -> box (plan Task 6)', () =>
       expect(dl.cells[0]!.glyph).toBe(column(atlas, ebcdicToCg(0x01)));
       expect(dl.cells[1]!.glyph).toBe(column(atlas, ebcdicToCg(0xff)));
     }
+  });
+
+  /**
+   * The `b < 0x40` boundary, EXACTLY: byte 0x40 is NOT a control for this purpose -- `b < 0x40`
+   * is false for it, so it falls through to the page's Unicode mapping like any other
+   * "ordinary" byte (0x41-0xFE). Every REGISTERED code page happens to decode 0x40 to space too
+   * (measured, 2026-12-09), so no real page can distinguish `b < 0x40` from `b < 0x41` --
+   * `drawList`'s own tests above cannot catch an off-by-one here, since the two branches agree
+   * on every real page. `glyphFor` is called directly with a fabricated page whose table
+   * (wrongly, on purpose) decodes 0x40 to 'A', to observe which branch actually runs.
+   */
+  it('glyphFor routes byte 0x40 through the page (b < 0x40 is false for it), not the control branch', () => {
+    const table = Array.from({ length: 256 }, (_, b) => b);
+    table[0x40] = 0x41; // a fabricated page claiming 0x40 decodes to 'A'
+    const weirdPage = new CodePageClass('weird-0x40-test', table, 1);
+    const glyph = glyphFor({ kind: 'char', ebcdic: 0x40 }, weirdPage, atlas);
+    expect(glyph).toBe(column(atlas, unicodeToCg(0x41)!));
+    expect(glyph).not.toBe(column(atlas, ebcdicToCg(0x40)));
   });
 });

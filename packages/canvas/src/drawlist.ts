@@ -118,7 +118,7 @@ const EBCDIC_SPACE = 0x40;
  * straight through `ebcdicToCg`, as before: they are controls and page-independent (x3270 blanks
  * most of them; a declared difference, out of scope here).
  */
-function glyphFor(
+export function glyphFor(
   raw: ScreenSnapshot['cells'][number], page: CodePage, atlas: AtlasGeometry,
 ): number {
   if (raw.ge === true && raw.ebcdic !== 0x00) {
