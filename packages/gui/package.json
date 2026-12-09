@@ -2,7 +2,7 @@
   "name": "@tn3270/gui",
   "version": "0.1.4",
   "description": "An Electron TN3270 emulator with a canvas renderer that blits glyphs from atlases baked out of x3270's own seven bitmap fonts.",
-  "license": "MIT",
+  "license": "MIT AND BSD-3-Clause AND HPND AND LicenseRef-x3270-3270-12 AND OFL-1.1",
   "author": "Adam Thornton <athornton@gmail.com>",
   "type": "module",
   "main": "./dist/main.js",

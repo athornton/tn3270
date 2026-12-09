@@ -427,11 +427,13 @@ describe('the gateway end to end', () => {
     const geometry = got[1]!['geometry'] as { cellWidth: number; cellHeight: number; cols: number };
     // 3270gt16.bdf's FONTBOUNDINGBOX is 9 16; the default 3270 is 9 14.
     expect([geometry.cellWidth, geometry.cellHeight]).toEqual([9, 16]);
-    // Every atlas holds 3270's 431 codes (Task 4's bake fills the rest).
-    expect(geometry.cols).toBe(431);
-    // One row of 431 cells of 9x16 coverage bytes: 431 * 144 = 62064 (the 9x14 atlas is 54306),
-    // so the coverage came from the same atlas as the geometry.
-    expect(Buffer.from(String(got[1]!['coverage']), 'base64').length).toBe(62064);
+    // Every atlas holds 3270's 431 CG codes (Task 4's bake fills the rest) plus the donor set
+    // (15c, the same count for every font), so `cols` is read off the geometry rather than
+    // pinned as 431 here -- that pin lives in `bake.test.ts`, against the atlas that bakes it.
+    expect(geometry.cols).toBeGreaterThan(431);
+    // One row of `cols` cells of 9x16 coverage bytes, so the coverage came from the same atlas
+    // as the geometry.
+    expect(Buffer.from(String(got[1]!['coverage']), 'base64').length).toBe(geometry.cols * 144);
     // The frame is laid out in the same cell: 80 columns * 9 = 720 wide, and 24 rows plus the OIA
     // row * 16 = 400 high. The default font's frame for this trace is 720x350.
     const list = got[3]!['list'] as { width: number; height: number };

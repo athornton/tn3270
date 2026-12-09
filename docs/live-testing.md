@@ -962,6 +962,78 @@ is VM/370's default line-delete character. So CP consumed it, which shows we sen
 stopped at `MORE...` after `FILE` (Clear is needed before the transfer) and left CMSUSER
 disconnected; a `#CP LOGOFF` after reconnecting cleared it.
 
+## 15c part 2: every code page drawn, from a replayed screen — 2026-12-09
+
+**Run 2026-12-09 by Claude,** on `code-pages-glyphs` at `a4f1a06` (built at HEAD), under a private
+Xvfb (`:99`, 1280x1024x24, the `~/micromamba/envs/gui` binary) driving the GUI
+(`packages/gui/dist/main.js`) through `TN3270_GUI_REPLAY`/`TN3270_GUI_SHOT`, replaying
+`packages/fixtures/traces/synthetic-code-page-bytes.trace` (a protected screen holding every
+EBCDIC byte 0x41-0xFE, one row per high nibble). Driver scripts were kept outside the repo, in
+`~/scratch/cp15c/render/` (`shoot.mjs`, `check.mjs`, `sheet.py`); captures in
+`~/scratch/cp15c/shots/` (not committed, 42 PNGs plus their `.sha256`s).
+
+**1. The 42-shot matrix.** Six code pages (`greek`, `russian`, `hebrew`, `thai`, `german`,
+`bracket`) at all seven `-efont` values (`3270`, `3270gt8`, `3270-12`, `3270gt16`, `3270-20`,
+`3270gt24`, `3270gt32`), `-model 3279-2-E`, `-insecure`, a fresh `--user-data-dir` per run.
+All 42 captured with no renderer error, then read back (`check.mjs`, using the same `pngShape`
+decoder `shot.mjs`'s own harness trusts): every one is present, non-empty, decodable as a PNG, and
+has more than 2 colours (4, consistently: background, the glyph colour, and the OIA's two).
+
+**Window size varies with `-efont`, and nothing was cropped by the 1280x1024 screen.** View →
+Fit Window (the GUI's default with no saved preferences) draws each font at the largest
+whole-number scale that fits 80% of the work area:
+
+| font | native size | drawn size | why |
+|---|---|---|---|
+| `3270` | 720x350 | 720x350 | Fit stays at scale 1 (scale 2 would not fit) |
+| `3270gt8` | 400x200 | 800x400 | the only one Fit enlarges here: scale 2 still fits 80% of 1280x1024 |
+| `3270-12` | 560x300 | 560x300 | scale 1 |
+| `3270gt16` | 720x400 | 720x400 | scale 1 |
+| `3270-20` | 800x500 | 800x500 | scale 1 |
+| `3270gt24` | 1120x600 | 1120x600 | scale 1 (already over 80% width; Fit never goes below 1) |
+| `3270gt32` | 1440x800 | 1440x800 | scale 1, wider than the 1280-pixel screen itself |
+
+`3270gt24` and `3270gt32` draw windows wider than the Xvfb screen, but neither shot came back
+cropped: Electron's capture is `webContents.capturePage()` of the window's own off-screen buffer,
+not a screen grab, so the full 1440x800 content was captured regardless of the virtual screen's
+width. Both were confirmed non-blank (4 colours) and, on inspection (below), undamaged.
+
+**2. Six contact sheets**, one per page, each its seven font shots stacked with a label
+(`~/scratch/cp15c/sheets/<page>.png`, via `sheet.py`, PIL, `python3 -I`). Looked at directly:
+
+- **greek, russian:** every donor letter (Terminus) legible and sitting on the baseline at every
+  size but `3270gt8`: at 5x8 the bitmap is too coarse to tell individual Greek or Cyrillic letters
+  apart (expected -- the plan's own stated exception), though something is clearly drawn, not a
+  blank or a box. No solid boxes anywhere on either sheet.
+- **hebrew:** same. cp424's undefined bytes (the gap in row `7X`, between tav (U+05EA, cp424
+  byte 0x71 -- easily misread as the Greek capital `Π`, which it is not) and the next printable
+  glyph) draw as the plain background colour -- checked by sampling the region's pixels
+  directly: exactly two colours present (background and the row's foreground elsewhere), no third
+  "box" colour -- matching the plan's stated exception for cp424 (and cp803, not shot here).
+- **thai:** Unifont's consonants (rows `4X`-`BX`) are legible and sit on the baseline at every
+  size but `3270gt8`, same as the other donor scripts. The combining tone and vowel marks (rows
+  `CX`-`FX`: mai ek, mai tho, sara i/ii, sara am and friends) each draw in their own cell, sitting
+  high in it with visible blank space below where a preceding base consonant would normally carry
+  them -- correctly shaped, legible, not clipped and not boxes, but visually "orphaned" since the
+  fixture never puts a base consonant in the same cell. That is inherent to one EBCDIC byte per
+  screen cell, not a defect in this draw path.
+- **german, bracket:** both fully covered by the 3270 font (no donor needed; nothing here is
+  outside `3270cg-1a`), clean and legible at every size, matching the look of the GUI's other
+  bracket-page screens. No existing golden uses this exact screen and code page to diff against
+  pixel-for-pixel (none does, as the plan expected), so this is inspection only, not a pixel
+  comparison: nothing about bracket's drawing here looks different from any of the GUI's other
+  bracket-page captures.
+
+Contact sheets: `~/scratch/cp15c/sheets/greek.png`, `russian.png`, `hebrew.png`, `thai.png`,
+`german.png`, `bracket.png`.
+
+**3. GUI screenshot goldens (unrelated screen, same draw path).** Task 6's run and a later
+independent rerun both reported `12/12 goldens matched` (`packages/gui/scripts/shot.mjs`, at
+`96b4921`, the draw-path commit). **Rerun a third time here, independently, at HEAD `a4f1a06`**
+(built, same Xvfb): `12/12 goldens matched` again. The Unicode → `uni2cg` → donor → box rewrite of
+the draw path left every one of the twelve existing goldens (bracket-page and cp037-OIA screens,
+all seven fonts, three APL cases) byte-identical to before 15c part 2.
+
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
 **Run 2026-12-03 by Claude, at the user's request,** on `host-list` at `73a10d6` (built at HEAD), on

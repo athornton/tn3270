@@ -100,9 +100,14 @@ describe('readAtlas', () => {
   });
 
   it('readAtlas reads the named font from the directory given, and 3270 when none is named', () => {
+    // `coverage.length` is `cols x cellWidth x cellHeight`, not a literal: `cols` is 431 CG codes
+    // plus the donor set (15c), the same total for every font, so it is read off the geometry
+    // rather than pinned here (that pin lives in `bake.test.ts`, against the atlas that bakes it).
     const small = readAtlas('3270gt8', distDir);
-    expect([small.geometry.cellWidth, small.geometry.cellHeight, small.coverage.length]).toEqual([5, 8, 17240]);
+    expect([small.geometry.cellWidth, small.geometry.cellHeight]).toEqual([5, 8]);
+    expect(small.coverage.length).toBe(small.geometry.cols * 5 * 8);
     const dflt = readAtlas(undefined, distDir);
-    expect([dflt.geometry.cellWidth, dflt.geometry.cellHeight, dflt.coverage.length]).toEqual([9, 14, 54306]);
+    expect([dflt.geometry.cellWidth, dflt.geometry.cellHeight]).toEqual([9, 14]);
+    expect(dflt.coverage.length).toBe(dflt.geometry.cols * 9 * 14);
   });
 });
