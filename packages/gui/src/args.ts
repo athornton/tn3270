@@ -350,8 +350,9 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
     args.tn3270e = false;
   }
 
-  // Kept rather than deleted (unlike the other front ends' fold): part 3's menu reads
-  // args.sbcsCgcsgid to know whether a page picked there should carry the override too.
+  // args.sbcsCgcsgid itself is kept on the parsed args (the CLI and TUI keep theirs too): a
+  // future part 3 menu would read it to know whether a page picked there should carry the
+  // override too.
   const page = withSbcsCgcsgid(args.codePage, args.sbcsCgcsgid);
   if (page !== undefined) args.codePage = page;
   return args;

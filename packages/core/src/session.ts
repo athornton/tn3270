@@ -261,7 +261,7 @@ export class Session {
   readonly trace = new Trace();
 
   private readonly opts: SessionOptions;
-  /** The session's code page: the screen's, the keyboard's and the host's. `setCodePage` replaces it (Task 9). */
+  /** The session's code page: the screen's, the keyboard's and the host's. `setCodePage` replaces it. */
   private codePage: CodePage;
   private conn: Connection | undefined;
   private telnet: TelnetLayer | undefined;
