@@ -769,6 +769,11 @@ describe('the Character Sets unit through a Session', () => {
     expect(await cgcsgidIn({ codePage: resolveCodePage('german') })).toEqual([0x02, 0xb9, 0x01, 0x11]);
   });
 
+  it('follows -sbcscgcsgid (a withCgcsgid override), not just a named page', async () => {
+    expect(await cgcsgidIn({ codePage: resolveCodePage('cp037').withCgcsgid(0x02b70474) }))
+      .toEqual([0x02, 0xb7, 0x04, 0x74]);
+  });
+
   it('carries the NEW page\'s CGCSGID after setCodePage, on a live session', async () => {
     const { session, conn } = newSession({});
     await session.connect('localhost', 3270);
@@ -778,5 +783,19 @@ describe('the Character Sets unit through a Session', () => {
     conn.host(0xf3, 0x00, 0x05, 0x01, T.IAC, T.IAC, 0x02, T.IAC, T.EOR);
     const body = replyUnits(conn.sent).find((u) => u.qcode === Qcode.CHARACTER_SETS)!.body.slice(12, 16);
     expect(body).toEqual([0x02, 0xb9, 0x01, 0x11]);
+  });
+
+  it('a Read Partition Query List naming only 0x85 returns exactly the Character Sets unit', async () => {
+    const { session, conn } = newSession({ codePage: resolveCodePage('cp1140') });
+    await session.connect('localhost', 3270);
+    conn.negotiate();
+    conn.sent = [];
+    // L=7: SFID=0x01 (Read Partition), PID 0xff (doubled), TYPE=0x03 (Query List),
+    // REQTYP=0x00 (QCODE List), QCODE 0x85 (Character Sets) -- the same wire shape
+    // session.test.ts's "answers a QCODE List with exactly the unit requested" uses.
+    conn.host(0xf3, 0x00, 0x07, 0x01, T.IAC, T.IAC, 0x03, 0x00, Qcode.CHARACTER_SETS, T.IAC, T.EOR);
+    const units = replyUnits(conn.sent);
+    expect(units.map((u) => u.qcode)).toEqual([Qcode.CHARACTER_SETS]);
+    expect(units[0]!.body.slice(12, 16)).toEqual([0x02, 0xb7, 0x04, 0x74]);
   });
 });

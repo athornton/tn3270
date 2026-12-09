@@ -1713,11 +1713,19 @@ describe('setCodePage, live (x3270 changes the page without reconnecting)', () =
     // keyboard is typable below. See `midSession` above for this pattern.
     conn.host(SnaCmd.EW, 0x02, Order.SF, 0x00, T.IAC, T.EOR);
     const german = resolveCodePage('german');
+    // Written BEFORE setCodePage, so this is the OTHER half of "the screen keeps its
+    // bytes": not just a byte set afterwards reading correctly, but a byte already on
+    // the screen surviving the page change untouched. 0x4A is ¢ in bracket, Ä in cp273,
+    // the same pair the post-setCodePage setChar below uses.
+    session.screen.setChar(3, 0x4a);
     let screens = 0;
     session.on('screen', () => { screens++; });
     session.setCodePage(german);
     expect(screens).toBe(1);
     expect(session.screen.snapshot().codePage).toBe('cp273');
+    // The pre-existing byte's EBCDIC value is unchanged; only its reading is.
+    expect(session.screen.cellAt(3).ebcdic).toBe(0x4a);
+    expect(resolve(session.screen.snapshot())[3]!.text).toBe('Ä');
     // The screen keeps its bytes; only the reading changes. 0x4A is ¢ in bracket, Ä in cp273.
     session.screen.setChar(0, 0x4a);
     expect(session.screen.snapshot().codePage).toBe('cp273');
