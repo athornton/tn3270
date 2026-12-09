@@ -46,6 +46,39 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   byte-identical.
 - **Measured `drawList` cost (review), unchanged enough that no cache was added:** 24x80 went from
   0.176 ms to 0.213 ms, 62x160 from 0.949 ms to 1.075 ms.
+- **Mutation pass (Task 9), 2026-12-09: 16 mutations, 16 killed, 4 survivors, all now killed by a
+  new test.** The plan's table (12 rows) was adapted to the code as it now stands (`narrowed`'s
+  Unifont half-width cropping in `placeGlyph.ts`, `placeGlyph`'s stretch reused from `fillGlyph`'s
+  exported `stretch`, the page resolved in `drawList` rather than inside `glyphFor`, and
+  `gen-uni2cg.mjs` brace-balancing the table's end), and four rows (13-16) were added for those same
+  changes. Three of the twelve original rows (6, 7, 8) crashed `npm run build -w @tn3270/canvas`
+  outright before `dist/` was ever rewritten, which counts as killed without needing the named
+  test to see fresh output. One finding, not a survivor: mutation 13 (`narrowed`: never narrow)
+  is KILLED by `placeGlyph.test.ts` but NOT by `bake.test.ts`'s Thai-column test, which recomputes
+  its own "want" by calling the same (mutated) `narrowed`/`placeGlyph` the bake used -- a vacuous
+  check against this mutation family, left as-is since the row is already killed elsewhere.
+
+  | # | mutation as applied | killed by |
+  |---|---|---|
+  | 1 | `gen-uni2cg.mjs` `renderUni2cg`: always overwrite on a duplicate code point (last CG wins), not only on the first | SURVIVED the real `display8.c` (it has no duplicate code point) → new test: `uni2cg.test.ts` ("renderUni2cg keeps the LOWEST cg for a code point duplicated in its input table") |
+  | 2 | `gen-uni2cg.mjs` `parseDisplay8`: read table `"3270cg-1"` instead of `"3270cg-1a"` | SURVIVED (the vendored file's two tables are byte-identical) → new test: `uni2cg.test.ts` ("reads \"3270cg-1a\", not the differently-valued \"3270cg-1\"") |
+  | 3 | `placeGlyph.ts` `placeGlyph`: `left = 0` always | `placeGlyph.test.ts` ("fits at k = 2, centred with no leftover") |
+  | 4 | `placeGlyph.ts` `placeGlyph`: `top = 0` always (drop the baseline) | SURVIVED (every existing FIT case happens to land on top=0) → new test: `placeGlyph.test.ts` ("fits at k = 1 with a baseline shift strictly between 0 and its clamp") |
+  | 5 | `placeGlyph.ts` `placeGlyph`: `<=` → `<` in the k loop | `placeGlyph.test.ts` ("fits at k = 1 with room, one empty column on the right", plus two more) |
+  | 6 | `donors.ts` `DONORS`: `'3270-20': 'ter-u20b'` → `'ter-u20n'` | `donors.test.ts` (direct); the build itself also fails, `ENOENT ... ter-u20n.bdf` (no such asset) |
+  | 7 | `build-atlas.mjs`: Thai donor lookup collapses to the font's own Terminus donor for both primary and secondary (no Unifont fallback) | the build itself throws `donor: neither ter-u14n nor ter-u14n has U+0e01...` before `dist/` is rewritten |
+  | 8 | `build-atlas.mjs`: donor set scanned over 0x40-0xFF instead of 0x41-0xFE | the build itself throws `donor: neither ter-u14n nor unifont-thai has U+009f...` before `dist/` is rewritten |
+  | 9 | `drawlist.ts` `glyphFor`: skip `unicodeToCg` (force `cg = undefined`, always donor/box) | `drawlist.test.ts` ("a german (cp273) screen draws Ä ... from the 3270 font, not a donor", plus the bracket/cp037 regression-guard tests) |
+  | 10 | `drawlist.ts` `glyphFor`: `b < 0x40` → `b < 0x41` | SURVIVED (every registered page decodes 0x40 to space, so no real page distinguishes the two branches) → `glyphFor` exported, new test: `drawlist.test.ts` ("glyphFor routes byte 0x40 through the page (b < 0x40 is false for it), not the control branch") with a fabricated `CodePage` |
+  | 11 | `drawlist.ts` `glyphFor`: ignore `atlas.uni` (always the solid box) | `drawlist.test.ts` (Greek, Russian, Hebrew and Thai donor-glyph tests) |
+  | 12 | `scripts/freshness.mjs` `bakeStaleness`: drop the core code-page-table inputs | `packages/gui/test/xvfbStaleness.test.ts` ("refuses when a core code page table is newer than the stamp") |
+  | 13 | `placeGlyph.ts` `narrowed`: never narrow (return input unchanged) | `placeGlyph.test.ts` (three `narrowed` cases); NOT caught by `bake.test.ts`'s Thai column (see finding above) |
+  | 14 | `placeGlyph.ts` `narrowed`: narrow even when ink reaches the right half (`isNarrow = true` always) | `placeGlyph.test.ts` ("does not narrow U+0E5B", "leaves 'M' ... alone") |
+  | 15 | `drawlist.ts` `drawList`: resolve the page as `DEFAULT_CODE_PAGE` always, ignoring `snapshot.codePage` | `drawlist.test.ts` (8 tests: cp037, greek, russian, hebrew, thai, german, and the no-donor-atlas box case) |
+  | 16 | `gen-uni2cg.mjs` `parseDisplay8`: revert to the first `'}'` after the open brace, not brace-balanced | its own hardening test: `uni2cg.test.ts` ("is not fooled by a '}' inside a comment before the table's real end") |
+
+  Four new regression tests committed (`10c4ea9`, `c708b4a`, `aebd998`, `29de25c`), each shown to
+  fail under its mutation and pass after reverting it, before being committed alone.
 - **Next:** review, then part 3's plan (the Options → Code Page menu).
 
 **2026-12-09, PREVIOUS: 15c CODE PAGES, PART 1 (CORE), MERGED** `ac4a98a` (built on branch
