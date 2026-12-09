@@ -189,8 +189,16 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   | `3270gt24` | 14×24 | `ter-u24b` | 12×24 |
   | `3270gt32` | 18×32 | `ter-u32n` | 16×32 |
 
-  Thai comes from `unifont-thai` (8×16) for all seven fonts. A code point the chosen donor lacks
-  falls back to the other donor; one neither has is a bake error naming it.
+  Thai comes from `unifont-thai` for all seven fonts. A code point the chosen donor lacks falls
+  back to the other donor; one neither has is a bake error naming it.
+  - **Unifont's cell is 16×16** (its BDF's one `FONTBOUNDINGBOX`), but almost every Thai glyph
+    Unifont draws is only 8 pixels wide, left-aligned in that box -- Unifont's own half-width
+    convention. Amendment 2026-12-09, Task 3/4: a new pure helper, `narrowed` (beside
+    `placeGlyph`), detects this per glyph -- `src.width` even and every row's ink confined to the
+    left half (a blank glyph counts as narrow) -- and crops to an 8×16 source before
+    `placeGlyph` runs, so the bake places Thai from **8×16**, not from 16×16 stretched. One donor
+    code point, U+0E5B (the Thai currency sign), is a real 16-wide glyph and is placed from the
+    full **16×16** instead, unstretched by `narrowed`.
 - **The placement rule (`placeGlyph`, new, beside `fillGlyph`).** This is not B3's APL rule, which
   stretches whenever widths differ and would duplicate a column of every 8-wide letter.
   1. k is the largest whole number ≥ 1 with `k·src.width ≤ dst.width` and
