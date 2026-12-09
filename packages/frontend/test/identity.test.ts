@@ -21,7 +21,7 @@ describe('versionText', () => {
     expect(t.split('\n')[0]).toBe(`tn3270-cli ${pkg.version}`);
   });
   it('lists the code pages from core, default first', () => {
-    expect(t).toContain('Code pages: bracket (default), cp037');
+    expect(t).toContain('Code pages: 32 (default bracket; -codepage help lists them)');
   });
   it('has Node and TLS, and Electron only when given', () => {
     expect(t).toContain('Node v22.1.0');
@@ -80,5 +80,14 @@ describe('answerInfoFlag', () => {
     let out = '';
     expect(answerInfoFlag(['--help', 'vm'], 'cli', 'usage: x', (s) => { out += s; }, v)).toBeUndefined();
     expect(out).toBe('');
+  });
+
+  it('answers -codepage help (and -charset help) anywhere in argv with the listing, exit 0', () => {
+    for (const argv of [['-codepage', 'help'], ['host', '-charset', 'help'], ['-model', '3', '-codepage', 'HELP']]) {
+      let out = '';
+      expect(answerInfoFlag(argv, 'cli', 'USAGE', (s) => { out += s; })).toBe(0);
+      expect(out.split('\n')[0]).toBe('bracket  Bracket (CP 037, modified) (default)');
+    }
+    expect(answerInfoFlag(['-codepage', 'german'], 'cli', 'USAGE', () => {})).toBeUndefined();
   });
 });

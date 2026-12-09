@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { CODE_PAGE_NAMES, DEFAULT_CODE_PAGE, type ConnectionInfo } from '@tn3270/core';
+import { codePageListing } from './codepageFlag.js';
 
 /**
  * `--help`/`-?` or `--version`/`-v`, but ONLY as the lone argument, as x3270 has it
@@ -32,7 +33,7 @@ export function versionText(
   frontend: string, versions: { readonly node: string; readonly openssl: string; readonly electron?: string },
 ): string {
   const node = versions.node.startsWith('v') ? versions.node : `v${versions.node}`;
-  const pages = CODE_PAGE_NAMES.map((n) => (n === DEFAULT_CODE_PAGE.name ? `${n} (default)` : n)).join(', ');
+  const pages = `${CODE_PAGE_NAMES.length} (default ${DEFAULT_CODE_PAGE.name}; -codepage help lists them)`;
   return [
     `tn3270-${frontend} ${pkg.version}`,
     `Node ${node}${versions.electron !== undefined ? `; Electron v${versions.electron}` : ''}`,
@@ -66,6 +67,13 @@ export function answerInfoFlag(
   argv: readonly string[], frontend: string, usage: string, write: (s: string) => void,
   versions: { readonly node: string; readonly openssl: string; readonly electron?: string } = process.versions,
 ): number | undefined {
+  // `-codepage help` / `-charset help`, anywhere in argv: with 32 pages a usage error cannot list
+  // them, so the remedy it names is this. Answered before parsing, like --help.
+  const i = argv.findIndex((a, k) => (a === '-codepage' || a === '-charset') && argv[k + 1]?.toLowerCase() === 'help');
+  if (i >= 0) {
+    write(`${codePageListing()}\n`);
+    return 0;
+  }
   const f = infoFlag(argv);
   if (f === undefined) return undefined;
   write(`${f === 'help' ? usage : versionText(frontend, versions)}\n`);
