@@ -80,7 +80,7 @@ import { atlasFiles, FONT_LICENCE_FILE } from '../dist/assets.js';
 import { CODE_PAGES } from '@tn3270/core';
 import { unicodeToCg } from '../dist/uni2cg.js';
 import { placeGlyph, narrowed } from '../dist/placeGlyph.js';
-import { DONORS, THAI_DONOR, isThai } from '../dist/donors.js';
+import { THAI_DONOR, chooseDonor } from '../dist/donors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const assets = join(here, '..', 'assets');
@@ -147,28 +147,15 @@ function bake(name) {
     paint(i, glyph);
   });
 
-  // Donor columns, appended after the CG ones, same order as `donorSet`/`uni`.
-  const ownDonorName = DONORS[name];
-  const ownDonor = loadDonor(ownDonorName);
-  const thaiDonor = loadDonor(THAI_DONOR);
+  // Donor columns, appended after the CG ones, same order as `donorSet`/`uni`. The donor/fallback
+  // rule itself (which donor, the fallback, the bake error) lives in `chooseDonor`
+  // (`src/donors.ts`), unit-tested on its own in `donors.test.ts` rather than only through a
+  // built atlas.
+  const has = (donorName, u) => loadDonor(donorName).glyphs.has(u);
   donorSet.forEach((u, i) => {
-    const thai = isThai(u);
-    const primary = thai ? thaiDonor : ownDonor;
-    const primaryName = thai ? THAI_DONOR : ownDonorName;
-    const secondary = thai ? ownDonor : thaiDonor;
-    const secondaryName = thai ? ownDonorName : THAI_DONOR;
-    let src = primary;
-    let srcName = primaryName;
-    let glyph = primary.glyphs.get(u);
-    if (glyph === undefined) {
-      src = secondary;
-      srcName = secondaryName;
-      glyph = secondary.glyphs.get(u);
-      if (glyph === undefined) {
-        throw new Error(`donor: neither ${primaryName} nor ${secondaryName} has U+${u.toString(16).padStart(4, '0')}, `
-          + `needed by ${name}'s atlas`);
-      }
-    }
+    const srcName = chooseDonor(u, name, has);
+    const src = loadDonor(srcName);
+    const glyph = src.glyphs.get(u);
     // `narrowed` only undoes Unifont's half-width convention, so only call it for a glyph that
     // actually came from THAI_DONOR (Unifont) -- never for a Terminus glyph (BUG, item 1).
     const n = srcName === THAI_DONOR ? narrowed(glyph, src) : { glyph, src };

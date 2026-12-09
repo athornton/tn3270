@@ -13,3 +13,29 @@ export const THAI_DONOR = 'unifont-thai';
 export function isThai(codePoint: number): boolean {
   return codePoint >= 0x0e00 && codePoint <= 0x0e7f;
 }
+
+/**
+ * Which donor a font's atlas should take `codePoint` from: Thai goes to `THAI_DONOR`, everything
+ * else to the font's own `DONORS[fontName]` -- and when that donor lacks the code point (checked
+ * through `has`, which the caller supplies so this stays pure and `node:`-import-free: the bake
+ * passes a closure over its own loaded BDFs), the OTHER donor, if it has it. Throws, naming the
+ * code point and the font, when neither has it -- a bake error, not a silent gap (spec section 2,
+ * "Donor glyphs": "A code point the chosen donor lacks falls back to the other donor; one
+ * neither has is a bake error naming it").
+ *
+ * Extracted from `scripts/build-atlas.mjs` (final review, 2026-12-09, item 3) so the donor
+ * selection rule -- including the fallback and the error -- has its own unit tests, independent
+ * of the BDF files and the rest of the bake.
+ */
+export function chooseDonor(
+  codePoint: number,
+  fontName: FontName,
+  has: (donorName: string, codePoint: number) => boolean,
+): string {
+  const primary = isThai(codePoint) ? THAI_DONOR : DONORS[fontName];
+  const secondary = isThai(codePoint) ? DONORS[fontName] : THAI_DONOR;
+  if (has(primary, codePoint)) return primary;
+  if (has(secondary, codePoint)) return secondary;
+  throw new Error(`donor: neither ${primary} nor ${secondary} has U+${codePoint.toString(16).padStart(4, '0')}, `
+    + `needed by ${fontName}'s atlas`);
+}
