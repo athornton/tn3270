@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  KNOWN_MODELS, TERMINAL_TYPE, describeSize, type Oversize,
+  KNOWN_MODELS, TERMINAL_TYPE, describeSize, CODE_PAGE_MENU, type Oversize,
 } from '@tn3270/core';
 import type { GeometryChoice, HostEntry } from '@tn3270/frontend';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
+  codePageMenuStates,
   type FileMenu,
   type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate, type ViewMenu,
 } from '../src/menu.js';
@@ -495,7 +496,7 @@ describe('Save Changed Options', () => {
 describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'default', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: false, cursorColor: false,
+    connected: false, highlightBold: false, cursorColor: false, codePage: 'bracket',
   };
   const options = (o: OptionsMenu, platform = 'linux'): MenuItemTemplate =>
     buildMenuTemplate(platform, undefined, undefined, o).find((m) => m.label === 'Options')!;
@@ -509,10 +510,12 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   it('is absent without an OptionsMenu, leaving the old template', () => {
     expect(buildMenuTemplate('linux').map((m) => m.label)).toEqual(['File', 'Edit', 'View']);
   });
-  it('holds Color Scheme, Color Mode, a separator and the two checkboxes, in order', () => {
+  it('holds Color Scheme, Color Mode, a separator, the two checkboxes, a separator and Code Page, in order', () => {
     const m = options(opt);
-    expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual(
-      ['Color Scheme', 'Color Mode', 'separator', 'Highlight Bold', 'Fixed Cursor Color']);
+    expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual([
+      'Color Scheme', 'Color Mode', 'separator', 'Highlight Bold', 'Fixed Cursor Color',
+      'separator', 'Code Page',
+    ]);
     expect(sub(m, 'Highlight Bold')).toMatchObject({ id: 'highlight-bold', type: 'checkbox' });
     expect(sub(m, 'Fixed Cursor Color')).toMatchObject({ id: 'cursor-color', type: 'checkbox' });
   });
@@ -531,7 +534,7 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
     const { colorModeChoice: _, ...rest } = opt;
     const m = options({ ...rest, mode3279: false });
     expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual(
-      ['Color Scheme', 'separator', 'Highlight Bold', 'Fixed Cursor Color']);
+      ['Color Scheme', 'separator', 'Highlight Bold', 'Fixed Cursor Color', 'separator', 'Code Page']);
     expect(optionsMenuStates({ ...rest, mode3279: false }).some((st) => st.id.startsWith('colormode:'))).toBe(false);
   });
   it('the template is built from the same states', () => {
@@ -547,10 +550,112 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   });
 });
 
+/**
+ * 15c: Options -> Code Page, from x3270's `charsetList`. `codePageMenuStates` is a checkbox per
+ * `CODE_PAGE_MENU` entry, `codepage:<index>` by POSITION -- labels and pages both repeat, so
+ * neither can be an id -- checked when its page is the current one. Both cp870 entries (Polish
+ * and Slovenian) are checked together, as x3270 marks by page name.
+ */
+describe('codePageMenuStates (15c; x3270 charsetList)', () => {
+  it('gives one enabled checkbox per CODE_PAGE_MENU entry; cp037 current checks only index 0', () => {
+    const states = codePageMenuStates({ codePage: 'cp037' });
+    expect(states.map((st) => st.id)).toEqual(CODE_PAGE_MENU.map((_m, i) => `codepage:${i}`));
+    expect(states.every((st) => st.enabled && st.checkbox === true)).toBe(true);
+    expect(states.filter((st) => st.checked)).toEqual([
+      { id: 'codepage:0', checked: true, enabled: true, checkbox: true },
+    ]);
+    expect(CODE_PAGE_MENU[0]).toMatchObject({ label: 'U.S. English (CP 037)', name: 'cp037' });
+  });
+  it('cp870 current checks exactly the two cp870 entries (Polish and Slovenian), found from CODE_PAGE_MENU', () => {
+    const indices = CODE_PAGE_MENU.flatMap((m, i) => (m.name === 'cp870' ? [i] : []));
+    expect(indices).toHaveLength(2);
+    const checkedIds = codePageMenuStates({ codePage: 'cp870' }).filter((st) => st.checked).map((st) => st.id);
+    expect(checkedIds).toEqual(indices.map((i) => `codepage:${i}`));
+  });
+  it('bracket current checks only Bracket; cp803, with no menu entry, checks none', () => {
+    const bracketIndex = CODE_PAGE_MENU.findIndex((m) => m.name === 'bracket');
+    expect(codePageMenuStates({ codePage: 'bracket' }).filter((st) => st.checked)).toEqual([
+      { id: `codepage:${bracketIndex}`, checked: true, enabled: true, checkbox: true },
+    ]);
+    expect(codePageMenuStates({ codePage: 'cp803' }).some((st) => st.checked)).toBe(false);
+  });
+});
+
+/**
+ * The Code Page submenu itself: the last item in Options, after a separator (spec section 3
+ * "GUI"), built by walking `CODE_PAGE_MENU` in order and splitting `Euro>` labels into a Euro
+ * submenu at the position of their first entry, the general shape x3270's `add_menu_hier` builds.
+ */
+describe('the Code Page submenu (15c; last in Options, built from CODE_PAGE_MENU)', () => {
+  const noop = (): void => {};
+  const opt: OptionsMenu = {
+    schemes: SCHEME_NAMES, scheme: 'default', mode3279: true, colorModeChoice: true,
+    connected: false, highlightBold: false, cursorColor: false, codePage: 'cp037',
+  };
+  const leaves = (items: readonly MenuItemTemplate[]): MenuItemTemplate[] =>
+    items.flatMap((i) => (i.submenu !== undefined ? leaves(i.submenu) : [i]));
+  const codePageSubmenu = (o: OptionsMenu = opt, handlers?: Parameters<typeof buildMenuTemplate>[1]) =>
+    buildMenuTemplate('linux', handlers, undefined, o).find((m) => m.label === 'Options')!
+      .submenu!.find((i) => i.label === 'Code Page')!;
+
+  it('is the last item in Options, after a separator', () => {
+    const items = buildMenuTemplate('linux', undefined, undefined, opt)
+      .find((m) => m.label === 'Options')!.submenu!;
+    expect(items[items.length - 1]!.label).toBe('Code Page');
+    expect(items[items.length - 2]!.type).toBe('separator');
+  });
+
+  it('top-level labels: the two CP 037 entries, Euro, then the non-Euro labels in CODE_PAGE_MENU order', () => {
+    const nonEuro = CODE_PAGE_MENU.filter((m) => !m.label.startsWith('Euro>')).map((m) => m.label);
+    expect(codePageSubmenu().submenu!.map((i) => i.label)).toEqual([
+      nonEuro[0], nonEuro[1], 'Euro', ...nonEuro.slice(2),
+    ]);
+  });
+
+  it("Euro's submenu holds the 11 Euro> labels, prefix stripped, in CODE_PAGE_MENU order", () => {
+    const euroLabels = CODE_PAGE_MENU.filter((m) => m.label.startsWith('Euro>')).map((m) => m.label.slice(5));
+    expect(euroLabels).toHaveLength(11);
+    const euro = codePageSubmenu().submenu!.find((i) => i.label === 'Euro')!;
+    expect(euro.submenu!.map((i) => i.label)).toEqual(euroLabels);
+  });
+
+  it('every leaf is a checkbox with id codepage:<index>, index = its CODE_PAGE_MENU position, Euro included', () => {
+    const all = leaves(codePageSubmenu().submenu!);
+    expect(all.map((i) => i.id)).toEqual(CODE_PAGE_MENU.map((_m, i) => `codepage:${i}`));
+    expect(all.every((i) => i.type === 'checkbox')).toBe(true);
+  });
+
+  it("a leaf's click calls onCodePage(name) -- cp870 for both Polish and Slovenian; no handler, no click", () => {
+    let got: string | undefined;
+    const handlers = { onCopy: noop, onPaste: noop, onKeypad: noop, onKeyboard: noop, onCodePage: (n: string) => { got = n; } };
+    const withHandler = leaves(codePageSubmenu(opt, handlers).submenu!);
+    const cp870Indices = CODE_PAGE_MENU.flatMap((m, i) => (m.name === 'cp870' ? [i] : []));
+    for (const i of cp870Indices) {
+      got = undefined;
+      withHandler.find((leaf) => leaf.id === `codepage:${i}`)!.click!();
+      expect(got).toBe('cp870');
+    }
+    expect(leaves(codePageSubmenu().submenu!).every((i) => i.click === undefined)).toBe(true);
+  });
+
+  it("every leaf checkbox's checked agrees with codePageMenuStates", () => {
+    const o = { ...opt, codePage: 'cp870' };
+    const states = new Map(codePageMenuStates(o).map((st) => [st.id, st]));
+    for (const leaf of leaves(codePageSubmenu(o).submenu!)) {
+      expect(leaf.checked === true).toBe(states.get(leaf.id!)!.checked === true);
+    }
+  });
+
+  it('optionsMenuStates includes the code page states, present and in menu order', () => {
+    const ids = optionsMenuStates(opt).map((st) => st.id).filter((id) => id.startsWith('codepage:'));
+    expect(ids).toEqual(CODE_PAGE_MENU.map((_m, i) => `codepage:${i}`));
+  });
+});
+
 describe('optionsMenuStates', () => {
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'x3270', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: true, cursorColor: false,
+    connected: false, highlightBold: true, cursorColor: false, codePage: 'bracket',
   };
   const by = (o: OptionsMenu) => new Map(optionsMenuStates(o).map((st) => [st.id, st]));
   it('checks the current scheme, enabled only in 3279 mode (menubar.c:2496)', () => {
