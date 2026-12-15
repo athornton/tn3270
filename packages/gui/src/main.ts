@@ -7,13 +7,13 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import {
   resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS,
-  isColorModel, withColorMode, resolveCodePage,
+  isColorModel, withColorMode,
   type GeometrySetting, type Session, type Size,
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
   applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
-  startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES, withSbcsCgcsgid,
+  startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
   type Action, type GeometryChoice, type HostEntry, type HostsLoad, type TlsRemedy,
 } from '@tn3270/frontend';
@@ -43,7 +43,7 @@ import { userArgv } from './electronSwitches.js';
 import { aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import {
-  guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
+  guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from './guiPrefs.js';
 import { commandLineTls, loginNotice, resolveStartup } from './startupHosts.js';
 import { quitOnChord } from './quitChord.js';
@@ -2333,12 +2333,17 @@ async function startSession(
        * codepage.c:152-154). NEW-ENVIRON keeps the values from connect time, as x3270's do.
        *
        * NO try/catch: `name` comes only from a Code Page menu click (`codePageItems`, menu.ts),
-       * whose ids and labels are built from `CODE_PAGE_MENU`'s own entries, so `resolveCodePage`
-       * cannot refuse a name this handler is ever called with -- the same reasoning that leaves
-       * `onScheme`'s `resolveScheme(name)` unguarded, since its names come from `SCHEME_NAMES`. A
-       * throw here would be a bug in the menu, not a runtime refusal like `onGeometry`'s or
-       * `onHost`'s, which guard against host- or model-dependent failures that are possible even
-       * with well-formed input.
+       * whose ids and labels are built from `CODE_PAGE_MENU`'s own entries, so `menuPickPage`'s
+       * `resolveCodePage` cannot refuse a name this handler is ever called with -- the same
+       * reasoning that leaves `onScheme`'s `resolveScheme(name)` unguarded, since its names come
+       * from `SCHEME_NAMES`. A throw here would be a bug in the menu, not a runtime refusal like
+       * `onGeometry`'s or `onHost`'s, which guard against host- or model-dependent failures that
+       * are possible even with well-formed input.
+       *
+       * The resolve-and-override step is `menuPickPage` (guiPrefs.ts), pulled out so it can be
+       * unit-tested: this call site, and the mutation on it, are witnessed only by the Xvfb drive
+       * (Task 5's `about: Host EBCDIC code page: ...` line after a menu pick) -- `main.ts` itself
+       * has no unit tests (Task 9, mutation 8).
        *
        * `setCodePage` emits 'screen', and `session.on('screen', send)` (above) repaints the main
        * window from it already; no explicit `send()` or `restyle()` is needed here. The Keypad and
@@ -2346,7 +2351,7 @@ async function startSession(
        * because it shows the page itself, not the screen.
        */
       onCodePage: ifLive((name: string) => {
-        const page = withSbcsCgcsgid(resolveCodePage(name), args.sbcsCgcsgid)!;
+        const page = menuPickPage(name, args.sbcsCgcsgid);
         session.setCodePage(page);
         refreshOptionsMenu();
         pushAbout();
