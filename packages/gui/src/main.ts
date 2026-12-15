@@ -40,7 +40,7 @@ import { atlasCells, viewStep, type Drawn } from './fontLadder.js';
 import { createTransferController, saveDialogOptions, suggestedNameFrom } from './transferWindow.js';
 import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
-import { aboutFont, aboutModel, aboutText } from './about.js';
+import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
@@ -1419,11 +1419,14 @@ async function startSession(
     const tls = tlsChoice.current.kind === 'plaintext'
       ? 'off'
       : `on (${tlsChoice.current.verify ? 'certificate verified' : 'certificate NOT verified'})`;
-    const page = session.currentCodePage();
+    // WHICH page this reads -- session.currentCodePage(), so About follows a Code Page menu pick
+    // without a reconnect -- is the one piece of mutation 11 (Task 9) that stays witnessed only by
+    // the Xvfb drive: main.ts has no unit tests, so a mutation to `args.codePage ?? DEFAULT_CODE_PAGE`
+    // here would survive vitest. aboutCodePage's own shape (about.ts) is unit-tested.
     return aboutText(versionText('gui', process.versions), {
       model: aboutModel(session.geometrySetting, args.model),
       colorMode: session.colorMode() ? '3279 color' : '3278 mono',
-      codePage: { name: page.name, hostCodePage: page.hostCodePage, cgcsgid: page.cgcsgid },
+      codePage: aboutCodePage(session.currentCodePage()),
       font: aboutFont(chosenFont),
       scheme: schemeName,
       keymap: 'built in',

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { ConnectionInfo } from '@tn3270/core';
-import { aboutFont, aboutModel, aboutText, type AboutConfig } from '../src/about.js';
+import { resolveCodePage, type ConnectionInfo } from '@tn3270/core';
+import { aboutCodePage, aboutFont, aboutModel, aboutText, type AboutConfig } from '../src/about.js';
 
 const config: AboutConfig = {
   model: '3278-2-E', colorMode: '3279 color',
@@ -61,5 +61,18 @@ describe('aboutFont', () => {
     expect(aboutFont('3270')).toBe('3270 Font (14 point), 3270 (built in)');
     expect(aboutFont('3270gt16')).toBe('16-point Font, 3270gt16 (built in)');
     expect(aboutFont('3270-20')).toBe('20-point Font, 3270-20 (built in)');
+  });
+});
+
+/**
+ * `aboutCodePage` (15c, Task 9 mutation 11): the three fields `AboutConfig.codePage` takes, off a
+ * `CodePage`. `main.ts`'s `aboutNow` picks WHICH page to pass (`session.currentCodePage()`); that
+ * call site has no unit test (main.ts has none) and is witnessed only by the Xvfb drive.
+ */
+describe('aboutCodePage', () => {
+  it('reads name, hostCodePage and cgcsgid off the page', () => {
+    expect(aboutCodePage(resolveCodePage('cp273'))).toEqual({
+      name: 'cp273', hostCodePage: resolveCodePage('cp273').hostCodePage, cgcsgid: resolveCodePage('cp273').cgcsgid,
+    });
   });
 });
