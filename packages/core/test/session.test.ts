@@ -1736,4 +1736,16 @@ describe('setCodePage, live (x3270 changes the page without reconnecting)', () =
     session.keyboard.type('Ä');
     expect(session.screen.cellAt(2).ebcdic).toBe(0x4a);
   });
+
+  it('currentCodePage reads back the page in use: the option, then each setCodePage', () => {
+    const { session } = newSession({ codePage: resolveCodePage('cp037') });
+    expect(session.currentCodePage().name).toBe('cp037');
+    const german = resolveCodePage('german');
+    session.setCodePage(german);
+    expect(session.currentCodePage()).toBe(german);
+  });
+
+  it('currentCodePage is the default page when none was given', () => {
+    expect(newSession({}).session.currentCodePage().name).toBe('bracket');
+  });
 });

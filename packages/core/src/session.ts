@@ -590,6 +590,9 @@ export class Session {
     this.emit('screen');
   }
 
+  /** The page in use now: the constructor's, then each `setCodePage`'s. Front ends read it back for About and the menu. */
+  currentCodePage(): CodePage { return this.codePage; }
+
   /** The setting the next connect will resolve, or `undefined` in legacy mode. */
   get geometrySetting(): GeometrySetting | undefined { return this.setting; }
 
