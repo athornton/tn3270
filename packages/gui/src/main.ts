@@ -6,13 +6,14 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import {
-  resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS, DEFAULT_CODE_PAGE, isColorModel, withColorMode,
+  resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS,
+  isColorModel, withColorMode, resolveCodePage,
   type GeometrySetting, type Session, type Size,
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
   applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
-  startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
+  startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES, withSbcsCgcsgid,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
   type Action, type GeometryChoice, type HostEntry, type HostsLoad, type TlsRemedy,
 } from '@tn3270/frontend';
@@ -31,6 +32,7 @@ import { measureAuto, windowScale } from './measure.js';
 import { parseKeySpec, type KeySpec } from './keyspec.js';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
+  codePageMenuStates,
   type FileMenu, type GeometryMenu, type MenuHandlers, type OptionsMenu, type ViewMenu,
 } from './menu.js';
 import { currentScale, targetScale, type Appearance } from './viewScale.js';
@@ -1417,7 +1419,7 @@ async function startSession(
     const tls = tlsChoice.current.kind === 'plaintext'
       ? 'off'
       : `on (${tlsChoice.current.verify ? 'certificate verified' : 'certificate NOT verified'})`;
-    const page = args.codePage ?? DEFAULT_CODE_PAGE;
+    const page = session.currentCodePage();
     return aboutText(versionText('gui', process.versions), {
       model: aboutModel(session.geometrySetting, args.model),
       colorMode: session.colorMode() ? '3279 color' : '3278 mono',
@@ -2315,6 +2317,35 @@ async function startSession(
         refreshModelMenu();
         restyle(() => {});
       }),
+      /**
+       * OPTIONS -> CODE PAGE (15c): the session reads its screen through the page from now on,
+       * typing encodes through it, and the next Query reply carries its CGCSGID. `-sbcscgcsgid`,
+       * if given, still applies (x3270 reapplies sbcsCgcsgid on every codepage_init,
+       * codepage.c:152-154). NEW-ENVIRON keeps the values from connect time, as x3270's do.
+       *
+       * NO try/catch: `name` comes only from a Code Page menu click (`codePageItems`, menu.ts),
+       * whose ids and labels are built from `CODE_PAGE_MENU`'s own entries, so `resolveCodePage`
+       * cannot refuse a name this handler is ever called with -- the same reasoning that leaves
+       * `onScheme`'s `resolveScheme(name)` unguarded, since its names come from `SCHEME_NAMES`. A
+       * throw here would be a bug in the menu, not a runtime refusal like `onGeometry`'s or
+       * `onHost`'s, which guard against host- or model-dependent failures that are possible even
+       * with well-formed input.
+       *
+       * `setCodePage` emits 'screen', and `session.on('screen', send)` (above) repaints the main
+       * window from it already; no explicit `send()` or `restyle()` is needed here. The Keypad and
+       * About windows draw no screen text, so neither needs a repaint -- About is pushed below
+       * because it shows the page itself, not the screen.
+       */
+      onCodePage: ifLive((name: string) => {
+        const page = withSbcsCgcsgid(resolveCodePage(name), args.sbcsCgcsgid)!;
+        session.setCodePage(page);
+        refreshOptionsMenu();
+        pushAbout();
+        if (SEAM_ACTIVE) {
+          const marked = codePageMenuStates({ codePage: page.name }).filter((s) => s.checked).map((s) => s.id);
+          process.stdout.write(`codepage: ${page.name} marked ${marked.join(',')}\n`);
+        }
+      }),
       onHighlightBold: ifLive(() => { restyle(() => { highlightBold = !highlightBold; }); }),
       onCursorColor: ifLive(() => { restyle(() => { cursorColor = !cursorColor; }); }),
       // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
@@ -2360,7 +2391,10 @@ async function startSession(
         const path = prefsPath();
         try {
           const n = savePrefs(path, guiPrefsToSave(startupArgv, session.geometrySetting,
-            { scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont },
+            {
+              scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont,
+              codepage: session.currentCodePage().name,
+            },
             // The expansion inputs the host list was read with (`hostsFilePath` above).
             { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
           GUI_PREF_KEYS, nodePrefsFs);
