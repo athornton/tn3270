@@ -1081,7 +1081,42 @@ which item the menu checked after each pick. Nobody opened the menu, though: the
 by id, and no dropdown was drawn or photographed. So the Euro submenu, the marks as they look and
 About are left to the Mac recipe below.
 
-**3. TUI: Thai lands in the right columns.** `live-drive.py`'s `AnsiScreen` keeps only bytes
+**3. The menu's checkbox rule, under Xvfb (replayed screen).** Task 5's drive, separate from item 2
+above: no live host at all, the GUI (`packages/gui/dist/main.js`) replaying
+`packages/fixtures/traces/synthetic-code-page-bytes.trace` through `TN3270_GUI_REPLAY`, driven by
+`TN3270_GUI_KEYS`. Driver (`drive.mjs`) and lookup (`expect.mjs`) in `~/scratch/cp15c/render/`;
+logs and shots in `~/scratch/cp15c/part3/`.
+
+- **Step 1, the checkbox rule itself (`step1.log`).** Five clicks in one run: `codepage:17`
+  (German, cp273), `codepage:24` (Polish, cp870), `codepage:24` again (a re-click of the current
+  item), `codepage:2` (cp1140, a Euro entry), `codepage:1` (back to bracket). Every one of the five
+  `keys: clicked menu … checked=…` lines read `checked=true`, including the re-click — so Electron's
+  own toggle needed no extra re-check on this drive (the plan's named failure mode, a re-click
+  reading `checked=false`, did not occur). Each `codepage: … marked …` line named exactly the
+  entries for that page: `cp870` marked `codepage:24,codepage:26` both times (Polish and Slovenian
+  together, as x3270 marks by page name), the others one index each, and nothing else stayed
+  marked.
+- **Step 2, screenshots (`step2-greek.log`, `step2-thai.log`, `greek-codepage.png`,
+  `thai-codepage.png`, both 720x350).** Switching to `greek` (`codepage:18`) and to `thai`
+  (`codepage:28`) each redrew the byte grid in the new page with no reconnect (one `codepage: …
+  marked …` line, one shot, nothing else in between).
+- **Step 3, About after a switch (`step3-before.log`, `step3-after.log`).** Before the fix,
+  opening About after picking German logged only `about: Model: 3279-2-E` — no witness for the
+  code page line at all. That is what Task 5's drive found and fixed: a second gated line in
+  `pushAbout` (`7382e02`), `about: Host EBCDIC code page: …`, following the same pattern as the
+  Model line. After the fix, the same drive logs `about: Host EBCDIC code page: cp273 (273)`
+  immediately after `codepage: cp273 marked codepage:17`.
+- **Step 4, Save Changed Options and a relaunch (`step4-save.log`, `step4-relaunch.log`,
+  `preferences.json`).** Picking German, then `menu:save-options` against a fresh
+  `--user-data-dir`, logged `prefs: saved 2 settings to …/preferences.json`; the file holds
+  `{"model": "3279-2-E", "codepage": "cp273"}`. Relaunching Electron against that same profile and
+  opening About directly, with no menu click at all, logged `about: Host EBCDIC code page: cp273
+  (273)` straight away — the session started in `cp273` from the saved preference, not from a
+  menu refresh.
+- **Step 5.** Xvfb was killed by PID, not `pkill -f`. No fix was needed beyond the About line
+  above, which is already committed as part of this branch's work (`7382e02`).
+
+**4. TUI: Thai lands in the right columns.** `live-drive.py`'s `AnsiScreen` keeps only bytes
 0x20-0x7E and drops UTF-8 without moving the column, so it cannot place Thai. Its own fix for that
 would be a change to the repo's harness, so `tui-thai.py` was written instead. It uses the same pty
 recipe (25x80, `TERM=xterm-256color`, `-insecure -model 3278-2-E --colors 256`, plus `-codepage
@@ -1111,7 +1146,7 @@ space, the mark would overlay `ก` at column 1, `|ABC` would land at columns 3-
 read `กัก|ABC␠␠123` with a gap the host never sent. Raw stream, screen and per-character log:
 `tui-thai-raw.bin`, `tui-thai-screen.txt`, `tui-thai-draws.txt`.
 
-**4. Browser: Greek from the gateway's atlas.** The web gateway ran as `packages/web/dist/main.js
+**5. Browser: Greek from the gateway's atlas.** The web gateway ran as `packages/web/dist/main.js
 --listen 0 -codepage greek -insecure 127.0.0.1:3270`. The repo's browser harnesses load the
 served page in the GUI's Electron through `TN3270_GUI_URL`, but in that mode the keys seam refuses
 `wait:` (it has no session), so a logon could not wait on the host. `browser-live-main.mjs` is a
@@ -1127,7 +1162,7 @@ small Electron main of its own instead: it loads the same URL, types with
 | `browser-4-type-greek.png` | `type t15cg data a`, then **`ΑΒΓΔ αβγδ`**, then `Ready; T=0.01/0.01 21:59:55` |
 | `browser-5-logoff.png` | `logoff`, `CONNECT= 00:00:20 ...`, `LOGOFF AT 22:00:01` |
 
-**5. Owed by the user, on the Mac.** Nothing above sees a native menu. Until the user runs this, it
+**6. Owed by the user, on the Mac.** Nothing above sees a native menu. Until the user runs this, it
 stays owed:
 
 1. Open Options → Code Page and check that the Euro submenu is there, with its eleven CP 114x/1158 entries.
