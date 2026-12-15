@@ -33,8 +33,8 @@
   atlases — Terminus Font 4.49.1 (bold for the `3270-20` and `3270gt24` fonts) for
   everything but Thai, and GNU Unifont 18.0.02's Thai block for Thai. Both are SIL Open
   Font License fonts, named with their notices in `LICENSE-3270-font.txt`.
-- **The GUI's Options → Code Page menu**, built from x3270's `charsetList`: a submenu per
-  page, with a Euro submenu for the eleven CP 114x/1158 entries, checkboxes marked by page so
+- **The GUI's Options → Code Page menu**, built from x3270's `charsetList`: one Code Page
+  submenu with a checkbox per entry, and a Euro submenu inside it for the eleven CP 114x/1158 entries, checkboxes marked by page so
   both `cp870` entries (Polish, Slovenian) check together, as x3270 marks by page name rather
   than by item. A pick switches the session's code page live, with no reconnect; Help →
   About's `Host EBCDIC code page` line follows it; Save Changed Options saves it as

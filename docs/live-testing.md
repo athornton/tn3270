@@ -1076,8 +1076,11 @@ bracket marked codepage:1`, then `keys: clicked menu codepage:1 checked=true`, t
 cp875 marked codepage:18` and `keys: clicked menu codepage:18 checked=true`. The single `title:
 127.0.0.1:3270 — TN3270 3279-2-E` and `recent:` lines appear once, at the start, and nothing else
 mentions connecting or disconnecting. After the switch the session went on to `TYPE` and `LOGOFF`
-in Greek (`keys: saw "LOGOFF AT"`), and the client exited 0. The seam's `codepage: ... marked ...` lines show
-which item the menu checked after each pick. Nobody opened the menu, though: the seam clicks items
+in Greek (`keys: saw "LOGOFF AT"`), and the client exited 0. The seam's `codepage: ... marked ...` lines
+are **computed in the `onCodePage` handler** (`codePageMenuStates` for the new page), not read back
+from the menu: they say which entries the rule marks, not what Electron holds. The one readback is
+`checked=` on the `keys: clicked menu` line, the clicked item's own state after the handler's
+refresh (item 3's re-click step is what shows the refresh writes it). Nobody opened the menu, though: the seam clicks items
 by id, and no dropdown was drawn or photographed. So the Euro submenu, the marks as they look and
 About are left to the Mac recipe below.
 
@@ -1090,22 +1093,29 @@ logs and shots in `~/scratch/cp15c/part3/`.
 - **Step 1, the checkbox rule itself (`step1.log`).** Five clicks in one run: `codepage:17`
   (German, cp273), `codepage:24` (Polish, cp870), `codepage:24` again (a re-click of the current
   item), `codepage:2` (cp1140, a Euro entry), `codepage:1` (back to bracket). Every one of the five
-  `keys: clicked menu … checked=…` lines read `checked=true`, including the re-click — so Electron's
-  own toggle needed no extra re-check on this drive (the plan's named failure mode, a re-click
-  reading `checked=false`, did not occur). Each `codepage: … marked …` line named exactly the
-  entries for that page: `cp870` marked `codepage:24,codepage:26` both times (Polish and Slovenian
-  together, as x3270 marks by page name), the others one index each, and nothing else stayed
-  marked.
+  `keys: clicked menu … checked=…` lines read `checked=true`, including the re-click. That line is
+  a readback of the clicked item after the handler's refresh, and the re-click is the step that
+  proves the refresh: Electron's own toggle would have left a re-clicked checkbox `checked=false`
+  (the plan's named failure mode), and it did not. Each `codepage: … marked …` line named exactly
+  the entries for that page: `cp870` marked `codepage:24,codepage:26` both times (Polish and
+  Slovenian together, as x3270 marks by page name), the others one index each. **Those lines are
+  computed in the handler** (`codePageMenuStates` for the new page), not read back from the menu,
+  so they witness the rule, not the items Electron holds; whether the other items were unchecked
+  was not read back.
 - **Step 2, screenshots (`step2-greek.log`, `step2-thai.log`, `greek-codepage.png`,
   `thai-codepage.png`, both 720x350).** Switching to `greek` (`codepage:18`) and to `thai`
   (`codepage:28`) each redrew the byte grid in the new page with no reconnect (one `codepage: …
   marked …` line, one shot, nothing else in between).
-- **Step 3, About after a switch (`step3-before.log`, `step3-after.log`).** Before the fix,
-  opening About after picking German logged only `about: Model: 3279-2-E` — no witness for the
-  code page line at all. That is what Task 5's drive found and fixed: a second gated line in
-  `pushAbout` (`7382e02`), `about: Host EBCDIC code page: …`, following the same pattern as the
-  Model line. After the fix, the same drive logs `about: Host EBCDIC code page: cp273 (273)`
-  immediately after `codepage: cp273 marked codepage:17`.
+- **Step 3, About after a switch (`step3-before.log`, `step3-after.log`).** Before `7382e02`,
+  opening About after picking German logged `about: Model: 3279-2-E` and then the existing `about:
+  window shows 468 chars` dump of the window's own DOM, which **already reads `Host EBCDIC code
+  page: cp273 (273)`** (and `Host SBCS CGCSGID: GCSGID 697, CPGID 273`). So About following a pick
+  had a witness before the fix, at the moment the window opens. What `7382e02` adds is a second
+  gated line in `pushAbout`, `about: Host EBCDIC code page: …`, following the Model line's pattern,
+  which also fires when About is **already open** during a pick (`pushAbout` from `onCodePage`).
+  This drive never had About open during a pick, so it did not witness that path; item 8 below does.
+  After the fix, the same drive logs `about: Host EBCDIC code page: cp273 (273)` immediately after
+  `codepage: cp273 marked codepage:17`.
 - **Step 4, Save Changed Options and a relaunch (`step4-save.log`, `step4-relaunch.log`,
   `preferences.json`).** Picking German, then `menu:save-options` against a fresh
   `--user-data-dir`, logged `prefs: saved 2 settings to …/preferences.json`; the file holds
@@ -1140,6 +1150,9 @@ ESC[4;1H ESC[0;38;5;77;48;5;16m  ก  ␠  ั  ก  |ABC  ESC[4;9H  123
 | 8-10 | `f1 f2 f3` | `123`, after the renderer's own `ESC[4;9H` | 9-11 |
 
 So the marker sits at column 4, which is its cell index 3, plus 1, and `ABC` runs on to column 7.
+**The mark renders detached, by design:** `ั` combines onto the blank the TUI draws in its own
+column 2, not onto the `ก` before it, so it shows on a column of its own rather than over the
+consonant. That is the price of keeping every later cell in its column.
 `123` sits at column 9, where the renderer's absolute positioning puts it, and column 8 (the
 unchanged blank) lies between them, so the screen reads `กัก|ABC 123` as it should. Without the
 space, the mark would overlay `ก` at column 1, `|ABC` would land at columns 3-6, and the row would
@@ -1171,6 +1184,55 @@ stays owed:
 4. Open About and check that it reads `Host EBCDIC code page: cp870 (870)`.
 5. Run File → Save Changed Options, quit and relaunch.
 6. Check About again: still `cp870 (870)`, and Polish and Slovenian still marked.
+
+**7. `-sbcscgcsgid` on the wire, from the CLI (2026-12-15, at `e9ea90f`, built at HEAD).** Part 1's
+traced logon, `~/scratch/cp15c/live/vm-logon.txt` (`Trace(on)` … `TraceText`, LOGOFF at the end),
+run three times through `packages/cli/dist/main.js -insecure`; outputs in
+`~/scratch/cp15c/part3-sbcs/cli-*.out`. Expectations were computed first from `parseCgcsgid`
+(`core/src/codepage.ts`): a value with a nonzero upper half is kept as is, and a 16-bit one gets
+`DEFAULT_CGEN` (`0x02b90000`) ORed in. The CGCSGID is the four bytes after `07 00 10 00` in the
+Query Reply's Character Sets unit, `00 1b 81 85 82 00 09 0c 00 00 00 00 07 00 10 00 <CGCSGID> 01
+00 f1 03 c3 01 36`. VM queried twice in each run (on connect and after the first Enter), and both
+replies carried the same bytes:
+
+| run | expected | Character Sets unit's CGCSGID |
+|---|---|---|
+| no flag (control: bracket, 37) | `02 b9 00 25` | `02 b9 00 25` |
+| `-sbcscgcsgid 0x02b70474` | `02 b7 04 74` | `02 b7 04 74` |
+| `-codepage german -sbcscgcsgid 1141` (1141 = 0x475, 16-bit) | `02 b9 04 75` | `02 b9 04 75` |
+
+Every run reached `LOGOFF AT`.
+
+**8. `-sbcscgcsgid` through a Code Page menu pick and a reconnect, from the GUI (2026-12-15).** The
+GUI has no trace seam, so `~/scratch/cp15c/render/relay.mjs` (a recording TCP relay: a free
+local port, forwarded to `127.0.0.1:3270`, every chunk logged in hex with a timestamp, the
+connection number and `>` to the host or `<` from it) sat between it and VM. The driver,
+`gui-sbcs.mjs`, ran the GUI under a private Xvfb `:97` with `-insecure -sbcscgcsgid 0x02b70474`
+and the keys seam: the VM logon, `menu:about`, `menu:codepage:17` (German) **with About open**,
+`logoff` (`LOGOFF AT` seen), `menu:file-disconnect`, then Enter, which reconnected (`title: TN3270
+— not connected`, then `recent:` and the title again). Logs: `~/scratch/cp15c/part3-sbcs/gui-sbcs.log`
+and `gui-sbcs-wire.log`. **VM queries on a reconnect too**: the new connection's first host
+record, behind the Hercules banner, ends `f3 00 07 01 ff ff 03 80 00` (Read Partition, Query List),
+and the GUI answered it 43 ms later.
+
+| connection | when | Character Sets unit's CGCSGID |
+|---|---|---|
+| c1, bracket + override | on connect, and after the first Enter | `02 b7 04 74` (both) |
+| c2, after the German pick + override | on the reconnect's query | **`02 b7 04 74`** |
+
+The override survived the pick. Ignored, the c2 reply would carry plain registry cp273's
+`02 b9 01 11`. **A control shows c2's reply does follow the pick, so the bytes above are the
+override and not a pick that never reached the new connection:** `gui-control.mjs`, the same relay
+and keys seam with no `-sbcscgcsgid` and no logon (pick German at the logo, Disconnect, Enter),
+recorded c1 `02 b9 00 25` (bracket) and c2 **`02 b9 01 11`** (cp273) (`gui-control.log`,
+`gui-control-wire.log`). This is the live witness for `main.ts`'s `menuPickPage(name,
+args.sbcsCgcsgid)` call site, which no unit test covers (HANDOFF, mutation 8).
+
+**About open during a pick**, the path `7382e02`'s line exists for (item 3, step 3): About opened
+on bracket and dumped `Host EBCDIC code page: bracket (37)` and `Host SBCS CGCSGID: GCSGID 695,
+CPGID 1140` (0x02b7, 0x0474: the override). Then, with the window still open, the German pick logged
+`about: Host EBCDIC code page: cp273 (273)` from `pushAbout`, just before `codepage: cp273 marked
+codepage:17`. The run exited 0. Xvfb, Electron and the relay were stopped by PID.
 
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
