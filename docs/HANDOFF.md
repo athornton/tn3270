@@ -45,7 +45,31 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   recorded as its `live` witness. The ascii transfer remap gap moved to `transfer-remap`, which
   already carried it as a dedicated row. Gate **FAIL, 95 blocking** (`node scripts/parity.mjs
   gate`, 2026-12-15), down from 96.
-- **Suite.** 5051 tests passed and 1 skipped (5052, 192 files), build and typecheck clean
+- **Task 9's mutation pass (2026-12-15), one mutation at a time, each reverted before the next:**
+
+  | # | mutation | result | killing test |
+  |---|---|---|---|
+  | 1 | `codePageMenuStates`: compare `m.name` with `'cp037'` | KILLED | menu tests: cp870-both, bracket |
+  | 2 | `codePageMenuStates`: `checkbox` dropped | KILLED | menu tests: `checkbox: true` assertions |
+  | 3 | `optionsMenu`: Euro items not grouped (all top level) | KILLED | menu template-shape test |
+  | 4 | `optionsMenu`: leaf ids by Euro-local index | KILLED | menu id test |
+  | 5 | `optionsMenuStates`: omit the code page states | KILLED | the Task 3 inclusion test |
+  | 6 | `guiPrefsToSave`: always save `codepage` | KILLED | prefs test 1 (no-key-at-default) |
+  | 7 | `guiPrefsToSave`: never save `codepage` | KILLED | prefs tests 2 and 3 |
+  | 8 | `main.ts` `onCodePage`: drop `withSbcsCgcsgid` | SURVIVED (759/759), then fixed | new `menuPickPage` tests (`guiPrefs.test.ts`) |
+  | 9 | `cellText`: test `\p{L}` instead of `\p{M}` | KILLED | TUI tests (9 failures) |
+  | 10 | `currentCodePage`: return `DEFAULT_CODE_PAGE` | KILLED | session test |
+  | 11 | `main.ts` `aboutNow`: read `args.codePage ?? DEFAULT_CODE_PAGE` instead of `session.currentCodePage()` | SURVIVED (762/762), left as-is | none — witnessed only by Xvfb (Task 5's `about: Host EBCDIC code page: cp273 (273)` line) |
+
+  Mutation 8's fix: pulled the resolve-and-override step out of `onCodePage` into a pure
+  `menuPickPage(name, sbcsCgcsgid)` in `guiPrefs.ts`, with tests that the `-sbcscgcsgid` override
+  applies and that a page with none is the plain registry page (`addcee5`). Mutation 11: pulled
+  About's `codePage` field shape into a pure `aboutCodePage(page)` in `about.ts`, tested directly
+  (`2582271`) — but the call site's choice of `session.currentCodePage()` over `args.codePage`
+  necessarily stays in `main.ts`, which has no unit tests and none were added (per the task's
+  instruction not to build a `main.ts` test harness); re-mutating that call site after the
+  refactor still survived vitest, confirming the Xvfb drive is its only witness.
+- **Suite.** 5054 tests passed and 1 skipped (5055, 192 files), build and typecheck clean
   (2026-12-15).
 - **Next:** part 4, the ascii transfer remap (`transfer-remap`).
 
