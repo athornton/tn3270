@@ -144,6 +144,28 @@ describe('guiPrefsToSave with the font (B3)', () => {
   });
 });
 
+describe('guiPrefsToSave with the code page (15c)', () => {
+  const off = { scheme: 'default', highlightBold: false, cursorColor: false };
+  it('no codepage key when the runtime page is the built-in default and argv set none', () => {
+    expect('codepage' in guiPrefsToSave([], undefined, { ...off, codepage: 'bracket' })).toBe(false);
+  });
+  it('saves a non-default page chosen from the menu', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, codepage: 'cp273' })).toEqual({ codepage: 'cp273' });
+  });
+  it('a menu choice back to the default replaces a saved page, by the scheme\'s rule', () => {
+    expect(guiPrefsToSave(['-codepage', 'german'], undefined, { ...off, codepage: 'bracket' }))
+      .toEqual({ codepage: 'bracket' });
+  });
+  it('the -charset alias is folded into codepage the same way', () => {
+    expect(guiPrefsToSave(['-charset', 'german'], undefined, { ...off, codepage: 'bracket' }))
+      .toEqual({ codepage: 'bracket' });
+  });
+  it('a saved sbcscgcsgid from argv is kept exactly as argv had it, untouched by the menu', () => {
+    expect(guiPrefsToSave(['-sbcscgcsgid', '0x25110025', '-codepage', 'cp273'], undefined, { ...off, codepage: 'bracket' }))
+      .toEqual({ codepage: 'bracket', sbcscgcsgid: '0x25110025' });
+  });
+});
+
 describe('guiPrefsToSave with the host list (15b, spec item 18)', () => {
   const off = { scheme: 'default', highlightBold: false, cursorColor: false };
   it('saves noother when set, on or off, and leaves it out when never set', () => {

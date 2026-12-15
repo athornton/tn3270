@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
-import type { GeometrySetting } from '@tn3270/core';
+import { DEFAULT_CODE_PAGE, type GeometrySetting } from '@tn3270/core';
 import {
   absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs,
   type SaveWhere,
@@ -62,6 +62,8 @@ export interface RuntimeOptions {
   readonly appearance?: Appearance;
   /** View -> Font and Bigger/Smaller's current font (B3). Absent is treated as not set by the menu. */
   readonly efont?: FontName;
+  /** Options -> Code Page's current page name (15c). Absent is treated as not set by the menu. */
+  readonly codepage?: string;
 }
 
 export function guiPrefsToSave(
@@ -90,6 +92,12 @@ export function guiPrefsToSave(
     // so a menu choice back to 3270 replaces a saved `3270gt16` instead of leaving it.
     if (runtime.efont !== undefined && (runtime.efont !== DEFAULT_FONT || 'efont' in prefs)) {
       prefs['efont'] = runtime.efont;
+    }
+    // The code page by the scheme's rule: only once it is not the built-in default, or argv (or
+    // its `-charset` alias, folded into `codepage` by `argvToPrefs`) had set one, so a menu choice
+    // back to bracket replaces a saved page instead of leaving it.
+    if (runtime.codepage !== undefined && (runtime.codepage !== DEFAULT_CODE_PAGE.name || 'codepage' in prefs)) {
+      prefs['codepage'] = runtime.codepage;
     }
   }
   if (geometry !== undefined) {
