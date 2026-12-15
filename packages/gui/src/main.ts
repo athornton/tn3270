@@ -2020,7 +2020,7 @@ async function startSession(
       schemes: SCHEME_NAMES, scheme: schemeName, mode3279: session.colorMode(),
       ...(args.mono !== true && g !== undefined ? { colorModeChoice: isColorModel(g) } : {}),
       connected: session.isConnected() || session.isConnecting(),
-      highlightBold, cursorColor,
+      highlightBold, cursorColor, codePage: session.currentCodePage().name,
     };
   };
   // A FUNCTION DECLARATION, hoisted, because `fit` and the window's 'resize' call it and a `const`
