@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { absoluteForSave } from '@tn3270/frontend';
+import { resolveCodePage } from '@tn3270/core';
 import {
-  guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
+  guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from '../src/guiPrefs.js';
 import { UsageError } from '../src/args.js';
 import { connectModels, CONNECT_DEFAULT_MODEL } from '../src/connectDialog.js';
@@ -163,6 +164,24 @@ describe('guiPrefsToSave with the code page (15c)', () => {
   it('a saved sbcscgcsgid from argv is kept exactly as argv had it, untouched by the menu', () => {
     expect(guiPrefsToSave(['-sbcscgcsgid', '0x25110025', '-codepage', 'cp273'], undefined, { ...off, codepage: 'bracket' }))
       .toEqual({ codepage: 'bracket', sbcscgcsgid: '0x25110025' });
+  });
+});
+
+/**
+ * `menuPickPage` (15c, Task 9 mutation 8): the Code Page menu's click handler, pulled out of
+ * `main.ts`'s `onCodePage` so it can be unit-tested -- `main.ts` itself has none. Resolves the
+ * clicked name against the registry, then folds in `-sbcscgcsgid`'s override the way
+ * `withSbcsCgcsgid` always does.
+ */
+describe('menuPickPage (15c)', () => {
+  it('a page with no sbcsCgcsgid override is the registry page, unchanged', () => {
+    expect(menuPickPage('cp273', undefined)).toEqual(resolveCodePage('cp273'));
+  });
+  it('the sbcsCgcsgid override applies, overriding the resolved page\'s own CGCSGID', () => {
+    const page = menuPickPage('cp273', 0x25110025);
+    expect(page.name).toBe('cp273');
+    expect(page.cgcsgid).toBe(0x25110025);
+    expect(page.cgcsgid).not.toBe(resolveCodePage('cp273').cgcsgid);
   });
 });
 

@@ -1,9 +1,9 @@
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
-import { DEFAULT_CODE_PAGE, type GeometrySetting } from '@tn3270/core';
+import { DEFAULT_CODE_PAGE, resolveCodePage, type CodePage, type GeometrySetting } from '@tn3270/core';
 import {
-  absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs,
-  type SaveWhere,
+  absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, withSbcsCgcsgid, DEFAULT_SCHEME, GUI_PREF_KEYS,
+  type PrefsFs, type SaveWhere,
 } from '@tn3270/frontend';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { Appearance } from './viewScale.js';
@@ -136,6 +136,18 @@ export function startupNoOther(argv: readonly string[]): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Options -> Code Page's pick (15c): the clicked name resolved against the registry, with
+ * `-sbcscgcsgid`'s override folded in the same way `-codepage`'s own startup value gets it
+ * (`buildSession`, args.ts) -- x3270 reapplies sbcsCgcsgid on every codepage_init
+ * (codepage.c:152-154). Pulled out of `main.ts`'s `onCodePage` (mutation 8, Task 9) so this piece
+ * of it can be unit-tested: `main.ts` itself has no unit tests, and the menu click's `name` is
+ * never a bad one (it comes only from `codePageItems`'s own `CODE_PAGE_MENU` entries).
+ */
+export function menuPickPage(name: string, sbcsCgcsgid: number | undefined): CodePage {
+  return withSbcsCgcsgid(resolveCodePage(name), sbcsCgcsgid)!;
 }
 
 /**
