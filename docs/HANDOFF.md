@@ -8,7 +8,7 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
 ## START HERE — LATEST FIRST; NEXT: review 15c part 3 (front ends), then part 4's plan (the ascii transfer remap)
 
 **2026-12-15, LATEST: 15c CODE PAGES, PART 3 (FRONT ENDS), BUILT** on branch
-`code-pages-front-ends` (from `main` at `a47a958`, which already has parts 1 and 2 merged).
+`code-pages-front-ends` (from `main` at `b5657c2`, the part 3 plan commit, after part 2's merge `a47a958`).
 - **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md` section 3 and
   *Build order* part 3, plan `docs/superpowers/plans/2026-12-15-code-pages-front-ends.md`. Built:
   `Session.currentCodePage()` (`core/src/session.ts`, `e8cdf4e`), the Options → Code Page submenu
@@ -17,16 +17,21 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   current one, so both `cp870` entries (Polish, Slovenian) mark together, as x3270 marks by page
   name rather than by item (`x3270/menubar.c:2520-2523`). The wiring in `main.ts` (`3db575d`): a
   pick calls `session.setCodePage`, with no reconnect; Save Changed Options saves the page by the
-  scheme's rule. About's `Host EBCDIC code page` line, added under the keys seam's gated pattern
-  (`7382e02`, found missing by Task 5's drive below). And the TUI's fix (`tui/src/render.ts`,
+  scheme's rule. About's `Host EBCDIC code page` line, logged under the keys seam's gated pattern
+  (`7382e02`), so a pick with About already open has a witness (the window-open DOM dump already
+  showed the line; see Task 5's drive below). And the TUI's fix (`tui/src/render.ts`,
   `4ab5661`): a cell whose text starts with a Unicode category M combining mark now draws as a
   space followed by the mark, one column wide, instead of overlaying the column before it.
 - **Task 5's drive (Xvfb, the `synthetic-code-page-bytes` trace, no live host — logs in
   `~/scratch/cp15c/part3/`).** The checkbox rule holds: every click, including a re-click of the
   current item, read `checked=true`, and each `codepage: … marked …` line named exactly the
   entries for that page, both `cp870` indices together, nothing else marked. Screenshots after
-  switching to `greek` and `thai` redrew with no reconnect. About had no code page line before the
-  fix; after it, About read `Host EBCDIC code page: cp273 (273)` right after picking German. Save
+  switching to `greek` and `thai` redrew with no reconnect. About opened after picking German
+  showed `Host EBCDIC code page: cp273 (273)` in its `about: window shows N chars` DOM dump both
+  before and after `7382e02`; that commit adds the gated `about:` line from `pushAbout`, which
+  covers About updating while open. No Task 5 drive had About open during a pick; the follow-up
+  GUI relay run below (`live-testing.md` item 8) did, and logged the line. (The `codepage: …
+  marked …` lines are computed in the handler, not read back from the menu; only `checked=` is.) Save
   Changed Options wrote `"codepage": "cp273"` to `preferences.json`, and relaunching with that
   profile started in `cp273` — About showed the line with no menu click at all. Full detail in
   `docs/live-testing.md`, *15c part 3*, item 3.
@@ -37,12 +42,22 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   exactly where the cell count predicts. The browser drew Greek from the gateway's atlas through a
   standalone Electron harness (the repo's browser harnesses can't log on in that mode: the keys
   seam's `wait:` has no session there).
+- **`-sbcscgcsgid` witnessed live (2026-12-15, `docs/live-testing.md` *15c part 3*, items 7 and
+  8; outputs in `~/scratch/cp15c/part3-sbcs/`).** CLI traced logons: the Character Sets query
+  reply's CGCSGID read `02 b9 00 25` with no flag, `02 b7 04 74` with `-sbcscgcsgid 0x02b70474`,
+  and `02 b9 04 75` with `-codepage german -sbcscgcsgid 1141`, each as computed beforehand. GUI
+  through a recording relay (`~/scratch/cp15c/render/relay.mjs`): with `-sbcscgcsgid 0x02b70474`,
+  pick German, Disconnect, Enter; VM queried on the reconnect and the reply carried `02 b7 04 74`.
+  A control with no flag carried `02 b9 01 11` (cp273) on the reconnect, so the reply does follow
+  the pick and the override is what kept it at `02 b7 04 74`. The same run had About open during
+  the pick and logged `about: Host EBCDIC code page: cp273 (273)`.
 - **Owed by the user, on the Mac** (`docs/live-testing.md`, 15c part 3, item 6): the Euro submenu,
   the marks as they actually look, About, and a relaunch after Save Changed Options. Nothing above
   opens a native menu.
 - **Parity.** `code-page` is now `status: ours`: nothing in its `x3270` column is missing (the
-  menu, `-codepage`/`-charset`, `sbcsCgcsgid`), and both the replay drive and the live pass are
-  recorded as its `live` witness. The ascii transfer remap gap moved to `transfer-remap`, which
+  menu, `-codepage`/`-charset`, `sbcsCgcsgid`). Its `live` heading is *15c part 3*, which now
+  holds the menu drives and the `-sbcscgcsgid` witnesses (items 7 and 8); `evidence.live` takes
+  one heading, so the 2026-11-24 bracket witness and parts 1 and 2 are cited in the row's text. The ascii transfer remap gap moved to `transfer-remap`, which
   already carried it as a dedicated row. Gate **FAIL, 95 blocking** (`node scripts/parity.mjs
   gate`, 2026-12-15), down from 96.
 - **Task 9's mutation pass (2026-12-15), one mutation at a time, each reverted before the next:**
@@ -56,14 +71,17 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   | 5 | `optionsMenuStates`: omit the code page states | KILLED | the Task 3 inclusion test |
   | 6 | `guiPrefsToSave`: always save `codepage` | KILLED | prefs test 1 (no-key-at-default) |
   | 7 | `guiPrefsToSave`: never save `codepage` | KILLED | prefs tests 2 and 3 |
-  | 8 | `main.ts` `onCodePage`: drop `withSbcsCgcsgid` | SURVIVED (759/759), then fixed | new `menuPickPage` tests (`guiPrefs.test.ts`) |
+  | 8 | `main.ts` `onCodePage`: drop `withSbcsCgcsgid` | SURVIVED (759/759), then helper extracted | `menuPickPage` tests (`guiPrefs.test.ts`) cover the helper; the `main.ts` call site `menuPickPage(name, args.sbcsCgcsgid)` is untested by unit tests, witnessed live instead (`live-testing.md` 15c part 3, item 8) |
   | 9 | `cellText`: test `\p{L}` instead of `\p{M}` | KILLED | TUI tests (9 failures) |
   | 10 | `currentCodePage`: return `DEFAULT_CODE_PAGE` | KILLED | session test |
-  | 11 | `main.ts` `aboutNow`: read `args.codePage ?? DEFAULT_CODE_PAGE` instead of `session.currentCodePage()` | SURVIVED (762/762), left as-is | none — witnessed only by Xvfb (Task 5's `about: Host EBCDIC code page: cp273 (273)` line) |
+  | 11 | `main.ts` `aboutNow`: read `args.codePage ?? DEFAULT_CODE_PAGE` instead of `session.currentCodePage()` | SURVIVED (762/762), left as-is | none — witnessed only by Xvfb: Task 5's About-after-pick DOM dump (`cp273 (273)`, before and after `7382e02`) and item 8's About-open pick (`about: Host EBCDIC code page: cp273 (273)`) |
 
   Mutation 8's fix: pulled the resolve-and-override step out of `onCodePage` into a pure
   `menuPickPage(name, sbcsCgcsgid)` in `guiPrefs.ts`, with tests that the `-sbcscgcsgid` override
-  applies and that a page with none is the plain registry page (`addcee5`). Mutation 11: pulled
+  applies and that a page with none is the plain registry page (`addcee5`). Those tests cover the
+  helper only: the `main.ts` call site, `menuPickPage(name, args.sbcsCgcsgid)`, has no unit test
+  (`main.ts` has none), and its witness is the live relay
+  run (item 8). Mutation 11: pulled
   About's `codePage` field shape into a pure `aboutCodePage(page)` in `about.ts`, tested directly
   (`2582271`) — but the call site's choice of `session.currentCodePage()` over `args.codePage`
   necessarily stays in `main.ts`, which has no unit tests and none were added (per the task's

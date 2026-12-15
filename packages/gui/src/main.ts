@@ -1437,8 +1437,9 @@ async function startSession(
   // rest of the text carries connection details that an ungated run must not print.
   let aboutModelLogged = '';
   // THE CODE PAGE LINE, logged the same gated way (15c Task 5): a harness driving Options ->
-  // Code Page needs a witness that About followed the switch, and the window's own DOM is not
-  // read elsewhere in this seam vocabulary -- the Model line above set the precedent.
+  // Code Page needs a witness that About followed the switch. openAboutWindow's `about: window
+  // shows N chars` dump below does read the window's DOM, but only once, when the window opens;
+  // this line also fires when About is ALREADY OPEN during a pick (pushAbout from onCodePage).
   let aboutCodePageLogged = '';
   const pushAbout = (): void => {
     if (aboutWin === undefined || aboutWin.isDestroyed()) return;

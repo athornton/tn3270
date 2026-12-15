@@ -324,7 +324,7 @@ color, `-cursorcolor`. All four are saved by **Save Changed Options**. The TUI t
 `-highlightbold` (as SGR bold) and the web gateway both flags, for every session it serves.
 
 **The Options menu's Code Page item** (since 2026-12-15, 15c part 3): a submenu built from x3270's
-`charsetList`, one entry per alias and a Euro submenu for the eleven CP 114x/1158 entries, laid out
+`charsetList`, one entry per x3270 `charsetList` label and a Euro submenu for the eleven CP 114x/1158 entries, laid out
 as x3270's own Options → Code Page menu is. Each entry is a checkbox, checked when its page is the
 session's current one — `Polish (CP 870)` and `Slovenian (CP 870)` are both checked at `cp870`, as
 x3270 marks by page name rather than by index. Picking an entry switches the session's code page
