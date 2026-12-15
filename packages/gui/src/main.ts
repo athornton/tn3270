@@ -1433,6 +1433,10 @@ async function startSession(
   // after a Model-menu or Color Mode change without reading the window's DOM. Model only: the
   // rest of the text carries connection details that an ungated run must not print.
   let aboutModelLogged = '';
+  // THE CODE PAGE LINE, logged the same gated way (15c Task 5): a harness driving Options ->
+  // Code Page needs a witness that About followed the switch, and the window's own DOM is not
+  // read elsewhere in this seam vocabulary -- the Model line above set the precedent.
+  let aboutCodePageLogged = '';
   const pushAbout = (): void => {
     if (aboutWin === undefined || aboutWin.isDestroyed()) return;
     const text = aboutNow();
@@ -1441,6 +1445,11 @@ async function startSession(
     if (SEAM_ACTIVE && line !== aboutModelLogged) {
       aboutModelLogged = line;
       process.stdout.write(`about: ${line}\n`);
+    }
+    const codePageLine = text.split('\n').find((l) => l.startsWith('  Host EBCDIC code page: '))?.trim() ?? '';
+    if (SEAM_ACTIVE && codePageLine !== aboutCodePageLogged) {
+      aboutCodePageLogged = codePageLine;
+      process.stdout.write(`about: ${codePageLine}\n`);
     }
   };
   ipcMain.on('about:copy', (e) => {
