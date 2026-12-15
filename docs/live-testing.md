@@ -1034,6 +1034,109 @@ independent rerun both reported `12/12 goldens matched` (`packages/gui/scripts/s
 the draw path left every one of the twelve existing goldens (bracket-page and cp037-OIA screens,
 all seven fonts, three APL cases) byte-identical to before 15c part 2.
 
+## 15c part 3: the Code Page menu, the TUI and the browser against VM/370 — 2026-12-15
+
+**Run 2026-12-15 by Claude,** on `code-pages-front-ends` at `4ab5661` (built at HEAD), against VM/370
+CE on `127.0.0.1:3270` (plaintext, `-insecure`), user CMSUSER. Scripts were kept outside the repo in
+`~/scratch/cp15c/render/` (`vm-greek.txt`, `vm-thai.txt`, `gui-live.mjs`, `xwd2png.py`,
+`tui-thai.py`, `browser-live.mjs`, `browser-live-main.mjs`). Outputs are in `~/scratch/cp15c/part3-live/`.
+Every run ended with its own `LOGOFF` (`LOGOFF AT` seen each time), so CMSUSER was left logged off.
+
+**1. The test files, from the CLI, with their bytes checked.** Part 1's `vm-german.txt` was reused
+with the text and file name changed. The flow: `CP TERMINAL LINEDEL OFF CHARDEL OFF LINEND OFF
+ESCAPE OFF`, `EDIT`, `INPUT`, the line, a null line, `FILE`, Clear, then a binary `Transfer(...,
+Mode=binary,Host=vm)` receive. The expected bytes were derived beforehand by inverse lookup in the
+generated tables (`packages/core/src/codepages/cp875.ts`, `cp1160.ts`, through `dist/`):
+
+| page | line | expected | `od -An -tx1` of the 80-byte receive |
+|---|---|---|---|
+| `-codepage greek` (cp875) | `ΑΒΓΔ αβγδ` in `T15CG DATA A` | `41 42 43 44 40 8a 8b 8c 8d` | `41 42 43 44 40 8a 8b 8c 8d`, then `40`s |
+| `-codepage thai` (cp1160) | `กัก\|ABC 123` in `T15CT DATA A` | `42 bc 42 4f c1 c2 c3 40 f1 f2 f3` | `42 bc 42 4f c1 c2 c3 40 f1 f2 f3`, then `40`s |
+
+`|` exists in cp1160, at 0x4F, so it was kept as the marker. The ASCII after it is uppercase
+because CMS EDIT runs `CASE=U`. `TYPE` from the same CLI session showed each line back unchanged.
+
+**2. GUI: switching the code page while connected.** The GUI (`packages/gui/dist/main.js`) ran at
+its defaults (bracket, `3279-2-E`), with `-insecure` and a fresh `--user-data-dir`, under a private
+Xvfb `:99` (1280x1024x24, the `~/micromamba/envs/gui` binary). The keys seam drove it: the
+`live-transfer.py` VM logon, Clear, `type t15cg data a`, then `wait:Ready;`. The `TN3270_GUI_SHOT`
+seam takes one picture and then quits, so the shots came from Xvfb itself instead: it ran with
+`-fbdir`, and the framebuffer was copied 0.7 s after a `keys: clicked menu ...` line, then
+converted with `xwd2png.py`. A `menu:` step pauses 1.5 s after its click, which leaves room for the
+copy. The first shot rides on a pad click of `codepage:1`, the page that was already current.
+
+| shot | what it shows |
+|---|---|
+| `gui-1-bracket-type.png` (and `-crop`, `-zoom`) | `type t15cg data a`, then the Latin junk the bracket page makes of those bytes: ` âäà «»ðý` (0x41 is NBSP, so it draws blank), then `Ready; T=0.01/0.01 21:56:53`. Cursor at the bottom left. |
+| `gui-2-greek-switched.png` (and `-crop`, `-zoom`) | after `menu:codepage:18`: the **same screen** redrawn as `ΑΒΓΔ αβγδ`. The `Ready;` timestamp is still `21:56:53`, so the host sent nothing new. The cursor and the OIA (`4 A`, `RUNNING VM370CE`) are unchanged. |
+| `gui-3-greek-retyped.png` (and `-crop`) | after Enter, Clear and `type t15cg data a` again: `ΑΒΓΔ αβγδ`, `Ready; T=0.01/0.01 21:56:59`. Still Greek. |
+
+**There was no reconnect.** Between the two picks, stdout (`gui-live.log`) holds only `codepage:
+bracket marked codepage:1`, then `keys: clicked menu codepage:1 checked=true`, then `codepage:
+cp875 marked codepage:18` and `keys: clicked menu codepage:18 checked=true`. The single `title:
+127.0.0.1:3270 — TN3270 3279-2-E` and `recent:` lines appear once, at the start, and nothing else
+mentions connecting or disconnecting. After the switch the session went on to `TYPE` and `LOGOFF`
+in Greek (`keys: saw "LOGOFF AT"`), and the client exited 0. The seam's `codepage: ... marked ...` lines show
+which item the menu checked after each pick. Nobody opened the menu, though: the seam clicks items
+by id, and no dropdown was drawn or photographed. So the Euro submenu, the marks as they look and
+About are left to the Mac recipe below.
+
+**3. TUI: Thai lands in the right columns.** `live-drive.py`'s `AnsiScreen` keeps only bytes
+0x20-0x7E and drops UTF-8 without moving the column, so it cannot place Thai. Its own fix for that
+would be a change to the repo's harness, so `tui-thai.py` was written instead. It uses the same pty
+recipe (25x80, `TERM=xterm-256color`, `-insecure -model 3278-2-E --colors 256`, plus `-codepage
+thai`) and `flow_vm`'s logon, then `TYPE T15CT DATA A` and LOGOFF (11/11 steps, 0 unknown
+escapes). Its screen model is its own, because `pyte` is not installed. It decodes UTF-8, gives a
+character of Unicode category M width 0 (attached to the cell before it, as xterm does) and every
+other character width 1, and logs the column of each one drawn. **Method: an analysis of the raw
+stream through that model, not a real terminal emulator.** The TUI drew the row as:
+
+```
+ESC[4;1H ESC[0;38;5;77;48;5;16m  ก  ␠  ั  ก  |ABC  ESC[4;9H  123
+```
+
+| 3270 cell | host byte | drawn | terminal column (1-based) |
+|---|---|---|---|
+| 0 | 0x42 | `ก` U+0E01 | 1 |
+| 1 | 0xBC | ` ` then `ั` U+0E31 (Mn, combined onto that space) | 2 |
+| 2 | 0x42 | `ก` U+0E01 | 3 |
+| 3 | 0x4F | `\|` | **4** |
+| 4-6 | `c1 c2 c3` | `ABC` | 5-7 |
+| 8-10 | `f1 f2 f3` | `123`, after the renderer's own `ESC[4;9H` | 9-11 |
+
+So the marker sits at column 4, which is its cell index 3, plus 1, and `ABC` runs on to column 7.
+`123` sits at column 9, where the renderer's absolute positioning puts it, and column 8 (the
+unchanged blank) lies between them, so the screen reads `กัก|ABC 123` as it should. Without the
+space, the mark would overlay `ก` at column 1, `|ABC` would land at columns 3-6, and the row would
+read `กัก|ABC␠␠123` with a gap the host never sent. Raw stream, screen and per-character log:
+`tui-thai-raw.bin`, `tui-thai-screen.txt`, `tui-thai-draws.txt`.
+
+**4. Browser: Greek from the gateway's atlas.** The web gateway ran as `packages/web/dist/main.js
+--listen 0 -codepage greek -insecure 127.0.0.1:3270`. The repo's browser harnesses load the
+served page in the GUI's Electron through `TN3270_GUI_URL`, but in that mode the keys seam refuses
+`wait:` (it has no session), so a logon could not wait on the host. `browser-live-main.mjs` is a
+small Electron main of its own instead: it loads the same URL, types with
+`webContents.sendInputEvent` and fixed, generous sleeps, and shoots each phase with
+`capturePage()`. All five shots are 760x480:
+
+| shot | what it shows |
+|---|---|
+| `browser-1-first-screen.png` | `VM/370 Online` and the VM/370 CE logo, drawn through the Greek atlas, all Latin and correct |
+| `browser-2-cp-read.png` | after the first Enter: a cleared screen with `CP READ VM370CE` in the status area |
+| `browser-3-logged-on.png` | `LOGON CMSUSER`, `LOGON AT 21:59:41`, the Community Edition welcome box, and `Ready;`. The box's side bars draw as `!`, which is right for cp875: there 0x4F is `!`, where cp037 has `\|` |
+| `browser-4-type-greek.png` | `type t15cg data a`, then **`ΑΒΓΔ αβγδ`**, then `Ready; T=0.01/0.01 21:59:55` |
+| `browser-5-logoff.png` | `logoff`, `CONNECT= 00:00:20 ...`, `LOGOFF AT 22:00:01` |
+
+**5. Owed by the user, on the Mac.** Nothing above sees a native menu. Until the user runs this, it
+stays owed:
+
+1. Open Options → Code Page and check that the Euro submenu is there, with its eleven CP 114x/1158 entries.
+2. Pick German (CP 273) and check that its mark moves there from the old page.
+3. Pick Polish (CP 870) and check that **both** Polish (CP 870) and Slovenian (CP 870) are marked.
+4. Open About and check that it reads `Host EBCDIC code page: cp870 (870)`.
+5. Run File → Save Changed Options, quit and relaunch.
+6. Check About again: still `cp870 (870)`, and Polish and Slovenian still marked.
+
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
 **Run 2026-12-03 by Claude, at the user's request,** on `host-list` at `73a10d6` (built at HEAD), on
