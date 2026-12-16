@@ -1,9 +1,9 @@
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
-import type { GeometrySetting } from '@tn3270/core';
+import { DEFAULT_CODE_PAGE, resolveCodePage, type CodePage, type GeometrySetting } from '@tn3270/core';
 import {
-  absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, DEFAULT_SCHEME, GUI_PREF_KEYS, type PrefsFs,
-  type SaveWhere,
+  absoluteForSave, argvToPrefs, loadPrefs, oversizeFlagValue, withSbcsCgcsgid, DEFAULT_SCHEME, GUI_PREF_KEYS,
+  type PrefsFs, type SaveWhere,
 } from '@tn3270/frontend';
 import { MissingHostError, parseGuiArgs, UsageError, type GuiArgs } from './args.js';
 import type { Appearance } from './viewScale.js';
@@ -62,6 +62,8 @@ export interface RuntimeOptions {
   readonly appearance?: Appearance;
   /** View -> Font and Bigger/Smaller's current font (B3). Absent is treated as not set by the menu. */
   readonly efont?: FontName;
+  /** Options -> Code Page's current page name (15c). Absent is treated as not set by the menu. */
+  readonly codepage?: string;
 }
 
 export function guiPrefsToSave(
@@ -90,6 +92,12 @@ export function guiPrefsToSave(
     // so a menu choice back to 3270 replaces a saved `3270gt16` instead of leaving it.
     if (runtime.efont !== undefined && (runtime.efont !== DEFAULT_FONT || 'efont' in prefs)) {
       prefs['efont'] = runtime.efont;
+    }
+    // The code page by the scheme's rule: only once it is not the built-in default, or argv (or
+    // its `-charset` alias, folded into `codepage` by `argvToPrefs`) had set one, so a menu choice
+    // back to bracket replaces a saved page instead of leaving it.
+    if (runtime.codepage !== undefined && (runtime.codepage !== DEFAULT_CODE_PAGE.name || 'codepage' in prefs)) {
+      prefs['codepage'] = runtime.codepage;
     }
   }
   if (geometry !== undefined) {
@@ -128,6 +136,18 @@ export function startupNoOther(argv: readonly string[]): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Options -> Code Page's pick (15c): the clicked name resolved against the registry, with
+ * `-sbcscgcsgid`'s override folded in the same way `-codepage`'s own startup value gets it
+ * (`buildSession`, args.ts) -- x3270 reapplies sbcsCgcsgid on every codepage_init
+ * (codepage.c:152-154). Pulled out of `main.ts`'s `onCodePage` (mutation 8, Task 9) so this piece
+ * of it can be unit-tested: `main.ts` itself has no unit tests, and the menu click's `name` is
+ * never a bad one (it comes only from `codePageItems`'s own `CODE_PAGE_MENU` entries).
+ */
+export function menuPickPage(name: string, sbcsCgcsgid: number | undefined): CodePage {
+  return withSbcsCgcsgid(resolveCodePage(name), sbcsCgcsgid)!;
 }
 
 /**

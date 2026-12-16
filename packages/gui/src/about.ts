@@ -1,4 +1,4 @@
-import type { ConnectionInfo } from '@tn3270/core';
+import type { CodePage, ConnectionInfo } from '@tn3270/core';
 import { FONT_LABELS, type FontName } from '@tn3270/canvas';
 
 /** What the About window's Configuration section shows. Gathered in main from what it holds. */
@@ -20,6 +20,17 @@ export function aboutModel(
   setting: { readonly model?: string | undefined } | undefined, argvModel: string | undefined,
 ): string {
   return setting?.model ?? argvModel ?? '(default)';
+}
+
+/**
+ * About's Code Page field from a `CodePage` (15c, Task 9 mutation 11): the three fields
+ * `AboutConfig.codePage` takes, picked off whichever page `main.ts`'s `aboutNow` passes in. Pulled
+ * out so the shape is pinned by a test; `aboutNow` itself has no unit test (main.ts has none), so
+ * WHICH page it passes -- `session.currentCodePage()` -- is witnessed only by the Xvfb drive
+ * (Task 5's `about: Host EBCDIC code page: ...` line after a Code Page menu pick), not by this test.
+ */
+export function aboutCodePage(page: CodePage): AboutConfig['codePage'] {
+  return { name: page.name, hostCodePage: page.hostCodePage, cgcsgid: page.cgcsgid };
 }
 
 /**

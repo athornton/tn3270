@@ -221,13 +221,24 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
   entries only. It uses x3270's labels in x3270's order, with `Euro>` entries in a Euro submenu
   (`menubar.c:2502-2538`, `add_menu_hier`).
   - The current page is marked by name or alias match (`codepage_matches_alias`).
-  - **The marks are checkbox items**, with only the current one `checked: true`, rebuilt on each
-    change. Electron radio groups do not span submenus, and in Electron 44 `checked=false` on a
-    radio item checks it. Before the plan relies on this, it is confirmed by driving the real app.
+  - **The marks are checkbox items**, `codepage:<index>` by position in `CODE_PAGE_MENU`. Labels
+    repeat and so do pages, so neither can be an id. Every item whose page is the current one is
+    checked; the rest are unchecked. When cp870 is current, both `Polish (CP 870)` and
+    `Slovenian (CP 870)` are checked, as in x3270, which marks by page name (`menubar.c:2520-2523`;
+    user, 2026-12-15). Checkboxes, not radios: Electron radio groups don't span submenus, and
+    `applyChoiceStates` writes checkboxes both ways. A click on the current page unchecks it in
+    Electron before our handler runs, and the refresh checks it again. That is driven and witnessed
+    in Task 5.
+  - **Placement.** The Code Page submenu is the last item in Options, after a separator, as x3270
+    adds it (`menubar.c:2531-2538`). Its `Euro>` entries form a Euro submenu at the position of the
+    first one, as `add_menu_hier` does. It is always enabled: x3270 lets the page change while
+    connected.
 - **Choosing a page:**
   1. calls `setCodePage`;
   2. redraws;
-  3. saves the `codepage` preference;
+  3. is saved by File → Save Changed Options, like every Options choice (B2's convention, x3270's
+     `Save Changed Options`). A page is written once it differs from the default (`bracket`), or
+     when argv or the preferences had set one, the scheme's rule in `guiPrefsToSave`.
   4. updates About.
 - It works disconnected; the next connect uses the page.
 - A `-codepage` given on the command line wins over the preference for that run, as other keys
@@ -235,6 +246,7 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
 - **About** follows `about.c:389-399`, with x3270's own labels (`fb-x3270:1030`, `Common/fb-messages:59`):
   - `Host EBCDIC code page: NAME (NUMBER)`
   - `Host SBCS CGCSGID: GCSGID G, CPGID C`
+  - About reads the session's page (`Session.currentCodePage()`), so a menu pick shows at once.
 
 ### TUI
 

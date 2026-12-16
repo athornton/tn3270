@@ -33,8 +33,19 @@
   atlases — Terminus Font 4.49.1 (bold for the `3270-20` and `3270gt24` fonts) for
   everything but Thai, and GNU Unifont 18.0.02's Thai block for Thai. Both are SIL Open
   Font License fonts, named with their notices in `LICENSE-3270-font.txt`.
+- **The GUI's Options → Code Page menu**, built from x3270's `charsetList`: one Code Page
+  submenu with a checkbox per entry, and a Euro submenu inside it for the eleven CP 114x/1158 entries, checkboxes marked by page so
+  both `cp870` entries (Polish, Slovenian) check together, as x3270 marks by page name rather
+  than by item. A pick switches the session's code page live, with no reconnect; Help →
+  About's `Host EBCDIC code page` line follows it; Save Changed Options saves it as
+  `codepage`. The TUI and the web gateway still take `-codepage`/`-charset` only, with no
+  menu.
 
 ### Bug fixes
 
 - **cp1158's euro sign is now at the byte IBM's CCSID 1158 actually puts it, 0xE1** — a
   slip in x3270's own `unicode.c` had a control character (U+0088) there instead.
+- **The TUI now draws a Thai (or any Unicode category M) combining mark in its own column**,
+  written as a space followed by the mark rather than overlaid on the cell before it — the
+  convention xterm uses, which the TUI's renderer did not yet follow, so a combining mark ran
+  the rest of the row one column short of where the host put it.

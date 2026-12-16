@@ -219,6 +219,16 @@ function sameLayout(a: Layout, b: Layout): boolean {
 
 const ESC = '\x1b[';
 
+/**
+ * A cell's text for the terminal: a combining mark (Unicode category M) is written after a space, so it
+ * takes exactly one column, its own cell's, instead of overlaying the previous cell and shifting every
+ * later column left (15c spec section 3, "TUI"). Thai's above and below vowels and tone marks are the
+ * cases at hand -- of the 32 pages, only cp1160 (thai) decodes any byte to one.
+ */
+export function cellText(text: string): string {
+  return /^\p{M}/u.test(text) ? ` ${text}` : text;
+}
+
 export class TerminalRenderer {
   /**
    * The SCREEN geometry, not the terminal's. Mutable because Erase/Write
@@ -412,7 +422,7 @@ export class TerminalRenderer {
         parts.push(`${ESC}0${want === '' ? '' : `;${want}`}m`);
         sgr = want;
       }
-      parts.push(cell.hidden ? ' ' : cell.text);
+      parts.push(cell.hidden ? ' ' : cellText(cell.text));
       lastWritten = i;
     }
 
