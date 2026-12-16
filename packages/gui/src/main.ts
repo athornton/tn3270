@@ -6,7 +6,8 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import {
-  resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS, DEFAULT_CODE_PAGE, isColorModel, withColorMode,
+  resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS,
+  isColorModel, withColorMode,
   type GeometrySetting, type Session, type Size,
 } from '@tn3270/core';
 import {
@@ -31,6 +32,7 @@ import { measureAuto, windowScale } from './measure.js';
 import { parseKeySpec, type KeySpec } from './keyspec.js';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
+  codePageMenuStates,
   type FileMenu, type GeometryMenu, type MenuHandlers, type OptionsMenu, type ViewMenu,
 } from './menu.js';
 import { currentScale, targetScale, type Appearance } from './viewScale.js';
@@ -38,10 +40,10 @@ import { atlasCells, viewStep, type Drawn } from './fontLadder.js';
 import { createTransferController, saveDialogOptions, suggestedNameFrom } from './transferWindow.js';
 import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
-import { aboutFont, aboutModel, aboutText } from './about.js';
+import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import {
-  guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
+  guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from './guiPrefs.js';
 import { commandLineTls, loginNotice, resolveStartup } from './startupHosts.js';
 import { quitOnChord } from './quitChord.js';
@@ -1417,11 +1419,14 @@ async function startSession(
     const tls = tlsChoice.current.kind === 'plaintext'
       ? 'off'
       : `on (${tlsChoice.current.verify ? 'certificate verified' : 'certificate NOT verified'})`;
-    const page = args.codePage ?? DEFAULT_CODE_PAGE;
+    // WHICH page this reads -- session.currentCodePage(), so About follows a Code Page menu pick
+    // without a reconnect -- is the one piece of mutation 11 (Task 9) that stays witnessed only by
+    // the Xvfb drive: main.ts has no unit tests, so a mutation to `args.codePage ?? DEFAULT_CODE_PAGE`
+    // here would survive vitest. aboutCodePage's own shape (about.ts) is unit-tested.
     return aboutText(versionText('gui', process.versions), {
       model: aboutModel(session.geometrySetting, args.model),
       colorMode: session.colorMode() ? '3279 color' : '3278 mono',
-      codePage: { name: page.name, hostCodePage: page.hostCodePage, cgcsgid: page.cgcsgid },
+      codePage: aboutCodePage(session.currentCodePage()),
       font: aboutFont(chosenFont),
       scheme: schemeName,
       keymap: 'built in',
@@ -1431,6 +1436,11 @@ async function startSession(
   // after a Model-menu or Color Mode change without reading the window's DOM. Model only: the
   // rest of the text carries connection details that an ungated run must not print.
   let aboutModelLogged = '';
+  // THE CODE PAGE LINE, logged the same gated way (15c Task 5): a harness driving Options ->
+  // Code Page needs a witness that About followed the switch. openAboutWindow's `about: window
+  // shows N chars` dump below does read the window's DOM, but only once, when the window opens;
+  // this line also fires when About is ALREADY OPEN during a pick (pushAbout from onCodePage).
+  let aboutCodePageLogged = '';
   const pushAbout = (): void => {
     if (aboutWin === undefined || aboutWin.isDestroyed()) return;
     const text = aboutNow();
@@ -1439,6 +1449,11 @@ async function startSession(
     if (SEAM_ACTIVE && line !== aboutModelLogged) {
       aboutModelLogged = line;
       process.stdout.write(`about: ${line}\n`);
+    }
+    const codePageLine = text.split('\n').find((l) => l.startsWith('  Host EBCDIC code page: '))?.trim() ?? '';
+    if (SEAM_ACTIVE && codePageLine !== aboutCodePageLogged) {
+      aboutCodePageLogged = codePageLine;
+      process.stdout.write(`about: ${codePageLine}\n`);
     }
   };
   ipcMain.on('about:copy', (e) => {
@@ -2020,7 +2035,7 @@ async function startSession(
       schemes: SCHEME_NAMES, scheme: schemeName, mode3279: session.colorMode(),
       ...(args.mono !== true && g !== undefined ? { colorModeChoice: isColorModel(g) } : {}),
       connected: session.isConnected() || session.isConnecting(),
-      highlightBold, cursorColor,
+      highlightBold, cursorColor, codePage: session.currentCodePage().name,
     };
   };
   // A FUNCTION DECLARATION, hoisted, because `fit` and the window's 'resize' call it and a `const`
@@ -2315,6 +2330,40 @@ async function startSession(
         refreshModelMenu();
         restyle(() => {});
       }),
+      /**
+       * OPTIONS -> CODE PAGE (15c): the session reads its screen through the page from now on,
+       * typing encodes through it, and the next Query reply carries its CGCSGID. `-sbcscgcsgid`,
+       * if given, still applies (x3270 reapplies sbcsCgcsgid on every codepage_init,
+       * codepage.c:152-154). NEW-ENVIRON keeps the values from connect time, as x3270's do.
+       *
+       * NO try/catch: `name` comes only from a Code Page menu click (`codePageItems`, menu.ts),
+       * whose ids and labels are built from `CODE_PAGE_MENU`'s own entries, so `menuPickPage`'s
+       * `resolveCodePage` cannot refuse a name this handler is ever called with -- the same
+       * reasoning that leaves `onScheme`'s `resolveScheme(name)` unguarded, since its names come
+       * from `SCHEME_NAMES`. A throw here would be a bug in the menu, not a runtime refusal like
+       * `onGeometry`'s or `onHost`'s, which guard against host- or model-dependent failures that
+       * are possible even with well-formed input.
+       *
+       * The resolve-and-override step is `menuPickPage` (guiPrefs.ts), pulled out so it can be
+       * unit-tested: this call site, and the mutation on it, are witnessed only by the Xvfb drive
+       * (Task 5's `about: Host EBCDIC code page: ...` line after a menu pick) -- `main.ts` itself
+       * has no unit tests (Task 9, mutation 8).
+       *
+       * `setCodePage` emits 'screen', and `session.on('screen', send)` (above) repaints the main
+       * window from it already; no explicit `send()` or `restyle()` is needed here. The Keypad and
+       * About windows draw no screen text, so neither needs a repaint -- About is pushed below
+       * because it shows the page itself, not the screen.
+       */
+      onCodePage: ifLive((name: string) => {
+        const page = menuPickPage(name, args.sbcsCgcsgid);
+        session.setCodePage(page);
+        refreshOptionsMenu();
+        pushAbout();
+        if (SEAM_ACTIVE) {
+          const marked = codePageMenuStates({ codePage: page.name }).filter((s) => s.checked).map((s) => s.id);
+          process.stdout.write(`codepage: ${page.name} marked ${marked.join(',')}\n`);
+        }
+      }),
       onHighlightBold: ifLive(() => { restyle(() => { highlightBold = !highlightBold; }); }),
       onCursorColor: ifLive(() => { restyle(() => { cursorColor = !cursorColor; }); }),
       // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
@@ -2360,7 +2409,10 @@ async function startSession(
         const path = prefsPath();
         try {
           const n = savePrefs(path, guiPrefsToSave(startupArgv, session.geometrySetting,
-            { scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont },
+            {
+              scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont,
+              codepage: session.currentCodePage().name,
+            },
             // The expansion inputs the host list was read with (`hostsFilePath` above).
             { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
           GUI_PREF_KEYS, nodePrefsFs);

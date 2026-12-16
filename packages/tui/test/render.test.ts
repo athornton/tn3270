@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Color, type ResolvedCell } from '@tn3270/core';
+import { Color, resolveCodePage, type ResolvedCell } from '@tn3270/core';
 import { resolveScheme } from '@tn3270/frontend';
 import {
-  layout, measureTerminal, statusRowFor, TerminalRenderer, tooSmall, type Layout,
+  cellText, layout, measureTerminal, statusRowFor, TerminalRenderer, tooSmall, type Layout,
 } from '../src/render.js';
 
 /** A 2x3 grid of plain green cells, with `text` from a string. */
@@ -641,5 +641,56 @@ describe('TerminalRenderer placement: offsets and border', () => {
     r.paint(cells, 0, 's');
     r.setLayout(lay());
     expect(r.paint(cells, 0, 's')).toBe('');
+  });
+});
+
+describe('cellText', () => {
+  // A terminal overlays a combining mark (Unicode category M) on the PREVIOUS cell rather than
+  // giving it a column of its own, which would shift every later column in the row left by one.
+  // Writing a space first gives the mark something to combine with that belongs to its own cell.
+  it('prefixes a combining mark with a space', () => {
+    expect(cellText('ั')).toBe(' ั');   // MAI HAN-AKAT, category Mn
+  });
+
+  it('leaves an ordinary character alone', () => {
+    expect(cellText('ก')).toBe('ก');
+    expect(cellText('A')).toBe('A');
+  });
+
+  it('leaves a non-mark Thai character alone', () => {
+    expect(cellText('ำ')).toBe('ำ');   // SARA AM, category Lo, not a mark
+  });
+});
+
+describe('TerminalRenderer: a combining mark takes one column, not zero', () => {
+  // The bytes come from the thai page itself (cp1160), not typed by hand: the plan's own
+  // reminder that a byte table is a fact to look up, not to assume.
+  const thai = resolveCodePage('thai');
+  function byteFor(ch: string): number {
+    for (let b = 0; b <= 0xff; b++) {
+      if (thai.toUnicode(b) === ch) return b;
+    }
+    throw new Error(`no byte for ${JSON.stringify(ch)} in the thai page`);
+  }
+  const KO_KAI = thai.toUnicode(byteFor('ก'));            // U+0E01, an ordinary consonant
+  const MAI_HAN_AKAT = thai.toUnicode(byteFor('ั'));  // U+0E31, category Mn
+  const MAI_EK = thai.toUnicode(byteFor('่'));        // U+0E48, category Mn
+
+  it('writes a space before each combining mark, so the row keeps its column count', () => {
+    // One screen row: ก, MAI HAN-AKAT, MAI EK, A -- four cells, two of them marks.
+    const cells = grid(`${KO_KAI}${MAI_HAN_AKAT}${MAI_EK}A`, 1, 4);
+    const r = new TerminalRenderer({ rows: 1, cols: 4, depth: 0, scheme: resolveScheme() });
+    const out = r.paint(cells, 0, 's');
+    expect(out).toContain(`${KO_KAI} ${MAI_HAN_AKAT} ${MAI_EK}A`);
+  });
+
+  it('still positions the next screen row at the right column', () => {
+    // The point of writing the mark AFTER a space rather than, say, skipping a terminal column:
+    // the renderer's own column bookkeeping (cells.length, row/col math) is untouched, so the
+    // row-start escape for row 2 lands exactly where it would for a row with no marks at all.
+    const cells = grid(`${KO_KAI}${MAI_HAN_AKAT}${MAI_EK}ABCDE`, 2, 4);
+    const r = new TerminalRenderer({ rows: 2, cols: 4, depth: 0, scheme: resolveScheme() });
+    const out = r.paint(cells, 0, 's');
+    expect(out).toContain('\x1b[2;1H');   // row 2, column 1 -- not shifted by the extra bytes
   });
 });

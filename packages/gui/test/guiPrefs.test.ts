@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { absoluteForSave } from '@tn3270/frontend';
+import { resolveCodePage } from '@tn3270/core';
 import {
-  guiEffectiveArgv, guiPrefsToSave, startupAppearance, startupHostsfile, startupModel, startupNoOther,
+  guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from '../src/guiPrefs.js';
 import { UsageError } from '../src/args.js';
 import { connectModels, CONNECT_DEFAULT_MODEL } from '../src/connectDialog.js';
@@ -141,6 +142,46 @@ describe('guiPrefsToSave with the font (B3)', () => {
   it('without a runtime font, argv\'s is saved as it was', () => {
     expect(guiPrefsToSave(['-efont', '3270-20'], undefined)).toEqual({ efont: '3270-20' });
     expect(guiPrefsToSave(['-efont', '3270-20'], undefined, off)).toEqual({ efont: '3270-20' });
+  });
+});
+
+describe('guiPrefsToSave with the code page (15c)', () => {
+  const off = { scheme: 'default', highlightBold: false, cursorColor: false };
+  it('no codepage key when the runtime page is the built-in default and argv set none', () => {
+    expect('codepage' in guiPrefsToSave([], undefined, { ...off, codepage: 'bracket' })).toBe(false);
+  });
+  it('saves a non-default page chosen from the menu', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, codepage: 'cp273' })).toEqual({ codepage: 'cp273' });
+  });
+  it('a menu choice back to the default replaces a saved page, by the scheme\'s rule', () => {
+    expect(guiPrefsToSave(['-codepage', 'german'], undefined, { ...off, codepage: 'bracket' }))
+      .toEqual({ codepage: 'bracket' });
+  });
+  it('the -charset alias is folded into codepage the same way', () => {
+    expect(guiPrefsToSave(['-charset', 'german'], undefined, { ...off, codepage: 'bracket' }))
+      .toEqual({ codepage: 'bracket' });
+  });
+  it('a saved sbcscgcsgid from argv is kept exactly as argv had it, untouched by the menu', () => {
+    expect(guiPrefsToSave(['-sbcscgcsgid', '0x25110025', '-codepage', 'cp273'], undefined, { ...off, codepage: 'bracket' }))
+      .toEqual({ codepage: 'bracket', sbcscgcsgid: '0x25110025' });
+  });
+});
+
+/**
+ * `menuPickPage` (15c, Task 9 mutation 8): the Code Page menu's click handler, pulled out of
+ * `main.ts`'s `onCodePage` so it can be unit-tested -- `main.ts` itself has none. Resolves the
+ * clicked name against the registry, then folds in `-sbcscgcsgid`'s override the way
+ * `withSbcsCgcsgid` always does.
+ */
+describe('menuPickPage (15c)', () => {
+  it('a page with no sbcsCgcsgid override is the registry page, unchanged', () => {
+    expect(menuPickPage('cp273', undefined)).toEqual(resolveCodePage('cp273'));
+  });
+  it('the sbcsCgcsgid override applies, overriding the resolved page\'s own CGCSGID', () => {
+    const page = menuPickPage('cp273', 0x25110025);
+    expect(page.name).toBe('cp273');
+    expect(page.cgcsgid).toBe(0x25110025);
+    expect(page.cgcsgid).not.toBe(resolveCodePage('cp273').cgcsgid);
   });
 });
 

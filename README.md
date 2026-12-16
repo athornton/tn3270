@@ -313,7 +313,7 @@ are real HTML controls in their own windows, so the mouse works on them as in an
 Save Changed Options and Quit (on macOS the connection items make a File menu of their own, and
 the app menu has About, Save and Quit);
 Edit has Copy and Paste; View has Keypad, Keyboard, the size items, Font and Appearance; Options has the
-appearance (below); Model chooses the model and oversize; Help has About.
+appearance and Code Page (below); Model chooses the model and oversize; Help has About.
 
 **The Options menu** (since 2026-11-25), as x3270's: **Color Scheme** switches the palette live
 (enabled only in 3279 color mode); **Color Mode** chooses 3279 color or 3278 mono by swapping the
@@ -322,6 +322,16 @@ model's prefix, applied at the next connect and disabled while connected (absent
 does), `-highlightbold`; **Fixed Cursor Color** draws the cursor red rather than in its cell's
 color, `-cursorcolor`. All four are saved by **Save Changed Options**. The TUI takes
 `-highlightbold` (as SGR bold) and the web gateway both flags, for every session it serves.
+
+**The Options menu's Code Page item** (since 2026-12-15, 15c part 3): a submenu built from x3270's
+`charsetList`, one entry per x3270 `charsetList` label and a Euro submenu for the eleven CP 114x/1158 entries, laid out
+as x3270's own Options → Code Page menu is. Each entry is a checkbox, checked when its page is the
+session's current one — `Polish (CP 870)` and `Slovenian (CP 870)` are both checked at `cp870`, as
+x3270 marks by page name rather than by index. Picking an entry switches the session's code page
+live, with no reconnect; Help → About's `Host EBCDIC code page` line follows it; `-sbcscgcsgid`
+still overrides the reported CGCSGID either way. **Save Changed Options** saves the pick as
+`codepage`. The TUI and the web gateway take `-codepage` (alias `-charset`) only; neither has a
+code page menu.
 
 **The View menu's size, Font and Appearance items** (since 2026-11-27; fonts since 2026-12-01):
 **Bigger** (`Ctrl-=`, the key marked `+`) and **Smaller** (`Ctrl--`) step through a ladder of
@@ -1633,7 +1643,12 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      (along the way, a corrected cp1158: x3270's own table has a control byte where IBM's real
      CCSID 1158 has the euro sign). **Part 2 (glyphs) done:** the canvas draws all 32 pages;
      characters the 3270 fonts lack come from Terminus (bold for the `3270-20` and `3270gt24`
-     fonts) and, for Thai, Unifont. The TUI already shows every page.
+     fonts) and, for Thai, Unifont. The TUI already shows every page. **Part 3 (front ends)
+     done:** the GUI's Options → Code Page menu (x3270's `charsetList`, a Euro submenu, both
+     `cp870` entries marked together); a pick switches the session live, About follows it, and
+     Save Changed Options saves it; the TUI now draws a Thai combining mark in its own column
+     rather than overlaying the cell before it. Next: part 4, the ascii transfer remap
+     (`transfer-remap`).
    - **15d. The mouse: click-to-place-cursor, then the light pen** (`move-cursor`,
      `mouse-light-pen`, `cursor-select`), and the selection extras (`select-extend`, `cut`,
      `select-url`, `paste-modes`). See *What is not implemented*.

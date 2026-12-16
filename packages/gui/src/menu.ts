@@ -29,7 +29,7 @@ import { APPEARANCES, type Appearance } from './viewScale.js';
 import { FONT_LABELS, FONT_NAMES, type FontName } from '@tn3270/canvas';
 import { recentLabel, type RecentHost } from './recentHosts.js';
 import {
-  KNOWN_MODELS, describeSize, resolveTerminalType,
+  KNOWN_MODELS, describeSize, resolveTerminalType, CODE_PAGE_MENU,
   type GeometrySetting, type Oversize, type Size,
 } from '@tn3270/core';
 import { entryTls, isReachableName, lookupHost, type GeometryChoice, type HostEntry } from '@tn3270/frontend';
@@ -181,6 +181,8 @@ export interface MenuHandlers {
   readonly onHighlightBold?: () => void;
   /** Options -> Fixed Cursor Color, toggled. */
   readonly onCursorColor?: () => void;
+  /** Options -> Code Page (15c): switch to this page by canonical name. Live. */
+  readonly onCodePage?: (name: string) => void;
   /**
    * View -> Bigger: one step up the font ladder (B3; `fontLadder.ts`), switching the font when the
    * next step is in another one, and the window resized to it. Was one whole-number scale (B2 2b).
@@ -604,16 +606,31 @@ export interface OptionsMenu {
   readonly connected: boolean;
   readonly highlightBold: boolean;
   readonly cursorColor: boolean;
+  /** The current page's canonical name (`Session.currentCodePage().name`); marks the Code Page submenu. */
+  readonly codePage: string;
 }
 
 const SCHEME_LABELS: Readonly<Record<string, string>> = { default: 'Default', green: 'Green' };
+
+/**
+ * The Code Page entries' states (15c): a checkbox per x3270 `charsetList` entry
+ * (`CODE_PAGE_MENU`), `codepage:<index>` BY POSITION -- labels and pages both repeat, so neither
+ * can be an id -- checked when its page is the current one. When cp870 is current both `Polish
+ * (CP 870)` and `Slovenian (CP 870)` are checked, as x3270 marks by page name (`menubar.c:2520-2523`).
+ */
+export function codePageMenuStates(o: Pick<OptionsMenu, 'codePage'>): ChoiceState[] {
+  return CODE_PAGE_MENU.map((m, i) => ({
+    id: `codepage:${i}`, checked: m.name === o.codePage, enabled: true, checkbox: true as const,
+  }));
+}
 
 /**
  * Every Options item's `checked` and `enabled`, in menu order: the one source of the template and of
  * `main.ts`'s updates, as `modelMenuStates` is for the Model menu.
  *
  * The schemes are enabled only in 3279 mode (x3270's Colors item, `menubar.c:2496`). The color modes
- * are disabled while connected (`menubar.c:2319, :2325`). The checkboxes are always enabled.
+ * are disabled while connected (`menubar.c:2319, :2325`). The checkboxes are always enabled. The
+ * Code Page entries (15c) are always enabled too: x3270 lets the page change while connected.
  */
 export function optionsMenuStates(o: OptionsMenu): ChoiceState[] {
   return [
@@ -626,7 +643,43 @@ export function optionsMenuStates(o: OptionsMenu): ChoiceState[] {
       : []),
     { id: 'highlight-bold', checked: o.highlightBold, enabled: true, checkbox: true },
     { id: 'cursor-color', checked: o.cursorColor, enabled: true, checkbox: true },
+    ...codePageMenuStates(o),
   ];
+}
+
+/**
+ * Options -> Code Page's children (15c): `CODE_PAGE_MENU` walked in order. A label with no
+ * `Euro>` prefix becomes a top-level leaf; the first `Euro>` label creates a `Euro` submenu node
+ * at that position, and every `Euro>` label appends a leaf, prefix stripped, to it. A general
+ * one-level split on `>`, the shape x3270's `add_menu_hier` builds for any prefix, not just Euro.
+ * `state` and `click` are `optionsMenu`'s own closures, so a leaf's `codepage:<index>` state comes
+ * from the same `optionsMenuStates` map the rest of Options is built from.
+ */
+function codePageItems(
+  state: (id: string) => { id: string; checked: boolean; enabled: boolean },
+  click: (fn: (() => void) | undefined) => { click?: () => void },
+  onCodePage: ((name: string) => void) | undefined,
+): MenuItemTemplate[] {
+  const top: MenuItemTemplate[] = [];
+  const subs = new Map<string, MenuItemTemplate[]>();
+  CODE_PAGE_MENU.forEach((m, i) => {
+    const sep = m.label.indexOf('>');
+    const leaf: MenuItemTemplate = {
+      label: sep === -1 ? m.label : m.label.slice(sep + 1),
+      type: 'checkbox' as const, ...state(`codepage:${i}`),
+      ...click(onCodePage !== undefined ? () => { onCodePage(m.name); } : undefined),
+    };
+    if (sep === -1) { top.push(leaf); return; }
+    const prefix = m.label.slice(0, sep);
+    let children = subs.get(prefix);
+    if (children === undefined) {
+      children = [];
+      subs.set(prefix, children);
+      top.push({ label: prefix, submenu: children });
+    }
+    children.push(leaf);
+  });
+  return top;
 }
 
 /**
@@ -665,6 +718,8 @@ function optionsMenu(o: OptionsMenu, handlers: MenuHandlers | undefined): MenuIt
       { type: 'separator' },
       { label: 'Highlight Bold', type: 'checkbox', ...state('highlight-bold'), ...click(handlers?.onHighlightBold) },
       { label: 'Fixed Cursor Color', type: 'checkbox', ...state('cursor-color'), ...click(handlers?.onCursorColor) },
+      { type: 'separator' },
+      { label: 'Code Page', submenu: codePageItems(state, click, handlers?.onCodePage) },
     ],
   };
 }

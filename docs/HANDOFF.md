@@ -1,11 +1,95 @@
-# Handoff — state as of 2026-12-09 (15c CODE PAGES PART 2 (GLYPHS), BUILT on branch `code-pages-glyphs`; gate FAIL 96 blocking, unchanged (code-page row stays partial: the menu and the ascii transfer remap remain); next: review, then part 3 (the Options → Code Page menu); 15c PART 1 (CORE), MERGED `ac4a98a`, reviewed and live-passed 2026-12-09, gate 96; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-15 (15c CODE PAGES PART 3 (FRONT ENDS), BUILT on branch `code-pages-front-ends`: the GUI's Options → Code Page menu (x3270's `charsetList`, a Euro submenu, both `cp870` entries marked together), live switching with no reconnect, About and Save Changed Options, and the TUI's Thai combining-mark fix; Task 5's drive (Xvfb, replayed screen) and Task 7's live pass (Xvfb, VM/370) both clean, the Mac step owed; gate FAIL 95 blocking (`code-page` row now `ours`, down from 96); next: review, then part 4 (the ascii transfer remap); 15c CODE PAGES PART 2 (GLYPHS), BUILT on branch `code-pages-glyphs`; gate FAIL 96 blocking, unchanged (code-page row stays partial: the menu and the ascii transfer remap remain); next: review, then part 3 (the Options → Code Page menu); 15c PART 1 (CORE), MERGED `ac4a98a`, reviewed and live-passed 2026-12-09, gate 96; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: review 15c part 2 (glyphs), then part 3's plan (the Options → Code Page menu)
+## START HERE — LATEST FIRST; NEXT: review 15c part 3 (front ends), then part 4's plan (the ascii transfer remap)
+
+**2026-12-15, LATEST: 15c CODE PAGES, PART 3 (FRONT ENDS), BUILT** on branch
+`code-pages-front-ends` (from `main` at `b5657c2`, the part 3 plan commit, after part 2's merge `a47a958`).
+- **Spec and plan.** Spec `docs/superpowers/specs/2026-12-04-code-pages-design.md` section 3 and
+  *Build order* part 3, plan `docs/superpowers/plans/2026-12-15-code-pages-front-ends.md`. Built:
+  `Session.currentCodePage()` (`core/src/session.ts`, `e8cdf4e`), the Options → Code Page submenu
+  (`gui/src/menu.ts`, `ca73008`), built from core's generated `CODE_PAGE_MENU` (x3270's
+  `charsetList`): checkbox items `codepage:<index>`, checked when the item's page is the session's
+  current one, so both `cp870` entries (Polish, Slovenian) mark together, as x3270 marks by page
+  name rather than by item (`x3270/menubar.c:2520-2523`). The wiring in `main.ts` (`3db575d`): a
+  pick calls `session.setCodePage`, with no reconnect; Save Changed Options saves the page by the
+  scheme's rule. About's `Host EBCDIC code page` line, logged under the keys seam's gated pattern
+  (`7382e02`), so a pick with About already open has a witness (the window-open DOM dump already
+  showed the line; see Task 5's drive below). And the TUI's fix (`tui/src/render.ts`,
+  `4ab5661`): a cell whose text starts with a Unicode category M combining mark now draws as a
+  space followed by the mark, one column wide, instead of overlaying the column before it.
+- **Task 5's drive (Xvfb, the `synthetic-code-page-bytes` trace, no live host — logs in
+  `~/scratch/cp15c/part3/`).** The checkbox rule holds: every click, including a re-click of the
+  current item, read `checked=true`, and each `codepage: … marked …` line named exactly the
+  entries for that page, both `cp870` indices together, nothing else marked. Screenshots after
+  switching to `greek` and `thai` redrew with no reconnect. About opened after picking German
+  showed `Host EBCDIC code page: cp273 (273)` in its `about: window shows N chars` DOM dump both
+  before and after `7382e02`; that commit adds the gated `about:` line from `pushAbout`, which
+  covers About updating while open. No Task 5 drive had About open during a pick; the follow-up
+  GUI relay run below (`live-testing.md` item 8) did, and logged the line. (The `codepage: …
+  marked …` lines are computed in the handler, not read back from the menu; only `checked=` is.) Save
+  Changed Options wrote `"codepage": "cp273"` to `preferences.json`, and relaunching with that
+  profile started in `cp273` — About showed the line with no menu click at all. Full detail in
+  `docs/live-testing.md`, *15c part 3*, item 3.
+- **Task 7's live pass against VM/370 (Xvfb, a real connection), `docs/live-testing.md` *15c part
+  3*, 2026-12-15.** The GUI switch (Greek) redrew the same screen live, no reconnect, cursor and
+  OIA unchanged. The TUI's own screen model (not a real terminal emulator — `pyte` is not
+  installed) showed Thai's combining mark landing in its own column, with the trailing ASCII
+  exactly where the cell count predicts. The browser drew Greek from the gateway's atlas through a
+  standalone Electron harness (the repo's browser harnesses can't log on in that mode: the keys
+  seam's `wait:` has no session there).
+- **`-sbcscgcsgid` witnessed live (2026-12-15, `docs/live-testing.md` *15c part 3*, items 7 and
+  8; outputs in `~/scratch/cp15c/part3-sbcs/`).** CLI traced logons: the Character Sets query
+  reply's CGCSGID read `02 b9 00 25` with no flag, `02 b7 04 74` with `-sbcscgcsgid 0x02b70474`,
+  and `02 b9 04 75` with `-codepage german -sbcscgcsgid 1141`, each as computed beforehand. GUI
+  through a recording relay (`~/scratch/cp15c/render/relay.mjs`): with `-sbcscgcsgid 0x02b70474`,
+  pick German, Disconnect, Enter; VM queried on the reconnect and the reply carried `02 b7 04 74`.
+  A control with no flag carried `02 b9 01 11` (cp273) on the reconnect, so the reply does follow
+  the pick and the override is what kept it at `02 b7 04 74`. The same run had About open during
+  the pick and logged `about: Host EBCDIC code page: cp273 (273)`.
+- **Owed by the user, on the Mac** (`docs/live-testing.md`, 15c part 3, item 6): the Euro submenu,
+  the marks as they actually look, About, and a relaunch after Save Changed Options. Nothing above
+  opens a native menu.
+- **Parity.** `code-page` is now `status: ours`: nothing in its `x3270` column is missing (the
+  menu, `-codepage`/`-charset`, `sbcsCgcsgid`). Its `live` heading is *15c part 3*, which now
+  holds the menu drives and the `-sbcscgcsgid` witnesses (items 7 and 8); `evidence.live` takes
+  one heading, so the 2026-11-24 bracket witness and parts 1 and 2 are cited in the row's text. The ascii transfer remap gap moved to `transfer-remap`, which
+  already carried it as a dedicated row. Gate **FAIL, 95 blocking** (`node scripts/parity.mjs
+  gate`, 2026-12-15), down from 96.
+- **Task 9's mutation pass (2026-12-15), one mutation at a time, each reverted before the next:**
+
+  | # | mutation | result | killing test |
+  |---|---|---|---|
+  | 1 | `codePageMenuStates`: compare `m.name` with `'cp037'` | KILLED | menu tests: cp870-both, bracket |
+  | 2 | `codePageMenuStates`: `checkbox` dropped | KILLED | menu tests: `checkbox: true` assertions |
+  | 3 | `optionsMenu`: Euro items not grouped (all top level) | KILLED | menu template-shape test |
+  | 4 | `optionsMenu`: leaf ids by Euro-local index | KILLED | menu id test |
+  | 5 | `optionsMenuStates`: omit the code page states | KILLED | the Task 3 inclusion test |
+  | 6 | `guiPrefsToSave`: always save `codepage` | KILLED | prefs test 1 (no-key-at-default) |
+  | 7 | `guiPrefsToSave`: never save `codepage` | KILLED | prefs tests 2 and 3 |
+  | 8 | `main.ts` `onCodePage`: drop `withSbcsCgcsgid` | SURVIVED (759/759), then helper extracted | `menuPickPage` tests (`guiPrefs.test.ts`) cover the helper; the `main.ts` call site `menuPickPage(name, args.sbcsCgcsgid)` is untested by unit tests, witnessed live instead (`live-testing.md` 15c part 3, item 8) |
+  | 9 | `cellText`: test `\p{L}` instead of `\p{M}` | KILLED | TUI tests (9 failures) |
+  | 10 | `currentCodePage`: return `DEFAULT_CODE_PAGE` | KILLED | session test |
+  | 11 | `main.ts` `aboutNow`: read `args.codePage ?? DEFAULT_CODE_PAGE` instead of `session.currentCodePage()` | SURVIVED (762/762), left as-is | none — witnessed only by Xvfb: Task 5's About-after-pick DOM dump (`cp273 (273)`, before and after `7382e02`) and item 8's About-open pick (`about: Host EBCDIC code page: cp273 (273)`) |
+
+  Mutation 8's fix: pulled the resolve-and-override step out of `onCodePage` into a pure
+  `menuPickPage(name, sbcsCgcsgid)` in `guiPrefs.ts`, with tests that the `-sbcscgcsgid` override
+  applies and that a page with none is the plain registry page (`addcee5`). Those tests cover the
+  helper only: the `main.ts` call site, `menuPickPage(name, args.sbcsCgcsgid)`, has no unit test
+  (`main.ts` has none), and its witness is the live relay
+  run (item 8). Mutation 11: pulled
+  About's `codePage` field shape into a pure `aboutCodePage(page)` in `about.ts`, tested directly
+  (`2582271`) — but the call site's choice of `session.currentCodePage()` over `args.codePage`
+  necessarily stays in `main.ts`, which has no unit tests and none were added (per the task's
+  instruction not to build a `main.ts` test harness); re-mutating that call site after the
+  refactor still survived vitest, confirming the Xvfb drive is its only witness.
+- **Suite.** 5054 tests passed and 1 skipped (5055, 192 files), build and typecheck clean
+  (2026-12-15).
+- **Next:** part 4, the ascii transfer remap (`transfer-remap`).
 
 **2026-12-09, LATEST: 15c CODE PAGES, PART 2 (GLYPHS), BUILT** on branch `code-pages-glyphs`
 (from `main` at `95cf0dd`, which already has part 1 merged, `ac4a98a`).
