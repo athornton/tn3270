@@ -32,7 +32,7 @@ import {
   KNOWN_MODELS, describeSize, resolveTerminalType, CODE_PAGE_MENU,
   type GeometrySetting, type Oversize, type Size,
 } from '@tn3270/core';
-import { entryTls, isReachableName, lookupHost, type GeometryChoice, type HostEntry } from '@tn3270/frontend';
+import { codePageLabel, entryTls, isReachableName, lookupHost, type GeometryChoice, type HostEntry } from '@tn3270/frontend';
 
 /** The platform strings this file distinguishes. `process.platform`'s type. */
 export type Platform = 'darwin' | 'linux' | 'win32' | string;
@@ -649,8 +649,9 @@ export function optionsMenuStates(o: OptionsMenu): ChoiceState[] {
 
 /**
  * Options -> Code Page's children (15c): `CODE_PAGE_MENU` walked in order. A label with no
- * `Euro>` prefix becomes a top-level leaf; the first `Euro>` label creates a `Euro` submenu node
- * at that position, and every `Euro>` label appends a leaf, prefix stripped, to it. A general
+ * `Euro>` prefix becomes a top-level leaf; the first `Euro>` label creates a submenu node at that
+ * position, labeled by `codePageLabel` ("With Euro Sign (€)", a deliberate difference from
+ * x3270's "Euro"), and every `Euro>` label appends a leaf, prefix stripped, to it. A general
  * one-level split on `>`, the shape x3270's `add_menu_hier` builds for any prefix, not just Euro.
  * `state` and `click` are `optionsMenu`'s own closures, so a leaf's `codepage:<index>` state comes
  * from the same `optionsMenuStates` map the rest of Options is built from.
@@ -675,7 +676,7 @@ function codePageItems(
     if (children === undefined) {
       children = [];
       subs.set(prefix, children);
-      top.push({ label: prefix, submenu: children });
+      top.push({ label: codePageLabel(prefix), submenu: children });
     }
     children.push(leaf);
   });

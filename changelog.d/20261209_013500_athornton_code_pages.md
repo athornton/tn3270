@@ -34,7 +34,8 @@
   everything but Thai, and GNU Unifont 18.0.02's Thai block for Thai. Both are SIL Open
   Font License fonts, named with their notices in `LICENSE-3270-font.txt`.
 - **The GUI's Options → Code Page menu**, built from x3270's `charsetList`: one Code Page
-  submenu with a checkbox per entry, and a Euro submenu inside it for the eleven CP 114x/1158 entries, checkboxes marked by page so
+  submenu with a checkbox per entry, and a **With Euro Sign (€)** submenu inside it for the eleven CP 114x/1158 entries (IBM's
+  euro-sign revisions; x3270 calls this group just "Euro"), checkboxes marked by page so
   both `cp870` entries (Polish, Slovenian) check together, as x3270 marks by page name rather
   than by item. A pick switches the session's code page live, with no reconnect; Help →
   About's `Host EBCDIC code page` line follows it; Save Changed Options saves it as

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cp037, bracket } from '@tn3270/core';
-import { codePageFlag, codePageListing, sbcsCgcsgidFlag, withSbcsCgcsgid } from '../src/codepageFlag.js';
+import { codePageLabel, codePageFlag, codePageListing, sbcsCgcsgidFlag, withSbcsCgcsgid } from '../src/codepageFlag.js';
 import { defaultSession } from '../src/session.js';
 
 const err = (m: string): Error => new Error(`usage: ${m}`);
@@ -41,7 +41,8 @@ describe('codePageListing', () => {
     expect(lines[0]).toBe('bracket  Bracket (CP 037, modified) (default)');
     expect(lines).toContain('cp037  U.S. English (CP 037)');
     expect(lines).toContain('cp870  Polish (CP 870); Slovenian (CP 870)');
-    expect(lines).toContain('cp1140  Euro>U.S. English (CP 1140)');
+    expect(lines).toContain('cp1140  With Euro Sign (€) > U.S. English (CP 1140)');
+    expect(lines.join('\n')).not.toContain('Euro>');
     expect(lines).toContain('cp803  (no menu entry)');
   });
 });
@@ -78,5 +79,14 @@ describe('defaultSession code page', () => {
 
   it('absent means the default, bracket', () => {
     expect(defaultSession().screen.snapshot().codePage).toBe('bracket');
+  });
+});
+
+describe('codePageLabel (15c, user 2026-12-16)', () => {
+  it("names x3270's Euro> group by what it means, the euro sign, not Europe", () => {
+    expect(codePageLabel('Euro')).toBe('With Euro Sign (€)');
+  });
+  it('passes any other group name through unchanged', () => {
+    expect(codePageLabel('Other')).toBe('Other');
   });
 });

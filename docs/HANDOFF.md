@@ -51,9 +51,10 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   A control with no flag carried `02 b9 01 11` (cp273) on the reconnect, so the reply does follow
   the pick and the override is what kept it at `02 b7 04 74`. The same run had About open during
   the pick and logged `about: Host EBCDIC code page: cp273 (273)`.
-- **Owed by the user, on the Mac** (`docs/live-testing.md`, 15c part 3, item 6): the Euro submenu,
-  the marks as they actually look, About, and a relaunch after Save Changed Options. Nothing above
-  opens a native menu.
+- **On the user's Mac: WITNESSED 2026-12-16** (`docs/live-testing.md`, 15c part 3, item 6): the
+  submenu, the marks as they look, About, and a relaunch after Save Changed Options. The user found
+  x3270's "Euro" label unclear, so the submenu is now **With Euro Sign (€)** (`codePageLabel` in
+  frontend, shared with `-codepage help`), a deliberate difference from x3270.
 - **Parity.** `code-page` is now `status: ours`: nothing in its `x3270` column is missing (the
   menu, `-codepage`/`-charset`, `sbcsCgcsgid`). Its `live` heading is *15c part 3*, which now
   holds the menu drives and the `-sbcscgcsgid` witnesses (items 7 and 8); `evidence.live` takes
