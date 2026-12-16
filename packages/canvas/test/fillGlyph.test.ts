@@ -256,14 +256,24 @@ describe('fillGlyph: shape', () => {
   it('returns the destination cell size for every 3270 glyph into every other font', () => {
     // The bake writes each result into a fixed-stride atlas column, so a short row or a missing
     // row would shift every later pixel of that column rather than fail.
+    //
+    // ONE ASSERTION, NOT ONE PER ROW. This walks every glyph of 3270 into six fonts, and an `expect`
+    // per row was ~65,000 of them: 0.5 s on Linux CI but 5.5 s on the macos-26-intel runner on
+    // 2026-12-16 (1.5 s and 2.6 s on two earlier runs), past vitest's 5 s timeout, with no code
+    // change. Collecting the wrong shapes and asserting the list is empty checks exactly the same
+    // thing, and a failure still names every glyph and font that came out the wrong size.
     const boxes = [GT8, P12, GT16, P20, GT24, GT32];
+    const wrong: string[] = [];
     for (const dst of boxes) {
       for (const [code, g] of font.glyphs) {
         const out = fillGlyph(g, SRC, dst);
-        expect(out.rows.length, `CG ${code} into ${dst.width}x${dst.height}`).toBe(dst.height);
-        for (const r of out.rows) expect(r.length, `CG ${code} into ${dst.width}x${dst.height}`).toBe(dst.width);
+        const widths = out.rows.map((r) => r.length);
+        if (out.rows.length !== dst.height || widths.some((w) => w !== dst.width)) {
+          wrong.push(`CG ${code} into ${dst.width}x${dst.height}: ${out.rows.length} rows of [${widths.join(',')}]`);
+        }
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it('refuses a glyph that is not the source cell size', () => {
