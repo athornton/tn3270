@@ -218,8 +218,12 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
 ### GUI
 
 - **Options → Code Page**, from x3270's `charsetList` (`x3270/fb-x3270:107-149`), single-byte
-  entries only. It uses x3270's labels in x3270's order, with `Euro>` entries in a Euro submenu
+  entries only. It uses x3270's labels in x3270's order, with `Euro>` entries in a submenu
   (`menubar.c:2502-2538`, `add_menu_hier`).
+  - **That submenu is labeled "With Euro Sign (€)", not x3270's "Euro"** (user, 2026-12-16):
+    its pages are IBM's euro-sign revisions (CP 1140-1149, 1158), and "Euro" read as "European",
+    so Polish, Russian and Greek looked misfiled. A deliberate difference from x3270; the pages and
+    their order are x3270's. `-codepage help` uses the same label (`codePageLabel`, frontend).
   - The current page is marked by name or alias match (`codepage_matches_alias`).
   - **The marks are checkbox items**, `codepage:<index>` by position in `CODE_PAGE_MENU`. Labels
     repeat and so do pages, so neither can be an id. Every item whose page is the current one is
@@ -230,8 +234,8 @@ This follows x3270's `font_index` (`screen.c:2492-2506`).
     Electron before our handler runs, and the refresh checks it again. That is driven and witnessed
     in Task 5.
   - **Placement.** The Code Page submenu is the last item in Options, after a separator, as x3270
-    adds it (`menubar.c:2531-2538`). Its `Euro>` entries form a Euro submenu at the position of the
-    first one, as `add_menu_hier` does. It is always enabled: x3270 lets the page change while
+    adds it (`menubar.c:2531-2538`). Its `Euro>` entries form the With Euro Sign (€) submenu at the
+    position of the first one, as `add_menu_hier` does. It is always enabled: x3270 lets the page change while
     connected.
 - **Choosing a page:**
   1. calls `setCodePage`;
