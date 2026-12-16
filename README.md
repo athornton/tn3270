@@ -324,7 +324,9 @@ color, `-cursorcolor`. All four are saved by **Save Changed Options**. The TUI t
 `-highlightbold` (as SGR bold) and the web gateway both flags, for every session it serves.
 
 **The Options menu's Code Page item** (since 2026-12-15, 15c part 3): a submenu built from x3270's
-`charsetList`, one entry per x3270 `charsetList` label and a Euro submenu for the eleven CP 114x/1158 entries, laid out
+`charsetList`, one entry per x3270 `charsetList` label and a **With Euro Sign (€)** submenu for the eleven
+CP 114x/1158 entries (IBM's revisions of older pages with `€` added; x3270 labels it just "Euro",
+which reads as "European", so we say what it means), laid out
 as x3270's own Options → Code Page menu is. Each entry is a checkbox, checked when its page is the
 session's current one — `Polish (CP 870)` and `Slovenian (CP 870)` are both checked at `cp870`, as
 x3270 marks by page name rather than by index. Picking an entry switches the session's code page
@@ -1644,7 +1646,7 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      CCSID 1158 has the euro sign). **Part 2 (glyphs) done:** the canvas draws all 32 pages;
      characters the 3270 fonts lack come from Terminus (bold for the `3270-20` and `3270gt24`
      fonts) and, for Thai, Unifont. The TUI already shows every page. **Part 3 (front ends)
-     done:** the GUI's Options → Code Page menu (x3270's `charsetList`, a Euro submenu, both
+     done:** the GUI's Options → Code Page menu (x3270's `charsetList`, a With Euro Sign (€) submenu, both
      `cp870` entries marked together); a pick switches the session live, About follows it, and
      Save Changed Options saves it; the TUI now draws a Thai combining mark in its own column
      rather than overlaying the cell before it. Next: part 4, the ascii transfer remap

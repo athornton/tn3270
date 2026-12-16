@@ -608,14 +608,14 @@ describe('the Code Page submenu (15c; last in Options, built from CODE_PAGE_MENU
   it('top-level labels: the two CP 037 entries, Euro, then the non-Euro labels in CODE_PAGE_MENU order', () => {
     const nonEuro = CODE_PAGE_MENU.filter((m) => !m.label.startsWith('Euro>')).map((m) => m.label);
     expect(codePageSubmenu().submenu!.map((i) => i.label)).toEqual([
-      nonEuro[0], nonEuro[1], 'Euro', ...nonEuro.slice(2),
+      nonEuro[0], nonEuro[1], 'With Euro Sign (€)', ...nonEuro.slice(2),
     ]);
   });
 
   it("Euro's submenu holds the 11 Euro> labels, prefix stripped, in CODE_PAGE_MENU order", () => {
     const euroLabels = CODE_PAGE_MENU.filter((m) => m.label.startsWith('Euro>')).map((m) => m.label.slice(5));
     expect(euroLabels).toHaveLength(11);
-    const euro = codePageSubmenu().submenu!.find((i) => i.label === 'Euro')!;
+    const euro = codePageSubmenu().submenu!.find((i) => i.label === 'With Euro Sign (€)')!;
     expect(euro.submenu!.map((i) => i.label)).toEqual(euroLabels);
   });
 

@@ -1175,8 +1175,10 @@ small Electron main of its own instead: it loads the same URL, types with
 | `browser-4-type-greek.png` | `type t15cg data a`, then **`ΑΒΓΔ αβγδ`**, then `Ready; T=0.01/0.01 21:59:55` |
 | `browser-5-logoff.png` | `logoff`, `CONNECT= 00:00:20 ...`, `LOGOFF AT 22:00:01` |
 
-**6. Owed by the user, on the Mac.** Nothing above sees a native menu. Until the user runs this, it
-stays owed:
+**6. On the user's Mac: WITNESSED 2026-12-16** by the user, all six steps as written below (the
+user reported "all five of these work correctly", counting steps 5 and 6 as one). The user also
+found the submenu's x3270 label "Euro" unclear (it read as "European"), so it was relabeled "With
+Euro Sign (€)" the same day; the steps below name it as it was when run:
 
 1. Open Options → Code Page and check that the Euro submenu is there, with its eleven CP 114x/1158 entries.
 2. Pick German (CP 273) and check that its mark moves there from the old page.
