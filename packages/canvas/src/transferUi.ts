@@ -103,9 +103,13 @@ import {
 export interface UiField {
   readonly id: TransferFieldId;
   readonly label: string;
-  readonly kind: 'cycle' | 'text' | 'numeric';
+  /**
+   * `toggle` is a two-state field (`''` on, its other value off) that a renderer draws as a
+   * checkbox. Its `options` are empty: a checkbox has no menu, and a change is `cycle(id, 1)`.
+   */
+  readonly kind: 'cycle' | 'toggle' | 'text' | 'numeric';
   readonly value: string;
-  /** For a cycle field, the values it offers here; empty otherwise. */
+  /** For a cycle field, the values it offers here; empty otherwise, a toggle included. */
   readonly options: readonly string[];
   /**
    * What to DRAW for each entry of `options`, positionally aligned with it.

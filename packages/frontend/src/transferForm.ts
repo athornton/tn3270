@@ -26,17 +26,24 @@
 /** Which field. The ids are the tab order. */
 export type TransferFieldId =
   | 'direction' | 'host' | 'localFile' | 'hostFile' | 'mode'
-  | 'exist' | 'cr' | 'recfm' | 'lrecl' | 'blksize';
+  | 'exist' | 'cr' | 'remap' | 'recfm' | 'lrecl' | 'blksize';
 
-/** How a field takes input. `cycle` uses left/right; the others take printables. */
-export type TransferFieldKind = 'cycle' | 'text' | 'numeric';
+/**
+ * How a field takes input. `cycle` uses left/right; `text` and `numeric` take printables.
+ *
+ * `toggle` is a TWO-VALUE CYCLE that a renderer may draw as a checkbox. The model treats it
+ * exactly like `cycle` (left/right flip it, typing is ignored). Its first value, `''`, is ON and
+ * is the default -- the form's usual "I did not ask", which emits no keyword -- and its second
+ * value is OFF. So a checkbox is checked when the value is `''`.
+ */
+export type TransferFieldKind = 'cycle' | 'toggle' | 'text' | 'numeric';
 
 export interface TransferField {
   readonly id: TransferFieldId;
   readonly label: string;
   readonly kind: TransferFieldKind;
   /**
-   * For a cycle field, the values in cycle order, `''` included where unset is legal.
+   * For a cycle or toggle field, the values in cycle order, `''` included where unset is legal.
    * Empty for text and numeric fields.
    *
    * `recfm`'s list here is the TSO one; `cycleField` drops `undefined` for VM. That
@@ -62,6 +69,9 @@ export const TRANSFER_FIELDS: readonly TransferField[] = [
   { id: 'mode', label: 'Mode', kind: 'cycle', values: ['binary', 'ascii'], width: 0 },
   { id: 'exist', label: 'Exist', kind: 'cycle', values: ['keep', 'replace', 'append'], width: 0 },
   { id: 'cr', label: 'Cr', kind: 'cycle', values: ['', 'auto', 'remove', 'add', 'keep'], width: 0 },
+  // `Remap`: `''` is on (x3270's default in ascii mode, `ft.c:323`), `no` is `Remap=no`. Only
+  // `Remap=no` is ever emitted, because the validator refuses an explicit `Remap` in binary mode.
+  { id: 'remap', label: 'Remap characters', kind: 'toggle', values: ['', 'no'], width: 0 },
   { id: 'recfm', label: 'Recfm', kind: 'cycle', values: ['', 'fixed', 'variable', 'undefined'], width: 0 },
   { id: 'lrecl', label: 'Lrecl', kind: 'numeric', values: [], width: 5 },
   { id: 'blksize', label: 'Blksize', kind: 'numeric', values: [], width: 5 },
@@ -179,7 +189,7 @@ export function newTransferForm(): TransferFormState {
   return {
     values: {
       direction: 'send', host: 'tso', localFile: '', hostFile: '',
-      mode: 'binary', exist: 'replace', cr: '', recfm: '', lrecl: '', blksize: '',
+      mode: 'binary', exist: 'replace', cr: '', remap: '', recfm: '', lrecl: '', blksize: '',
     },
     selected: 0,
   };
@@ -235,7 +245,7 @@ export function cycleField(
   state: TransferFormState, id: TransferFieldId, delta: number,
 ): TransferFormState {
   const field = FIELD_BY_ID.get(id);
-  if (field === undefined || field.kind !== 'cycle') return state;
+  if (field === undefined || (field.kind !== 'cycle' && field.kind !== 'toggle')) return state;
   const options = valuesFor(id, state.values);
   const at = options.indexOf(state.values[id]);
   // A value the current options no longer contain (Recfm=U when Host flipped to vm)
@@ -249,12 +259,12 @@ export function cycleField(
   return clearInapplicable({ ...state, values, error: undefined });
 }
 
-/** Replace a text or numeric field's contents. A no-op on a cycle field. */
+/** Replace a text or numeric field's contents. A no-op on a cycle or toggle field. */
 export function setFieldText(
   state: TransferFormState, id: TransferFieldId, text: string,
 ): TransferFormState {
   const field = FIELD_BY_ID.get(id);
-  if (field === undefined || field.kind === 'cycle') return state;
+  if (field === undefined || field.kind === 'cycle' || field.kind === 'toggle') return state;
   // A numeric field takes digits only. Refusing the character is better than accepting it
   // and failing at submit: the validator's `positiveInt` would reject it, but the user
   // would not find out until they pressed Enter.
@@ -266,7 +276,7 @@ export function setFieldText(
 /**
  * Is this field meaningful, given the rest of the form?
  *
- * All five rules are derived from the validator's own behavior, cited where they come
+ * All six rules are derived from the validator's own behavior, cited where they come
  * from. An inapplicable field is not drawn and cannot be selected.
  */
 export function applicable(id: TransferFieldId, values: TransferValues): boolean {
@@ -284,6 +294,11 @@ export function applicable(id: TransferFieldId, values: TransferValues): boolean
       return values.direction === 'send' && values.recfm !== '' && values.host !== 'vm';
     // Carriage-return translation is meaningless on a binary transfer.
     case 'cr':
+    // So is the character remap: x3270's `remap_flag` exists for ascii only (`ft.c:323`), and the
+    // validator refuses even `Remap=no` in binary mode. Hidden, not disabled, like `cr`. Because
+    // its on value is `''`, `clearInapplicable` turns it back on whenever Mode leaves ascii, which
+    // is x3270's dialog reset (`remap_flag = ascii_flag`, `x3270/ft_gui.c:974`).
+    case 'remap':
       return values.mode === 'ascii';
     default:
       return true;
@@ -312,7 +327,8 @@ function clearInapplicable(state: TransferFormState): TransferFormState {
     for (const f of TRANSFER_FIELDS) {
       if (!applicable(f.id, values) && values[f.id] !== '') {
         // Cycle fields whose unset value is not `''` (direction, host, mode, exist) are
-        // never inapplicable, so this only ever clears an optional field.
+        // never inapplicable, so this only ever clears an optional field -- or `remap`, whose
+        // `''` is ON, so clearing it is the reset to the default.
         values[f.id] = '';
         changed = true;
       }
@@ -338,7 +354,7 @@ export function formKeywords(state: TransferFormState): string[] {
   const out: string[] = [];
   const keyword: Record<TransferFieldId, string> = {
     direction: 'Direction', host: 'Host', localFile: 'LocalFile', hostFile: 'HostFile',
-    mode: 'Mode', exist: 'Exist', cr: 'Cr', recfm: 'Recfm',
+    mode: 'Mode', exist: 'Exist', cr: 'Cr', remap: 'Remap', recfm: 'Recfm',
     lrecl: 'Lrecl', blksize: 'Blksize',
   };
   for (const f of TRANSFER_FIELDS) {

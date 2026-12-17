@@ -223,12 +223,12 @@ describe('startTransfer', () => {
     }
   });
 
-  it('THE TIMEOUT SURVIVES THE 54-COLUMN STATUS LINE with its recovery intact', async () => {
+  it('THE TIMEOUT SURVIVES THE NARROW STATUS LINE with its recovery intact', async () => {
     // THIS IS WHY THIS TEST FILE LIVES IN `tui/test` AND NOT BESIDE ITS SUBJECT: it asserts
     // on the RENDERED line, through `tui`'s own `transferLines`, and `frontend` cannot import
     // `tui`. It replaces the geometry-refusal version of this test, which this task deleted
     // along with the message it guarded -- the LESSON is not about geometry, it is that a
-    // 54-column line truncates, so the ACTION must come first. Task 6 adds clauses to this
+    // narrow line (54 columns then, 60 since 2026-12-17) truncates, so the ACTION must come first. Task 6 adds clauses to this
     // very message, which is exactly when the assertion is needed.
     //
     // Measured history, per transferOverlay.ts: the CLI's word order put "(press Attn or

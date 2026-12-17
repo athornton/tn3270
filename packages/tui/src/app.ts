@@ -1032,8 +1032,9 @@ export class App {
   /**
    * Open the transfer form, or close an open one.
    *
-   * NO SCROLL WINDOW, unlike `overlayWindow`: the form is at most 13 lines against `TRANSFER_MIN`'s
-   * 15, so every line always fits and the whole list is handed to the renderer.
+   * NO SCROLL WINDOW, unlike `overlayWindow`: the form is at most 14 lines against `TRANSFER_MIN`'s
+   * 16 (one cell of frame each side), so every line always fits and the whole list is handed to the
+   * renderer.
    */
   private toggleTransfer(): void {
     if (this.transferShown) { this.closeTransfer(); return; }
@@ -1048,7 +1049,7 @@ export class App {
     if (this.overlayShown) this.closeOverlay();
     if (!transferFits(this.terminal())) {
       // NOT REACHABLE FROM A LIVE SESSION, for the reason `overlayFits`'s own branch gives:
-      // `tooSmall` demands 24x80 before a session runs and TRANSFER_MIN is 15x56, so every
+      // `tooSmall` demands 24x80 before a session runs and TRANSFER_MIN is 16x62, so every
       // terminal that reaches here clears it. What it guards is the gap between a shrink and its
       // SIGWINCH. TRANSFER_MIN was NOT inflated to make this reachable -- see transferOverlay.ts.
       this.showMessage('terminal too small for the transfer form');
@@ -1209,7 +1210,8 @@ export class App {
 
   private typeTransfer(byte: number): void {
     const field = TRANSFER_FIELDS[this.transferState.selected];
-    if (field === undefined || field.kind === 'cycle') return;
+    // A toggle takes no typing either: Left/Right flip it, through `cycleTransfer`.
+    if (field === undefined || field.kind === 'cycle' || field.kind === 'toggle') return;
     const current = this.transferState.values[field.id];
     this.transferState = setFieldText(
       this.transferState, field.id, current + String.fromCharCode(byte),
@@ -1219,7 +1221,7 @@ export class App {
 
   private backspaceTransfer(): void {
     const field = TRANSFER_FIELDS[this.transferState.selected];
-    if (field === undefined || field.kind === 'cycle') return;
+    if (field === undefined || field.kind === 'cycle' || field.kind === 'toggle') return;
     const current = this.transferState.values[field.id];
     this.transferState = setFieldText(this.transferState, field.id, current.slice(0, -1));
     this.draw();

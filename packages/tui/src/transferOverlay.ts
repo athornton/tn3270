@@ -39,10 +39,13 @@ export type TransferPhase = 'idle' | 'running' | 'done' | 'failed';
 /** Widest label, for the label column. Computed, never hardcoded. */
 const LABEL_WIDTH = Math.max(...TRANSFER_FIELDS.map((f) => f.label.length));
 
-/** Widest value column any field asks for: the text fields' `width`, or a cycle's longest value. */
+/**
+ * Widest value column any field asks for: the text fields' `width`, or a cycle's or toggle's
+ * longest value AS DRAWN (`shown`): a cycle's `''` is a 1-wide `-`, a toggle's `''` a 3-wide `yes`.
+ */
 const VALUE_WIDTH = Math.max(
-  ...TRANSFER_FIELDS.map((f) => (f.kind === 'cycle'
-    ? Math.max(...f.values.map((v) => (v === '' ? 1 : v.length)))
+  ...TRANSFER_FIELDS.map((f) => (f.kind === 'cycle' || f.kind === 'toggle'
+    ? Math.max(...f.values.map((v) => (v !== '' ? v.length : f.kind === 'toggle' ? 3 : 1)))
     : f.width)),
 );
 
@@ -50,7 +53,8 @@ const VALUE_WIDTH = Math.max(
 const LINE_WIDTH = 2 + LABEL_WIDTH + 2 + VALUE_WIDTH;
 
 /**
- * The key help, which must be at most `LINE_WIDTH` (54) characters.
+ * The key help, which must be at most `LINE_WIDTH` characters: 54 until 2026-12-17, 60 since
+ * `Remap characters` became the widest label.
  *
  * A constant rather than an inline string so that its length is checkable, and phrased in
  * the shortest form that still names all four operations: move, change, submit, close.
@@ -66,7 +70,7 @@ const LINE_WIDTH = 2 + LABEL_WIDTH + 2 + VALUE_WIDTH;
  *
  * So the same hazard the module comment records for LENGTH applies to GLYPHS, and it lands
  * on the same line for the same reason -- a truncated help and a ligated help both cost the
- * user the two keys they most need. `Left/Right` is 52 characters against the 54 available,
+ * user the two keys they most need. `Left/Right` is 52 characters against the 54 then available,
  * contains no ligature-prone pair, and names the keys as a person would say them.
  */
 const HELP = 'Tab moves  Left/Right change  Enter start  Esc close';
@@ -78,14 +82,15 @@ const HELP = 'Tab moves  Left/Right change  Enter start  Esc close';
  * gives: deriving it would make it correct by construction and unable to catch a change
  * in either. `transferOverlay.test.ts` recomputes it.
  *
- * `rows` is a title, up to ten fields, a blank and a status line, with one cell of frame
- * each side. `cols` is `LINE_WIDTH` plus that frame. **Both stay at or below 24x80**, the
+ * `rows` is a title, up to ELEVEN fields (an ascii send with a Recfm on TSO, since `remap` joined
+ * on 2026-12-17), a blank and a status line, with one cell of frame each side. `cols` is
+ * `LINE_WIDTH` plus that frame. **Both stay at or below 24x80**, the
  * floor `tooSmall` already imposes on the session, so this can never refuse a terminal the
  * session itself accepted -- the same property `OVERLAY_MIN` has, and for the same reason.
  * As there, that means `transferFits` cannot return `false` for any terminal a live
  * session is running in: it is a floor against a future caller passing a sub-window.
  */
-export const TRANSFER_MIN: Geometry = { rows: 15, cols: LINE_WIDTH + 2 };
+export const TRANSFER_MIN: Geometry = { rows: 16, cols: LINE_WIDTH + 2 };
 
 /** Will the form fit? */
 export function transferFits(terminal: Geometry): boolean {
@@ -94,6 +99,9 @@ export function transferFits(terminal: Geometry): boolean {
 
 /**
  * A value as drawn: unset shows a dash, and everything is truncated to the column.
+ *
+ * EXCEPT A TOGGLE, whose `''` is not "unset" but ON (`transferForm.ts`): it is drawn `yes`, and
+ * its other value (`no`) as it is. A dash there would read as "nothing chosen".
  *
  * Takes a `TransferFieldId` rather than a `string`, so a caller cannot pass a name that is
  * not a field and silently get the dash that means "unset".
@@ -114,7 +122,8 @@ function shown(id: TransferFieldId, values: TransferValues): string {
     fit would fail there rather than silently clipping to `>`.
   */
   const labelled = id === 'direction' ? directionLabel(raw) : raw;
-  const text = labelled === '' ? '-' : labelled;
+  const toggle = TRANSFER_FIELDS.find((f) => f.id === id)?.kind === 'toggle';
+  const text = labelled !== '' ? labelled : toggle ? 'yes' : '-';
   return text.length > VALUE_WIDTH ? text.slice(0, VALUE_WIDTH - 1) + '>' : text;
 }
 

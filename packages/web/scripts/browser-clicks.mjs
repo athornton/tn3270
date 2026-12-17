@@ -447,6 +447,18 @@ const TRANSFER_CHECKS = [
     mutant: 'bridge.ts  onTransfer: () => {}',
   },
   {
+    name: 'remap',
+    kind: 'live',
+    what: 'in ascii mode Remap characters is a visible, CHECKED checkbox; a real mouse click on it '
+      + 'unchecks it without the redraw throwing, Start then sends a transferStart carrying '
+      + 'Remap=no (read off the socket), and back in binary mode the box is not drawn at all',
+    mutant: 'transferForm.ts  `remap` missing from formKeywords\'s map (not measured here; '
+      + 'transferForm.test.ts kills it). NOT the focus-restore trap: with `restoreFocus`\'s '
+      + '`el.type !== \'text\'` guard removed (MEASURED 2026-12-17: build 0, 22/25 against 23/25 unmutated, the two picker checks failing in both) this check '
+      + 'still passes, since focus and the model both move before the throw; what fails is "the '
+      + 'renderer logged errors during phase two", with Uncaught InvalidStateError on the checkbox',
+  },
+  {
     name: 'progress',
     kind: 'injected',
     what: 'the three inbound kinds reach the form: the progress text, then the data (with NO '
@@ -1738,6 +1750,68 @@ async function runTransferPhase(url) {
         + `(want ${JSON.stringify([RECEIVE_HOST_FILE, 'vm'])}), `
         + `transferStart messages: ${started.length}, `
         + `status after: ${JSON.stringify(refusal)}, sent before: ${sentBeforeLive}`);
+    }
+
+    // ===== remap: the Remap characters checkbox, clicked, and the Remap=no it sends ===========
+    //
+    // ON THE RECEIVE `liveRefusal` LEFT (VM, `RECEIVE_HOST_FILE`), because a receive needs no
+    // staged bytes, so Start really sends. Mode moves by type-ahead on its focused `<select>`, like
+    // Direction and Host above. The box is clicked through `clickCenter`, a REAL mouse event, which
+    // also FOCUSES it -- and a focused checkbox is what the focus restore's `setSelectionRange` used
+    // to throw on, inside `renderFields`, leaving the form unredrawn after the first click. The
+    // keywords are read off the probe's send log, the same log `noFile` counts. The gateway refuses
+    // the start (`not in 3270 mode`), which leaves the form idle for the next check.
+    //
+    // MODE IS PUT BACK TO BINARY AFTERWARDS, so `progress` and `download` below run on the same
+    // form they always did, and the box must then be ABSENT: hidden, not disabled, in binary mode.
+    const remapBox = () => cdp.eval(`(() => {
+      const el = document.getElementById('transfer-remap');
+      if (el === null) return 'absent';
+      return { type: el.type, checked: el.checked, shown: el.offsetParent !== null,
+        focused: document.activeElement === el };
+    })()`);
+    await cdp.eval('document.getElementById("transfer-mode").focus()');
+    await typeChar('a');
+    await new Promise((r) => { setTimeout(r, 400); });
+    const remapMode = await cdp.eval('document.getElementById("transfer-mode").value');
+    const remapBefore = await remapBox();
+    let remapAfter = 'not clicked';
+    let remapStarts = [];
+    let remapStatus = '';
+    if (remapBefore !== 'absent') {
+      await clickCenter('#transfer-remap');
+      await new Promise((r) => { setTimeout(r, 400); });
+      remapAfter = await remapBox();
+      const sentBeforeRemap = await sentCount();
+      await clickCenter('#transfer-start');
+      remapStatus = await waitForStatus((t) => t.includes('not in 3270 mode'));
+      remapStarts = JSON.parse(await cdp.eval('JSON.stringify(window.__tn3270Probe.sent)'))
+        .slice(sentBeforeRemap).filter((m) => m.includes('"transferStart"'))
+        .map((m) => JSON.parse(m).keywords);
+    }
+    await cdp.eval('document.getElementById("transfer-mode").focus()');
+    await typeChar('b');
+    await new Promise((r) => { setTimeout(r, 400); });
+    const remapBinary = [await cdp.eval('document.getElementById("transfer-mode").value'),
+      await remapBox()];
+    const remapKeywords = remapStarts.length === 1 ? remapStarts[0] : [];
+    if (remapMode === 'ascii' && remapBefore !== 'absent' && remapBefore.type === 'checkbox'
+      && remapBefore.checked === true && remapBefore.shown === true
+      && typeof remapAfter === 'object' && remapAfter.checked === false && remapAfter.focused === true
+      && remapStarts.length === 1 && remapKeywords.includes('Remap=no')
+      && remapKeywords.includes('Mode=ascii') && remapStatus.includes('not in 3270 mode')
+      && remapBinary[0] === 'binary' && remapBinary[1] === 'absent') {
+      ok(check('remap'),
+        `in ascii mode the box was ${JSON.stringify(remapBefore)}; a click left it `
+        + `${JSON.stringify(remapAfter)}; Start sent ${JSON.stringify(remapKeywords)} and the gateway `
+        + `answered ${JSON.stringify(remapStatus)}; in binary mode the box is absent`);
+    } else {
+      no(check('remap'), 'the Remap characters checkbox is not drawn, clicked or sent as it must be',
+        `mode: ${remapMode}, before: ${JSON.stringify(remapBefore)}, after the click: `
+        + `${JSON.stringify(remapAfter)}, transferStarts: ${JSON.stringify(remapStarts)}, status: `
+        + `${JSON.stringify(remapStatus)}, back in binary: ${JSON.stringify(remapBinary)} (want `
+        + 'ascii; a shown, checked checkbox; unchecked and focused; one start with Remap=no and '
+        + 'Mode=ascii; "not in 3270 mode"; binary and absent)');
     }
 
     // ===== progress: the three inbound kinds each reach the form (INJECTED) ===================
