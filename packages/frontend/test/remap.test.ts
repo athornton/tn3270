@@ -86,7 +86,7 @@ describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {
   });
 
   it('does not normalise: a decomposed é is e then ?', () => {
-    expect([...remapToHost(utf8('é'), cp037)]).toEqual([0x65, 0x3f]);
+    expect([...remapToHost(utf8('e\u0301'), cp037)]).toEqual([0x65, 0x3f]);
   });
 
   it('sends a character outside the BMP as one ?', () => {
