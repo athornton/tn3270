@@ -1641,7 +1641,12 @@ async function startSession(
     const tw = new BrowserWindow({
       icon: layout.icon,
       width: 460,
-      height: 420,
+      // 480, NOT THE 420 IT WAS, since `Remap characters` joined (2026-12-17). Its label wraps to two
+      // lines in the 90px label column, and with every field shown (an ascii send with a Recfm on
+      // TSO: eleven rows) the content MEASURED 449-450px under Xvfb (scrollHeight 449 in a 420px
+      // window; Start's bottom at y=437, the button row's bottom plus body margin at 450), putting
+      // Start and Cancel below the fold. 480 leaves 30px of slack over that.
+      height: 480,
       useContentSize: true,
       title: 'File Transfer',
       // A CHILD of the terminal window so it travels with it, but NOT modal: the operator may
@@ -3728,6 +3733,25 @@ async function driveSteps(
       continue;
     }
     /**
+     * `toggle:ID` FOCUSES AND CLICKS A TOGGLE FIELD'S REAL CHECKBOX, and prints what it drew.
+     *
+     * Through the checkbox and not `__tn3270CycleField`, for `__tn3270ClickToggle`'s reasons: the
+     * point is that the control IS a checkbox, that its listener reaches the model, and that the
+     * redraw of a FOCUSED checkbox does not throw. `kind`, the box before and after, focus and the
+     * model's value are all printed, so the harness can check each rather than trust one.
+     */
+    if (step.startsWith('toggle:')) {
+      const id = step.slice('toggle:'.length);
+      const r = await tw.webContents.executeJavaScript(
+        `window.__tn3270ClickToggle(${JSON.stringify(id)})`,
+      ) as { kind: string; before: boolean | null; after: boolean | null; focused: boolean; value: string };
+      process.stdout.write(
+        `transfer window: toggle ${id} kind=${r.kind} checked=${r.before} -> checked=${r.after} `
+          + `focused=${r.focused} value=${JSON.stringify(r.value)}\n`,
+      );
+      continue;
+    }
+    /**
      * `cancel` CLICKS THE REAL BUTTON, mid-flight, and says what it interrupted.
      *
      * Through the button and not through `requestCancel()`, because the button IS the operator's
@@ -4047,7 +4071,9 @@ async function driveSteps(
     const kind = await tw.webContents.executeJavaScript(
       `window.__tn3270FieldKind(${JSON.stringify(name)})`,
     ) as string;
-    const hook = kind === 'cycle' ? '__tn3270CycleField' : '__tn3270SetField';
+    // A TOGGLE IS A TWO-VALUE CYCLE to the model, so it is set the same way (`toggle:` above is the
+    // step that clicks its checkbox instead).
+    const hook = kind === 'cycle' || kind === 'toggle' ? '__tn3270CycleField' : '__tn3270SetField';
     const held = await tw.webContents.executeJavaScript(
       `window.${hook}(${JSON.stringify(name)}, ${JSON.stringify(value)})`,
     ) as string;

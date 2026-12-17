@@ -54,6 +54,7 @@ import {
 import type { TransferFiles, TransferRequest } from './transfer.js';
 import { describeNonStart, screenRows } from './transferStart.js';
 import { convertsLineEnds, withLineEnds } from './lineEnds.js';
+import { withRemap } from './remap.js';
 
 /** The CLI's own defaults (`runner.ts:43-44`), so the two front ends wedge alike. */
 const FRAME_TIMEOUT_MS = 30_000;
@@ -88,9 +89,12 @@ export interface StartTransferOptions {
  */
 export function startTransfer(opts: StartTransferOptions): TransferRun {
   const { session, request, command, onProgress, onDone } = opts;
-  // Ascii line ends, converted as x3270 does (lineEnds.ts): ONE wrap here, so a send's read and
-  // both engines' receive writes all go through it and the CUT and DFT arms cannot diverge.
-  const files = convertsLineEnds(request) ? withLineEnds(opts.files) : opts.files;
+  // Ascii line ends (lineEnds.ts), then the remap (remap.ts) OUTSIDE them: x3270's order on a
+  // send, and equivalent on a receive. The page is read HERE, once, when the transfer starts.
+  // TWO wraps now, in a fixed order, so a send's read and both engines' receive writes all go
+  // through both and the CUT and DFT arms cannot diverge.
+  const lined = convertsLineEnds(request) ? withLineEnds(opts.files) : opts.files;
+  const files = request.remap ? withRemap(lined, session.currentCodePage()) : lined;
   const frameMs = opts.frameMs ?? FRAME_TIMEOUT_MS;
   const totalMs = opts.totalMs ?? TOTAL_TIMEOUT_MS;
 
@@ -301,7 +305,7 @@ export function startTransfer(opts: StartTransferOptions): TransferRun {
     // is Attn or Clear, as it would be from a real terminal, and the message says so because
     // otherwise their next keystroke goes into a host still waiting for a CUT frame.
     //
-    // THE RECOVERY COMES FIRST, WHICH IS NOT COSMETIC. The TUI's status line is 54 columns
+    // THE RECOVERY COMES FIRST, WHICH IS NOT COSMETIC. The TUI's status line is 60 columns
     // and truncates, so the CLI's word order -- reason, bytes, then "(press Attn or Clear)"
     // -- put the ONE ACTIONABLE PHRASE past the cut: the operator saw "transfer did not
     // complete within 600s after 0 bytes; " and nothing about what to do with a host still

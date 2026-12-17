@@ -1236,6 +1236,82 @@ CPGID 1140` (0x02b7, 0x0474: the override). Then, with the window still open, th
 `about: Host EBCDIC code page: cp273 (273)` from `pushAbout`, just before `codepage: cp273 marked
 codepage:17`. The run exited 0. Xvfb, Electron and the relay were stopped by PID.
 
+## 15c part 4: the ascii transfer remap against VM/370 — 2026-12-17
+
+**Run 2026-12-17 by Claude, at the user's request,** on `transfer-remap` at `24e604e` (built at
+HEAD), from the CLI (`packages/cli/dist/main.js -insecure`), with `Trace(on)`/`TraceText` around
+the sends. VM/370 CE on `127.0.0.1:3270` (local Hercules, brought up by the user), CMSUSER. Scripts
+and outputs were kept outside the repo, in `~/scratch/cp15c/part4/`. The expectations were written
+first, in `expected.md` there, computed by `compute.mjs` from `packages/core/dist` (`CODE_PAGES`,
+`I_FT2ASC`). The trace's CUT data frames were decoded with core's `ft/cut` `hostToLocal`
+(`enc.mjs`). Every run ended at `LOGOFF AT`.
+
+**1. Ascii receive under `-codepage german` (cp273)** (`step1.txt`, `step1.out`). `T15C DATA A` was
+re-created as in part 1: `CP TERMINAL LINEDEL OFF CHARDEL OFF LINEND OFF ESCAPE OFF`, `EDIT`,
+`INPUT`, `ÄÖÜß[]{}`, a null line, `FILE`, Clear. `TYPE T15C DATA A` displays `ÄÖÜß[]{}`.
+
+| transfer | expected | actual |
+|---|---|---|
+| `Mode=binary` | `4a e0 5a a1 63 fc 43 dc`, then 72 × `40` | `4a e0 5a a1 63 fc 43 dc`, then 72 × `40` (80 bytes) |
+| `Mode=ascii` (Remap on by default) | starts `c3 84 c3 96 c3 9c c3 9f 5b 5d 7b 7d` (UTF-8 `ÄÖÜß[]{}`) | `c3 84 c3 96 c3 9c c3 9f 5b 5d 7b 7d 0a` (13 bytes) |
+| `Mode=ascii,Remap=no` | starts `5b 5c 21 7e b3 fc a2 f0` (`I_FT2ASC` of the EBCDIC) | `5b 5c 21 7e b3 fc a2 f0 0a` (9 bytes) |
+
+**The host trims the trailing blanks of an F 80 record on an ascii receive.** Both ascii receives
+reported `Transfer complete, 10 bytes transferred`: the 8 characters and CR LF. The local line-end
+conversion left one LF. The binary receive kept all 80 bytes.
+
+**2. Ascii send of `€`, under cp273 and then cp1141** (`step2p-273.txt`, `step2p-1141.txt`, and
+their `.out`). The plan's one-line `€\n` cannot be sent to this host (item 3). The file was padded
+to `€ABCDEF\n` (`e2 82 ac 41 42 43 44 45 46 0a`), which is 9 bytes on the wire after the remap and
+the CR insertion. 9 is a size that completes. `T15CE DATA A` was erased before each send, and CMS
+created it as `V 7`, one record.
+
+| | expected | actual |
+|---|---|---|
+| cp273, the send's wire bytes (client CUT data frame) | `7e 6f c1 c2 c3 c4 c5 c6 5c d5 d2`, which decodes to `3f 41 42 43 44 45 46 0d 0a` | `7e 6f c1 c2 c3 c4 c5 c6 5c d5 d2`, which decodes to `3f 41 42 43 44 45 46 0d 0a` |
+| cp273, binary receive of `T15CE DATA A` | starts `6f c1 c2 c3 c4 c5 c6` (`€` is unmappable in cp273, so it is sent as `?`) | `6f c1 c2 c3 c4 c5 c6` (7 bytes) |
+| cp1141, the send's wire bytes | `7d a8 7e c1 c2 c3 c4 c5 c6 5c d5 d2`, which decodes to `d0 41 42 43 44 45 46 0d 0a` (`d0` = `I_FT2ASC[0x9f]`) | `7d a8 7e c1 c2 c3 c4 c5 c6 5c d5 d2`, which decodes to `d0 41 42 43 44 45 46 0d 0a` |
+| cp1141, binary receive | starts `9f c1 c2 c3 c4 c5 c6` | `9f c1 c2 c3 c4 c5 c6` (7 bytes) |
+| cp1141, ascii receive | `e2 82 ac 41 42 43 44 45 46 0a` | `e2 82 ac 41 42 43 44 45 46 0a` (10 bytes) |
+
+So the host's IND$FILE turned our `d0` back into cp1141's `€` (0x9F), and `9f` came back as `€`.
+The remap is the inverse of the host's fixed table at both ends.
+
+**3. VM/370's IND$FILE crashes on some very small sends. The fault is the host's, not ours.** The
+first try at item 2 used `€\n`, which is 3 bytes on the wire (`3f 0d 0a`). It stalled. After our
+first CUT data frame the host wrote `DMSITP141T PROTECTION EXCEPTION OCCURRED AT 02B8F4 IN ROUTINE
+IND$FILD.`, then `CMS`, and the file was never created. Plain-ASCII controls under the same page
+failed the same way, so the remap is not involved. They also failed with `-model 3278-2-E`, with
+`Recfm=variable`, and without the `CP TERMINAL` line (`ctlA-*-trace.out`). One session across
+several sizes (`sizes.out`) gave these results, where the counts are bytes on the wire:
+
+| wire bytes | local file | result |
+|---|---|---|
+| 3 | `A\n`, ascii | crash: `DMSITP141T PROTECTION EXCEPTION OCCURRED AT 02B8F4 IN ROUTINE IND$FILD.` |
+| 3 | `A\r\n`, binary, `Recfm=variable` | crash: the same protection exception |
+| 4 | `AB\n`, ascii | `Transfer complete, 4 bytes transferred` |
+| 5 | `ABC\n`, ascii | crash: `DMSITP141T OPERATION EXCEPTION OCCURRED AT 000002 IN ROUTINE IND$FILD.` |
+| 9 | `ABCDEFG\n`, ascii | complete |
+| 17 | `ABCDEFGHIJKLMNO\n`, ascii | complete |
+| 276 | 6 printable lines, ascii | complete |
+
+The committed binary round trip (`packages/cli/scripts/transfer-vm.txt`, 249 bytes) was also run,
+and it came back byte-identical. **s3270 4.5ga6 (`~/src/suite3270-4.5`) reproduces the crash.** With
+`-codepage german`, sending the same `A\n` file, its trace shows `< CONTROL_CODE HOST_ACK`,
+`< DATA_REQUEST 1`, `> DATA 1`, then the identical `DMSITP141T PROTECTION EXCEPTION OCCURRED AT
+02B8F4 IN ROUTINE IND$FILD.` (`s3270-sizes.trace`). So it is this host's IND$FILE. **The two clients
+behave differently afterwards.** Ours fails after 30 s with `Transfer(): transfer no CUT frame from
+the host within 30s after 3 bytes; the host may still be in transfer mode (press Attn or Clear)`.
+The session is still usable: the next command ran and the script reached `LOGOFF AT`. s3270 has no
+such timeout and hung until it was killed after 400 s. That left CMSUSER disconnected, and
+reconnecting with part 1's `vm-cleanup.txt` and `#CP LOGOFF` cleared it.
+
+**The GUI and the browser were not run live.** They reach the same `withRemap` wrapper through
+`startTransfer` (`frontend/src/transferRun.ts`). The TUI's end-to-end tests pin the bytes that pass
+through it. The Xvfb harnesses drive the GUI's and the browser's transfer forms, including the
+Remap characters toggle: `packages/gui/scripts/transfer.mjs` and
+`packages/web/scripts/browser-clicks.mjs`. No live GUI or browser pass is claimed for part 4.
+
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
 **Run 2026-12-03 by Claude, at the user's request,** on `host-list` at `73a10d6` (built at HEAD), on

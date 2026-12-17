@@ -7,13 +7,6 @@ import {
 import { parseTransferKeywords, transferCommand } from '../src/transfer.js';
 
 describe('TRANSFER_FIELDS', () => {
-  it('lists the ten fields in tab order', () => {
-    expect(TRANSFER_FIELDS.map((f) => f.id)).toEqual([
-      'direction', 'host', 'localFile', 'hostFile', 'mode',
-      'exist', 'cr', 'recfm', 'lrecl', 'blksize',
-    ]);
-  });
-
   it('gives every field a label no wider than the widest, so a column can be computed', () => {
     for (const f of TRANSFER_FIELDS) expect(f.label.length).toBeGreaterThan(0);
   });
@@ -463,5 +456,56 @@ describe('defaultLocalName', () => {
 
   it('falls back to the name the web gateway already used', () => {
     expect(FALLBACK_LOCAL_NAME).toBe('download.bin');
+  });
+});
+
+describe('the remap toggle', () => {
+  // Cycling `mode` by +1 from the fresh form's `binary` gives `ascii` (values ['binary','ascii']).
+  const ascii = (): TransferFormState => cycleField(newTransferForm(), 'mode', 1);
+  it('sits after Cr in tab order', () => {
+    expect(TRANSFER_FIELDS.map((f) => f.id)).toEqual([
+      'direction', 'host', 'localFile', 'hostFile', 'mode',
+      'exist', 'cr', 'remap', 'recfm', 'lrecl', 'blksize',
+    ]);
+    expect(TRANSFER_FIELDS.find((f) => f.id === 'remap')).toMatchObject({
+      kind: 'toggle', label: 'Remap characters', values: ['', 'no'],
+    });
+  });
+  it('is applicable only in ascii mode', () => {
+    expect(ascii().values.mode).toBe('ascii');
+    expect(applicable('remap', newTransferForm().values)).toBe(false);
+    expect(applicable('remap', ascii().values)).toBe(true);
+  });
+  it('is on by default and emits no keyword when on', () => {
+    expect(newTransferForm().values.remap).toBe('');
+    expect(ascii().values.remap).toBe('');
+    expect(formKeywords(ascii())).not.toContainEqual(expect.stringMatching(/^Remap=/));
+  });
+  it('emits Remap=no when toggled off, and cycles back on', () => {
+    const off = cycleField(ascii(), 'remap', 1);
+    expect(off.values.remap).toBe('no');
+    expect(formKeywords(off)).toContain('Remap=no');
+    expect(cycleField(off, 'remap', 1).values.remap).toBe('');
+    expect(cycleField(ascii(), 'remap', -1).values.remap).toBe('no');
+  });
+  it('turns back on when Mode leaves ascii and returns, as x3270 resets it', () => {
+    const off = cycleField(ascii(), 'remap', 1);
+    const binary = cycleField(off, 'mode', 1);
+    expect(binary.values.mode).toBe('binary');
+    expect(binary.values.remap).toBe('');
+    expect(formKeywords(binary)).not.toContainEqual(expect.stringMatching(/^Remap=/));
+    const back = cycleField(binary, 'mode', 1);
+    expect(back.values.mode).toBe('ascii');
+    expect(back.values.remap).toBe('');
+  });
+  it('ignores typed text', () => {
+    expect(setFieldText(ascii(), 'remap', 'no')).toEqual(ascii());
+  });
+  it("the form's keywords parse, both ways", () => {
+    // A form needs both file names before its keywords are a valid request.
+    const named = (st: TransferFormState): TransferFormState =>
+      setFieldText(setFieldText(st, 'localFile', '/l'), 'hostFile', 'A B A');
+    expect(parseTransferKeywords(formKeywords(named(ascii()))).remap).toBe(true);
+    expect(parseTransferKeywords(formKeywords(named(cycleField(ascii(), 'remap', 1)))).remap).toBe(false);
   });
 });

@@ -30,3 +30,4 @@ export * from './ft/detect.js';
 export * from './ft/transfer.js';
 export * from './ft/dft.js';
 export * from './ft/dftFrames.js';
+export * from './ft/indfileTables.js';

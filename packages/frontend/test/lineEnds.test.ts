@@ -5,7 +5,8 @@ import {
 } from '../src/index.js';
 
 const req = (mode: 'ascii' | 'binary', cr: 'auto' | 'remove' | 'add' | 'keep'): TransferRequest => ({
-  direction: 'receive', localFile: '/l', hostFile: 'A B A', host: 'vm', mode, cr, exist: 'replace',
+  direction: 'receive', localFile: '/l', hostFile: 'A B A', host: 'vm', mode, cr,
+  remap: false, exist: 'replace',
 });
 const b = (...xs: number[]) => Uint8Array.from(xs);
 

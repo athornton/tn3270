@@ -154,6 +154,12 @@ export type {
 // either can drift from.
 export { convertsLineEnds, fromHost, toHost, withLineEnds } from './lineEnds.js';
 
+// The ascii transfer remap, beside `lineEnds.js` and in the same shape: `withRemap` wraps
+// `TransferFiles` through the session's code page, inverting IND$FILE's own fixed ASCII table
+// (`@tn3270/core`'s `I_ASC2FT`/`I_FT2ASC`), for `startTransfer` and the CLI's `Runner.transfer`
+// to apply.
+export { remapFromHost, remapToHost, withRemap } from './remap.js';
+
 // The event-driven transfer driver. Here rather than in `tui` because its own header's
 // reason for existing -- "a TUI cannot block" -- applies equally to the GUI and the web
 // gateway, and both already depend on this package. The CLI keeps its own blocking loop AND ITS

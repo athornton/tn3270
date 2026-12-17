@@ -29,6 +29,7 @@ class FakeEl {
   hidden = false;
   disabled = false;
   selected = false;
+  checked = false;
   href = '';
   download = '';
   type = '';
@@ -46,8 +47,15 @@ class FakeEl {
   }
   fire(kind: string): void { for (const fn of this.listeners.get(kind) ?? []) fn(); }
   click(): void { this.clicks += 1; this.fire('click'); }
-  focus(): void {}
-  setSelectionRange(): void {}
+  /** How many times `focus()` was called, so a test can see the focus restore reach an element. */
+  focuses = 0;
+  focus(): void { this.focuses += 1; }
+  /** As a browser does: `InvalidStateError` on an input whose type has no selection. */
+  setSelectionRange(): void {
+    if (this.tagName === 'input' && this.type !== 'text') {
+      throw new Error(`InvalidStateError: setSelectionRange on input type=${this.type}`);
+    }
+  }
   /** Every descendant, depth first. */
   all(): FakeEl[] { return this.children.flatMap((c) => [c, ...c.all()]); }
   querySelector(sel: string): FakeEl | null {
@@ -67,6 +75,7 @@ function harness(): {
   anchors: FakeEl[];
   blobs: Blob[];
   status: FakeEl;
+  doc: { activeElement: FakeEl | null; getElementById: (id: string) => FakeEl | null };
   boot: ReturnType<typeof bootTransfer>;
   field: (id: string) => FakeEl | undefined;
   start: () => Promise<void>;
@@ -86,7 +95,7 @@ function harness(): {
   ]) byId.set(id, new FakeEl(id === 'transfer-file' ? 'input' : 'div'));
   const anchors: FakeEl[] = [];
   const doc = {
-    activeElement: null,
+    activeElement: null as FakeEl | null,
     getElementById: (id: string) => byId.get(id) ?? null,
     createElement: (tag: string) => {
       const el = tag === 'input' ? new FakeInput(tag) : tag === 'select' ? new FakeSelect(tag) : new FakeEl(tag);
@@ -104,7 +113,7 @@ function harness(): {
     // `ui.start()` awaits `submit`, which resolves at once for a receive.
     await new Promise((r) => { setTimeout(r, 0); });
   };
-  return { sent, anchors, blobs, status: byId.get('transfer-status')!, boot, field, start };
+  return { sent, anchors, blobs, status: byId.get('transfer-status')!, doc, boot, field, start };
 }
 
 /** Set the form up for a VM receive of `NAP H A2`, through the elements the operator uses. */
@@ -156,5 +165,60 @@ describe('bootTransfer: a browser receive', () => {
     h.boot.onMessage({ kind: 'transferDone', ok: false, error: 'host said no' });
     expect(h.anchors).toHaveLength(0);
     expect(h.status.textContent).toMatch(/host said no/);
+  });
+});
+
+describe('bootTransfer: the Remap characters toggle', () => {
+  /** Mode to ascii, through the `<select>` the operator uses. */
+  const ascii = (h: ReturnType<typeof harness>): void => {
+    const mode = h.field('mode')!;
+    mode.value = 'ascii';
+    mode.fire('change');
+  };
+
+  it('is a checkbox, checked, in ascii mode only, and its label names it', () => {
+    const h = harness();
+    expect(h.field('remap'), 'hidden in binary mode').toBeUndefined();
+    ascii(h);
+    const box = h.field('remap')!;
+    expect([box.tagName, box.type, box.checked, box.id]).toEqual(['input', 'checkbox', true, 'transfer-remap']);
+    // A click on the label flips the box, because the label's `htmlFor` names the box's id.
+    const label = h.doc.getElementById('transfer-fields')!.children
+      .find((e) => e.tagName === 'label' && e.htmlFor === 'transfer-remap');
+    expect(label?.textContent).toBe('Remap characters');
+  });
+
+  it('a click unchecks it and Start sends Remap=no, with focus kept on the box', async () => {
+    const h = harness();
+    // A RECEIVE, because a browser send is refused until Browse has read a file's bytes.
+    receiveNapH(h);
+    ascii(h);
+    const box = h.field('remap')!;
+    // THE FOCUSED CHECKBOX IS THE TRAP: the redraw's focus restore used to call
+    // `setSelectionRange` on any input, which a real browser (and this fake) throws on.
+    h.doc.activeElement = box;
+    box.checked = false;
+    expect(() => { box.fire('change'); }).not.toThrow();
+    const redrawn = h.field('remap')!;
+    expect(redrawn).not.toBe(box);
+    expect(redrawn.checked).toBe(false);
+    // The focus restore reached the REDRAWN box: it was focused once, as the element that replaced
+    // the focused one.
+    expect(redrawn.focuses).toBe(1);
+    h.doc.activeElement = null;
+    await h.start();
+    const start = h.sent.find((m) => m.kind === 'transferStart');
+    expect(start?.keywords).toContain('Remap=no');
+  });
+
+  it('sends no Remap keyword while checked', async () => {
+    const h = harness();
+    // A RECEIVE, because a browser send is refused until Browse has read a file's bytes.
+    receiveNapH(h);
+    ascii(h);
+    await h.start();
+    const start = h.sent.find((m) => m.kind === 'transferStart');
+    expect(start?.keywords).toContain('Mode=ascii');
+    expect(start?.keywords?.some((k) => k.startsWith('Remap='))).toBe(false);
   });
 });
