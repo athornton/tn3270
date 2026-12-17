@@ -3,10 +3,10 @@
  *
  * In ascii mode the HOST converts EBCDIC to ASCII with IND$FILE's own fixed table, which knows
  * nothing about the session's code page. x3270 inverts that table (`I_ASC2FT`/`I_FT2ASC`, core's
- * `ft/indfileTables.ts`) and applies the page instead, writing the local file as UTF-8. So does
- * this, beside `lineEnds.ts` and in the same shape: `withRemap` wraps `TransferFiles`, and is
- * applied by `startTransfer` and the CLI's `Runner.transfer`, so both engines and every front end
- * get the same bytes. The engines still move raw bytes.
+ * `ft/indfileTables.ts`) and applies the page instead. So does this, beside `lineEnds.ts` and in
+ * the same shape: `withRemap` wraps `TransferFiles`, for `startTransfer` and the CLI's
+ * `Runner.transfer` to apply, so both engines and every front end end up moving the same bytes.
+ * The engines themselves still move raw bytes.
  *
  * THE RULES ARE x3270's, read from its source, including two the design missed: DEL received is
  * a space, and U+007F sent is `?` (`unicode.c:525-594`).
@@ -16,8 +16,10 @@
  * sent as NUL (x3270's DFT send uses `e = 0` for both NUL and "unencodable", so it sends `?`;
  * its CUT send handles NUL separately and sends a NUL -- we take CUT's answer); invalid UTF-8 is
  * decoded WHATWG-style, one U+FFFD per maximal invalid subpart, so the byte after it survives,
- * where x3270 replaces the bytes read so far with a literal `?` and keeps reading -- and that
- * replacement can itself be thrown away: a bad sequence immediately followed by a raw `\n`, with
+ * where x3270's read loop stops the instant a sequence is invalid: the byte that exposed the
+ * error is discarded along with every byte buffered before it, and the whole lot becomes one
+ * literal `?` with nothing re-examined (`ft_dft.c:488-493`) -- and even that `?` can be thrown
+ * away: a bad sequence immediately followed by a raw `\n`, with
  * `Cr` on, makes x3270 send CR LF for the `\n` from its one-byte ungetc cache (bypassing the
  * remap and the `?` both) and never emit the `?` at all (`ft_dft.c:471-516`); x3270 runs a DBCS
  * state machine on every page (`ft_dft.c:319-352`, `ft_cut.c:206-236`) -- host `0x0E` (SO) is
@@ -51,11 +53,11 @@ function hostChar(c: number, page: CodePage): string {
   if (c < 0x20 || (c >= 0x80 && c <= 0x9e)) return String.fromCodePoint(c);
   if (c === 0xff) return '\u009f';
   const e = I_ASC2FT[c]!;
-  // x3270's base table (`ebcdic_base_to_unicode`, unicode.c:525-563) answers a real character for
-  // `e` in 0x41-0xFE, a space for `e = 0x40`, and for anything else -- EBC_dup (0x1c), EBC_fm
-  // (0x1e) and EBC_sub (0x3f) have their own private characters, so ONLY `e = 0x07` reaches the
-  // default case, which EUO_BLANK_UNDEF renders as a space (:556-561, :999-1003). The one byte
-  // that lands here is `c = 0x7F` (DEL): `I_ASC2FT[0x7f] === 0x07`.
+  // x3270 treats an `e` below 0x41 (other than 0x40, space) as a space: `ebcdic_to_unicode`
+  // (unicode.c:495) clears EUO_BLANK_UNDEF before dispatching to `ebcdic_base_to_unicode`, whose
+  // default case therefore returns 0 rather than a space; `ebcdic_to_multibyte_x` then writes
+  // that 0 as a space itself, using ITS OWN (uncleared) flags (unicode.c:999-1003). `I_ASC2FT[c]`
+  // is below 0x41 for exactly one non-control host byte: `c = 0x7F` (DEL), where `e = 0x07`.
   if (e < 0x41 && e !== 0x40) return ' ';
   return page.toUnicode(e);
 }
@@ -87,10 +89,10 @@ function hostUtf8Table(page: CodePage): readonly Uint8Array[] {
  * Received bytes, as the UTF-8 the local file gets.
  *
  * Looks up each host byte's UTF-8 bytes in a per-page table (`hostUtf8Table`) instead of
- * building a one-character string and re-encoding it, and writes directly into one
- * preallocated buffer instead of growing a string one character at a time: on 10 MB of cp1141,
- * that cut a ~1.2 s, ~390 MB run to a few milliseconds and no extra allocation beyond the
- * (upper-bound) output buffer. See `remap.test.ts`'s perf note for the measurement.
+ * building a one-character string and re-encoding it, and writes directly into one preallocated
+ * buffer instead of growing a string one character at a time: measured (node --expose-gc,
+ * outside this repo) on 10 MB of cp1141, that cut a ~1.2 s, ~390 MB run down to ~55 ms with the
+ * output buffer as the only allocation beyond the input.
  */
 export function remapFromHost(bytes: Uint8Array, page: CodePage): Uint8Array {
   const table = hostUtf8Table(page);
