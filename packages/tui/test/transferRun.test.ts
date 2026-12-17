@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  AckAid, AID, cp037, encodeAddress, FrameType, O_CC_FRAME_SEQ, O_CC_STATUS_CODE, O_FRAME_TYPE,
+  AckAid, AID, CODE_PAGES, cp037, encodeAddress, FrameType, I_FT2ASC,
+  O_CC_FRAME_SEQ, O_CC_STATUS_CODE, O_FRAME_TYPE,
   O_SF, Order, resolve, Session, SnaCmd, StatusCode, to6,
   TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, Qcode,
-  type Connection, type SessionOptions,
+  type CodePage, type Connection, type SessionOptions,
 } from '@tn3270/core';
 import {
   newTransferForm, startTransfer, type TransferFiles, type TransferRequest,
@@ -1386,5 +1387,103 @@ describe('ascii line ends, end to end through startTransfer (x3270 cr_flag)', ()
     expect(hex).toContain('41 0d 0a 42 0d 0a');
     // And the local file itself is untouched: the conversion is on the way out, not a rewrite.
     expect([...files.files.get('/tmp/up.txt')!]).toEqual([0x41, 0x0a, 0x42, 0x0a]);
+  });
+});
+
+/**
+ * The ascii transfer remap, end to end through `startTransfer` (x3270's `remap_flag`).
+ *
+ * Modelled on "ascii line ends, end to end through startTransfer" above, reusing its helpers
+ * (`connected`, `fakeFiles`, `wholeDftDownload`, `wsfBytes`, `openPayload`, `aReceive`, `aSend`).
+ * The page is set with `session.setCodePage` AFTER `connected()` returns, because `connected`
+ * negotiates and unlocks the keyboard against whatever page the session already has.
+ */
+describe('ascii transfer remap, end to end through startTransfer (x3270 remap_flag)', () => {
+  const utf8 = (s: string): number[] => [...new TextEncoder().encode(s)];
+  const toHex = (n: number): string => n.toString(16).padStart(2, '0');
+  const cp273 = (): CodePage => CODE_PAGES.get('cp273')!;
+
+  /** The host's own table-mapped bytes for ÄÖÜß[]{}, measured against our tables (Task 1). */
+  const CP273_PAYLOAD = [0x4a, 0xe0, 0x5a, 0xa1, 0x63, 0xfc, 0x43, 0xdc].map((e) => I_FT2ASC[e]!);
+
+  async function receiveUnder(
+    request: TransferRequest, payload: number[], setPageAfterStart?: CodePage,
+  ): Promise<number[]> {
+    const { session, conn } = await connected();
+    session.setCodePage(cp273());
+    const files = fakeFiles();
+    let settle!: (r: { ok: boolean }) => void;
+    const done = new Promise<{ ok: boolean }>((r) => { settle = r; });
+    startTransfer({ session, files, request, command: 'IND$FILE GET A.TXT', onProgress: () => {}, onDone: settle });
+    // TEST 5'S HOOK: a page change made AFTER the transfer has started and BEFORE the data frame
+    // arrives must not be seen -- the page is read once, at the top of `startTransfer`.
+    if (setPageAfterStart !== undefined) session.setCodePage(setPageAfterStart);
+    for (const record of wholeDftDownload(payload)) conn.host(...record);
+    await expect(done).resolves.toMatchObject({ ok: true });
+    return [...(files.files.get(request.localFile) ?? [])];
+  }
+
+  const ascii = (r: TransferRequest, remap: boolean): TransferRequest => ({ ...r, mode: 'ascii', remap });
+
+  it('1. a DFT ascii receive under cp273 remaps the host bytes to UTF-8', async () => {
+    const bytes = await receiveUnder(
+      ascii(aReceive('/tmp/remap1.txt'), true), [...CP273_PAYLOAD, 0x0d, 0x0a, 0x1a]);
+    expect(bytes).toEqual(utf8('ÄÖÜß[]{}\n'));
+  });
+
+  it('2. the same receive with remap: false writes the host bytes with CR and SUB stripped '
+    + '(today\'s behavior, unaffected by the page)', async () => {
+    const bytes = await receiveUnder(
+      ascii(aReceive('/tmp/remap2.txt'), false), [...CP273_PAYLOAD, 0x0d, 0x0a, 0x1a]);
+    // `fromHost` (lineEnds.ts) strips CR and SUB only -- the LF stays, as it does for every
+    // other line-ends test in this file.
+    expect(bytes).toEqual([...CP273_PAYLOAD, 0x0a]);
+  });
+
+  it('3. a DFT ascii send of utf8(\'Ä\\n\') under cp273 puts a CR before the remapped LF', async () => {
+    const { session, conn } = await connected();
+    session.setCodePage(cp273());
+    const files = fakeFiles({ '/tmp/up273.txt': Uint8Array.from(utf8('Ä\n')) });
+    startTransfer({
+      session, files, request: ascii(aSend('/tmp/up273.txt'), true),
+      command: 'IND$FILE PUT A.TXT', onProgress: () => {}, onDone: () => {},
+    });
+    conn.host(...wsfBytes(openPayload()));
+    conn.sent = [];
+    conn.host(...wsfBytes([0x46, 0x11]));                 // DftRequest.GET
+    const sentHex = conn.sent.map(toHex).join(' ');
+    expect(sentHex).toContain(`${toHex(I_FT2ASC[0x4a]!)} 0d 0a`);
+  });
+
+  it('4. a DFT ascii send of utf8(\'\\u008e\') puts a BARE 0x0a on the wire, with no 0x0d before '
+    + 'it -- the layer-order case (remap OUTSIDE withLineEnds)', async () => {
+    const { session, conn } = await connected();
+    session.setCodePage(cp273());
+    const files = fakeFiles({ '/tmp/up8e.txt': Uint8Array.from(utf8('\u008e')) });
+    startTransfer({
+      session, files, request: ascii(aSend('/tmp/up8e.txt'), true),
+      command: 'IND$FILE PUT A.TXT', onProgress: () => {}, onDone: () => {},
+    });
+    conn.host(...wsfBytes(openPayload()));
+    conn.sent = [];
+    conn.host(...wsfBytes([0x46, 0x11]));                 // DftRequest.GET
+    // The WHOLE GET-reply frame, byte for byte -- not `toContain`, which would also pass on
+    // `0d 0a`. Built from `onGet` (core/src/ft/dft.ts) and the constants it cites
+    // (core/src/ft/dftFrames.ts): AID.SF(0x88), the SF length, Sfid.TRANSFER_DATA(0xd0),
+    // DftReply.GET(0x4605), DftHeader.RECNUM(0x6306) + record #1 (reset to 1 by the Open
+    // above), DftHeader.NOT_COMPRESSED(0xc080), DftHeader.BEGIN_DATA(0x61), the 1-byte data
+    // length (6 = 1 data byte + LENGTH_OVERHEAD), the ONE data byte, then telnet's IAC EOR.
+    expect(conn.sent).toEqual([
+      0x88, 0x00, 0x11, 0xd0, 0x46, 0x05, 0x63, 0x06, 0x00, 0x00, 0x00, 0x01,
+      0xc0, 0x80, 0x61, 0x00, 0x06, 0x0a,
+      0xff, 0xef,
+    ]);
+  });
+
+  it('5. the page is read once, when the transfer starts: a later setCodePage before the data '
+    + 'frame arrives does not change the decode', async () => {
+    const bytes = await receiveUnder(
+      ascii(aReceive('/tmp/remap5.txt'), true), [...CP273_PAYLOAD, 0x0d, 0x0a, 0x1a], cp037);
+    expect(bytes).toEqual(utf8('ÄÖÜß[]{}\n'));
   });
 });
