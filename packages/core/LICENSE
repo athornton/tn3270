@@ -25,7 +25,8 @@ SOFTWARE.
 This package's src/codepages/*.ts (every one except cp037.ts, which is generated from Python's
 codec) and their compiled forms are derived from x3270's Common/unicode.c (tools/x3270/unicode.c,
 tools/x3270/README.md), and the order of their Options -> Code Page menu is read from x3270's
-fb-x3270. Both are vendored unmodified under the BSD-3-clause licence below.
+fb-x3270. src/ft/indfileTables.ts and its compiled form are derived from x3270's Common/ft.c
+(tools/x3270/ft.c). All three are vendored unmodified under the BSD-3-clause licence below.
 
 unicode.c carries this notice:
 
@@ -58,3 +59,32 @@ fb-x3270 carries the same notice, under its own copyright line:
 
 Copyright (c) 1995-2025 Paul Mattes.
 All rights reserved.
+
+ft.c carries its own notice, with two copyright lines:
+
+Copyright (c) 1996-2025 Paul Mattes.
+Copyright (c) 1995, Dick Altenbern.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the names of Paul Mattes, Dick Altenbern nor the names of
+      their contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY PAUL MATTES AND DICK ALTENBERN "AS IS" AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL PAUL MATTES OR DICK ALTENBERN BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
