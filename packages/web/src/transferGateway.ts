@@ -356,7 +356,9 @@ export function createGatewayTransfer(deps: GatewayTransferDeps): GatewayTransfe
           // The bytes are dropped rather than truncated: a partial file reported as a success is
           // the failure this module's own `staged` comment exists to prevent.
           fail(
-            `the host sent ${received.length} bytes, over the ${MAX_TRANSFER_BYTES}-byte limit; `
+            // `received` is the LOCAL file, after any ascii line-end and remap conversion, which
+            // can be up to 3x the host's bytes (UTF-8), so the message names the file, not the host.
+            `the received file is ${received.length} bytes, over the ${MAX_TRANSFER_BYTES}-byte limit; `
             + 'the gateway stages the whole file in memory, so larger transfers are refused',
           );
           if (mine === generation) { generation += 1; run = undefined; }

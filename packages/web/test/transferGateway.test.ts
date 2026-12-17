@@ -906,7 +906,7 @@ describe('an oversize RECEIVE, the direction that had no cap at all', () => {
     expect(done).toHaveLength(1);
     const last = done[0]!;
     if (last.kind !== 'transferDone' || last.ok) throw new Error('narrowing');
-    expect(last.error).toMatch(/the host sent 11534336 bytes, over the 10485760-byte limit/);
+    expect(last.error).toMatch(/the received file is 11534336 bytes, over the 10485760-byte limit/);
   });
 
   it('still sends a receive that is exactly AT the cap', () => {
