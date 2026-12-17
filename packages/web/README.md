@@ -180,6 +180,8 @@ memory and never touches its own disk.
   code page.
 - **10 MB cap, each way**, because the gateway stages the whole file in memory. Over that, the
   transfer is refused before it starts (a send) or before any byte is relayed (a receive).
+  The cap counts the local file's size, not the host's: in ascii mode the remap writes UTF-8,
+  so a received file can be up to three times the bytes the host sent.
 - **One transfer per session at a time.** Staging belongs to the connection, so a tab that
   reattaches never inherits a half-sent upload.
 - **The host chooses CUT or DFT.** DDM is advertised by default; `-ddm off` forces CUT, which

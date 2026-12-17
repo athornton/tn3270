@@ -73,6 +73,19 @@ describe('remapFromHost: a receive (ft_dft.c:353-372, ft_cut.c:238-259)', () => 
       }
     },
   );
+
+  it(
+    "no page maps 0x41-0xFE to a control character, which is what makes the receive's layer order " +
+      "irrelevant (remap.ts, ORDER WITH LINE ENDS): only host CR and SUB can produce 0x0D or 0x1A",
+    () => {
+      for (const p of CODE_PAGES.values()) {
+        for (let e = 0x41; e <= 0xfe; e++) {
+          const u = p.toUnicode(e).codePointAt(0)!;
+          expect(u < 0x20 || (u >= 0x7f && u < 0xa0), `${p.name} byte 0x${e.toString(16)}`).toBe(false);
+        }
+      }
+    },
+  );
 });
 
 describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {

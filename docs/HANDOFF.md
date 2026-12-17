@@ -28,7 +28,7 @@ latest START HERE entry names. Each finished feature has its own pair under `doc
   - `24e604e`: a synthetic-page test that kills mutant 1 (below).
   - `f6a61a4`: the live check in `docs/live-testing.md`.
 - **Out-of-plan changes (Tasks 5-6).** The TUI's transfer minimum went from 15 to 16 rows, and its
-  box to 16x62. The GUI transfer window went from 420 to 480 px wide (the content measures
+  box to 16x62. The GUI transfer window went from 420 to 480 px tall (its width stays 460) (the content measures
   449-450 px). The GUI got a new `__tn3270ClickToggle` seam hook and a `toggle:` step in
   `transfer.mjs`, plus a checkbox CSS rule (`gui/ui.css`). The TUI's "tall enough" test was fixed:
   it had been measuring a receive (7 fields) ever since the default direction flipped to send.

@@ -2255,7 +2255,7 @@ describe('ascii transfer remap (x3270 remap_flag), through Runner.transfer', () 
     expect(Array.from(files.store.get('/tmp/remap1.txt')!)).toEqual(utf8('ÄÖÜß[]{}\n'));
   });
 
-  it('3. a DFT ascii send of utf8(\'Ä\\n\') under cp273 puts a CR before the remapped LF', async () => {
+  it('2. a DFT ascii send of utf8(\'Ä\\n\') under cp273 puts a CR before the remapped LF', async () => {
     const { runner, session, conn, files } = await transferRunnerAt(24, 80, { transferFrameSeconds: 0.5 });
     session.setCodePage(CODE_PAGES.get('cp273')!);
     files.store.set('/tmp/up273.txt', Uint8Array.from(utf8('Ä\n')));
