@@ -83,7 +83,7 @@ function fakeFiles(
 
 const aReceive = (localFile = '/tmp/a.bin'): TransferRequest => ({
   direction: 'receive', localFile, hostFile: 'A.BIN',
-  host: 'tso', mode: 'binary', cr: 'auto', exist: 'keep',
+  host: 'tso', mode: 'binary', cr: 'auto', remap: false, exist: 'keep',
 });
 
 const aSend = (localFile = '/tmp/a.bin'): TransferRequest => ({

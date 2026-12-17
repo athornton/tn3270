@@ -46,7 +46,7 @@ function startedWith(d: TransferDeps, n = 0): StartedWith {
  */
 const REQUEST = Object.freeze({
   direction: 'receive', localFile: '/tmp/a', hostFile: 'A',
-  host: 'tso', mode: 'binary', cr: 'auto', exist: 'keep',
+  host: 'tso', mode: 'binary', cr: 'auto', remap: false, exist: 'keep',
 } as const);
 
 function deps(over: Partial<TransferDeps> = {}): TransferDeps & {
