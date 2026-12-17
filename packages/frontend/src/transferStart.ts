@@ -78,7 +78,7 @@ export function describeNonStart(n: NonStart): string {
   // THE ADVICE ONLY WHERE IT IS TRUE. A host that has handed the keyboard back is sitting at a
   // prompt, not in transfer mode, so there is nothing to interrupt. A host that has NOT may still
   // be working on the command (or about to start), and Attn or Clear is how a terminal operator
-  // stops it. First, because the TUI status line is 54 columns and truncates.
+  // stops it. First, because the TUI status line is 60 columns and truncates.
   const lead = n.keyboardLocked ? 'press Attn or Clear: ' : '';
   const offered = n.ddmAdvertised ? 'CUT or DFT' : 'CUT only';
 

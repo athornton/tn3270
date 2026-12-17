@@ -47,7 +47,9 @@ class FakeEl {
   }
   fire(kind: string): void { for (const fn of this.listeners.get(kind) ?? []) fn(); }
   click(): void { this.clicks += 1; this.fire('click'); }
-  focus(): void {}
+  /** How many times `focus()` was called, so a test can see the focus restore reach an element. */
+  focuses = 0;
+  focus(): void { this.focuses += 1; }
   /** As a browser does: `InvalidStateError` on an input whose type has no selection. */
   setSelectionRange(): void {
     if (this.tagName === 'input' && this.type !== 'text') {
@@ -200,6 +202,9 @@ describe('bootTransfer: the Remap characters toggle', () => {
     const redrawn = h.field('remap')!;
     expect(redrawn).not.toBe(box);
     expect(redrawn.checked).toBe(false);
+    // The focus restore reached the REDRAWN box: it was focused once, as the element that replaced
+    // the focused one.
+    expect(redrawn.focuses).toBe(1);
     h.doc.activeElement = null;
     await h.start();
     const start = h.sent.find((m) => m.kind === 'transferStart');

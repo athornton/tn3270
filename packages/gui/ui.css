@@ -242,7 +242,7 @@ body.ui-surface {
      contains EDITABLE FIELDS over a logged-on session, which is strictly worse to read through.
 
   `inset: 0` IS DELIBERATELY NOT COPIED FROM THE KEYPAD. That one fills the viewport because 48
-  buttons need the room; this form is ten rows, and covering the whole screen would hide the host
+  buttons need the room; this form is at most eleven rows, and covering the whole screen would hide the host
   output the operator is naming files from. So it is a panel in the top-left with a `max-height`
   and its own scrollbar, for the same reason the keypad has one: a browser page cannot resize its
   own window.

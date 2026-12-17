@@ -305,7 +305,7 @@ export function startTransfer(opts: StartTransferOptions): TransferRun {
     // is Attn or Clear, as it would be from a real terminal, and the message says so because
     // otherwise their next keystroke goes into a host still waiting for a CUT frame.
     //
-    // THE RECOVERY COMES FIRST, WHICH IS NOT COSMETIC. The TUI's status line is 54 columns
+    // THE RECOVERY COMES FIRST, WHICH IS NOT COSMETIC. The TUI's status line is 60 columns
     // and truncates, so the CLI's word order -- reason, bytes, then "(press Attn or Clear)"
     // -- put the ONE ACTIONABLE PHRASE past the cut: the operator saw "transfer did not
     // complete within 600s after 0 bytes; " and nothing about what to do with a host still

@@ -1232,7 +1232,7 @@ export class App {
    *
    * A VALIDATION ERROR KEEPS THE FORM OPEN with the message shown, rather than closing and
    * discarding what was typed -- the user's next move is to fix one field, and a form that
-   * vanished would make them retype all ten.
+   * vanished would make them retype all eleven.
    *
    * Note what does NOT happen on any path here: Enter never reaches the session as an AID.
    * The form owns the keyboard, so a submit is a submit even when it is refused.

@@ -172,8 +172,8 @@ const REMAP_LINE = 'transfer window: toggle remap kind=toggle checked=true -> ch
  * HOW MANY ROWS THE FORM MUST DRAW, as a literal with its derivation written down.
  *
  * A fresh form is `direction=SEND, host=tso` (`newTransferForm`, changed 2026-10-22), and
- * `applicable()` then hides three of the ten fields: `lrecl` and `blksize` need a `recfm` as well
- * as a send, and `cr` needs `mode === 'ascii'`. SEVEN remain -- direction, host, localFile,
+ * `applicable()` then hides four of the eleven fields: `lrecl` and `blksize` need a `recfm` as well
+ * as a send, and `cr` and `remap` need `mode === 'ascii'`. SEVEN remain -- direction, host, localFile,
  * hostFile, mode, exist, recfm -- which is what `#fields .row` must contain. MEASURED against the
  * built `transferForm.js` rather than read off the table.
  *

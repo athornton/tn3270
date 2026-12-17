@@ -1641,12 +1641,12 @@ async function startSession(
     const tw = new BrowserWindow({
       icon: layout.icon,
       width: 460,
-      // 460, NOT THE 420 IT WAS, since `Remap characters` joined (2026-12-17). Its label wraps to two
+      // 480, NOT THE 420 IT WAS, since `Remap characters` joined (2026-12-17). Its label wraps to two
       // lines in the 90px label column, and with every field shown (an ascii send with a Recfm on
-      // TSO: eleven rows) the content MEASURED 449px under Xvfb, putting Start and Cancel below the
-      // fold of a 420px window. At 460 it measured 460 exactly (scrollHeight === innerHeight), Start's
-      // bottom at y=437.
-      height: 460,
+      // TSO: eleven rows) the content MEASURED 449-450px under Xvfb (scrollHeight 449 in a 420px
+      // window; Start's bottom at y=437, the button row's bottom plus body margin at 450), putting
+      // Start and Cancel below the fold. 480 leaves 30px of slack over that.
+      height: 480,
       useContentSize: true,
       title: 'File Transfer',
       // A CHILD of the terminal window so it travels with it, but NOT modal: the operator may
@@ -3733,18 +3733,6 @@ async function driveSteps(
       continue;
     }
     /**
-     * `cancel` CLICKS THE REAL BUTTON, mid-flight, and says what it interrupted.
-     *
-     * Through the button and not through `requestCancel()`, because the button IS the operator's
-     * only route out of a running transfer -- the window refuses to close -- so a test that bypassed
-     * it would pass while the control was disabled or wired to nothing.
-     *
-     * `enabled` is reported separately because `click()` on a disabled button is a SILENT no-op, and
-     * `statusBefore` because that byte count is the evidence the transfer was genuinely under way.
-     * `cancel-transfer.py`: *"A canceled 200KB transfer that reports 204800 bytes was not
-     * canceled."*
-     */
-    /**
      * `toggle:ID` FOCUSES AND CLICKS A TOGGLE FIELD'S REAL CHECKBOX, and prints what it drew.
      *
      * Through the checkbox and not `__tn3270CycleField`, for `__tn3270ClickToggle`'s reasons: the
@@ -3763,6 +3751,18 @@ async function driveSteps(
       );
       continue;
     }
+    /**
+     * `cancel` CLICKS THE REAL BUTTON, mid-flight, and says what it interrupted.
+     *
+     * Through the button and not through `requestCancel()`, because the button IS the operator's
+     * only route out of a running transfer -- the window refuses to close -- so a test that bypassed
+     * it would pass while the control was disabled or wired to nothing.
+     *
+     * `enabled` is reported separately because `click()` on a disabled button is a SILENT no-op, and
+     * `statusBefore` because that byte count is the evidence the transfer was genuinely under way.
+     * `cancel-transfer.py`: *"A canceled 200KB transfer that reports 204800 bytes was not
+     * canceled."*
+     */
     if (step === 'cancel') {
       const r = await tw.webContents.executeJavaScript('window.__tn3270ClickCancel()') as
         { enabled: boolean; statusBefore: string };
@@ -4071,7 +4071,7 @@ async function driveSteps(
     const kind = await tw.webContents.executeJavaScript(
       `window.__tn3270FieldKind(${JSON.stringify(name)})`,
     ) as string;
-    // A TOGGLE IS A TWO-VALUE CYCLE to the model, so it is set the same way (`toggle:` below is the
+    // A TOGGLE IS A TWO-VALUE CYCLE to the model, so it is set the same way (`toggle:` above is the
     // step that clicks its checkbox instead).
     const hook = kind === 'cycle' || kind === 'toggle' ? '__tn3270CycleField' : '__tn3270SetField';
     const held = await tw.webContents.executeJavaScript(

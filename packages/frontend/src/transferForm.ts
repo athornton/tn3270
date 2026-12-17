@@ -21,6 +21,10 @@
  * unset `Recfm` emits no `RECFM` keyword at all and lets the host choose, which is the
  * current CLI behavior that works on both hosts. A two-state F/V toggle would make "I did
  * not ask for record attributes" unexpressible.
+ *
+ * A `toggle` field (`remap`) uses `''` differently: there it means ON, the default, not unset.
+ * It still emits nothing, because `parseTransferKeywords` already defaults `Remap` to on in ascii
+ * mode.
  */
 
 /** Which field. The ids are the tab order. */
@@ -44,6 +48,7 @@ export interface TransferField {
   readonly kind: TransferFieldKind;
   /**
    * For a cycle or toggle field, the values in cycle order, `''` included where unset is legal.
+   * For a toggle, `''` means ON (the default), not unset, and the other value is off.
    * Empty for text and numeric fields.
    *
    * `recfm`'s list here is the TSO one; `cycleField` drops `undefined` for VM. That
@@ -70,7 +75,9 @@ export const TRANSFER_FIELDS: readonly TransferField[] = [
   { id: 'exist', label: 'Exist', kind: 'cycle', values: ['keep', 'replace', 'append'], width: 0 },
   { id: 'cr', label: 'Cr', kind: 'cycle', values: ['', 'auto', 'remove', 'add', 'keep'], width: 0 },
   // `Remap`: `''` is on (x3270's default in ascii mode, `ft.c:323`), `no` is `Remap=no`. Only
-  // `Remap=no` is ever emitted, because the validator refuses an explicit `Remap` in binary mode.
+  // `Remap=no` is ever emitted, because `formKeywords` skips every `''` and on is `''`. The field is
+  // ascii-only for a separate reason: the validator refuses an explicit `Remap` in binary mode, even
+  // `Remap=no` (`ft.c:1022-1023`), and `applicable` keeps the form from offering one.
   { id: 'remap', label: 'Remap characters', kind: 'toggle', values: ['', 'no'], width: 0 },
   { id: 'recfm', label: 'Recfm', kind: 'cycle', values: ['', 'fixed', 'variable', 'undefined'], width: 0 },
   { id: 'lrecl', label: 'Lrecl', kind: 'numeric', values: [], width: 5 },
