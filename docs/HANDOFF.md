@@ -1,11 +1,106 @@
-# Handoff — state as of 2026-12-15 (15c CODE PAGES PART 3 (FRONT ENDS), BUILT on branch `code-pages-front-ends`: the GUI's Options → Code Page menu (x3270's `charsetList`, a Euro submenu, both `cp870` entries marked together), live switching with no reconnect, About and Save Changed Options, and the TUI's Thai combining-mark fix; Task 5's drive (Xvfb, replayed screen) and Task 7's live pass (Xvfb, VM/370) both clean, the Mac step owed; gate FAIL 95 blocking (`code-page` row now `ours`, down from 96); next: review, then part 4 (the ascii transfer remap); 15c CODE PAGES PART 2 (GLYPHS), BUILT on branch `code-pages-glyphs`; gate FAIL 96 blocking, unchanged (code-page row stays partial: the menu and the ascii transfer remap remain); next: review, then part 3 (the Options → Code Page menu); 15c PART 1 (CORE), MERGED `ac4a98a`, reviewed and live-passed 2026-12-09, gate 96; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-17 (15c CODE PAGES PART 4, THE ASCII TRANSFER REMAP, BUILT on branch `transfer-remap`: `Mode=ascii` remaps through the session's code page by default, `Remap=no` turns it off, an explicit `Remap` in binary is refused, a Remap characters checkbox in every form; live-passed against VM/370 from the CLI; 5110 passed + 1 skipped; gate FAIL 94 blocking (`transfer-remap` now `ours`, down from 95); next: the final review and merge of part 4, then the pre-0.2.0 audits; 15c PART 3 (FRONT ENDS), MERGED `00c6d11`: the GUI's Options → Code Page menu (x3270's `charsetList`, a Euro submenu, both `cp870` entries marked together), live switching with no reconnect, About and Save Changed Options, and the TUI's Thai combining-mark fix; Task 5's drive (Xvfb, replayed screen) and Task 7's live pass (Xvfb, VM/370) both clean, the Mac step owed; gate FAIL 95 blocking (`code-page` row now `ours`, down from 96); next: review, then part 4 (the ascii transfer remap); 15c CODE PAGES PART 2 (GLYPHS), BUILT on branch `code-pages-glyphs`; gate FAIL 96 blocking, unchanged (code-page row stays partial: the menu and the ascii transfer remap remain); next: review, then part 3 (the Options → Code Page menu); 15c PART 1 (CORE), MERGED `ac4a98a`, reviewed and live-passed 2026-12-09, gate 96; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: review 15c part 3 (front ends), then part 4's plan (the ascii transfer remap)
+## START HERE — LATEST FIRST; NEXT: the final review and merge of 15c part 4 (the ascii transfer remap), then the pre-0.2.0 audits
+
+**2026-12-17, LATEST: 15c CODE PAGES, PART 4 (THE ASCII TRANSFER REMAP), BUILT** on branch
+`transfer-remap` (from `main` at `c502cfb`; part 3 merged as `00c6d11`).
+- **Plan.** `docs/superpowers/plans/2026-12-17-transfer-remap.md` (`6f38fa1`), with x3270's rules
+  read from suite3270 4.5's source (lines 57-126). Where the plan and the code differ, the code
+  wins: `frontend/src/remap.ts`'s header comment is the reviewed list of departures.
+- **What was built.**
+  - `8da677f`: IND$FILE's fixed ascii/EBCDIC tables (`I_ASC2FT`/`I_FT2ASC`) in
+    `core/src/ft/indfileTables.ts`, vendored from x3270's `ft.c` and checked against it.
+  - `d2a087a`, `1fec5cc`, `8bae265`, `3afaf77`, `5b93899`: `frontend/src/remap.ts`.
+    `remapFromHost`/`remapToHost`/`withRemap` apply the session's page byte by byte, by x3270's
+    rules, plus two review rounds. **Performance:** a 10 MB receive on cp1141 dropped from about
+    1.2 s and +390 MB to about 55 ms, using a per-page host-byte-to-UTF-8 table cached by page.
+  - `5ac7a8a`: `Transfer(Remap=yes|no)`, on by default in ascii mode, and refused in binary mode.
+  - `f6381b4`: wired in outside `withLineEnds`, through `session.currentCodePage()`, read when the
+    transfer starts. `startTransfer` (`transferRun.ts`) and the CLI's `Runner.transfer` use it.
+    `d2ae1a8` adds end-to-end tests through both.
+  - `1d3a904`, `ba59197`: the **Remap characters** toggle in the GUI, the browser and the TUI,
+    plus review fixes.
+  - `24e604e`: a synthetic-page test that kills mutant 1 (below).
+  - `f6a61a4`: the live check in `docs/live-testing.md`.
+- **Out-of-plan changes (Tasks 5-6).** The TUI's transfer minimum went from 15 to 16 rows, and its
+  box to 16x62. The GUI transfer window went from 420 to 480 px wide (the content measures
+  449-450 px). The GUI got a new `__tn3270ClickToggle` seam hook and a `toggle:` step in
+  `transfer.mjs`, plus a checkbox CSS rule (`gui/ui.css`). The TUI's "tall enough" test was fixed:
+  it had been measuring a receive (7 fields) ever since the default direction flipped to send.
+- **Departures from the spec** (`docs/superpowers/specs/2026-12-04-code-pages-design.md`):
+  - **"Every control byte round-trips" is false for one byte, 0x8E.** It goes to EBCDIC 0x0A,
+    which is LF. On a send, a local U+008E remaps to a bare 0x0A with no CR, in x3270's order.
+  - **DEL, both ways:** a received DEL (0x7F) is written as a space, and a sent U+007F goes out
+    as `?` (`unicode.c:525-594`). The spec missed both.
+  - **`Remap=no` is refused in binary mode too.** Any explicit `Remap` is refused there, as in
+    x3270 (`ft.c:1022`).
+  - **The toggle's model is values `['', 'no']`, with `''` meaning on.** So only `Remap=no` is
+    ever emitted, and the existing `clearInapplicable` resets it to on when Mode changes. It is
+    **hidden, not disabled**, in binary mode, like `Cr`.
+  - **The spec's "UTF-8 split across chunks" cannot arise**, because both engines take the whole
+    file up front.
+- **Deliberate departures from x3270** (each pinned by `remap.test.ts`):
+  - NUL is sent as NUL (x3270's CUT behavior; its DFT path sends `?`);
+  - invalid UTF-8 is decoded WHATWG-style, one `?` per maximal bad subpart, and the next byte
+    survives;
+  - SO/SI pass through, with no DBCS shift state;
+  - the local file is always UTF-8, not the locale's encoding.
+
+  These two are not departures from x3270, only from the spec or `CodePage.encode`: there is no
+  NFC normalization, and the whole file is decoded at once.
+- **Mutation pass (Task 7), one mutation at a time, each reverted before the next.** 14
+  mutations. 13 were killed at first. #1 survived, because every real page's 0xFF is U+009F, and
+  `24e604e`'s synthetic-page test then killed it. #14 is killed only by the Xvfb harness.
+
+  | # | mutation | result | killer |
+  |---|---|---|---|
+  | 1 | hostChar: drop `c === 0xff` branch | SURVIVED, then test added (24e604e) | remap.test.ts rogue-ff page |
+  | 2 | hostChar: drop DEL blank rule | KILLED | remap.test.ts DEL as space |
+  | 3 | hostChar: control range takes in 0x9F | KILLED | remap.test.ts 0x9F, round trip |
+  | 4 | remapToHost: unencodable → I_FT2ASC[0x3f] | KILLED | remap.test.ts € under cp273 |
+  | 5 | hostEbcdic: drop 0x41-0xFE range check | KILLED | remap.test.ts U+007F → ? |
+  | 6 | remapToHost: treat 0 as none (NUL → ?) | KILLED | remap.test.ts NUL |
+  | 7 | remapToHost: ignoreBOM false | KILLED | remap.test.ts BOM |
+  | 8 | parser: remap default off | KILLED | transfer.test.ts default on |
+  | 9 | parser: drop binary refusal | KILLED | transfer.test.ts Remap=no in binary |
+  | 10 | transferRun.ts: remap inside line ends | KILLED | tui transferRun.test.ts U+008E bare LF |
+  | 11 | runner.ts: DEFAULT_CODE_PAGE, not session's | KILLED | cli runner.test.ts cp273 |
+  | 12 | transferRun.ts: page read in write callback | KILLED | tui transferRun.test.ts page read at start |
+  | 13 | applicable: remap always true | KILLED | transferForm.test.ts |
+  | 14 | GUI checkbox: checked = value === 'no' | KILLED (Xvfb only) | gui/scripts/transfer.mjs |
+- **Harnesses.** GUI `transfer.mjs`: 11 of 11. Web `browser-clicks.mjs`: 23 of 25. **The two
+  failures, `picker` and `pickerClosed`, are PRE-EXISTING on `main` and not part of this change.**
+  They expect 10 geometry radios and see 18, probably stale since the color-model work. This is
+  an **open item**, not fixed here, and README *Verification*'s row now says so.
+- **Live (Task 8): PASS**, from the CLI against VM/370, `docs/live-testing.md` *15c part 4: the
+  ascii transfer remap against VM/370 — 2026-12-17*. Ascii receive under cp273 gave UTF-8
+  `ÄÖÜß[]{}`. `Remap=no` gave `I_FT2ASC`'s bytes. `€` sent under cp273 arrived as `?`, and under
+  cp1141 as 0x9F, then came back as `€`. **Found along the way:** VM/370's IND$FILE crashes on
+  some tiny sends (3 and 5 bytes on the wire) with a protection or operation exception in
+  `IND$FILD`. s3270 4.5 does the same, so the fault is the host's. Ours times out after 30 s
+  with the session still usable, while s3270 hangs. The GUI and the browser were not run live.
+- **Docs (Task 9).**
+  - README *File transfer (IND$FILE)* has a remap paragraph with the departures. *Staging*'s 15c
+    line now records part 4 as built.
+  - `packages/web/README.md` adds `remap` to the field list and says the remap runs on the gateway,
+    through the gateway's `-codepage`.
+  - The 15c changelog fragment has a part 4 entry.
+- **Parity.** `transfer-remap` is now `status: ours`, with its live heading the Task 8 section.
+  `file-transfer` loses `Remap` from gap (2) and the old gap (3), "no Remap translation", so the
+  later gaps are renumbered. Two of that row's line citations had drifted and were refreshed:
+  `transfer.ts:353` and `:535`. Gate **FAIL, 94 blocking** (`node scripts/parity.mjs gate`,
+  2026-12-17), down from 95.
+- **Suite.** `npm ci && npm run build && npm run typecheck && npx vitest run` from a clean tree:
+  build and typecheck clean, **5110 passed and 1 skipped** (5111, 194 files), 2026-12-17.
+- **Next:** the final review of part 4 (superpowers:requesting-code-review), then the merge.
+  Pushing and CI are the user's call: run `/usr/bin/gh run list -L 3` after the push. Then come
+  the pre-0.2.0 audits, US spelling and the SPDX license fields among them.
+
 
 **2026-12-15, LATEST: 15c CODE PAGES, PART 3 (FRONT ENDS), BUILT** on branch
 `code-pages-front-ends` (from `main` at `b5657c2`, the part 3 plan commit, after part 2's merge `a47a958`).

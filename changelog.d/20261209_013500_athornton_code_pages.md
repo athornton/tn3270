@@ -41,6 +41,15 @@
   About's `Host EBCDIC code page` line follows it; Save Changed Options saves it as
   `codepage`. The TUI and the web gateway still take `-codepage`/`-charset` only, with no
   menu.
+- **Ascii file transfers now remap characters through the session's code page**, as x3270's
+  `Remap` does. It is on by default in `Mode=ascii`, so a file received under `-codepage german`
+  holds `ÄÖÜß`, not the `[\!~` of the host's fixed ascii table. The local file is UTF-8, and a
+  character the page cannot encode is sent as `?`. `Transfer(...,Remap=no)` turns it off and
+  gives the host's raw ascii bytes. An explicit `Remap` in binary mode is refused, even
+  `Remap=no`, as in x3270. The GUI, browser and TUI transfer forms have a **Remap characters**
+  checkbox in ascii mode. The web gateway applies the remap through its own `-codepage`. Departures
+  from x3270: a NUL is sent as NUL, invalid UTF-8 becomes one `?` per bad sequence, SO/SI pass
+  through, and the local file is always UTF-8 rather than the locale's encoding.
 
 ### Bug fixes
 
