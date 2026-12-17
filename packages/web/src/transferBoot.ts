@@ -282,8 +282,8 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
           // `Direction=send`.
           //
           // An empty value is a REAL state meaning "I did not ask", distinct from every named
-          // value -- `transferForm.ts` explains why a two-state toggle would lose it -- and it
-          // keeps its own rendering here because that is presentation, not a shared decision.
+          // value -- `transferForm.ts` explains why making Recfm a plain F/V choice would lose it
+          // (a `toggle` field is different: its `''` means ON) -- and it keeps its own rendering here because that is presentation, not a shared decision.
           o.textContent = opt === '' ? '(host default)' : (f.optionLabels[i] ?? opt);
           if (opt === f.value) o.selected = true;
           select.append(o);
