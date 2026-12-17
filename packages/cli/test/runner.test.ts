@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   Session, TYPEAHEAD_DRAIN_MS, type Connection, type GeometrySetting, SnaCmd, Cmd, Order, TelnetCmd as T, TelnetOpt as O, AID, FA, KeyboardState,
-  encodeAddress, cp037, checksum, from6, to6, hostToLocal, localToHost,
+  encodeAddress, CODE_PAGES, cp037, checksum, from6, to6, hostToLocal, localToHost, I_FT2ASC,
   EOF_DATA1, EOF_DATA2, FrameType, ResponseFrameType, StatusCode, Color,
   O_CC_FRAME_SEQ, O_CC_MESSAGE, O_CC_STATUS_CODE, O_DR_FRAME_SEQ, O_DR_SF,
   O_DT_CSUM, O_DT_DATA, O_DT_FRAME_SEQ, O_DT_LEN, O_FRAME_TYPE, O_SF,
@@ -2136,7 +2136,7 @@ describe('Transfer(): a transfer that NEVER STARTED', () => {
         session: other.session, files: other.files, command,
         request: {
           direction: 'receive', localFile: '/tmp/out2.bin', hostFile: 'FOO',
-          host: 'tso', mode: 'binary', cr: 'auto', exist: 'keep',
+          host: 'tso', mode: 'binary', cr: 'auto', remap: false, exist: 'keep',
         },
         onProgress: () => {}, onDone: resolve, frameMs: 100, totalMs: 5000,
       });
@@ -2214,5 +2214,98 @@ describe('ascii line ends (x3270 cr_flag), through Runner.transfer', () => {
     expect(reply.split('\n').pop()).toBe('ok');
     // And the local file itself is untouched: the conversion is on the way out, not a rewrite.
     expect(Array.from(files.store.get('/tmp/up.txt')!)).toEqual([0x41, 0x0a, 0x42, 0x0a]);
+  });
+});
+
+/**
+ * The ascii transfer remap (x3270's `remap_flag`), through `Runner.transfer`.
+ *
+ * Modelled on "ascii line ends (x3270 cr_flag), through Runner.transfer" above: one CUT receive
+ * and one DFT send, since `startTransfer` already pins the DFT receive and send end to end
+ * (`tui/test/transferRun.test.ts`'s "ascii transfer remap" describe) and nothing before this
+ * pinned CUT through the remap at all.
+ */
+describe('ascii transfer remap (x3270 remap_flag), through Runner.transfer', () => {
+  const utf8 = (s: string): number[] => [...new TextEncoder().encode(s)];
+
+  /** The host's own table-mapped bytes for ÄÖÜß[]{}, measured against our tables (Task 1). */
+  const CP273_PAYLOAD = [0x4a, 0xe0, 0x5a, 0xa1, 0x63, 0xfc, 0x43, 0xdc].map((e) => I_FT2ASC[e]!);
+
+  it('1. a CUT ascii receive under cp273 remaps the host bytes to UTF-8', async () => {
+    const { runner, session, conn, files } = await transferRunner();
+    session.setCodePage(CODE_PAGES.get('cp273')!);
+    const encoded = Array.from(localToHost(Uint8Array.from([...CP273_PAYLOAD, 0x0d, 0x0a, 0x1a])));
+
+    const pending = runner.run(
+      'Transfer(Direction=receive,LocalFile=/tmp/remap1.txt,HostFile=FOO,Mode=ascii)');
+    await new Promise((r) => setTimeout(r, 20));
+
+    controlCode(conn, StatusCode.HOST_ACK);
+    await new Promise((r) => setTimeout(r, 20));
+    dataFrame(conn, encoded, 1);
+    await new Promise((r) => setTimeout(r, 20));
+    dataFrame(conn, [EOF_DATA1, EOF_DATA2], 2);
+    await new Promise((r) => setTimeout(r, 20));
+    controlCode(conn, StatusCode.XFER_COMPLETE);
+
+    const reply = await pending;
+    expect(reply.split('\n').pop()).toBe('ok');
+    // THE ASSERTION THE TEST EXISTS FOR: the host's EBCDIC-table bytes came out as the session's
+    // page would render them, UTF-8 encoded -- not the raw host bytes `localToHost` decoded.
+    expect(Array.from(files.store.get('/tmp/remap1.txt')!)).toEqual(utf8('ÄÖÜß[]{}\n'));
+  });
+
+  it('2. a DFT ascii send of utf8(\'Ä\\n\') under cp273 puts a CR before the remapped LF', async () => {
+    const { runner, session, conn, files } = await transferRunnerAt(24, 80, { transferFrameSeconds: 0.5 });
+    session.setCodePage(CODE_PAGES.get('cp273')!);
+    files.store.set('/tmp/up273.txt', Uint8Array.from(utf8('Ä\n')));
+
+    const pending = runner.run(
+      'Transfer(Direction=send,LocalFile=/tmp/up273.txt,HostFile=A.TXT,Mode=ascii)');
+    await new Promise((r) => setTimeout(r, 20));
+
+    dftWsf(conn, dftOpen());
+    await new Promise((r) => setTimeout(r, 20));
+    conn.sent = [];
+    dftWsf(conn, [0x46, 0x11]);                      // TR_GET_REQ
+    await new Promise((r) => setTimeout(r, 20));
+    const hex = conn.sent.map((x) => x.toString(16).padStart(2, '0')).join(' ');
+    expect(hex).toContain(`${I_FT2ASC[0x4a]!.toString(16).padStart(2, '0')} 0d 0a`);
+
+    dftWsf(conn, [0x46, 0x11]);                      // second GET: EOF
+    await new Promise((r) => setTimeout(r, 20));
+    dftWsf(conn, [0x41, 0x12]);                      // Close
+    await new Promise((r) => setTimeout(r, 20));
+    dftWsf(conn, dftOpen('FT:MSG'));
+    await new Promise((r) => setTimeout(r, 20));
+    dftWsf(conn, dftData([...'TRANS03'].map((c) => c.charCodeAt(0))));
+
+    const reply = await pending;
+    expect(reply.split('\n').pop()).toBe('ok');
+    expect(Array.from(files.store.get('/tmp/up273.txt')!)).toEqual(utf8('Ä\n'));
+  });
+
+  it('Remap=no gives the raw host bytes, CR and SUB stripped by the line-end conversion alone', async () => {
+    const { runner, session, conn, files } = await transferRunner();
+    session.setCodePage(CODE_PAGES.get('cp273')!);
+    const encoded = Array.from(localToHost(Uint8Array.from([...CP273_PAYLOAD, 0x0d, 0x0a, 0x1a])));
+
+    const pending = runner.run(
+      'Transfer(Direction=receive,LocalFile=/tmp/remapno.txt,HostFile=FOO,Mode=ascii,Remap=no)');
+    await new Promise((r) => setTimeout(r, 20));
+
+    controlCode(conn, StatusCode.HOST_ACK);
+    await new Promise((r) => setTimeout(r, 20));
+    dataFrame(conn, encoded, 1);
+    await new Promise((r) => setTimeout(r, 20));
+    dataFrame(conn, [EOF_DATA1, EOF_DATA2], 2);
+    await new Promise((r) => setTimeout(r, 20));
+    controlCode(conn, StatusCode.XFER_COMPLETE);
+
+    const reply = await pending;
+    expect(reply.split('\n').pop()).toBe('ok');
+    // `fromHost` (lineEnds.ts) strips CR and SUB only -- the LF stays, as the other
+    // line-ends tests in this file show.
+    expect(Array.from(files.store.get('/tmp/remapno.txt')!)).toEqual([...CP273_PAYLOAD, 0x0a]);
   });
 });

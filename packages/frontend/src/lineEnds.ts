@@ -52,6 +52,12 @@ export function toHost(bytes: Uint8Array): Uint8Array {
  * `startTransfer` -- it has its own blocking loop and its own file I/O -- so it calls this
  * function itself, at its own one wrapping point; either caller uses the same rule and wrapper
  * (`convertsLineEnds`, `withLineEnds`), which is what keeps them from disagreeing.
+ *
+ * THIS IS NO LONGER THE ONLY WRAP. Since 15c part 4 (2026-12-17), `withRemap` (`remap.ts`) is a
+ * second one, applied OUTSIDE this one -- both callers do `request.remap ? withRemap(withLineEnds
+ * applied files, page) : ...`, i.e. a send's read goes through `withLineEnds` first and then
+ * `withRemap`, and a receive's write goes through `withRemap` first and then `withLineEnds`. See
+ * `remap.ts`'s own comment ("ORDER WITH LINE ENDS") for why that order matters.
  */
 export function withLineEnds(files: TransferFiles): TransferFiles {
   return {

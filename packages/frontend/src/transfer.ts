@@ -82,6 +82,11 @@ export interface TransferRequest {
   host: FtHostType;
   mode: FtMode;
   cr: FtCr;
+  /**
+   * x3270's `remap_flag` (`ft.c:323`, `:953-954`): translate through the session's code page
+   * (`remap.ts`). True in ascii mode unless `Remap=no`; always false in binary mode.
+   */
+  remap: boolean;
   exist: FtExist;
   recfm?: FtRecfm;
   lrecl?: number;
@@ -345,20 +350,23 @@ export function dialectFor(host: FtHostType): Dialect {
  * with the full accepted set — the operator's next move is to retype it, and
  * "unknown option 'Recfmt'" without the list is a guessing game.
  *
- * x3270's table (ft.c:142-166) has eight more, of which SEVEN are deliberately
- * absent and absent LOUDLY (see `parseTransferKeywords`): `Remap` governs ascii
- * remapping we have not built, `Allocation`/`PrimarySpace`/`SecondarySpace`/
- * `Avblock` need `SPACE(n,n)` and `TRACKS|CYLS` command syntax nobody has tested
- * against the host yet, `WindowsCodePage` is not ours to honor, and
- * `OtherOptions` is a hole through which any of them could arrive unvalidated.
+ * x3270's table (ft.c:142-166) has eight more, of which SIX are deliberately
+ * absent and absent LOUDLY (see `parseTransferKeywords`):
+ * `Allocation`/`PrimarySpace`/`SecondarySpace`/`Avblock` need `SPACE(n,n)` and
+ * `TRACKS|CYLS` command syntax nobody has tested against the host yet,
+ * `WindowsCodePage` is not ours to honor, and `OtherOptions` is a hole through
+ * which any of them could arrive unvalidated.
  *
- * **`BufferSize` IS THE EIGHTH AND IT IS NOW ACCEPTED**, because the behavior it
- * governs -- DFT -- exists. It is the one keyword here that never reaches the host
- * command: it sizes our own frames and the host learns it from the DDM Query Reply,
- * so it applies to a receive and to VM, where the DCB keywords do not.
+ * **`BufferSize` AND `Remap` ARE THE OTHER TWO AND ARE NOW ACCEPTED.**
+ * `BufferSize` is accepted because the behavior it governs -- DFT -- exists. It is
+ * the one keyword here that never reaches the host command: it sizes our own
+ * frames and the host learns it from the DDM Query Reply, so it applies to a
+ * receive and to VM, where the DCB keywords do not. `Remap` is accepted because
+ * the ascii transfer remap (`remap.ts`) now exists too: it governs whether that
+ * remap runs, the way `remap_flag` does in x3270.
  */
 const KEYWORDS = [
-  'direction', 'localfile', 'hostfile', 'host', 'mode', 'cr', 'exist',
+  'direction', 'localfile', 'hostfile', 'host', 'mode', 'cr', 'remap', 'exist',
   'recfm', 'lrecl', 'blksize', 'buffersize',
 ] as const;
 
@@ -539,6 +547,20 @@ export function parseTransferKeywords(args: readonly string[]): TransferRequest 
     );
   }
 
+  // `Remap`, x3270's remap_flag. An explicit Remap in binary mode is an error EVEN `Remap=no`:
+  // `if (tp[PARM_REMAP].value && !p->ascii_flag) popup_an_error(AnTransfer "(): 'Remap' is only
+  // for ASCII transfers")` (ft.c:1022-1023). Stricter than Cr, which exempts `auto`.
+  const remapText = get('remap');
+  const remapValue = remapText === undefined
+    ? undefined
+    : enumValue('Remap', remapText, ['yes', 'no'] as const);
+  if (remapText !== undefined && mode !== 'ascii') {
+    throw new TransferOptionError(
+      `Remap=${remapText} needs Mode=ascii; in binary mode no character translation happens`,
+    );
+  }
+  const remap = mode === 'ascii' && remapValue !== 'no';
+
   // `Recfm=default` is x3270's spelling for "unspecified" (ft.c:152, and
   // DEFAULT_RECFM at ft_private.h:44). Accepted so an s3270 script that says so
   // explicitly still runs, and mapped to absence.
@@ -628,6 +650,7 @@ export function parseTransferKeywords(args: readonly string[]): TransferRequest 
     host,
     mode,
     cr,
+    remap,
     exist,
     // Conditional spreads, not `recfm: recfm`: with exactOptionalPropertyTypes an
     // explicit `undefined` is not the same as absence and does not typecheck.

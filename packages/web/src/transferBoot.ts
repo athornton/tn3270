@@ -201,13 +201,15 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
     // below: the four buttons in the static row carry no `data-field`.
     const field = active.dataset['field'] as TransferFieldId | undefined;
     if (field === undefined) return undefined;
-    if (active instanceof HTMLInputElement) {
+    // A TEXT input only. The Remap characters toggle is an `<input type="checkbox">`, which has
+    // no caret (its `selectionStart` is null), so it is remembered like a `<select>` below.
+    if (active instanceof HTMLInputElement && active.type === 'text') {
       return {
         field, role: 'value', start: active.selectionStart, end: active.selectionEnd,
         typed: active.value,
       };
     }
-    // A `<select>` has no caret. A null start tells `caretAfterEdit` not to compute one, and
+    // A `<select>` or a checkbox has no caret. A null start tells `caretAfterEdit` not to compute one, and
     // `restoreFocus` does no caret work for one either.
     return { field, role: 'value', start: null, end: null, typed: '' };
   };
@@ -221,6 +223,10 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
     if (el instanceof HTMLSelectElement) { el.focus(); return; }
     if (!(el instanceof HTMLInputElement)) return;
     el.focus();
+    // NOT ON A CHECKBOX. `setSelectionRange` throws `InvalidStateError` on any input whose type
+    // has no selection, and this runs inside `renderFields`: one click on the Remap characters
+    // toggle would throw out of the redraw, and the form would stop redrawing for good.
+    if (el.type !== 'text') return;
     // The arithmetic is `caretAfterEdit`'s, in `transferUi.ts`, because it is a pure function of
     // three values and no unit test can reach this file. An inline version of it in the GUI's boot
     // module was WRONG -- see that function's docstring for the measurement.
@@ -276,8 +282,8 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
           // `Direction=send`.
           //
           // An empty value is a REAL state meaning "I did not ask", distinct from every named
-          // value -- `transferForm.ts` explains why a two-state toggle would lose it -- and it
-          // keeps its own rendering here because that is presentation, not a shared decision.
+          // value -- `transferForm.ts` explains why making Recfm a plain F/V choice would lose it
+          // (a `toggle` field is different: its `''` means ON) -- and it keeps its own rendering here because that is presentation, not a shared decision.
           o.textContent = opt === '' ? '(host default)' : (f.optionLabels[i] ?? opt);
           if (opt === f.value) o.selected = true;
           select.append(o);
@@ -294,6 +300,19 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
           if (from >= 0 && to >= 0 && to !== from) on.cycle(f.id, to - from);
         });
         fields.append(select);
+      } else if (f.kind === 'toggle') {
+        // A CHECKBOX for a two-state field, as the GUI's form draws it. Checked is the toggle's
+        // '' (on, the default), so the box reads the way its label does. A change is a cycle of
+        // 1, which flips '' and 'no'; the redraw that follows rebuilds the box from the model.
+        const box = doc.createElement('input');
+        box.type = 'checkbox';
+        box.id = `transfer-${f.id}`;
+        box.dataset['field'] = f.id;
+        box.dataset['role'] = 'value';
+        box.checked = f.value === '';
+        box.disabled = isRunning;
+        box.addEventListener('change', () => { on.cycle(f.id, 1); });
+        fields.append(box);
       } else {
         const input = doc.createElement('input');
         input.type = 'text';

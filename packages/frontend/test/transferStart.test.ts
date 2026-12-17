@@ -62,7 +62,7 @@ describe('describeNonStart', () => {
   it('says the host wrote nothing, and keeps Attn/Clear first while the keyboard is still locked', () => {
     // No host write since Enter means the keyboard is still in X SYSTEM: the host may still be
     // working on the command, so interrupting it is still the right advice -- and it leads,
-    // because the TUI's status line is 54 columns and truncates.
+    // because the TUI's status line is 60 columns and truncates.
     const before = rows({ 1: 'READY', 2: 'IND$FILE GET X' });
     expect(describeNonStart({
       ...base, before, after: before, keyboardLocked: true, sawHostWrite: false,

@@ -146,6 +146,25 @@ describe('createTransferUi', () => {
     expect(sent.some((k) => k.startsWith('Recfm='))).toBe(false);
   });
 
+  it('offers Remap characters as a TOGGLE in ascii mode only, and submits Remap=no when off', async () => {
+    const deps = fakeDeps();
+    const ui = createTransferUi(deps);
+    const last = (): UiField[] => deps.rendered[deps.rendered.length - 1]!;
+    // Hidden, not disabled, in binary mode, like Cr.
+    expect(last().map((f) => f.id)).not.toContain('remap');
+    ui.cycle('mode', 1);               // binary -> ascii
+    const on = last().find((f) => f.id === 'remap');
+    // A checkbox has no menu, so a toggle offers no options.
+    expect(on).toMatchObject({ kind: 'toggle', label: 'Remap characters', value: '', options: [], optionLabels: [] });
+    ui.cycle('remap', 1);
+    expect(last().find((f) => f.id === 'remap')!.value).toBe('no');
+    ui.type('localFile', '/tmp/a');
+    ui.type('hostFile', 'MY.DATASET');
+    await ui.start();
+    expect(deps.submitted[0]).toContain('Remap=no');
+    expect(parseTransferKeywords(deps.submitted[0]!).remap).toBe(false);
+  });
+
   /**
    * A LOCAL REFUSAL LEAVES THE FORM IDLE -- ASSERTED ON THE END STATE, NOT ON THE CALL HISTORY.
    *
