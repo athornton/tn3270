@@ -11,25 +11,22 @@
  * THE RULES ARE x3270's, read from its source, including two the design missed: DEL received is
  * a space, and U+007F sent is `?` (`unicode.c:525-594`).
  *
- * `remap.test.ts` pins where we read UTF-8 and plain code points rather than run x3270's own
- * local-encoding and DBCS machinery, which is NOT behaviour the design doc described: NUL is
- * sent as NUL (x3270's DFT send uses `e = 0` for both NUL and "unencodable", so it sends `?`;
- * its CUT send handles NUL separately and sends a NUL -- we take CUT's answer); invalid UTF-8 is
- * decoded WHATWG-style, one U+FFFD per maximal invalid subpart, so the byte after it survives,
- * where x3270's read loop stops the instant a sequence is invalid: the byte that exposed the
- * error is discarded along with every byte buffered before it, and the whole lot becomes one
- * literal `?` with nothing re-examined (`ft_dft.c:488-493`) -- and even that `?` can be thrown
- * away: a bad sequence immediately followed by a raw `\n`, with
- * `Cr` on, makes x3270 send CR LF for the `\n` from its one-byte ungetc cache (bypassing the
- * remap and the `?` both) and never emit the `?` at all (`ft_dft.c:471-516`); x3270 runs a DBCS
- * state machine on every page (`ft_dft.c:319-352`, `ft_cut.c:206-236`) -- host `0x0E` (SO) is
- * dropped and starts shift-out, each following byte PAIR becomes one space because no DBCS table
- * is loaded, and `0x0F` (SI) is dropped -- so x3270 turns cp037's `41 0E 41 42 0F 43` into `"A C"`;
- * we treat DBCS as out of scope, so `0x0E`/`0x0F` pass through as U+000E/U+000F and the bytes
- * between them map through the page normally, giving `"A\u000eAB\u000fC"` -- x3270's answer loses
- * the `4142`, ours does not; and we always write the local file as UTF-8, where x3270 writes
- * whatever the process locale's multibyte encoding is (`ft_multibyte_to_unicode`/
- * `ft_unicode_to_multibyte`), which on a typical Linux build is UTF-8 too but need not be.
+ * DELIBERATE DEPARTURES FROM x3270, each pinned by `remap.test.ts`:
+ *
+ * - NUL is sent as NUL. x3270's DFT send uses `e = 0` for both NUL and "unencodable", so it sends
+ *   `?`; its CUT send handles NUL separately and sends a NUL. We take CUT's answer.
+ * - Invalid UTF-8 is decoded WHATWG-style: one U+FFFD (sent as `?`) per maximal invalid subpart,
+ *   and the byte after it survives. x3270's read loop stops the instant a sequence is invalid,
+ *   discards the byte that exposed it with everything buffered before it, and makes the lot one
+ *   `?` (`ft_dft.c:488-493`). Even that `?` can vanish: a bad sequence followed by a raw `\n`, with
+ *   `Cr` on, sends CR LF from the one-byte ungetc cache and never the `?` (`ft_dft.c:471-516`).
+ * - SO and SI pass through. x3270 runs a DBCS state machine on every page (`ft_dft.c:319-352`,
+ *   `ft_cut.c:206-236`): host 0x0E is dropped and starts shift-out, each following byte PAIR
+ *   becomes one space (no DBCS table is loaded), and 0x0F is dropped, so cp037's
+ *   `41 0E 41 42 0F 43` becomes `"A C"`. DBCS is out of scope here, so ours gives
+ *   `"A\u000eAB\u000fC"` and loses nothing.
+ * - The local file is always UTF-8. x3270 writes the process locale's multibyte encoding
+ *   (`ft_multibyte_to_unicode`/`ft_unicode_to_multibyte`), usually UTF-8 on Linux but not always.
  *
  * Two more differences are NOT departures from x3270, only from elsewhere: no NFC normalisation
  * (x3270's local read is `fgetc`, one byte at a time, and never normalises either -- `CodePage.
