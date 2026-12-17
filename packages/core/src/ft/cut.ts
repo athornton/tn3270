@@ -29,13 +29,13 @@
  * ## SCOPE: the engine moves bytes; ascii line ends are converted OUTSIDE it
  *
  * `upload_convert` also does CR/EOF suppression when `ascii_flag && cr_flag`
- * (`ft_cut.c:190-192`), and `download_convert` the mirror image. THAT PART IS
- * DONE, but not here: since 2026-11-17 `frontend/src/lineEnds.ts` converts the
- * local file's bytes on the way in and out (`withLineEnds`, applied by
- * `startTransfer` and by the CLI's `Runner.transfer`), so this engine still sees
- * and returns raw bytes. STILL NOT IMPLEMENTED: the remap through the local
- * multi-byte encoding when `ascii_flag && remap_flag` (`ft_cut.c:193-262`), and
- * DBCS shift-in/shift-out state (`ft_cut.c:206-236`). Binary remains the
+ * (`ft_cut.c:190-192`), and `download_convert` the mirror image, and BOTH are done, but not
+ * here: since 2026-11-17 `frontend/src/lineEnds.ts` converts the local file's bytes on the way
+ * in and out (`withLineEnds`), and since 15c part 4 (2026-12-17) `frontend/src/remap.ts`
+ * (`withRemap`) does the same for `ascii_flag && remap_flag` (`ft_cut.c:193-262`) -- the EBCDIC
+ * to/from the session's code page, outside `withLineEnds` -- both applied by `startTransfer` and
+ * by the CLI's `Runner.transfer`, so this engine still sees and returns raw bytes. DBCS
+ * shift-in/shift-out state (`ft_cut.c:206-236`) remains NOT IMPLEMENTED. Binary remains the
  * default, because a wrong default silently corrupts a MODULE.
  */
 
