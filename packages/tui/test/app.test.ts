@@ -1437,6 +1437,23 @@ describe('the transfer form', () => {
     expect(h.app.transferSelected).toBe(1);
   });
 
+  it('flips Remap characters with Left/Right and ignores typing and Backspace on it', () => {
+    const h = started();
+    h.send(CTRL_T);
+    h.send(0x09, 0x09, 0x09, 0x09);                  // to Mode
+    h.send(0x1b, 0x5b, 0x43);                        // Right: binary -> ascii
+    expect(h.app.transferValues.mode).toBe('ascii');
+    h.send(0x09, 0x09, 0x09);                        // Exist, Cr, Remap characters
+    expect(TRANSFER_FIELDS[h.app.transferSelected]!.id).toBe('remap');
+    expect(h.app.transferValues.remap).toBe('');     // on
+    h.send(0x6e, 0x6f, 0x7f);                        // "no" and Backspace: a toggle takes none
+    expect(h.app.transferValues.remap).toBe('');
+    h.send(0x1b, 0x5b, 0x43);                        // Right: off
+    expect(h.app.transferValues.remap).toBe('no');
+    h.send(0x1b, 0x5b, 0x44);                        // Left: on again
+    expect(h.app.transferValues.remap).toBe('');
+  });
+
   it('SKIPS an inapplicable field when moving, rather than selecting something unseen', () => {
     // On a receive, Recfm/Lrecl/Blksize and (in binary) Cr are not drawn. Tab must not land
     // on a row the operator cannot see; `moveField` skips them and this pins that it is wired.
@@ -1704,7 +1721,8 @@ describe('the transfer form: submitting', () => {
 
   it('a TIMED-OUT run leaves its message on the form, naming the recovery', () => {
     // ASSERTED ON WHAT IS DRAWN, and that is what caught a real defect: the status line is
-    // 54 columns and truncates, so the engine's original word order (reason, bytes, then the
+    // narrow (54 columns then, 60 since Remap characters widened the labels) and truncates, so
+    // the engine's original word order (reason, bytes, then the
     // recovery) put `(press Attn or Clear)` past the cut -- the operator saw only "transfer
     // did not complete within 600s after 0 bytes; " with nothing about what to do. The
     // recovery now leads the message. Same shape as the help string that did not fit, one

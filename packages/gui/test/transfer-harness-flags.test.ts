@@ -116,8 +116,11 @@ describe('the transfer harness', () => {
     // so `setFieldText` missed and the local path was never set) and `host=tso` (`host` IS a field
     // id, the TSO/VM CYCLE field, which refuses a text edit and echoed back the value that was
     // always there). A plausible-looking line from a form where nothing had been typed.
+    //
+    // `mode=ascii,toggle:remap` SITS BEFORE THE SUBMIT since 2026-12-17, so the submit is an ascii
+    // send with the Remap characters checkbox clicked off.
     expect(harness).toMatch(
-      /const STEPS = `localFile=\$\{LOCAL\},hostFile=\$\{HOST_FILE\},submit,hostFile=\$\{AFTER_SUBMIT\}`/,
+      /const STEPS = `localFile=\$\{LOCAL\},hostFile=\$\{HOST_FILE\},mode=ascii,toggle:remap,submit,`\s*\+ `hostFile=\$\{AFTER_SUBMIT\}`/,
     );
   });
 

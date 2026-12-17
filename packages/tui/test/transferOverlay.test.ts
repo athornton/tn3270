@@ -14,11 +14,20 @@ describe('TRANSFER_MIN', () => {
   it('is tall enough for every line the form can draw', () => {
     // Recomputed here rather than derived in the module, so the two can DISAGREE --
     // deriving it would make it correct by construction and unable to catch a change.
+    //
+    // A TSO SEND, NOT A RECEIVE. This used to cycle `direction` first, which was a send when the
+    // form opened on receive; since the default became send (2026-10-22) that cycle turned it
+    // INTO a receive, Recfm's cycle was then cleared, and the "most fields" case measured seven.
     let s = newTransferForm();
-    s = cycleField(s, 'direction', 1);      // send: the most fields
+    expect(s.values.direction).toBe('send');   // send: the most fields
     s = cycleField(s, 'recfm', 1);          // reveals Lrecl and Blksize
-    s = cycleField(s, 'mode', 1);           // ascii: reveals Cr
-    expect(transferLines(s, 'idle', undefined).length).toBeLessThanOrEqual(TRANSFER_MIN.rows);
+    s = cycleField(s, 'mode', 1);           // ascii: reveals Cr and Remap characters
+    const lines = transferLines(s, 'idle', undefined);
+    // Title, all ELEVEN fields, a blank and the status line.
+    expect(lines).toHaveLength(14);
+    // Plus one cell of frame above and below, which `TRANSFER_MIN.rows` includes.
+    expect(lines.length + 2).toBeLessThanOrEqual(TRANSFER_MIN.rows);
+    for (const l of lines) expect(l.length + 2).toBeLessThanOrEqual(TRANSFER_MIN.cols);
   });
 });
 
@@ -244,5 +253,33 @@ describe('the direction is drawn with both endpoints named', () => {
     const lines = transferLines(newTransferForm(), 'idle', undefined);
     const widths = new Set(lines.map((l) => l.length));
     expect(widths.size, `ragged lines: ${[...widths].join(',')}`).toBe(1);
+  });
+});
+
+describe('the Remap characters toggle', () => {
+  const ascii = () => cycleField(newTransferForm(), 'mode', 1);   // binary -> ascii
+
+  it('is drawn yes when on, which is its default', () => {
+    const lines = transferLines(ascii(), 'idle', undefined);
+    expect(lines.some((l) => /^  Remap characters  yes +$/.test(l))).toBe(true);
+  });
+
+  it('is drawn no after a cycle', () => {
+    const lines = transferLines(cycleField(ascii(), 'remap', 1), 'idle', undefined);
+    expect(lines.some((l) => /^  Remap characters  no +$/.test(l))).toBe(true);
+  });
+
+  it('is not drawn in binary mode', () => {
+    const lines = transferLines(newTransferForm(), 'idle', undefined);
+    expect(lines.some((l) => l.includes('Remap'))).toBe(false);
+  });
+
+  it('keeps every line the same width, inside 24x80, with every ascii-send field shown', () => {
+    let s = cycleField(ascii(), 'recfm', 1);
+    s = cycleField(s, 'remap', 1);
+    const lines = transferLines(s, 'idle', undefined);
+    expect(new Set(lines.map((l) => l.length)).size).toBe(1);
+    expect(lines[0]!.length + 2).toBeLessThanOrEqual(80);
+    expect(lines.length + 2).toBeLessThanOrEqual(24);
   });
 });

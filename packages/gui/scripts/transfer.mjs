@@ -139,7 +139,34 @@ const HOST_FILE = 'HARNESS.DATA';
  * `transferBoot.ts`'s `disabled` half is the defense-in-depth twin and needs a human at the keyboard.
  */
 const AFTER_SUBMIT = 'AFTER.SUBMIT';
-const STEPS = `localFile=${LOCAL},hostFile=${HOST_FILE},submit,hostFile=${AFTER_SUBMIT}`;
+/**
+ * `mode=ascii,toggle:remap` BEFORE THE SUBMIT, 2026-12-17: ascii mode draws the Remap characters
+ * toggle, and `toggle:` focuses and clicks its real checkbox (see `REMAP_LINE`). The submit after it
+ * is then an ascii send carrying `Remap=no`, which the validator must accept for the refusal to
+ * still be `not in 3270 mode` rather than a complaint about the keywords.
+ */
+const STEPS = `localFile=${LOCAL},hostFile=${HOST_FILE},mode=ascii,toggle:remap,submit,`
+  + `hostFile=${AFTER_SUBMIT}`;
+
+/**
+ * What `toggle:remap` must print: the field is DRAWN AS A CHECKBOX (`__tn3270FieldKind` reads the
+ * DOM), checked before the click because on is the default, unchecked after it, focus kept on the
+ * redrawn box, and the model holding `no`.
+ *
+ * THIS IS THE FORM'S STATE, NOT THE KEYWORDS START SENDS. Nothing in this window prints those: under
+ * replay the submit is refused before anything is typed, and the status line names only the
+ * refusal. The submit that follows shows that `Remap=no` validates; that it is EMITTED from `no` is
+ * `formKeywords`'s, pinned by `transferForm.test.ts` and `transferUi.test.ts`.
+ *
+ * THE FOCUSED-CHECKBOX TRAP IS CAUGHT BY 'the transfer renderer did not throw', NOT BY THIS LINE.
+ * Before 2026-12-17 `restoreFocus` called `setSelectionRange` on any focused `<input>`, which throws
+ * on a checkbox from inside `render`. MEASURED 2026-12-17 with that guard removed: 8/11, the
+ * renderer logging `Uncaught InvalidStateError ... type ('checkbox') does not support selection`,
+ * and the after-submit edit and the client's own exit failing with it -- while this line still
+ * printed in full, because `focus()` runs before the throw and the model had already flipped.
+ */
+const REMAP_LINE = 'transfer window: toggle remap kind=toggle checked=true -> checked=false '
+  + 'focused=true value="no"\n';
 
 /**
  * HOW MANY ROWS THE FORM MUST DRAW, as a literal with its derivation written down.
@@ -340,6 +367,12 @@ const CHECKS = [
    */
   ['the form still accepts an edit after the refusal',
     () => out.includes(`transfer window: hostFile=${AFTER_SUBMIT}\n`)],
+  /**
+   * THE REMAP CHARACTERS TOGGLE, IN ASCII MODE, IS A CHECKBOX THAT A CLICK TURNS OFF -- the form
+   * state after the click, not the keywords sent; see `REMAP_LINE`. 10 checks became 11.
+   */
+  ['in ascii mode Remap characters is a checked checkbox, and a click unchecks it (form state)',
+    () => out.includes('transfer window: mode=ascii\n') && out.includes(REMAP_LINE)],
   /**
    * A STEP NOBODY CONSUMES. `main.ts` prints this rather than ignoring the step, the same way
    * `clicks: NO BUTTON` reports a label that is not in the layout: a typo in `STEPS` above would

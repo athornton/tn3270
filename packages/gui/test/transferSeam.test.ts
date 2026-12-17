@@ -212,9 +212,13 @@ describe("the harness hooks go through the form's own object", () => {
     //   - `__tn3270ClickCancel`  -- clicks the REAL button, because that is the operator's only way
     //                              out of a running transfer and a direct `requestCancel()` would
     //                              pass while the control was disabled or wired to nothing.
+    // EIGHT ON 2026-12-17:
+    //   - `__tn3270ClickToggle`  -- focuses and clicks the Remap characters CHECKBOX, because
+    //                              cycling the model would prove nothing about the control, and a
+    //                              focused checkbox is what made `restoreFocus` throw inside `render`.
     expect(hooks, 'the harness hook surface is fixed; add one only deliberately').toEqual([
-      '__tn3270AwaitDone', '__tn3270ClickCancel', '__tn3270CycleField', '__tn3270FieldKind',
-      '__tn3270SampleStatus', '__tn3270SetField', '__tn3270Submit',
+      '__tn3270AwaitDone', '__tn3270ClickCancel', '__tn3270ClickToggle', '__tn3270CycleField',
+      '__tn3270FieldKind', '__tn3270SampleStatus', '__tn3270SetField', '__tn3270Submit',
     ]);
   });
 

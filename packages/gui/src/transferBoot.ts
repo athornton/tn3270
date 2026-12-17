@@ -66,7 +66,7 @@ let running = false;
  * The control that had focus, so a rebuild does not throw the caret on the floor.
  *
  * `field` is a `TransferFieldId` and not a `string`: the values only ever come from `UiField.id`,
- * so the selector interpolation below cannot be fed anything outside that 10-member union. That
+ * so the selector interpolation below cannot be fed anything outside that 11-member union. That
  * was already true incidentally; this makes it structural, which is what keeps it true.
  *
  * `role` distinguishes the two controls that can share one field. `localFile` draws BOTH an input
@@ -119,12 +119,14 @@ const rememberFocus = (): FocusMemo | undefined => {
   const field = active.dataset['field'] as TransferFieldId | undefined;
   if (field === undefined) return undefined;
   const role = active.dataset['role'] === 'browse' ? 'browse' : 'value';
-  if (active instanceof HTMLInputElement) {
+  // A TEXT input only. The Remap characters toggle is an `<input type="checkbox">`, which has no
+  // caret (its `selectionStart` is null), so it is remembered like a `<select>` below.
+  if (active instanceof HTMLInputElement && active.type === 'text') {
     return {
       field, role, start: active.selectionStart, end: active.selectionEnd, typed: active.value,
     };
   }
-  // A `<select>` and a `<button>` have no caret. A null start tells `caretAfterEdit` not to
+  // A `<select>`, a checkbox and a `<button>` have no caret. A null start tells `caretAfterEdit` not to
   // compute one, and `restoreFocus` does no caret work for either.
   return { field, role, start: null, end: null, typed: '' };
 };
@@ -140,7 +142,10 @@ const restoreFocus = (memo: FocusMemo | undefined): void => {
   if (el instanceof HTMLButtonElement) { el.focus(); return; }
   if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLSelectElement)) return;
   el.focus();
-  if (!(el instanceof HTMLInputElement)) return;
+  // NOT ON A CHECKBOX. `setSelectionRange` throws `InvalidStateError` on any input whose type has
+  // no selection, and this runs inside `render`: one click on the Remap characters toggle would
+  // throw out of the redraw, and the window would stop redrawing for good.
+  if (!(el instanceof HTMLInputElement) || el.type !== 'text') return;
   // The arithmetic is `caretAfterEdit`'s, in `transferUi.ts`, because it is a pure function of
   // three values and a unit test cannot reach this file (there is no `document` under vitest).
   // The inline version here was wrong: see that function's docstring for the measurement.
@@ -157,6 +162,9 @@ const ui = createTransferUi({
       row.className = 'row';
       const label = document.createElement('label');
       label.textContent = f.label;
+      // Only the checkbox carries this id, so only its label is clickable: a click on
+      // `Remap characters` flips the box, as a native form's label does.
+      if (f.kind === 'toggle') label.htmlFor = `transfer-${f.id}`;
       row.append(label);
 
       if (f.kind === 'cycle') {
@@ -189,6 +197,19 @@ const ui = createTransferUi({
           if (from >= 0 && to >= 0 && to !== from) ui.cycle(f.id, to - from);
         });
         row.append(select);
+      } else if (f.kind === 'toggle') {
+        // A CHECKBOX for a two-state field. Checked is the toggle's '' (on, the default), so the
+        // box reads the way its label does. A change is a cycle of 1, which flips '' and 'no';
+        // the redraw that follows rebuilds the box from the model, so it cannot drift from it.
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = `transfer-${f.id}`;
+        box.dataset['field'] = f.id;
+        box.dataset['role'] = 'value';
+        box.checked = f.value === '';
+        box.disabled = running;
+        box.addEventListener('change', () => { ui.cycle(f.id, 1); });
+        row.append(box);
       } else {
         const input = document.createElement('input');
         input.type = 'text';
@@ -302,6 +323,9 @@ declare global {
     }>;
     __tn3270SampleStatus(budgetMs: number, everyMs: number): Promise<string[]>;
     __tn3270ClickCancel(): { enabled: boolean; statusBefore: string };
+    __tn3270ClickToggle(id: string): {
+      kind: string; before: boolean | null; after: boolean | null; focused: boolean; value: string;
+    };
   }
 }
 
@@ -322,7 +346,8 @@ window.__tn3270SetField = (id: string, text: string): string => {
 };
 
 /**
- * Which kind of control a field is DRAWN as: `cycle`, `text`, or `''` if it is not on screen.
+ * Which kind of control a field is DRAWN as: `cycle`, `toggle`, `text`, or `''` if it is not on
+ * screen.
  *
  * READ FROM THE DOM, not from `TRANSFER_FIELDS`, and the reason is that the DOM is the better
  * oracle.
@@ -341,7 +366,8 @@ window.__tn3270SetField = (id: string, text: string): string => {
  * The blank-window hazard is real and is covered by `transfer.html`'s own map comment; it just
  * does not bear on this function. The reason below is the one that does, and it stands alone.
  *
- * `render` draws a `<select>` for `kind === 'cycle'` and an `<input>` for everything else, so
+ * `render` draws a `<select>` for `kind === 'cycle'`, an `<input type="checkbox">` for `toggle`
+ * and a text `<input>` for everything else, so
  * asking the document answers "what did the form actually draw" rather than "what does the table
  * say it should have". A field the form failed to draw reports `''`, which is a visible failure
  * rather than a confident answer about a control that is not there.
@@ -349,6 +375,8 @@ window.__tn3270SetField = (id: string, text: string): string => {
 window.__tn3270FieldKind = (id: string): string => {
   const el = fields.querySelector(`[data-field="${id}"][data-role="value"]`);
   if (el instanceof HTMLSelectElement) return 'cycle';
+  // Checked FIRST: a checkbox is an `HTMLInputElement` too, and would otherwise report `text`.
+  if (el instanceof HTMLInputElement && el.type === 'checkbox') return 'toggle';
   if (el instanceof HTMLInputElement) return 'text';
   return '';
 };
@@ -490,4 +518,44 @@ window.__tn3270ClickCancel = (): { enabled: boolean; statusBefore: string } => {
   const enabled = !btn.disabled;
   btn.click();
   return { enabled, statusBefore };
+};
+
+/**
+ * Focus and click a TOGGLE's real checkbox, and report what the box and the model say afterwards.
+ *
+ * ## WHY A CLICK, AND WHY FOCUS FIRST
+ *
+ * `__tn3270CycleField` would flip the model and prove nothing about the checkbox: not that it is
+ * drawn as one, not that its `change` listener is wired, and not that `render` survives redrawing a
+ * focused checkbox. That last one is the trap this hook exists for. `restoreFocus` used to call
+ * `setSelectionRange` on any focused `<input>`, which throws `InvalidStateError` on a checkbox, from
+ * inside `render`. A programmatic `click()` does not move focus, so without the `focus()` the redraw
+ * would never meet a focused checkbox and the trap would go unexercised.
+ *
+ * `before` and `after` are read from the element drawn BEFORE the click and the one drawn AFTER it
+ * (the redraw replaces it), and `value` from the model, so a box that flipped without the model
+ * following -- or the reverse -- shows as a disagreement. `focused` says the redraw put focus back.
+ * A field not drawn as a checkbox reports `null`s and its kind, rather than clicking something else.
+ */
+window.__tn3270ClickToggle = (id: string): {
+  kind: string; before: boolean | null; after: boolean | null; focused: boolean; value: string;
+} => {
+  const kind = window.__tn3270FieldKind(id);
+  const value = (): string => ui.values()[id as TransferFieldId] ?? '';
+  const selector = `[data-field="${id}"][data-role="value"]`;
+  const box = fields.querySelector(selector);
+  if (!(box instanceof HTMLInputElement) || box.type !== 'checkbox') {
+    return { kind, before: null, after: null, focused: false, value: value() };
+  }
+  const before = box.checked;
+  box.focus();
+  box.click();
+  const now = fields.querySelector(selector);
+  return {
+    kind,
+    before,
+    after: now instanceof HTMLInputElement ? now.checked : null,
+    focused: now !== null && document.activeElement === now,
+    value: value(),
+  };
 };
