@@ -169,11 +169,15 @@ with the picker.
 
 **`Ctrl-T`, or the keypad's `Xfer`, opens the transfer form as an overlay** — the GUI's fields:
 direction, host (`tso` or `vm`), local file (omitted on a receive — see below), host file, mode,
-exist (omitted on a receive — see below), cr, recfm, lrecl, blksize. Both directions. The bytes travel over the WebSocket in
+exist (omitted on a receive — see below), cr, remap (the Remap characters checkbox, ascii mode only), recfm, lrecl, blksize. Both directions. The bytes travel over the WebSocket in
 4096-byte chunks, so the local file is on the **browser's** machine; the gateway holds the file in
 memory and never touches its own disk.
 
 - **Options** are the CLI's `Transfer()` keywords; the form does not offer `BufferSize`.
+- **The ascii remap runs on the gateway, through the gateway's code page** (`-codepage`), not
+  the browser's: the page sends and receives the local file's UTF-8 bytes, and the gateway's
+  `startTransfer` applies the remap (README *File transfer (IND$FILE)*). There is no per-browser
+  code page.
 - **10 MB cap, each way**, because the gateway stages the whole file in memory. Over that, the
   transfer is refused before it starts (a send) or before any byte is relayed (a receive).
 - **One transfer per session at a time.** Staging belongs to the connection, so a tab that
