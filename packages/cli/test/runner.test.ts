@@ -2136,7 +2136,7 @@ describe('Transfer(): a transfer that NEVER STARTED', () => {
         session: other.session, files: other.files, command,
         request: {
           direction: 'receive', localFile: '/tmp/out2.bin', hostFile: 'FOO',
-          host: 'tso', mode: 'binary', cr: 'auto', exist: 'keep',
+          host: 'tso', mode: 'binary', cr: 'auto', remap: false, exist: 'keep',
         },
         onProgress: () => {}, onDone: resolve, frameMs: 100, totalMs: 5000,
       });

@@ -139,6 +139,7 @@ describe('keyword defaults', () => {
       host: 'tso', // ft.c:320
       mode: 'binary', // OURS, not x3270's
       cr: 'auto', // ft.c:322
+      remap: false, // ft.c:323: remap_flag = ascii_flag, and we are in binary mode
       exist: 'keep', // ft.c:324-325
       // no recfm, lrecl or blksize: ft.c:326-329
     });
@@ -204,6 +205,7 @@ describe('keyword parsing', () => {
       host: 'tso',
       mode: 'ascii',
       cr: 'remove',
+      remap: true,
       exist: 'append',
       recfm: 'fixed',
       lrecl: 80,
@@ -260,16 +262,17 @@ describe('keyword rejection', () => {
   });
 
   it('rejects a keyword x3270 has but we deliberately do not', () => {
-    // Remap, OtherOptions and the space keywords are absent LOUDLY: each governs
+    // WindowsCodePage, OtherOptions and the space keywords are absent LOUDLY: each governs
     // behavior we have not built or command syntax nobody has tested against a
     // host, and accepting them would produce a transfer whose options went
     // nowhere.
     //
-    // `BufferSize` WAS ON THIS LIST AND IS NOT ANY MORE -- it is accepted as of the DFT
-    // buffer-size wiring, so leaving it here would have pinned a stale refusal. The three
-    // that remain are asserted individually rather than as a list, so removing one cannot
-    // be mistaken for the loop simply having fewer things to do.
-    expect(() => req('Remap=yes')).toThrow(/unknown option/);
+    // `BufferSize` and `Remap` WERE ON THIS LIST AND ARE NOT ANY MORE -- `BufferSize` is
+    // accepted as of the DFT buffer-size wiring, and `Remap` as of the ascii transfer remap
+    // (see the `Remap` describe block below), so leaving either here would have pinned a
+    // stale refusal. The three that remain are asserted individually rather than as a list,
+    // so removing one cannot be mistaken for the loop simply having fewer things to do.
+    expect(() => req('WindowsCodePage=1252')).toThrow(/unknown option/);
     expect(() => req('OtherOptions=TRACE')).toThrow(/unknown option/);
     expect(() => req('Allocation=tracks')).toThrow(/unknown option/);
   });
@@ -472,6 +475,30 @@ describe('keyword rejection', () => {
     // dialect rather than about the keywords.
     expect(req('Direction=send', 'Recfm=fixed', 'Blksize=800').blksize).toBe(800);
     expect(req('Direction=send', 'Recfm=undefined').recfm).toBe('undefined');
+  });
+});
+
+describe('Remap, x3270 remap_flag (Common/ft.c:323, :953-954, :1022-1023)', () => {
+  it('is on by default in ascii mode', () => {
+    expect(req('Mode=ascii').remap).toBe(true);
+  });
+  it('Remap=no turns it off, and Remap=yes is accepted, case-insensitively', () => {
+    expect(req('Mode=ascii', 'Remap=no').remap).toBe(false);
+    expect(req('Mode=ascii', 'Remap=YES').remap).toBe(true);
+  });
+  it('is off in binary mode', () => {
+    expect(req().remap).toBe(false);
+  });
+  it('refuses any explicit Remap in binary mode, even Remap=no, as x3270 does', () => {
+    expect(() => req('Remap=no')).toThrow(/Remap=no needs Mode=ascii/);
+    expect(() => req('Mode=binary', 'Remap=yes')).toThrow(TransferOptionError);
+  });
+  it('takes full spellings only', () => {
+    expect(() => req('Mode=ascii', 'Remap=y')).toThrow(/invalid Remap value 'y' \(expected yes, no\)/);
+  });
+  it('never reaches the IND$FILE command', () => {
+    expect(cmd('Mode=ascii', 'Remap=no')).toBe(cmd('Mode=ascii'));
+    expect(cmd('Mode=ascii', 'Host=vm', 'Remap=no')).toBe(cmd('Mode=ascii', 'Host=vm'));
   });
 });
 
