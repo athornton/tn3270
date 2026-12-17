@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CODE_PAGES, I_ASC2FT, I_FT2ASC, type CodePage } from '@tn3270/core';
+import { CODE_PAGES, CodePage, I_ASC2FT, I_FT2ASC } from '@tn3270/core';
 import { remapFromHost, remapToHost, withRemap, type TransferFiles } from '../src/index.js';
 
 const page = (name: string): CodePage => CODE_PAGES.get(name)!;
@@ -32,6 +32,18 @@ describe('remapFromHost: a receive (ft_dft.c:353-372, ft_cut.c:238-259)', () => 
     expect(text(remapFromHost(b(0xff), cp037))).toBe('\u009f');
     expect(text(remapFromHost(b(0x9f), cp037))).toBe(cp037.toUnicode(0xe1));
   });
+
+  it(
+    "maps 0xFF to U+009F even on a page whose own table disagrees -- host 0xFF is x3270's one " +
+      "page-independent byte, not looked up through I_ASC2FT/page.toUnicode at all. Every " +
+      "REGISTERED page's 0xFF already happens to answer U+009F that way too (so the test above " +
+      "cannot tell the explicit rule from the general fallback it would otherwise take), so this " +
+      "needs a page built to disagree, the way `render.test.ts`'s `always-Z` toy page does.",
+    () => {
+      const rogue = new CodePage('rogue-ff', new Array<number>(256).fill(0x5a /* 'Z' */), 37);
+      expect(text(remapFromHost(b(0xff), rogue))).toBe('\u009f');
+    },
+  );
 
   it("writes DEL as a space: EBCDIC 0x07 is undefined to x3270's base table", () => {
     expect(text(remapFromHost(b(0x7f), cp037))).toBe(' ');
