@@ -119,23 +119,23 @@ describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {
  * Should `remapToHost(remapFromHost([c]), page)` return `[c]`? Not for every byte: a control
  * (0x00-0x1F, 0x80-0x9E except 0x8E) round-trips through the fixed table alone, independent of
  * the page (measured: `i_ft2asc[i_asc2ft[c]] === c` for every byte but 0x8E). A page byte (the
- * rest) only round-trips if the character IND$FILE's table says `c` means is not a space (many
- * bytes are blank-undefined, or are legitimately space, and `fromUnicode(' ')` always answers
- * 0x40, not `c`) and `c` is the LOWEST host byte whose character that is (`CodePage.fromUnicode`
- * resolves a duplicate to the lowest EBCDIC byte, by construction, and `c` loses the race unless
- * it already was that byte).
+ * rest) round-trips only if `c` is the LOWEST host byte whose character is the one IND$FILE's
+ * table says `c` means -- `CodePage.fromUnicode` resolves a duplicate to the lowest EBCDIC byte,
+ * by construction, so `c` loses the race unless it already was that byte. Space is a page byte
+ * like any other here: `c = 0x20` maps to EBCDIC 0x40, which IS the lowest (space's own byte), so
+ * it round-trips; a page's blank-undefined bytes (also space, by `EUO_BLANK_UNDEF`) are higher
+ * than 0x40 and so never win that race, and so never round-trip.
  */
 function skipsRoundTrip(c: number, page: CodePage): boolean {
   if (c === 0x8e) return true; // the one exception even the fixed table does not round-trip
   if (c < 0x20 || (c >= 0x80 && c <= 0x9e)) return false; // controls: page-independent, always hold
   const e = I_ASC2FT[c]!;
   const ch = e < 0x41 && e !== 0x40 ? ' ' : page.toUnicode(e);
-  if (ch === ' ') return true;
   return page.fromUnicode(ch) !== e;
 }
 
 describe('both directions', () => {
-  it('round-trips every host byte that is not a space and is the lowest byte of its duplicates', () => {
+  it('round-trips every host byte that is the lowest byte of its character, on every page', () => {
     const pagesCovered = new Set<string>();
     let bytesCovered = 0;
     for (const p of CODE_PAGES.values()) {
@@ -148,9 +148,10 @@ describe('both directions', () => {
     }
     // Every registered page has at least one covered byte -- the guard is not vacuous for any of
     // them, unlike the old page-level filter it replaced (which skipped a whole page for one bad
-    // byte). Measured 2026-12-17: 32 pages, 7840 (page, byte) pairs covered of 8192 possible.
+    // byte). The exact count pins the guard so it cannot quietly widen: measured 2026-12-17, 32
+    // pages, 7872 (page, byte) pairs covered of 8192 possible.
     expect(pagesCovered.size).toBe(CODE_PAGES.size);
-    expect(bytesCovered).toBeGreaterThan(0);
+    expect(bytesCovered).toBe(7872);
   });
 });
 
