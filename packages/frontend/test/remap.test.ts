@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CODE_PAGES, I_FT2ASC, type CodePage } from '@tn3270/core';
+import { CODE_PAGES, I_ASC2FT, I_FT2ASC, type CodePage } from '@tn3270/core';
 import { remapFromHost, remapToHost, withRemap, type TransferFiles } from '../src/index.js';
 
 const page = (name: string): CodePage => CODE_PAGES.get(name)!;
@@ -40,6 +40,27 @@ describe('remapFromHost: a receive (ft_dft.c:353-372, ft_cut.c:238-259)', () => 
   it('writes UTF-8', () => {
     expect([...remapFromHost(b(asc(0x4a)), cp273)]).toEqual([0xc3, 0x84]); // Ä
   });
+
+  it(
+    'departs from x3270 on SO/SI: no DBCS state machine, so 0x0E/0x0F pass through and the ' +
+      "bytes around them map normally, where x3270's cp037 turns this into \"A C\" (ft_dft.c:319-352)",
+    () => {
+      expect(text(remapFromHost(b(0x41, 0x0e, 0x41, 0x42, 0x0f, 0x43), cp037))).toBe('A\u000eAB\u000fC');
+    },
+  );
+
+  it(
+    "every registered page's characters are in the BMP, so remapFromHost's per-byte UTF-8 cache " +
+      '(`hostUtf8Table`) never needs more than 3 bytes for any host byte',
+    () => {
+      for (const p of CODE_PAGES.values()) {
+        for (let byte = 0; byte < 0x100; byte++) {
+          expect(p.toUnicode(byte).codePointAt(0)!, `${p.name} byte 0x${byte.toString(16)}`)
+            .toBeLessThanOrEqual(0xffff);
+        }
+      }
+    },
+  );
 });
 
 describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {
@@ -94,22 +115,50 @@ describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {
   });
 });
 
+/**
+ * Should `remapToHost(remapFromHost([c]), page)` return `[c]`? Not for every byte: a control
+ * (0x00-0x1F, 0x80-0x9E except 0x8E) round-trips through the fixed table alone, independent of
+ * the page (measured: `i_ft2asc[i_asc2ft[c]] === c` for every byte but 0x8E). A page byte (the
+ * rest) only round-trips if the character IND$FILE's table says `c` means is not a space (many
+ * bytes are blank-undefined, or are legitimately space, and `fromUnicode(' ')` always answers
+ * 0x40, not `c`) and `c` is the LOWEST host byte whose character that is (`CodePage.fromUnicode`
+ * resolves a duplicate to the lowest EBCDIC byte, by construction, and `c` loses the race unless
+ * it already was that byte).
+ */
+function skipsRoundTrip(c: number, page: CodePage): boolean {
+  if (c === 0x8e) return true; // the one exception even the fixed table does not round-trip
+  if (c < 0x20 || (c >= 0x80 && c <= 0x9e)) return false; // controls: page-independent, always hold
+  const e = I_ASC2FT[c]!;
+  const ch = e < 0x41 && e !== 0x40 ? ' ' : page.toUnicode(e);
+  if (ch === ' ') return true;
+  return page.fromUnicode(ch) !== e;
+}
+
 describe('both directions', () => {
-  it('round-trip every printable host byte on every page whose 0x41-0xFE is one-to-one', () => {
+  it('round-trips every host byte that is not a space and is the lowest byte of its duplicates', () => {
+    const pagesCovered = new Set<string>();
+    let bytesCovered = 0;
     for (const p of CODE_PAGES.values()) {
-      const seen = new Set<string>();
-      let oneToOne = true;
-      for (let e = 0x41; e <= 0xfe; e++) {
-        const ch = p.toUnicode(e);
-        if (seen.has(ch) || ch === ' ') { oneToOne = false; break; }
-        seen.add(ch);
-      }
-      if (!oneToOne) continue;
-      for (let c = 0x20; c < 0x100; c++) {
-        if (c === 0x7f || (c >= 0x80 && c <= 0x9e) || c === 0x8e) continue;
+      for (let c = 0; c < 0x100; c++) {
+        if (skipsRoundTrip(c, p)) continue;
         expect([...remapToHost(remapFromHost(b(c), p), p)], `${p.name} 0x${c.toString(16)}`).toEqual([c]);
+        pagesCovered.add(p.name);
+        bytesCovered++;
       }
     }
+    // Every registered page has at least one covered byte -- the guard is not vacuous for any of
+    // them, unlike the old page-level filter it replaced (which skipped a whole page for one bad
+    // byte). Measured 2026-12-17: 32 pages, 7840 (page, byte) pairs covered of 8192 possible.
+    expect(pagesCovered.size).toBe(CODE_PAGES.size);
+    expect(bytesCovered).toBeGreaterThan(0);
+  });
+});
+
+describe('lowest-wins', () => {
+  it("cp1160's U+0E48 is at both 0x51 and 0xED; a send must use the lower byte, 0x51", () => {
+    expect(page('cp1160').toUnicode(0x51)).toBe('\u0e48');
+    expect(page('cp1160').toUnicode(0xed)).toBe('\u0e48');
+    expect([...remapToHost(utf8('\u0e48'), page('cp1160'))]).toEqual([asc(0x51)]);
   });
 });
 
