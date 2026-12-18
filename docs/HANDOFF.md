@@ -1,11 +1,15 @@
-# Handoff — state as of 2026-12-18 (THE PRE-0.2.0 AUDITS DONE on branch `us-spelling`: US spelling, and the SPDX fields plus the notices the GUI bundle was missing; next: release 0.2.0 per `docs/releasing.md`; earlier: 15c COMPLETE, part 4 merged `4a509d6`, pushed, CI green)
+# Handoff — state as of 2026-12-18 (0.2.0 RELEASED: tag `v0.2.0` at `abf2c8a`, run 50229016336, npm and GitHub release verified; next: roadmap 15d, the mouse; earlier: the pre-0.2.0 audits, merged `e6e2243`)
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: release 0.2.0 (`docs/releasing.md`)
+## START HERE — LATEST FIRST; NEXT: README *Staging* 15d, the mouse
+
+**2026-12-18, LATEST: 0.2.0 IS RELEASED.** Tag `v0.2.0` (`abf2c8a`), run 50229016336: all eight
+packages on npm (`8 new, registry verified`), and the GitHub release with seven installers and
+`SHA256SUMS`. See `docs/releasing.md`, *Release history*.
 
 **2026-12-18, LATEST: THE PRE-0.2.0 AUDITS ARE DONE** on branch `us-spelling` (from `main` at
 `abc162d`).
