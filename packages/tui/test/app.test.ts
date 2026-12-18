@@ -165,7 +165,7 @@ describe('the minimum geometry, which now matches c3270', () => {
   });
 });
 
-describe('centring, border and cursor', () => {
+describe('centering, border and cursor', () => {
   it('centers the screen in a roomy terminal instead of hugging the corner', () => {
     // A JupyterLab terminal is essentially never 80x24, so this is the common case.
     const h = harness(40, 100);
@@ -205,7 +205,7 @@ describe('centring, border and cursor', () => {
   });
 
   it('makes the cursor visible, and restores it on exit', () => {
-    // A block cursor in a color of its own; on the old dark-grey background the
+    // A block cursor in a color of its own; on the old dark-gray background the
     // cursor was effectively invisible. OSC 12 is best-effort -- a terminal that
     // does not implement it ignores the sequence -- so the shape is set too.
     const h = harness();
@@ -1567,7 +1567,7 @@ describe('the transfer form: submitting', () => {
    * A FRESH FORM IS A **SEND** SINCE 2026-10-22, so callers must give `fakeFiles` a
    * `/tmp/a.bin` to READ -- see `SOURCE`. A send of a file that does not exist is refused by
    * `startTransfer` before any AID is sent, which is what made six tests here fail when the
-   * default moved: the fixture, not the behaviour.
+   * default moved: the fixture, not the behavior.
    *
    * The tab count is unchanged. `Recfm` became applicable with the new default but it sorts
    * AFTER both file fields in `TRANSFER_FIELDS`, so Tab Tab still lands on `Local file`.

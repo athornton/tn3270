@@ -19,7 +19,7 @@ export interface PasteOutcome {
  * which words. Those lived inline in the Electron GUI's `onPaste` menu handler, and the web
  * gateway's browser half is about to need them identically. Two copies of a message that must
  * agree is how they diverge: this project has already watched a fix reach the prose body of a
- * message and never the heading that summarised it. So the GUI now calls this, and the browser
+ * message and never the heading that summarized it. So the GUI now calls this, and the browser
  * will call this, and there is exactly one place where the wording can be changed.
  *
  * ## THE WARNING IS REMEDY-FIRST, AND THAT IS NOT A STYLE PREFERENCE

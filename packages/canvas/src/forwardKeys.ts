@@ -344,7 +344,7 @@ export interface ForwardCopyDeps {
    */
   readonly onHandled: () => void;
   /**
-   * Called after the CACHED path set its text and cancelled the event -- the one route on which
+   * Called after the CACHED path set its text and canceled the event -- the one route on which
    * this listener knows the copy succeeded. OPTIONAL. 2026-11-03: `renderer.ts` uses it to take
    * down a "copy failed" notice, so the operator sees the retry worked. Not `onHandled`, which
    * fires on the fallback too, where nothing has been copied yet.
@@ -377,12 +377,12 @@ export interface ForwardCopyDeps {
  *
  * ## `preventDefault` ONLY WHEN TEXT WAS SET
  *
- * Under the Clipboard API spec, cancelling a `copy` tells the browser to write the event's own
+ * Under the Clipboard API spec, canceling a `copy` tells the browser to write the event's own
  * `clipboardData`. On the cached path that is the point: the data was just set, and without the
  * cancel the browser would ignore it and copy the (empty) DOM selection instead. On the fallback
  * path it must NOT happen, and the paste listener's shape must not be copied there: `clipboardData`
  * is empty because the text is still at the gateway, and on a LAN page there is no clipboard API to
- * overwrite it afterwards. MEASURED 2026-11-02 in Electron's Chromium: a cancelled, empty copy did
+ * overwrite it afterwards. MEASURED 2026-11-02 in Electron's Chromium: a canceled, empty copy did
  * NOT blank the clipboard. Firefox and Safari are UNMEASURED, so the fallback rule is a precaution
  * and not a fix for a known failure. The unit test pins it; the browser harness cannot, since
  * Chromium behaves the same either way. Left alone, the default copies an empty DOM selection,
@@ -401,7 +401,7 @@ export function forwardCopy(deps: ForwardCopyDeps): void {
     if (isEditableTarget(e.target)) return;
     deps.onHandled();
     const text = deps.cached();
-    // `''` FALLS BACK TOO: set and cancelled, it would write an EMPTY clipboard. `copyCache` never
+    // `''` FALLS BACK TOO: set and canceled, it would write an EMPTY clipboard. `copyCache` never
     // holds one, but this module does not lean on that.
     if (text !== undefined && text !== '' && e.clipboardData) {
       // THE SYNCHRONOUS PATH: no secure context needed, no activation window. `preventDefault` is

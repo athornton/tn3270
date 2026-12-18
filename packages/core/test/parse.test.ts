@@ -42,7 +42,7 @@ describe('command recognition', () => {
   });
 
   it('emits one token per structured field, not one per record', () => {
-    // A WSF legitimately carries several fields; the per-field tokenisation is
+    // A WSF legitimately carries several fields; the per-field tokenization is
     // what task 7 iterates. One Read Partition Query, then an unknown SFID.
     const r = parseRecord(Uint8Array.of(
       SnaCmd.WSF, 0x00, 0x05, 0x01, 0xff, 0x02, 0x00, 0x04, 0x40, 0xaa,

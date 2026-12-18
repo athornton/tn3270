@@ -34,7 +34,7 @@ and the Recording log says what happened when they were run.
   **What is still NOT machine-checkable, stated rather than left to be inferred:** the LAYOUT'S
   FIDELITY to the reference photograph. Every cap's legend, position and width was read from
   photographs by eye, and no test can tell a correct keyboard from a plausible one. Two caps remain
-  deliberately ambiguous — the arrow cluster's centre diagonal (`↖`, inert as "diagonal arrow,
+  deliberately ambiguous — the arrow cluster's center diagonal (`↖`, inert as "diagonal arrow,
   function unidentified", since `Home` already has a cap of its own) and `Ex Sel` (inert as "not
   implemented: ambiguous function") — and three glyphs are approximations no Unicode point draws
   correctly: the `a` under a caret for Insert (`⌃`), the `a` with a diagonal strike for Delete
@@ -85,7 +85,7 @@ and the Recording log says what happened when they were run.
   this machine's filesystem.
 
   **BOTH DEFAULTS ARE NOW `send` — the form AND `parseTransferKeywords`**, a deliberate break with
-  x3270 (which initialises `receive_flag` true, `ft.c:319`). The user's reason: people are far more
+  x3270 (which initializes `receive_flag` true, `ft.c:319`). The user's reason: people are far more
   likely to use `IND$FILE` to get something INTO a historic S/370 system than to get it out, so
   until VM has a TCP/IP stack this client's job is mostly putting software onto these machines.
 
@@ -812,7 +812,7 @@ and the Recording log says what happened when they were run.
   (traced `40 4d 4f 44 34 ff f0`), so the rebuilt `vm370ce.conf` defines its 3278-4s under some other
   group name or device numbering than the old one. **This blocks nothing: plain `-model 3278-4-E`
   gets 43x80, so the `@group` selector is not needed for a model-4 session here.**
-  **A GREP TRAP THAT PRODUCED A FALSE READING FIRST TIME, and it generalises to any wire log here:**
+  **A GREP TRAP THAT PRODUCED A FALSE READING FIRST TIME, and it generalizes to any wire log here:**
   `grep -c "81 95"` reported **12 hits in the `-ddm off` run**, which looked like the flag leaking.
   It is EBCDIC TEXT: `0x95` is the letter **`n`**, and `81 95 84` is **`and`** in VM's copyright
   banner. Anchor on the unit header (`00 0c 81 95`) or decode; a bare hex grep for a byte that is
@@ -977,7 +977,7 @@ EBCDIC byte 0x41-0xFE, one row per high nibble). Driver scripts were kept outsid
 `3270gt24`, `3270gt32`), `-model 3279-2-E`, `-insecure`, a fresh `--user-data-dir` per run.
 All 42 captured with no renderer error, then read back (`check.mjs`, using the same `pngShape`
 decoder `shot.mjs`'s own harness trusts): every one is present, non-empty, decodable as a PNG, and
-has more than 2 colours (4, consistently: background, the glyph colour, and the OIA's two).
+has more than 2 colors (4, consistently: background, the glyph color, and the OIA's two).
 
 **Window size varies with `-efont`, and nothing was cropped by the 1280x1024 screen.** View →
 Fit Window (the GUI's default with no saved preferences) draws each font at the largest
@@ -996,7 +996,7 @@ whole-number scale that fits 80% of the work area:
 `3270gt24` and `3270gt32` draw windows wider than the Xvfb screen, but neither shot came back
 cropped: Electron's capture is `webContents.capturePage()` of the window's own off-screen buffer,
 not a screen grab, so the full 1440x800 content was captured regardless of the virtual screen's
-width. Both were confirmed non-blank (4 colours) and, on inspection (below), undamaged.
+width. Both were confirmed non-blank (4 colors) and, on inspection (below), undamaged.
 
 **2. Six contact sheets**, one per page, each its seven font shots stacked with a label
 (`~/scratch/cp15c/sheets/<page>.png`, via `sheet.py`, PIL, `python3 -I`). Looked at directly:
@@ -1007,9 +1007,9 @@ width. Both were confirmed non-blank (4 colours) and, on inspection (below), und
   blank or a box. No solid boxes anywhere on either sheet.
 - **hebrew:** same. cp424's undefined bytes (the gap in row `7X`, between tav (U+05EA, cp424
   byte 0x71 -- easily misread as the Greek capital `Π`, which it is not) and the next printable
-  glyph) draw as the plain background colour -- checked by sampling the region's pixels
-  directly: exactly two colours present (background and the row's foreground elsewhere), no third
-  "box" colour -- matching the plan's stated exception for cp424 (and cp803, not shot here).
+  glyph) draw as the plain background color -- checked by sampling the region's pixels
+  directly: exactly two colors present (background and the row's foreground elsewhere), no third
+  "box" color -- matching the plan's stated exception for cp424 (and cp803, not shot here).
 - **thai:** Unifont's consonants (rows `4X`-`BX`) are legible and sit on the baseline at every
   size but `3270gt8`, same as the other donor scripts. The combining tone and vowel marks (rows
   `CX`-`FX`: mai ek, mai tho, sara i/ii, sara am and friends) each draw in their own cell, sitting
@@ -1444,7 +1444,7 @@ The ten new cases, as the run printed them:
 - `ok       ibm_hosts: an unreadable -hostsfile is reported, on the dialog and on stderr, and the app goes on (items 5, 16)`
 - `ok       ibm_hosts: the bad-lines summary names the first, and the good lines still work (item 1.2)`
 - `ok       ibm_hosts: a login string is reported once per entry, and the connect proceeds (item 15)`
-- `ok       ibm_hosts: a recent stored without TLS whose name is now an L: entry is labelled and connected as TLS (item 12)`
+- `ok       ibm_hosts: a recent stored without TLS whose name is now an L: entry is labeled and connected as TLS (item 12)`
 - `ok       ibm_hosts: an L: entry at a plaintext server leads with "Remove L: from" (item 9)`
 
 They cover, in the spec's order:
@@ -1462,7 +1462,7 @@ They cover, in the spec's order:
    (stderr);
 7. the bad-lines summary;
 8. the login-actions notice;
-9. a recent stored `tls:false` whose name is now an `L:` entry, labelled as TLS and connecting TLS;
+9. a recent stored `tls:false` whose name is now an `L:` entry, labeled as TLS and connecting TLS;
 10. an `L:` entry at a plaintext server, whose failure leads with `Remove L: from`.
 
 **The suite:** 4779 tests passed and 1 skipped, in 185 files, with build and typecheck clean.
@@ -1670,8 +1670,8 @@ hex digits.
   existing goldens at 2x, so a larger screen would have changed them.
 - **The 1500-byte blank floor was wrong both ways at the new sizes.** A renderer that throws on
   load captured 723 bytes at 400x200 and 5,210 bytes at 1440x800. The real `3270gt8` screen is
-  1,114 bytes and the real `3270gt32` screen is 6,335. Both blank captures decode to 1 colour,
-  and the real screens to 3-5. `shot.mjs` and `browser-shot.mjs` now call fewer than 2 colours
+  1,114 bytes and the real `3270gt32` screen is 6,335. Both blank captures decode to 1 color,
+  and the real screens to 3-5. `shot.mjs` and `browser-shot.mjs` now call fewer than 2 colors
   blank, and each case states the capture size it must produce (`drew WxH, the case expects WxH`).
 - **Saved preferences reached the goldens.** A `preferences.json` of `{"scheme":"green"}` in the
   `--user-data-dir` turned the default case's hash into the green golden's (`f1d7850620cbfcd1`).
@@ -1735,20 +1735,20 @@ first running dialog of a command-line launch.
   `recent-hosts.json` held B then A.
 - **Cancel during an attempt.** A form to `10.255.255.1:3270` (no answer here, no RST, no ICMP)
   with `cancelAfterMs: 1500`: the dialog closed 28 ms after Cancel, stderr said `connection attempt
-  cancelled`, and the blackhole was not recorded.
+  canceled`, and the blackhole was not recorded.
 - **Recent from a relaunch.** A run that connected to A, then a relaunch with the same userData at
   a refused port: `menu:file-recent:0` was enabled and connected to A again.
 - **Disconnect cancels a Recent attempt.** A recent file written by hand with the blackhole: Recent,
-  then Disconnect 1.5 s later (enabled while connecting), ended the attempt as cancelled, not by
+  then Disconnect 1.5 s later (enabled while connecting), ended the attempt as canceled, not by
   the 30 s deadline; Connect… was enabled again after it.
 - **`--terminal-type IBM-3278-2`** (no Model menu): File → Disconnect worked, and the running
   dialog connected to a second host. **And during a Recent attempt** (the review's finding: that
   mode emits no `geometry`, so Disconnect stayed disabled for the attempt): enabled, and it
-  cancelled. **Its control:** with `connecting` dropped from the File menu's refresh events, 12/13,
+  canceled. **Its control:** with `connecting` dropped from the File menu's refresh events, 12/13,
   failing exactly `Disconnect during the attempt was ENABLED` in that case.
 - **The control:** with `this.attemptAbort?.abort()` removed from core's `disconnect()`, the
   harness scored 10/12, failing exactly the two cancel cases.
-- **Not witnessed here:** cancelling a COMMAND-LINE launch's own first attempt (the keys seam runs
+- **Not witnessed here:** canceling a COMMAND-LINE launch's own first attempt (the keys seam runs
   only after it settles; the same `disconnect()` path as the Recent case); the datalist's
   suggestions drawn and picked; the macOS File menu; a live host. **Owed: the host gate**
   (VM/370 and TK5 when Hercules is up), and a desktop look by the user.
@@ -2254,7 +2254,7 @@ alarm bit. (`T,S,O` arrives as lower case `a3 a2 96`; VTAM rejects it either way
 `TIOCSCTTY`, 25x80, `TERM=xterm-256color`): run `node packages/tui/dist/main.js -insecure HOST`,
 wait for `VM/370` or `Logon` (type `tso\r` for the TK5 rejection), let it settle 1.5 s, send
 Ctrl-], and capture everything. **A bare `\x07` must be counted AFTER removing OSC sequences**: the
-TUI's cursor colour set and reset (`\x1b]12;#00ff00\x07`, `\x1b]112\x07`) end in BEL too, so every
+TUI's cursor color set and reset (`\x1b]12;#00ff00\x07`, `\x1b]112\x07`) end in BEL too, so every
 run has two `\x07` that are not a bell.
 
 | host | flag | bare BEL | `\x1b[?5h` / `\x1b[?5l` | exit, tty after |
@@ -2286,7 +2286,7 @@ captured with `TN3270_GUI_SHOT` at `TN3270_GUI_SHOT_MS` 600, 850, 1100 and 1350,
   on and flips every 500 ms, so 600-850 is the first off phase and 1100-1350 the next on phase.
 - **Intensify:** 275 pixels against 165 for the same nine characters plain. All 1260 pixels of the
   intensified cells equal the plain cells' ink OR'd with itself shifted one pixel right (0
-  mismatches): the one-source-pixel overstrike, in the same colour (`120,144,240`) as the plain row.
+  mismatches): the one-source-pixel overstrike, in the same color (`120,144,240`) as the plain row.
 
 The generator (the trace is not kept as a fixture; regenerate it from the checkout root with
 `node --input-type=module < gen.mjs > blink.trace`):
@@ -4149,7 +4149,7 @@ well-formed `DEVICE-TYPE REQUEST` either way.
    no connection so `handleClose()` never ran. Here the flag was still false when the `DONT`
    arrived, which is the only reason the run was clean. Fixed on branch
    `tn3270e-dont-teardown`, with the unit tests this arm had never had.
-4. **The TLS trap generalises to a third host.** Omitting `-insecure` against a plaintext
+4. **The TLS trap generalizes to a third host.** Omitting `-insecure` against a plaintext
    host **HANGS** rather than failing: the leading `0xff` of `IAC DO TERMINAL-TYPE` is read
    as a TLS record content type and the read blocks for a length that never arrives. Same
    shape as the two Hercules hosts and as the headless-Electron stall — a plaintext host
@@ -4537,7 +4537,7 @@ below):
 | scheme | background | "blue" foreground | relative luminance of that blue |
 |---|---|---|---|
 | default (no `-scheme`) | `(0,0,0)` pure black | `(120,144,240)` | ≈57% |
-| `3279` | `(26,26,26)` dark grey, not pure black | `(0,0,255)` pure architected blue | ≈7.2% |
+| `3279` | `(26,26,26)` dark gray, not pure black | `(0,0,255)` pure architected blue | ≈7.2% |
 | `green` | `(0,0,0)` pure black | `(33,160,33)` — routed through green | ≈49% |
 
 This is a direct, measured corroboration of `palette.ts`'s own comment: architected pure
@@ -4759,7 +4759,7 @@ on the PA *mapping* is quoting the retracted version of this claim.
 
 ### The mapping mutations still taught two things
 
-- **The failure is cleanly localised, so this catches a realistic regression and not only
+- **The failure is cleanly localized, so this catches a realistic regression and not only
   wholesale removal.** The PA2→PA3 transposition reports `FAIL at position 1`, expected
   `pa 2`, actual `pa 3` — one position, not a cascade, and the offending chord is named.
 - **The comparison being ORDERED is load-bearing, not stylistic.** Binding `Ctrl+Z` is caught
@@ -5355,7 +5355,7 @@ An unexplained absence invites someone to add the trace back and misread the fai
 
 ### TWO HARNESS DEFECTS THAT PRESENTED AS CLIENT BUGS
 
-The lesson generalises and this project has now hit it three times: **when a NEW harness says the
+The lesson generalizes and this project has now hit it three times: **when a NEW harness says the
 client is broken, suspect the harness until it has satisfied a known-good client.**
 
 1. **A readiness CONNECT PROBE is accepted AS the emulator.** `playback` serves one connection at a
@@ -5743,10 +5743,10 @@ The test is that the NEXT COMMAND IS OBEYED, which is what both `DELETE`/`ERASE`
 **A partial dataset is left on TSO too**, measured the same way as on CMS by comparing the
 two `DELETE`s in one run: the **pre-run** one answered `ENTRY HERC02.CANC.BIN NOT FOUND+ /
 **ENTRY ... NOT DELETED / LASTCC=8`, and the **post-cancel** one answered a bare `READY`. So
-the rule generalises across both dialects: **an aborted upload leaves a truncated host file,
+the rule generalizes across both dialects: **an aborted upload leaves a truncated host file,
 not the absence of one.**
 
-**The VM result was re-run after the harness was generalised** and reproduced byte-for-byte
+**The VM result was re-run after the harness was generalized** and reproduced byte-for-byte
 (17641 of 204800, same final counts) — a refactor of a live harness is exactly the kind of
 change that can silently invalidate the result it was written to capture.
 
@@ -5851,7 +5851,7 @@ SOURCE TEXT — `main.ts` calls `app.whenReady()` in its module body, so it cann
 handlers live inside that callback's closure. Those assertions would pass against a `shutdown` that
 did nothing. The controller's own half *is* unit-tested properly against a fake
 (`transferWindow.test.ts`: `shutdown` cancels, is idempotent, survives a throwing `cancel`, and a
-late ending cannot resurrect a run). What follows is the behavioural half.
+late ending cannot resurrect a run). What follows is the behavioral half.
 
 Driven with the REAL `createTransferController` from `dist/`, real parent and child
 `BrowserWindow`s, and a counting `cancel`, reproducing `main.ts`'s wirings verbatim.
@@ -6073,7 +6073,7 @@ exercises the HOST's translation and not our unimplemented local one.
    load was in flight. The old comment claimed `void` *avoided* an unhandled rejection; `void` on a
    rejecting promise is what creates one.
 
-**THREE NEEDLE TRAPS, each of which cost a run, and all three generalise:**
+**THREE NEEDLE TRAPS, each of which cost a run, and all three generalize:**
 
 - **The first screen from VM is the HERCULES banner, not VM's.** Waiting for `VM/370` timed out on a
   screen that genuinely does not contain it; the logo appears only after an Enter. (`370` DOES match
@@ -6345,7 +6345,7 @@ is typed into the same wrong screen. Six TK5 userid-runs were spent reaching thi
 difference between a refused keystroke and an ignored command readable at all; a bare
 `TIMED OUT waiting for "READY"` cannot distinguish them, and that ambiguity is what cost the guesses.
 
-**HOW THE WRONG DIAGNOSIS SURVIVED, because the mechanism generalises:** the stall message
+**HOW THE WRONG DIAGNOSIS SURVIVED, because the mechanism generalizes:** the stall message
 interpolated **CUT's** byte counter on a **DFT** transfer, where it is zero by construction. So
 `stalled ... 0 bytes` was printed for every DFT stall whatever had moved, and "zero bytes moved, so
 this is not the timer" was derived from a number that could not have said anything else. The harness
@@ -6611,7 +6611,7 @@ host does with it.
 
 **RESULT, VM/370 (VM/CE), 2026-11-04, by the user, on their own machine from branch `oversize` at
 `8f09c20`: with `-oversize 160x62`, running `EE` switches the screen to 160x62, and leaving `EE`
-returns it to 80x24.** That is VM honouring the size from our Query Reply: EE's full-screen write
+returns it to 80x24.** That is VM honoring the size from our Query Reply: EE's full-screen write
 is an Erase/Write Alternate at 62 rows by 160 columns, and the CMS screen after it is a plain
 Erase/Write at the model's default 24x80, exactly the default/alternate split the design specifies.
 It is the first live host to act on a geometry we reported, and it rules out the bottom row of the
@@ -6621,10 +6621,10 @@ table below ("DMKRIO wins") for 160x62.
 160x62.** EE keeps its status line at the bottom of the screen, and at 62 rows by 160 columns
 every cell past 4095 (from row 26 on) is reachable ONLY by a 14-bit address. So VM/MECAFF wrote
 14-bit addresses, our client decoded them, and the line landed where it belongs. That is the top
-row of the table below: VM honours the oversize, 14-bit included. The 80x50 run was no longer
+row of the table below: VM honors the oversize, 14-bit included. The 80x50 run was no longer
 needed to tell the failure rows apart, **but the user ran it anyway and it is correct too
 (2026-11-05)**: an oversize inside 12-bit addressing (50 rows by 80 columns, 4000 cells) is also
-honoured. So both sides of the 4096-cell boundary are witnessed live. Not reported, so not claimed:
+honored. So both sides of the 4096-cell boundary are witnessed live. Not reported, so not claimed:
 the OIA during EE, and a trace.
 
 Items 2-7 still need the user's systems or browsers. Build from branch `oversize`, and run
@@ -6648,8 +6648,8 @@ Items 2-7 still need the user's systems or browsers. Build from branch `oversize
 
    | 80x50 | 160x62 | means |
    |---|---|---|
-   | full size | full size | done: VM honours the oversize, 14-bit included |
-   | full size | broken or VM's size | VM honours the size but not 14-bit addressing: a VM/MECAFF limit |
+   | full size | full size | done: VM honors the oversize, 14-bit included |
+   | full size | broken or VM's size | VM honors the size but not 14-bit addressing: a VM/MECAFF limit |
    | VM's size | VM's size | VM does not use our Query Reply for geometry (DMKRIO wins) |
 
    **Report, for each run:** whether the screen is full width and height; whether EE's bottom
@@ -6695,11 +6695,11 @@ menu is open**. And no harness renegotiates against a host after a choice.
    - **Radio rendering:** the eight models are one radio group, each with its size in words, and
      the Oversize submenu (None, Auto, and the `-oversize` size if one was given) is another. Is
      exactly one item checked in each?
-   - **Disabled while connected or connecting:** every choice is greyed out while connected and
+   - **Disabled while connected or connecting:** every choice is grayed out while connected and
      during a connect attempt, and comes back after a disconnect and after a failed connect. On
      macOS, check that the top-level Model menu still OPENS while connected (only the items are
      disabled, on purpose).
-   - **A hung connect attempt cannot be cancelled from here:** `Session.disconnect()` only calls
+   - **A hung connect attempt cannot be canceled from here:** `Session.disconnect()` only calls
      `conn?.close()` (pre-existing), and during a first connect still dialling there is no `conn`
      yet to close — so the GUI's menu and the web picker both stay disabled, and their
      **Disconnect** (added 2026-11-05) is disabled too, until the TCP or TLS handshake itself
@@ -6709,7 +6709,7 @@ menu is open**. And no harness renegotiates against a host after a choice.
    - **Disconnect (added 2026-11-05), the menu's first item:** enabled only while connected.
      Choosing it against VM should show `X Disconnected -- press Enter to reconnect` and enable
      the choices; pick `3278-4-E`, press `Enter`, and VM should come back at 43x80. Check it is
-     greyed during a connect attempt and after the host drops the line.
+     grayed during a connect attempt and after the host drops the line.
    - **`Alt-M`:** where the popup appears (it should be over the main window, even when pressed
      in the keypad or keyboard window); whether `Escape` dismisses it; and whether a real arrow
      key or `Enter` goes to the menu and not to the 3270 screen. On macOS, `Option-M` is the chord
@@ -6724,7 +6724,7 @@ menu is open**. And no harness renegotiates against a host after a choice.
    **RESULT, 2026-11-05, by the user on a Mac:** `Alt-M` opens the picker; **Disconnect** is
    there, drops the session, and the model choices then become enabled; changing the model works;
    and picking a model without `-E` while an oversize was set gave the reset notice "... pick
-   3278-x-E for an oversize". **AN EARLIER RUN REPORTED EVERY CHOICE GREYED OUT WHILE
+   3278-x-E for an oversize". **AN EARLIER RUN REPORTED EVERY CHOICE GRAYED OUT WHILE
    DISCONNECTED, AND IT WAS A STALE PAGE:** that browser was running a cached copy from before the
    picker's fixes (no Disconnect button). The current code could not be made to show it (real
    Chromium against a host that drops the line: 0 of 10 enabled while connected, 10 of 10 the

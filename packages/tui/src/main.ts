@@ -8,7 +8,7 @@
 
 import type { Readable, Writable } from 'node:stream';
 import {
-  resolveTerminalType, resolveAlternateSize, ConnectCancelledError, TerminalTypeError, type Session,
+  resolveTerminalType, resolveAlternateSize, ConnectCanceledError, TerminalTypeError, type Session,
 } from '@tn3270/core';
 import {
   absoluteForSave, answerInfoFlag, argvToPrefs, monoModelNotice, defaultSession, loadPrefs, nodePrefsFs, savePrefs,
@@ -119,7 +119,7 @@ export async function connectFirst(
   } catch (err) {
     const code = err instanceof Error ? (err as { code?: unknown }).code : undefined;
     if (entry === undefined || args.tls?.kind !== 'tls' || typeof code !== 'string'
-      || err instanceof ConnectCancelledError) throw err;
+      || err instanceof ConnectCanceledError) throw err;
     throw Object.assign(
       new Error(describeTlsError(code, args.host, port, 'hostsfile', entry.name), { cause: err }), { code });
   }

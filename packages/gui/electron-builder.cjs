@@ -14,7 +14,7 @@
  * anyone ran electron-builder from a different directory.
  *
  * Every key was checked against `node_modules/app-builder-lib/scheme.json` (26.18.0) and, where
- * the behaviour mattered, against its source; the notes say what each one decides.
+ * the behavior mattered, against its source; the notes say what each one decides.
  */
 // Signing mode or not, decided once from the environment (signing.cjs explains both modes).
 // process.platform, not a target flag: each OS is built (and signed) on its own runner.
@@ -98,7 +98,7 @@ module.exports = {
     // The .deb control file's one-line synopsis. Without it fpm writes `Description: ` with an
     // empty first line and the whole long description as continuation (measured in dpkg-deb -I).
     synopsis: 'TN3270 terminal emulator for IBM mainframes',
-    // The Linux default is the npm name sanitised and lowercased, `@tn3270gui`
+    // The Linux default is the npm name sanitized and lowercased, `@tn3270gui`
     // (linuxPackager.js). Use the npm package's bin name instead.
     executableName: 'tn3270-gui',
     // With `extraMetadata.desktopName` below: the .desktop file is named from desktopName, which

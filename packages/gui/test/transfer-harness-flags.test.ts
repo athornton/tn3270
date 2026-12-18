@@ -157,7 +157,7 @@ describe('the transfer harness', () => {
   it('insists the client exited ON ITS OWN, as a scored check rather than a bail', () => {
     // THE EXIT IS PART OF WHAT IS UNDER TEST, which is why this harness differs from its three
     // siblings: they bail on a dead client before scoring anything, because for them a client that
-    // died says nothing. Here `quitIfKeysOnly` has to RECOGNISE a transfer-only run, and a bail
+    // died says nothing. Here `quitIfKeysOnly` has to RECOGNIZE a transfer-only run, and a bail
     // would both report the hang as "the client never ran to completion" -- a broken client, which
     // is the wrong diagnosis -- and throw away a stdout that has every other answer in it.
     //
@@ -248,7 +248,7 @@ describe('the transfer harness', () => {
  * `live-transfer.py --ascii`, the LIVE witness for the ascii line-end conversion
  * (`frontend/src/lineEnds.ts`). Same rule as the block above: `npm test` cannot dial a mainframe,
  * so this pins the invocation as TEXT -- the things whose loss would turn the witness into a binary
- * run that still prints PASS. The behaviour is the by-hand run in `docs/live-testing.md`.
+ * run that still prints PASS. The behavior is the by-hand run in `docs/live-testing.md`.
  */
 describe('live-transfer.py --ascii', () => {
   const live = readFileSync(join(guiDir, 'scripts', 'live-transfer.py'), 'utf8');

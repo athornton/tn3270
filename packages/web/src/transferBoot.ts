@@ -356,7 +356,7 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
       // and a Save dialog for a receive; a browser has neither for a receive -- there is no path
       // to name, and the bytes land wherever the browser puts downloads. An enabled button would
       // open a file CHOOSER asking the operator to pick an existing local file to receive INTO,
-      // and a greyed one was what the operator reported as broken (2026-11-12): a receive has no
+      // and a grayed one was what the operator reported as broken (2026-11-12): a receive has no
       // Local file field to browse for any more. HIDDEN rather than only disabled because
       // `setRunning(false)` re-enables it at the end of every run. Read off the rendered list
       // rather than kept as a second flag, so it cannot disagree with what is on screen.
@@ -464,11 +464,11 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
       return bridge.sendFile(pending.name, pending.bytes, keywords);
     },
     cancel: () => {
-      // `bridge.cancel()` IS THE ONLY RESET for the reassembler. A cancelled transfer's partial
+      // `bridge.cancel()` IS THE ONLY RESET for the reassembler. A canceled transfer's partial
       // bytes are dropped, and its old complaint with them -- `submit` clears `receiveError`
       // again, so nothing here can be reported as the NEXT transfer's ending.
       //
-      // A CANCELLED RECEIVE HOLDS A REFUSAL OF ITS OWN, and it closes a window this file's
+      // A CANCELED RECEIVE HOLDS A REFUSAL OF ITS OWN, and it closes a window this file's
       // download-on-completion opened. If the cancel lands after the last chunk but before
       // `transferDone {ok:true}` (the gateway's ending crossing the cancel on the wire), the bytes
       // are dropped and the bridge then sees "nothing staged, nothing refused": exactly the legal
@@ -476,7 +476,7 @@ export function bootTransfer(doc: Document, send: (text: string) => void): Trans
       // Found 2026-11-12 by `transferBridge.test.ts`'s cancel case. A send's ending is left alone:
       // an upload that completed before the cancel arrived did reach the host.
       receiveError = running?.direction === 'receive'
-        ? 'transfer cancelled; nothing was downloaded'
+        ? 'transfer canceled; nothing was downloaded'
         : undefined;
       bridge.cancel();
     },

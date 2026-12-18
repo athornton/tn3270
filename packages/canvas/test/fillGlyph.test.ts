@@ -137,7 +137,7 @@ describe('fillGlyph: EXACT, on the destination baseline', () => {
 });
 
 describe('fillGlyph: STRETCH to the whole cell', () => {
-  it('stretches a 3x3 diagonal into 14x24 by nearest neighbour, rounding DOWN', () => {
+  it('stretches a 3x3 diagonal into 14x24 by nearest neighbor, rounding DOWN', () => {
     // Synthetic, so every output pixel is worked by hand. Columns: floor(x * 3 / 14) is 0 for
     // x 0..4 (4*3 = 12 < 14, 5*3 = 15), 1 for x 5..9 (9*3 = 27 < 28, 10*3 = 30), 2 for x 10..13.
     // Rows: floor(y * 3 / 24) = floor(y / 8). No whole k makes 3k = 14, so this is a stretch.

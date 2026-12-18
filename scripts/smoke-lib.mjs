@@ -25,7 +25,7 @@ const win = process.platform === 'win32';
 export class CheckFailed extends Error {}
 export const fail = (why) => { throw new CheckFailed(why); };
 
-/** A run's result summarised for a failure message, so a FAIL line says what actually came back. */
+/** A run's result summarized for a failure message, so a FAIL line says what actually came back. */
 export function said(r) {
   const clip = (s) => JSON.stringify(s.length > 300 ? `${s.slice(0, 300)}...` : s);
   return `exit ${r.code}${r.signal ? ` signal ${r.signal}` : ''}${r.timedOut ? ' (TIMED OUT)' : ''}, `
@@ -350,7 +350,7 @@ function inboundRecords(b) {
  * display. MEASURED, CI run 4 (2026-11-06): on macos-26-intel neither had any effect -- the
  * capture was byte-identical to run 3's without them (1440x700, greens shifted). Chromium on macOS
  * takes the backing scale factor from the screen. So `judgeShot` also accepts an exact integer
- * upscale of the golden with a consistent colour remap; see there.
+ * upscale of the golden with a consistent color remap; see there.
  */
 export const CAPTURE_SWITCHES = Object.freeze(['--force-device-scale-factor=1', '--force-color-profile=srgb']);
 
@@ -362,7 +362,7 @@ export function decodePng(path) {
   const height = b.readUInt32BE(20);
   const bpp = { 2: 3, 6: 4 }[b[25]];
   if (b[24] !== 8 || bpp === undefined || b[28] !== 0) {
-    fail(`${path}: PNG depth ${b[24]}, colour type ${b[25]}, interlace ${b[28]} -- only 8-bit RGB/RGBA, not interlaced`);
+    fail(`${path}: PNG depth ${b[24]}, color type ${b[25]}, interlace ${b[28]} -- only 8-bit RGB/RGBA, not interlaced`);
   }
   const idat = [];
   for (let o = 8; o < b.length;) {
@@ -407,16 +407,16 @@ const channelGap = (p, q) => {
 };
 
 /**
- * Whether `shot` is the golden drawn at an integer scale `k` through a colour remap: returns a
+ * Whether `shot` is the golden drawn at an integer scale `k` through a color remap: returns a
  * description, or fails naming the first rule broken.
  *
  * THE RULES, each derived from what the macos-26-intel capture actually was (CI runs 3 and 4):
  *  - size is exactly k times the golden's on both axes, k an integer >= 2;
- *  - at least 99.9% of k-by-k blocks are a single colour (9 of 252000 were not: a few edge pixels);
- *  - every golden colour maps to ONE capture colour across all its uniform blocks, the mapping is
+ *  - at least 99.9% of k-by-k blocks are a single color (9 of 252000 were not: a few edge pixels);
+ *  - every golden color maps to ONE capture color across all its uniform blocks, the mapping is
  *    one-to-one, and no channel moves more than 16 (measured: at most 7, 36,216,48 -> 43,215,51).
  * Together these say every glyph pixel landed exactly where the golden has it, and only the
- * display's colour profile touched the values. A wrong screen, a missing glyph or a blurred
+ * display's color profile touched the values. A wrong screen, a missing glyph or a blurred
  * (filtered) upscale each break one of them.
  */
 export function scaledMatch(shot, goldenPng) {
@@ -439,18 +439,18 @@ export function scaledMatch(shot, goldenPng) {
       const want = g.px[y][x];
       const seen = map.get(want);
       if (seen === undefined) map.set(want, first);
-      else if (seen !== first) fail(`golden colour ${want} became both ${seen} and ${first} (block ${x},${y})`);
+      else if (seen !== first) fail(`golden color ${want} became both ${seen} and ${first} (block ${x},${y})`);
     }
   }
   const blocks = g.width * g.height;
-  if (mixed > blocks / 1000) fail(`${mixed} of ${blocks} ${k}x${k} blocks are not one colour: not a clean upscale`);
+  if (mixed > blocks / 1000) fail(`${mixed} of ${blocks} ${k}x${k} blocks are not one color: not a clean upscale`);
   const targets = [...map.values()];
-  if (new Set(targets).size !== targets.length) fail(`two golden colours map to one capture colour: ${[...map].join(' ')}`);
+  if (new Set(targets).size !== targets.length) fail(`two golden colors map to one capture color: ${[...map].join(' ')}`);
   for (const [from, to] of map) {
-    if (channelGap(from, to) > 16) fail(`golden colour ${from} became ${to}: more than a colour-profile shift`);
+    if (channelGap(from, to) > 16) fail(`golden color ${from} became ${to}: more than a color-profile shift`);
   }
   const shifts = [...map].filter(([a, b]) => a !== b).map(([a, b]) => `${a}->${b}`);
-  return `golden at ${k}x (${mixed} mixed blocks of ${blocks}${shifts.length > 0 ? `; colour profile ${shifts.join(' ')}` : ''})`;
+  return `golden at ${k}x (${mixed} mixed blocks of ${blocks}${shifts.length > 0 ? `; color profile ${shifts.join(' ')}` : ''})`;
 }
 
 /** A PNG's IHDR size, for failure messages. */
@@ -464,8 +464,8 @@ function pngSize(path) {
  *
  * ONE RULE FOR BOTH SMOKES (install-smoke's gui check and package-smoke's check 1). The hash must
  * match -- which it did on Linux x64 and arm64, macOS arm64 and Windows (CI runs 2-4) -- unless
- * the capture passes `scaledMatch`: the golden at an exact integer scale with a consistent colour
- * remap, which is what a Retina display with a colour profile produces (macos-26-intel) and which
+ * the capture passes `scaledMatch`: the golden at an exact integer scale with a consistent color
+ * remap, which is what a Retina display with a color profile produces (macos-26-intel) and which
  * CAPTURE_SWITCHES cannot prevent there. That note says so in the ok line. Under CI any
  * non-identical capture is copied into `artifacts/smoke-shots/` for upload.
  */

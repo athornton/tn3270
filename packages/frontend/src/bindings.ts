@@ -117,7 +117,7 @@ export const BINDING_INTENT: readonly Binding[] = Object.freeze([
     note: 'opens the FULL 122-key 3279 keyboard -- THE CANVAS FRONT ENDS ONLY, which is why this '
       + 'row gives NO `terminal` sequence. The TUI renders the keypad as a LIST because it '
       + 'cannot draw a keyboard inside 24x80, so `buildTable` deliberately leaves 0x02 unmapped '
-      + 'and this entry documents an intent two of the four front ends honour. Stating a '
+      + 'and this entry documents an intent two of the four front ends honor. Stating a '
       + 'sequence here would be a lie the table\'s own test catches, since that test demands '
       + 'every `terminal` resolve in the terminal keymap. NOT c3270\'s either: it binds no such '
       + 'key in either keymap, so the spelling is ours. Invisible to the TUI overlay, which '

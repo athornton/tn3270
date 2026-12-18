@@ -101,24 +101,27 @@ describe('package manifests', () => {
     // Tracked copies rather than a pack-time copy, so `npm publish` from a package directory gets
     // one too; this keeps them from drifting. pack.mjs separately checks each finished tarball.
     //
-    // core's LICENSE is the one exception: it appends a third-party BSD-3 section for the
-    // code-page tables derived from x3270's unicode.c (codepagesLicence.test.ts checks that
+    // core's LICENSE was the first exception: it appends a third-party BSD-3 section for the
+    // code-page tables derived from x3270's unicode.c (codepagesLicense.test.ts checks that
     // section, not this test), since npm packs a LICENSE from the package's own directory
     // regardless of `files`, and canvas's alternative -- a separate asset copied into dist/ --
     // would still need core's own LICENSE to carry the notice, there being no dist/-copy build
     // step for a file this small. So it must start with the root LICENSE, byte for byte, with
     // only an appendix after it; every OTHER published package's LICENSE must still equal the
     // root LICENSE exactly, with nothing appended.
-    const licence = readFileSync(join(packagesDir, '..', 'LICENSE'));
+    // frontend (transfer.ts, a port of ft.c) and gui (whose app/ inlines core and frontend) carry
+    // ft.c's and core's notices the same way; codepagesLicense.test.ts checks all three appendices.
+    const WITH_APPENDIX = new Set(['@tn3270/core', '@tn3270/frontend', '@tn3270/gui']);
+    const license = readFileSync(join(packagesDir, '..', 'LICENSE'));
     for (const { dir, m } of published) {
       const p = join(packagesDir, dir, 'LICENSE');
       expect(existsSync(p), `packages/${dir}/LICENSE`).toBe(true);
       const text = readFileSync(p);
-      if (m.name === '@tn3270/core') {
-        expect(text.subarray(0, licence.length).equals(licence), `packages/${dir}/LICENSE does not start with the root LICENSE`).toBe(true);
-        expect(text.length, `packages/${dir}/LICENSE has nothing appended after the root LICENSE`).toBeGreaterThan(licence.length);
+      if (WITH_APPENDIX.has(m.name)) {
+        expect(text.subarray(0, license.length).equals(license), `packages/${dir}/LICENSE does not start with the root LICENSE`).toBe(true);
+        expect(text.length, `packages/${dir}/LICENSE has nothing appended after the root LICENSE`).toBeGreaterThan(license.length);
       } else {
-        expect(text.equals(licence), `packages/${dir}/LICENSE differs from the root LICENSE`).toBe(true);
+        expect(text.equals(license), `packages/${dir}/LICENSE differs from the root LICENSE`).toBe(true);
       }
     }
   });

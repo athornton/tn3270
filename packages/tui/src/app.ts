@@ -89,7 +89,7 @@ const TRANSFER_BACKTAB = 0x5a;    // the `Z` of `\x1b[Z`
  * fields; `pump()` hands every printable run to `typeString`. It is safe here for exactly one
  * reason: the interception in `onInput` gives the overlay the whole keyboard and `overlayKey`
  * already swallows every byte it does not recognize, so these letters replace a no-op rather than
- * displacing anything. Nothing about this generalises past `overlayShown`.
+ * displacing anything. Nothing about this generalizes past `overlayShown`.
  *
  * NO `h`, `l`, `a` OR `d`, on purpose, and they are NOT an oversight: the overlay is a
  * single-column scrolling list of all 48 `KEYPAD_KEYS`, so there is no left or right to move in.
@@ -151,7 +151,7 @@ const ESC_TIMEOUT_MS = 50;
  *
  * Green rather than white, matching the default-green foreground a 3279 shows and
  * the phosphor look people expect; it is one constant to change if white reads
- * better. The old default background was `neutral-black` at 0x1a1a1a -- a dark grey
+ * better. The old default background was `neutral-black` at 0x1a1a1a -- a dark gray
  * -- against which an unstyled cursor was very hard to see. That default is now
  * pure black (core `resolve`), and the cursor is explicitly colored.
  *

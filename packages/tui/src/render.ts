@@ -124,7 +124,7 @@ export interface Layout {
  * border and no hint.
  *
  * Whatever is left over is split evenly, biased so any odd cell falls at the
- * bottom and right, which is what `Math.floor` gives and what centring
+ * bottom and right, which is what `Math.floor` gives and what centering
  * conventionally means.
  *
  * ## THE TWO AXES ARE GATED INDEPENDENTLY, SO A PARTIAL FRAME IS REACHABLE -- DELIBERATELY
@@ -389,7 +389,7 @@ export class TerminalRenderer {
       // Move the cursor when this cell does not directly follow the last one we
       // wrote, AND at the start of every screen row.
       //
-      // The row-start case is not an optimisation to skip: cells ARE contiguous
+      // The row-start case is not an optimization to skip: cells ARE contiguous
       // across a row boundary, but the terminal wraps at ITS right edge, not at the
       // screen's. That coincided only while the screen exactly filled the terminal
       // width. Centerd in a 90-column window an 80-column screen wrapped at column

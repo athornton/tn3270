@@ -25,7 +25,7 @@ import type { Action } from '@tn3270/frontend/dist/keymap.js';
  * stays the single authority on which keys exist, what each does and where it sits -- this file
  * decides none of that, so a cap corrected in the table appears here with no edit.
  *
- * ## THIS FILE OWNS EXACTLY ONE PIECE OF BEHAVIOUR: THE ONE-SHOT SHIFT
+ * ## THIS FILE OWNS EXACTLY ONE PIECE OF BEHAVIOR: THE ONE-SHOT SHIFT
  *
  * Everything else is layout. The Shift rules are the user's, verbatim: *"if you hit it the next
  * regular character you type acts as if you'd shifted it, and then shift unselects. Basically the
@@ -227,7 +227,7 @@ export function createKeyboardUi(deps: KeyboardDeps): KeyboardUi {
           /*
             SHIFT IS NEITHER `disabled` NOR ACTIONABLE, which is why it is handled before the
             inert branch below. Its `action` is `undefined` in the table -- arming it sends nothing
-            anywhere -- but it is a LIVE control, so it must not get the grey scenery styling that
+            anywhere -- but it is a LIVE control, so it must not get the gray scenery styling that
             `[disabled]` selects. An inert cap and an actionless-but-live cap look different on
             purpose.
           */
@@ -245,7 +245,7 @@ export function createKeyboardUi(deps: KeyboardDeps): KeyboardUi {
             AN INERT CAP: DRAWN, DISABLED, AND IT DOES NOT TOUCH THE ARM.
 
             `disabled` is what makes the click a genuine no-op and keeps keyboard and
-            screen-reader behaviour correct; `ui.css` styles it in `GrayText` on a recessed cap
+            screen-reader behavior correct; `ui.css` styles it in `GrayText` on a recessed cap
             rather than with the house `opacity: 0.5`, and says there why at length.
 
             NO CLICK HANDLER AT ALL, deliberately. A handler that returned early would be a second

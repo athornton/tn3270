@@ -131,13 +131,13 @@ describe('createKeyboardUi', () => {
       const offset = rows.filter((r) => r.attrs['style'] !== undefined);
       /*
         TWO ROWS ARE OFFSET SINCE THE CURSOR CLUSTER BECAME A DIAMOND, 2026-10-22: `up` on its own
-        row and `down` on its own, each one unit in so they centre over the middle column. The
-        `left`/centre/`right` row starts at 0 and carries no padding.
+        row and `down` on its own, each one unit in so they center over the middle column. The
+        `left`/center/`right` row starts at 0 and carries no padding.
       */
       expect(offset, 'the up and down arrow rows are inset by one unit').toHaveLength(2);
       for (const r of offset) {
         expect(r.attrs['style']).toContain('padding-left');
-        // ONE KEY UNIT, which is what centres them over the middle of the diamond.
+        // ONE KEY UNIT, which is what centers them over the middle of the diamond.
         expect(r.attrs['style']).toContain('1 *');
       }
       // And the rows that start at 0 must NOT carry a padding, or every row would shift right.
@@ -181,12 +181,12 @@ describe('createKeyboardUi', () => {
     });
 
     it('does NOT mark SHIFT disabled, though it has no action either', () => {
-      // An inert cap and an actionless-but-LIVE cap must look different: `ui.css` greys
+      // An inert cap and an actionless-but-LIVE cap must look different: `ui.css` grays
       // `[disabled]`, and Shift is a working control.
       const deps = fakeDeps();
       createKeyboardUi(deps);
       const shift = deps.els.find((e) => e.attrs['data-shift'] === 'true');
-      expect(shift?.attrs['disabled'], 'Shift must not be greyed out').toBeUndefined();
+      expect(shift?.attrs['disabled'], 'Shift must not be grayed out').toBeUndefined();
     });
   });
 

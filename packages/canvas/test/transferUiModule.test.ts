@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
  * `keypadUiModule.test.ts` beside this file is the precedent this follows.
  *
  * Its header states the invariant in capitals -- that it imports only the ONE frontend module its
- * field table lives in, and must keep doing so. A capitalised comment is not a test. This is the
+ * field table lives in, and must keep doing so. A capitalized comment is not a test. This is the
  * test. (The specifier it names became the deep `@tn3270/frontend/dist/transferForm.js` on
  * 2026-10-06; this paragraph quoted the older bare form until then, which is the summary going
  * stale one line above the case that was correctly updated.)

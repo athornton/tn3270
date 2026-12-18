@@ -31,7 +31,7 @@
  *
  * AN IPv6-ONLY HOST IS SKIPPED TOO, though one could reach a non-secure page: only IPv4 is looked for.
  *
- * Not in `npm test`; run it by hand, like its neighbours:
+ * Not in `npm test`; run it by hand, like its neighbors:
  *
  *     node packages/web/scripts/browser-lan-copy.mjs
  */
@@ -357,7 +357,7 @@ try {
   cdp = await openCdp(devPort);
   await cdp.cmd('Runtime.enable');
 
-  // `window.tn3270` is the last thing `bridge.js` assigns, and a non-null cell centre means the
+  // `window.tn3270` is the last thing `bridge.js` assigns, and a non-null cell center means the
   // renderer has a frame to select from. NO PROBE IS INSTALLED, so unlike `browser-clicks.mjs` no
   // reload is needed before the first read; `copyCase` reloads before each case for its own reason.
   // A throw mid-reload ("the page threw", or a context destroyed under the evaluate) is retried,

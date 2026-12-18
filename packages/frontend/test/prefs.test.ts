@@ -14,9 +14,9 @@ describe('prefsToArgv', () => {
     expect(prefsToArgv({ visualbell: false }, GUI_PREF_KEYS).argv).toEqual([]);
   });
   it('an unknown key is a warning and skipped', () => {
-    const r = prefsToArgv({ colour: 'red', model: '3278-2' }, GUI_PREF_KEYS);
+    const r = prefsToArgv({ color: 'red', model: '3278-2' }, GUI_PREF_KEYS);
     expect(r.argv).toEqual(['-model', '3278-2']);
-    expect(r.warnings).toEqual(['ignoring unknown key "colour"']);
+    expect(r.warnings).toEqual(['ignoring unknown key "color"']);
   });
   it('a refused key is a warning saying why, and skipped', () => {
     const r = prefsToArgv({ insecure: true, host: 'vm' }, GUI_PREF_KEYS);

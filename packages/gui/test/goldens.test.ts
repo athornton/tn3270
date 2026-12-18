@@ -46,49 +46,49 @@ function png(width: number, height: number, type: number, rows: readonly (readon
 }
 
 describe('pngShape (smoke-lib decodePng, counted)', () => {
-  it('reads the size from IHDR and counts distinct colours (filter None)', () => {
-    // Row 0: (1,1,1) (2,2,2) (3,3,3); row 1: (1,1,1) three times. Three colours.
+  it('reads the size from IHDR and counts distinct colors (filter None)', () => {
+    // Row 0: (1,1,1) (2,2,2) (3,3,3); row 1: (1,1,1) three times. Three colors.
     const shape = pngShape(png(3, 2, 2, [[0, 1, 1, 1, 2, 2, 2, 3, 3, 3], [0, 1, 1, 1, 1, 1, 1, 1, 1, 1]]));
-    expect(shape).toEqual({ width: 3, height: 2, colours: 3 });
+    expect(shape).toEqual({ width: 3, height: 2, colors: 3 });
   });
 
   it('unfilters Sub and Paeth', () => {
     // Row 0, Sub: (10,20,30), then +0 -> (10,20,30).
     // Row 1, Paeth. Pixel 0: a=0, b=(10,20,30), c=0, so p = b and the bytes 0 decode to (10,20,30).
     // Pixel 1: a = b = c = (10,20,30), so p = a and 190,80,20 decode to (200,100,50).
-    // Two colours. A Paeth that predicted 0 reads (0,0,0) and (190,80,20): three.
+    // Two colors. A Paeth that predicted 0 reads (0,0,0) and (190,80,20): three.
     const shape = pngShape(png(2, 2, 2, [[1, 10, 20, 30, 0, 0, 0], [4, 0, 0, 0, 190, 80, 20]]));
-    expect(shape).toEqual({ width: 2, height: 2, colours: 2 });
+    expect(shape).toEqual({ width: 2, height: 2, colors: 2 });
   });
 
-  it('reads a uniform image as ONE colour whatever the filters (Up, Average)', () => {
+  it('reads a uniform image as ONE color whatever the filters (Up, Average)', () => {
     // All (7,7,7). Row 1, Up: zeros. Row 2, Average: pixel 0 predicts (0+7)>>1 = 3, so the byte is 4;
-    // pixel 1 predicts (7+7)>>1 = 7, so the byte is 0. One colour means blank to shot.mjs.
+    // pixel 1 predicts (7+7)>>1 = 7, so the byte is 0. One color means blank to shot.mjs.
     const shape = pngShape(png(2, 3, 2, [[1, 7, 7, 7, 0, 0, 0], [2, 0, 0, 0, 0, 0, 0], [3, 4, 4, 4, 0, 0, 0]]));
-    expect(shape).toEqual({ width: 2, height: 3, colours: 1 });
+    expect(shape).toEqual({ width: 2, height: 3, colors: 1 });
   });
 
-  it('reads RGBA by its RGB: alpha does not make a colour distinct', () => {
+  it('reads RGBA by its RGB: alpha does not make a color distinct', () => {
     // decodePng's px strings are `r,g,b`. Chromium's captures are opaque RGB, so this costs nothing,
     // and it pins that a capture differing only in alpha would still read as blank.
     const shape = pngShape(png(2, 1, 6, [[0, 1, 2, 3, 255, 1, 2, 3, 0]]));
-    expect(shape).toEqual({ width: 2, height: 1, colours: 1 });
+    expect(shape).toEqual({ width: 2, height: 1, colors: 1 });
   });
 
   it('refuses what it cannot decode rather than guessing', () => {
-    expect(() => pngShape(png(1, 1, 3, [[0, 0]]))).toThrow('PNG depth 8, colour type 3, interlace 0');
-    expect(() => pngShape(png(1, 1, 2, [[0, 0, 0, 0]], 1))).toThrow('PNG depth 8, colour type 2, interlace 1');
+    expect(() => pngShape(png(1, 1, 3, [[0, 0]]))).toThrow('PNG depth 8, color type 3, interlace 0');
+    expect(() => pngShape(png(1, 1, 2, [[0, 0, 0, 0]], 1))).toThrow('PNG depth 8, color type 2, interlace 1');
     const gif = join(pngDir, 'not.png');
     writeFileSync(gif, `GIF89a${'x'.repeat(40)}`);
     expect(() => pngShape(gif)).toThrow('is not a PNG (no IHDR)');
   });
 
-  it('reads real Chromium captures: the two default-font ISPF goldens, colours pinned', () => {
-    // MEASURED 2026-12-01 with decodePng: 5 and 3 colours. Pinned EXACTLY, because a bound (>= 2)
+  it('reads real Chromium captures: the two default-font ISPF goldens, colors pinned', () => {
+    // MEASURED 2026-12-01 with decodePng: 5 and 3 colors. Pinned EXACTLY, because a bound (>= 2)
     // passes a decoder that mis-unfilters real rows: with Paeth predicting 0 these read 9 and 5,
     // with Up predicting 0 they read 14 and 15.
-    expect(pngShape(join(GOLDEN_DIR, 'synthetic-ispf.png'))).toEqual({ width: 720, height: 350, colours: 5 });
-    expect(pngShape(join(GOLDEN_DIR, 'synthetic-ispf-green.png'))).toEqual({ width: 720, height: 350, colours: 3 });
+    expect(pngShape(join(GOLDEN_DIR, 'synthetic-ispf.png'))).toEqual({ width: 720, height: 350, colors: 5 });
+    expect(pngShape(join(GOLDEN_DIR, 'synthetic-ispf-green.png'))).toEqual({ width: 720, height: 350, colors: 3 });
   });
 });
 
@@ -147,7 +147,7 @@ describe('the golden case list', () => {
     for (const k of CASES) {
       const shape = pngShape(join(GOLDEN_DIR, `${k.name}.png`));
       expect(`${shape.width}x${shape.height}`, k.name).toBe(k.size);
-      expect(shape.colours, k.name).toBeGreaterThanOrEqual(2);
+      expect(shape.colors, k.name).toBeGreaterThanOrEqual(2);
     }
   });
 

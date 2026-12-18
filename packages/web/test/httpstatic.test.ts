@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL_ATLAS_FILES, BROWSER_MODULES, FONT_LICENCE_FILE, assetDir } from '@tn3270/canvas';
+import { ALL_ATLAS_FILES, BROWSER_MODULES, FONT_LICENSE_FILE, assetDir } from '@tn3270/canvas';
 import { resolveAsset, assetPaths, tokenCookie, parseCookies } from '../src/httpstatic.js';
 
 /**
@@ -56,12 +56,12 @@ describe('resolveAsset', () => {
     }
   });
 
-  it('does NOT serve any atlas, which travels over the socket instead, nor the font licence', () => {
+  it('does NOT serve any atlas, which travels over the socket instead, nor the font license', () => {
     // Keeping the renderer's contract identical to the IPC path is the reason; a served atlas
     // would be a second way to get it and a second thing to keep in step. EACH NAME IS FIRST SHOWN
     // TO EXIST in canvas's dist: refusing a file nobody has (the pre-B3 `/atlas.json`, after the
     // rename) passes whatever the table holds.
-    const files = [...ALL_ATLAS_FILES, FONT_LICENCE_FILE];
+    const files = [...ALL_ATLAS_FILES, FONT_LICENSE_FILE];
     expect(files).toHaveLength(15);
     for (const f of files) {
       expect(existsSync(join(assetDir(), f)), `${f} is not in canvas's dist: run npm run build`).toBe(true);
@@ -252,7 +252,7 @@ describe('resolveAsset', () => {
     // THEY DO NOT CATCH A BOGUS EXTRA ENTRY, and an earlier version of this very comment claimed
     // they did. MEASURED the same day: adding `'doesNotExist.js'` to that loop leaves this FILE
     // at 18/18 green, these two lines included -- they name one module each, so they cannot
-    // notice a neighbour that was invented. Nothing in the suite can: the existence loop above
+    // notice a neighbor that was invented. Nothing in the suite can: the existence loop above
     // deliberately excludes own-package paths for the resolution reason just given. So an entry
     // for a module that does not exist is still caught by NOTHING automatically, which is why
     // `httpstatic.ts` carries that warning and why a module is added here only when it is built.

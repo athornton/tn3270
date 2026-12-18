@@ -151,7 +151,7 @@ describe('keyword defaults', () => {
       every other case in this file names its direction explicitly, so this is the one place to
       change and it cannot be missed.
 
-      x3270 initialises `receive_flag` true (`ft.c:319`). We default to `send`, for the reason the
+      x3270 initializes `receive_flag` true (`ft.c:319`). We default to `send`, for the reason the
       user gave: PEOPLE ARE FAR MORE LIKELY TO USE IND$FILE TO GET SOMETHING INTO A HISTORIC S/370
       SYSTEM THAN TO GET IT OUT. Until VM has a TCP/IP stack, this client's main job is putting
       software onto these machines; few people develop locally on a VM or MVS guest.

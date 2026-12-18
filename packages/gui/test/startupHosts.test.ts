@@ -128,7 +128,7 @@ describe('loginNotice (item 15)', () => {
   });
 });
 
-describe('main.ts wiring: a SOURCE SCAN that pins order and the call shapes; the harness (Task 11) witnesses behaviour', () => {
+describe('main.ts wiring: a SOURCE SCAN that pins order and the call shapes; the harness (Task 11) witnesses behavior', () => {
   const main = readFileSync(fileURLToPath(new URL('../src/main.ts', import.meta.url)), 'utf8');
   const at = (s: string): number => {
     const i = main.indexOf(s);

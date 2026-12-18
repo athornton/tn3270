@@ -310,7 +310,7 @@ describe('createTransferController', () => {
     await c.submit([]);
     c.requestCancel();
     c.shutdown('quit');
-    expect(cancel, 'a run that already ended must not be cancelled afterwards')
+    expect(cancel, 'a run that already ended must not be canceled afterwards')
       .not.toHaveBeenCalled();
   });
 
@@ -384,7 +384,7 @@ describe('createTransferController', () => {
    * Cmd-W abandons a live transfer and `shutdown` never calls its `cancel` -- the host left
    * waiting for a frame that never comes, which is this module's whole subject.
    */
-  it('a LATE onDone from a cancelled run does not clear the transfer that replaced it', async () => {
+  it('a LATE onDone from a canceled run does not clear the transfer that replaced it', async () => {
     const cancel1 = vi.fn(() => { throw new Error('not connected'); });
     const cancel2 = vi.fn();
     const runs: TransferRun[] = [{ ok: true, cancel: cancel1 }, { ok: true, cancel: cancel2 }];
@@ -421,7 +421,7 @@ describe('createTransferController', () => {
    * 1's error over run 2's progress line. From the operator's seat that is a transfer that
    * reported a failure and then kept running, with a form inviting them to start a third.
    */
-  it('a LATE onDone from a cancelled run is not reported to the window at all', async () => {
+  it('a LATE onDone from a canceled run is not reported to the window at all', async () => {
     const cancel1 = vi.fn(() => { throw new Error('not connected'); });
     const runs: TransferRun[] = [{ ok: true, cancel: cancel1 }, { ok: true, cancel: vi.fn() }];
     const d = deps({

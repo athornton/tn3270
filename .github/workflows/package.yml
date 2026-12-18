@@ -366,7 +366,7 @@ jobs:
       contents: read
     # Two tag pushes could otherwise both pass release-check and race to publish; this keeps them
     # from running at once. Actions holds at most ONE pending job per group, and a newer pending one
-    # cancels the older: with three quick tags the middle publish is cancelled, not queued (harmless
+    # cancels the older: with three quick tags the middle publish is canceled, not queued (harmless
     # -- its tag can be re-run).
     concurrency:
       group: npm-publish

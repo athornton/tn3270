@@ -240,7 +240,7 @@ describe('the Model menu', () => {
       .map((m) => m.role ?? m.label)).toEqual(['appMenu', 'Edit', 'View', 'Model']);
   });
 
-  it('offers the startup fixed size third, labelled cols x rows and then in words', () => {
+  it('offers the startup fixed size third, labeled cols x rows and then in words', () => {
     const m = modelMenu(buildMenuTemplate('linux', undefined, {
       ...base, current: { oversize: none }, startupFixed: { rows: 62, cols: 160 },
     }));
@@ -519,7 +519,7 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
     expect(sub(m, 'Highlight Bold')).toMatchObject({ id: 'highlight-bold', type: 'checkbox' });
     expect(sub(m, 'Fixed Cursor Color')).toMatchObject({ id: 'cursor-color', type: 'checkbox' });
   });
-  it('lists a radio per scheme, from SCHEME_NAMES, labelled', () => {
+  it('lists a radio per scheme, from SCHEME_NAMES, labeled', () => {
     const items = sub(options(opt), 'Color Scheme').submenu!;
     expect(items.map((i) => i.id)).toEqual(SCHEME_NAMES.map((n) => `scheme:${n}`));
     expect(items.map((i) => i.label)).toEqual(['Default', '3279', 'x3270', 'Green']);
@@ -870,7 +870,7 @@ describe('the File menu (15b C; x3270 menubar.c:650, :668)', () => {
     }
   });
 
-  it('Recent lists the entries newest first as given, labelled, and a click passes the entry', () => {
+  it('Recent lists the entries newest first as given, labeled, and a click passes the entry', () => {
     const got: string[] = [];
     const recent = [{ host: 'vm:3270', tls: false, time: 2 }, { host: 'L:tk5:3271', tls: true, time: 1 }];
     const file = buildMenuTemplate('linux', { ...handlers, onRecent: (e) => { got.push(e.host); } },

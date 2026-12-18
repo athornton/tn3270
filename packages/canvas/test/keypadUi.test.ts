@@ -17,7 +17,7 @@ import { KEYPAD_KEYS } from '@tn3270/frontend';
  *
  * Injecting the primitives instead moves the element building into THIS testable module and
  * leaves the boot file as a handful of one-line adapters. The tradeoff is a wider deps interface;
- * the gain is that "48 buttons exist, each labelled and wired to its own action" is asserted by a
+ * the gain is that "48 buttons exist, each labeled and wired to its own action" is asserted by a
  * unit test rather than by a human looking at a window.
  */
 interface FakeEl {
@@ -54,7 +54,7 @@ function buttons(el: FakeEl): FakeEl[] {
 /** Press a button by its visible label, throwing rather than silently doing nothing. */
 function press(root: FakeEl, label: string): void {
   const b = buttons(root).find((x) => x.text === label);
-  if (b === undefined) throw new Error(`no button labelled ${label}`);
+  if (b === undefined) throw new Error(`no button labeled ${label}`);
   if (b.onClick === undefined) throw new Error(`button ${label} has no click handler`);
   b.onClick();
 }
@@ -66,7 +66,7 @@ describe('createKeypadUi', () => {
     expect(buttons(root)).toHaveLength(KEYPAD_KEYS.length);
   });
 
-  it('labels each button as the key is labelled', () => {
+  it('labels each button as the key is labeled', () => {
     const { deps, root } = fakeDom();
     createKeypadUi(deps);
     const labels = buttons(root).map((b) => b.text).sort();
@@ -76,7 +76,7 @@ describe('createKeypadUi', () => {
   it('SENDS THE RIGHT ACTION for each key, all 48 of them', () => {
     /**
      * THE TABLE-WIDE VERSION, not a spot check, and it is the assertion this file exists for: a
-     * label/action transposition is invisible on screen -- the button is drawn, it is labelled
+     * label/action transposition is invisible on screen -- the button is drawn, it is labeled
      * correctly, and it sends the wrong thing to a live mainframe.
      *
      * `frontend/test/keypad.test.ts` pins label-to-action in the TABLE; this pins that the DOM

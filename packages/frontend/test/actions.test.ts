@@ -717,7 +717,7 @@ const ROWS: readonly Row[] = [
   // cannot stay: every row now runs on `unlockedSession()`'s CONNECTED, UNLOCKED, classic
   // session, and `Session.sysreq`'s classic arm DOES go through `sendAID(AID.SYSREQ)` on one of
   // those -- that is how it inherits x3270's key_AID keyboard lock. Naming it `notCalled` would
-  // assert against `session.sysreq`'s OWN correct behaviour, not against a dispatch bug, and
+  // assert against `session.sysreq`'s OWN correct behavior, not against a dispatch bug, and
   // the spy cannot tell an internal call from a sibling one. What this row still pins is the
   // DISPATCH, that `sysreq` reaches `session.sysreq` and not `session.sendAttn`; `attn`'s row
   // keeps `session.sendAID` as a partner because `sendAttn` never calls it, on any session.

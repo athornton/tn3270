@@ -7,7 +7,7 @@ import {
 /**
  * MOVED HERE FROM `packages/gui` on 2026-10-06, for the same reason `keypadUi.ts` lives here:
  * `packages/web` needs this view and cannot depend on an Electron app. The move was
- * behaviour-preserving and the test came with it unchanged, which is the evidence.
+ * behavior-preserving and the test came with it unchanged, which is the evidence.
  *
  * IT IMPORTS ONLY `@tn3270/frontend/dist/transferForm.js`, and must keep doing so -- see the
  * import-map section below for why that is the DEEP path and not the bare package name since
@@ -310,7 +310,7 @@ export function createTransferUi(deps: UiDeps, opts: TransferUiOptions = {}): Tr
         value: state.values[f.id],
         options,
         // ONE MAPPING FOR EVERY CYCLE FIELD rather than a special case for `direction`:
-        // `directionLabel` returns anything it does not recognise unchanged, so this is the
+        // `directionLabel` returns anything it does not recognize unchanged, so this is the
         // identity for the rest. Built HERE rather than in each renderer because both `<select>`
         // builders would otherwise carry the same decision, which is how two front ends drift.
         optionLabels: options.map((o) => (f.id === 'direction' ? directionLabel(o) : o)),

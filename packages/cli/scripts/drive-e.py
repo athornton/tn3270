@@ -207,7 +207,7 @@ CASES = [
         ],
     ),
     Case(
-        # DELIBERATELY TAKES ABOUT FIVE SECONDS. Do not "optimise" this case by
+        # DELIBERATELY TAKES ABOUT FIVE SECONDS. Do not "optimize" this case by
         # shortening NO_BIND_TIMEOUT_MS's wait or by swapping in a BIND: this is the
         # ONLY case in this file, and the only end-to-end exercise anywhere outside
         # bind.test.ts/session.test.ts, of the 5-second no-BIND deadline actually

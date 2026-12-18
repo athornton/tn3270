@@ -294,7 +294,7 @@ describe('absoluteForSave (item 18)', () => {
     }
   });
 
-  // resolve() normalises `..` before the variable is expanded: '$R/../x' would lose '$R' and name
+  // resolve() normalizes `..` before the variable is expanded: '$R/../x' would lose '$R' and name
   // CWD/x, where today's read is CWD/sub/x. The variable keeps its segments instead.
   it('keeps a relative variable\'s segments when the value climbs out of it with ..', () => {
     const where = { cwd: CWD, env: { R: 'sub/dir', U: '..', H: 'hv' }, home: HOME };

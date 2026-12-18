@@ -296,7 +296,7 @@ bridge.onDone((r) => { ui.finished(r); });
  *
  * This module's discipline is that it holds no decision worth testing, because no test can reach it.
  * The plan for these hooks broke that: its `__tn3270Submit` inferred success by STRING-MATCHING the
- * status line for `'transferring'` -- a literal duplicated out of `transferUi.ts`, a judgement about
+ * status line for `'transferring'` -- a literal duplicated out of `transferUi.ts`, a judgment about
  * what the form means, and unreachable by any test. `ui.running()` answers the same question
  * directly, is a method on the object already in hand, and is unit-tested at its own end
  * (`transferUi.test.ts`). So both hooks only READ `ui` and the DOM; nothing here decides anything.

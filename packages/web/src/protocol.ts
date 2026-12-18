@@ -476,7 +476,7 @@ export function decodeClientMessage(text: string): ClientMessage {
 
       `quit` STAYS REFUSED and was the whole of the refusal list until 2026-10-27. Its reason does
       not expire the way these two did: it would stop the GATEWAY, ending every connected
-      operator's session, and no message travelling back to a browser changes whose process is
+      operator's session, and no message traveling back to a browser changes whose process is
       being stopped. There is no "the operator's own quit" to send back the way there is an
       operator's own clipboard.
 

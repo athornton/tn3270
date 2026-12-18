@@ -5,8 +5,8 @@
   quits). Recent lists the last 5 hosts that connected and connects at once; the dialog's Host
   field suggests them too. They are kept in `recent-hosts.json` in the app's userData directory.
 - **Disconnect cancels a connect attempt in flight**, in the GUI and through core's
-  `Session.disconnect()` for every front end (`ConnectCancelledError`, worded `connection attempt
-  cancelled`); frontend's `tcpConnect` takes an optional `AbortSignal`.
+  `Session.disconnect()` for every front end (`ConnectCanceledError`, worded `connection attempt
+  canceled`); frontend's `tcpConnect` takes an optional `AbortSignal`.
 
 ### Changes
 

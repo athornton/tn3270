@@ -118,7 +118,7 @@ const overlay = createKeypadOverlay({
        *
        * MEASURED rather than assumed, because this project has already shipped one blank window
        * from a TDZ read and the recorded finding is that OPTIONAL CHAINING DOES NOT GUARD IT:
-       * a closure capturing a later `const` returns fine when called after initialisation and
+       * a closure capturing a later `const` returns fine when called after initialization and
        * throws `ReferenceError: Cannot access 'x' before initialization` when called before.
        *
        * SO DO NOT CALL `build` EAGERLY. Dropping the laziness in `createKeypadOverlay` -- say to

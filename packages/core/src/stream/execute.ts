@@ -119,7 +119,7 @@ function saHandler(type: number): SaHandler | undefined {
  * *Staging*) and anything unrecognized are false, and stay counted by
  * `setAttributeIgnored`.
  *
- * Presence of a handler, not `Object.hasOwn`, now that the lookup is centralised:
+ * Presence of a handler, not `Object.hasOwn`, now that the lookup is centralized:
  * one accessor, so "is it implemented" and "what does it do" cannot answer from
  * different places. An explicitly-undefined entry would count as unimplemented,
  * which is also what applying it would do — the two still agree.
