@@ -937,3 +937,13 @@ What changed for users in each release is `CHANGELOG.md`; this records how each 
   the install header, the 0.1.4 `CHANGELOG.md` entry and the first-parent commits since v0.1.3.
   The `macos-26-intel` job had flaked once on `main` for this commit (`hdiutil: couldn't eject ...
   Resource busy` building the `.dmg`; a re-run passed) but passed first time on the tag run.
+- **0.2.0**, 2026-12-18: tag `v0.2.0` (`abf2c8a`), run 50229016336, green first time: six jobs,
+  `release-check`, then `published 0.2.0: 8 new, 0 already there, registry verified` after the
+  user's approval, then `github-release` (`v0.2.0 holds exactly the 8 files of installers`). The
+  release is published, not a draft, and is the repository's latest. Every package's registry
+  `latest` is 0.2.0, with `license` fields matching the manifests. In it: 15c's code pages (all 32
+  of x3270's single-byte pages, the Options → Code Page menu, the ascii transfer remap), the GUI's
+  host list and other fonts, the pre-0.2.0 US-spelling rename (`ConnectCanceledError`,
+  `FONT_LICENSE_FILE`), and the x3270 notices the GUI bundle had been missing. On `main`, the
+  release commit's push run hit a lost `macos-26-intel` runner ("The hosted runner lost
+  communication with the server") during mac packaging; "Re-run failed jobs" passed.
