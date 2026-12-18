@@ -1,6 +1,6 @@
 {
   "name": "@tn3270/canvas",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Canvas renderer, glyph atlases, hit-testing and the keypad/keyboard/transfer UI, shared byte-for-byte by the GUI and the web gateway.",
   "license": "MIT AND BSD-3-Clause AND HPND AND LicenseRef-x3270-3270-12 AND OFL-1.1",
   "author": "Adam Thornton <athornton@gmail.com>",
@@ -16,8 +16,8 @@
   "engines": { "node": ">=20.19" },
   "publishConfig": { "access": "public" },
   "dependencies": {
-    "@tn3270/core": "0.1.4",
-    "@tn3270/frontend": "0.1.4"
+    "@tn3270/core": "0.2.0",
+    "@tn3270/frontend": "0.2.0"
   },
   "scripts": {
     "build": "tsc --build && node scripts/build-atlas.mjs"

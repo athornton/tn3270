@@ -1,4 +1,4 @@
-export const VERSION = '0.1.4';
+export const VERSION = '0.2.0';
 
 export * from './constants.js';
 export * from './devname.js';
