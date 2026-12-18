@@ -123,6 +123,18 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { electron, guiEnv } from '../../gui/scripts/xvfb.mjs';
+import { KNOWN_MODELS, TERMINAL_TYPE } from '../../core/dist/index.js';
+
+/*
+  THE PICKER'S EXPECTED RADIOS, DERIVED FROM CORE RATHER THAN WRITTEN DOWN. These were the literals
+  10 and `3278-2-E` until 2026-12-18, when both had been stale since core gained the 3279 models
+  (7973740: sixteen models, and IBM-3279-2-E as the default), and `picker`/`pickerClosed` had
+  failed on `main` ever since with every behavioral part passing. One radio per model, plus None
+  and Auto: this gateway has no `-oversize`, so there is no startup size. The checked model is the
+  default terminal type without its `IBM-` prefix.
+*/
+const PICKER_RADIOS = Object.keys(KNOWN_MODELS).length + 2;
+const DEFAULT_MODEL = TERMINAL_TYPE.replace(/^IBM-/, '');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..', '..');
@@ -1331,7 +1343,7 @@ async function runTransferPhase(url) {
         + '"#geometry-choices > button.geometry-disconnect"); return b === null ? null : '
         + '{ text: b.textContent, disabled: b.disabled, first: b === b.parentElement.firstElementChild }; })()');
       const before = await cdp.eval(
-        'document.querySelector("#geometry-choices input[value=\'3278-2-E\']")?.checked ?? null');
+        `document.querySelector("#geometry-choices input[value='${DEFAULT_MODEL}']")?.checked ?? null`);
       const sentBefore = await sentCount();
       let after = null;
       let frame = [];
@@ -1378,21 +1390,21 @@ async function runTransferPhase(url) {
       const closed = !(await pickerUp());
       const want = '{"kind":"setGeometry","model":"3278-4-E"}';
       const wantEnter = '{"kind":"setGeometry","model":"3278-5"}';
-      // TEN RADIOS: eight models, None and Auto -- this gateway has no `-oversize`, so no startup.
-      if (pickerShown && keypadHidden && toggledShut && radios === 10 && before === true
+      // `PICKER_RADIOS` radios, one per model plus None and Auto; see its definition.
+      if (pickerShown && keypadHidden && toggledShut && radios === PICKER_RADIOS && before === true
         && frame.length === 1 && frame[0] === want && after === '3278-4-E' && status === ''
         && arrowed === '3278-5' && arrowSent.length === 0
         && enterSent.length === 1 && enterSent[0] === wantEnter && focusOnRadio && closed
         && disconnectBtn?.text === 'Disconnect' && disconnectBtn.disabled === true && disconnectBtn.first === true) {
-        ok(check('picker'), `Alt+M showed ${radios} radios with 3278-2-E checked and closed the keypad, `
+        ok(check('picker'), `Alt+M showed ${radios} radios with ${DEFAULT_MODEL} checked and closed the keypad, `
           + `and Alt+M shut it; the click sent ${frame[0]}, the gateway's reply checked 3278-4-E with `
           + `no notice; ArrowDown moved to 3278-5 and sent nothing, Enter sent ${enterSent[0]}, and `
           + 'Alt+M closed it with the radio focused; Disconnect sat first, disabled (never connected)');
       } else {
         no(check('picker'), 'the picker did not open, send, or reflect the gateway\'s answer',
           `shown: ${pickerShown}, keypad hidden: ${keypadHidden}, Alt+M shut it: ${toggledShut}, `
-          + `radios: ${radios} (want 10), `
-          + `3278-2-E checked first: ${before}, sent: ${JSON.stringify(frame)} (want [${want}]), `
+          + `radios: ${radios} (want ${PICKER_RADIOS}), `
+          + `${DEFAULT_MODEL} checked first: ${before}, sent: ${JSON.stringify(frame)} (want [${want}]), `
           + `checked after: ${JSON.stringify(after)}, status: ${JSON.stringify(status)}, `
           + `arrowed to: ${JSON.stringify(arrowed)} (want "3278-5"), arrow sent: `
           + `${JSON.stringify(arrowSent)} (want []), Enter sent: ${JSON.stringify(enterSent)} `
@@ -3953,14 +3965,14 @@ async function runTransferPhase(url) {
       const btnDisabled = await cdp.eval(
         'document.querySelector("#geometry-choices > button.geometry-disconnect")?.disabled ?? null');
       const want = 'The connection to the gateway closed; reload to reconnect.';
-      if (shown && closedNow && line === want && radios === 10 && disabled === 10 && btnDisabled === true) {
+      if (shown && closedNow && line === want && radios === PICKER_RADIOS && disabled === PICKER_RADIOS && btnDisabled === true) {
         ok(check('pickerClosed'), `the gateway closed the socket and the open picker's line went from `
           + `${JSON.stringify(lineBefore)} to ${JSON.stringify(line)}, with all ${radios} radios disabled`);
       } else {
         no(check('pickerClosed'), 'the picker did not say the gateway closed, or left a choice enabled',
           `picker shown: ${shown}, socket closed: ${closedNow}, line before: `
           + `${JSON.stringify(lineBefore)}, line after: ${JSON.stringify(line)} (want `
-          + `${JSON.stringify(want)}), radios: ${radios} (want 10), disabled: ${disabled} (want 10), `
+          + `${JSON.stringify(want)}), radios: ${radios} (want ${PICKER_RADIOS}), disabled: ${disabled} (want ${PICKER_RADIOS}), `
           + `Disconnect disabled: ${btnDisabled} (want true)`);
       }
     }
