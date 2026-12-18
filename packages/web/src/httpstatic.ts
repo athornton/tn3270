@@ -70,7 +70,7 @@ function table(): Map<string, Asset> {
     //
     // Safe to serve, and checked rather than assumed -- `dist/transferChunk.js` has ZERO imports
     // of any kind (measured 2026-10-06 on the BUILT file, since `import type` erases), so it
-    // closes the graph at itself and needs no map entry or neighbour of its own.
+    // closes the graph at itself and needs no map entry or neighbor of its own.
     //
     // AN ENTRY IN *THIS* LOOP IS NOT COVERED BY THE EXISTS-AFTER-BUILD TEST, which is the trap
     // worth naming here. An earlier version of this comment claimed the opposite -- that naming a
@@ -94,9 +94,9 @@ function table(): Map<string, Asset> {
     // `transferOverlay.js` joins the same way, with the file itself (2026-10-07): it has ZERO
     // imports of its own (checked on the BUILT file -- `dist/transferOverlay.js` has no `from`
     // line at all, since `import type` erases and this module imports nothing even at the type
-    // level), so it closes the graph at itself and needs no map entry or neighbour.
+    // level), so it closes the graph at itself and needs no map entry or neighbor.
     //
-    // NOT LOADED BY ANY PAGE YET, like its two neighbours above: `bridge.ts` is what will
+    // NOT LOADED BY ANY PAGE YET, like its two neighbors above: `bridge.ts` is what will
     // `show()`/`hide()` it once `transferForm` is intercepted client-side, and that wiring is
     // Task 8's, not this one's.
     'transferOverlay.js',
@@ -125,7 +125,7 @@ function table(): Map<string, Asset> {
     // which matches only relative ones -- the import map is what resolves it, and only a real
     // browser can fail to apply one.
     //
-    // AND THE SAME WARNING AS ITS NEIGHBOURS: nothing in this loop is covered automatically, so
+    // AND THE SAME WARNING AS ITS NEIGHBORS: nothing in this loop is covered automatically, so
     // this module is named in the `/bridge.js` case too.
     'transferBoot.js',
     // `geometryOverlay.js` joins 2026-11-04 with the `Alt-M` picker, WITH the file: `bridge.js`
@@ -222,7 +222,7 @@ function table(): Map<string, Asset> {
    * condition, which is what matters here: `@tn3270/frontend`'s `package.json` `exports` map
    * names plain file paths (`"."` -> `./dist/index.js`, `./dist/transferForm.js` ->
    * `./dist/transferForm.js`, etc.) with no `import`/`require` conditional split, so the
-   * `require`-flavoured resolver returns the same file an `import` would. MEASURED directly
+   * `require`-flavored resolver returns the same file an `import` would. MEASURED directly
    * under both plain Node and vitest (`import.meta.resolve`, Node 22's synchronous browser-spec
    * resolver, throws `__vite_ssr_import_meta__.resolve is not a function` under vitest's SSR
    * transform -- so `createRequire(...).resolve` is the one that works in both places, which is
@@ -248,11 +248,11 @@ function table(): Map<string, Asset> {
    */
   const frontendDist = dirname(createRequire(import.meta.url).resolve('@tn3270/frontend'));
   // `transferForm.js` joined 2026-10-06 for the transfer overlay. It is SAFE by the same test
-  // as its neighbours: zero imports at all (`gui/test/transferModule.test.ts` asserts exactly
+  // as its neighbors: zero imports at all (`gui/test/transferModule.test.ts` asserts exactly
   // that, and it was re-measured on the built file this day), which is why BOTH front ends'
   // import maps point straight at it.
   //
-  // NOTE THE SPECIFIER IT IS REACHED BY, because it differs from its three neighbours above:
+  // NOTE THE SPECIFIER IT IS REACHED BY, because it differs from its three neighbors above:
   // `transferUi.js` imports `@tn3270/frontend/dist/transferForm.js`, a DEEP path, since the bare
   // `@tn3270/frontend` key in `static/index.html` is already bound to `keypadView.js` for the
   // keypad and an import-map key without a trailing `/` matches EXACTLY. The map therefore needs

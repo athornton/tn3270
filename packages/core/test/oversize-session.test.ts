@@ -11,7 +11,7 @@ import { BIND_RU, BIND_OFF } from '../src/bind.js';
 /**
  * Session-level oversize: the geometry setting resolved at every connect (Task 2 of the
  * oversize plan; spec docs/superpowers/specs/2026-11-04-oversize-and-model-switching-design.md).
- * Wire behaviour beyond the terminal type -- TN3270E device type, Query Reply, BIND 0x03,
+ * Wire behavior beyond the terminal type -- TN3270E device type, Query Reply, BIND 0x03,
  * UNBIND -- is Task 3's.
  */
 

@@ -203,13 +203,13 @@ const dead = (
 ): KeyCap => ({ label, action: undefined, region, row, x, width, name });
 
 /**
- * The name BOTH Shift caps carry, and the way the view recognises them.
+ * The name BOTH Shift caps carry, and the way the view recognizes them.
  *
  * ## SHIFT HAS NO `Action`, AND THAT IS THE DESIGN RATHER THAN A GAP
  *
  * It is PURE SURFACE STATE: arming it sends nothing to the host, nothing crosses the socket or the
  * IPC boundary, and the `Action` union needs no `shift` member. So its cap is INERT as far as this
- * table is concerned (`action: undefined`) and `canvas/src/keyboardUi.ts` gives it behaviour by
+ * table is concerned (`action: undefined`) and `canvas/src/keyboardUi.ts` gives it behavior by
  * matching this exact name.
  *
  * MATCHED BY NAME RATHER THAN BY LABEL, because the left cap's printed legend in the photograph is
@@ -218,7 +218,7 @@ const dead = (
  * literal typed twice.
  *
  * IT IS NOT STYLED AS AN INERT CAP even though `action` is `undefined`: the view sets
- * `data-shift="true"` on it, and `ui.css` keys the grey scenery style off `[disabled]`, which the
+ * `data-shift="true"` on it, and `ui.css` keys the gray scenery style off `[disabled]`, which the
  * view does NOT set here. An inert cap and an actionable-but-actionless cap look different on
  * purpose.
  */
@@ -318,7 +318,7 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
       Print | Test          <- `Test` is the SHIFTED legend on a blank cap
       (blk) | (blk)
 
-    **TWO OF THEM ARE FUNCTIONS WE ALREADY IMPLEMENT**, so they become LIVE KEYS rather than grey
+    **TWO OF THEM ARE FUNCTIONS WE ALREADY IMPLEMENT**, so they become LIVE KEYS rather than gray
     scenery: `Erase EOF` is `eraseEOF`, which the compact keypad has carried all along as `ErEOF`.
     That is the most valuable thing this photograph bought -- not geometry, but two working keys
     where I had drawn dead ones.
@@ -429,8 +429,8 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
 
     ## THE STAGGER IS MEASURED, NOT EYEBALLED
 
-    `Z` MUST CENTRE BETWEEN `A` AND `S`, which the user named as the test. With Caps at 1.75 units
-    `A` centres at 2.25 and `S` at 3.25, so `Z` must centre at 2.75 -- which a 2.25-unit left
+    `Z` MUST CENTER BETWEEN `A` AND `S`, which the user named as the test. With Caps at 1.75 units
+    `A` centers at 2.25 and `S` at 3.25, so `Z` must center at 2.75 -- which a 2.25-unit left
     Shift gives exactly. Tab 1.5, Caps 1.75, Shift 2.25 is the classic ANSI-ish progression and it
     falls out of that one requirement rather than being copied from a PC.
 
@@ -558,12 +558,12 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
     THE CURSOR CLUSTER, AS A DIAMOND -- REWRITTEN 2026-10-22 FROM THE SHARP REFERENCE.
 
     The user prefers this to the modern inverted-T and the photograph shows why: the arrows sit in
-    a 3x3 diamond with a CENTRE CAP between them, which is what the hardware actually has.
+    a 3x3 diamond with a CENTER CAP between them, which is what the hardware actually has.
 
       Dup/PA1 | FieldMark/PA2 | PA3
       BackTab | Home          | DelEOL
               | up            |
-      left    | (centre)      | right
+      left    | (center)      | right
               | down          |
 
     ## WHAT THIS PHOTOGRAPH IDENTIFIED, ALL OF IT NEW
@@ -572,7 +572,7 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
        delete-to-end-of-line. We have no such action -- `delete` is a single character and
        `eraseEOF` erases to the end of the FIELD, not the line -- so it is inert with its real
        name. **AND THAT IS WHY `Xfer` MOVED OFF IT**: it is a real key, not a spare.
-     - THE CENTRE CAP carries a DIAGONAL ARROW, which the user read as cursor-to-top-left. That is
+     - THE CENTER CAP carries a DIAGONAL ARROW, which the user read as cursor-to-top-left. That is
        plausibly `Home` -- but `Home` already has its own cap two rows up, and a keyboard does not
        usually spend two caps on one function. Inert, with the ambiguity recorded rather than
        guessed away.
@@ -657,8 +657,8 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
     name: 'Delete character (shifted: delete to end of line, not implemented)',
   },
 
-  // THE DIAMOND. `up` is centred on its own row; `left`, the centre cap and `right` share the
-  // next; `down` is centred below. The row offsets come from the table and `keyboardUi.ts`
+  // THE DIAMOND. `up` is centered on its own row; `left`, the center cap and `right` share the
+  // next; `down` is centered below. The row offsets come from the table and `keyboardUi.ts`
   // renders them -- see its note on `padding-left`.
   {
     label: '↑', action: { kind: 'up' },

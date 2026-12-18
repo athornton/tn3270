@@ -960,9 +960,9 @@ describe('Set(name,value)', () => {
 
   it('rejects an unknown name, a missing value and no arguments at all', async () => {
     const { runner } = geometryRunner();
-    const unknown = await runner.run('Set(colour,x)');
+    const unknown = await runner.run('Set(color,x)');
     expect(unknown.split('\n').pop()).toBe('error');
-    expect(unknown).toContain('data: Set() knows model and oversize, not colour');
+    expect(unknown).toContain('data: Set() knows model and oversize, not color');
 
     const noArgs = await runner.run('Set()');
     expect(noArgs.split('\n').pop()).toBe('error');
@@ -2220,7 +2220,7 @@ describe('ascii line ends (x3270 cr_flag), through Runner.transfer', () => {
 /**
  * The ascii transfer remap (x3270's `remap_flag`), through `Runner.transfer`.
  *
- * Modelled on "ascii line ends (x3270 cr_flag), through Runner.transfer" above: one CUT receive
+ * Modeled on "ascii line ends (x3270 cr_flag), through Runner.transfer" above: one CUT receive
  * and one DFT send, since `startTransfer` already pins the DFT receive and send end to end
  * (`tui/test/transferRun.test.ts`'s "ascii transfer remap" describe) and nothing before this
  * pinned CUT through the remap at all.

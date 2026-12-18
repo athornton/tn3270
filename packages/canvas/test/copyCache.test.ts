@@ -40,7 +40,7 @@ describe('copyCache, the prefetched text a copy event hands over synchronously',
 
   // `invalidate()` on its own, with NO later `begin()`, must still block a stale accept. Bumping
   // `gen`, clearing `asked`, and clearing `text` are each independently sufficient to do that
-  // (defence in depth), so this test alone cannot tell which one did it -- the mutation that
+  // (defense in depth), so this test alone cannot tell which one did it -- the mutation that
   // removes all three together is what isolates this case from the one above.
   it('drops an answer that arrives after invalidate, with no later begin', () => {
     const c = createCopyCache();

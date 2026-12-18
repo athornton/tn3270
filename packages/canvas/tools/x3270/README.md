@@ -12,7 +12,7 @@ must equal the root LICENSE byte for byte, `core/test/manifests.test.ts`.)
 |---|---|---|
 | `display8.c` | `x3270/display8.c` | `44798535924232ad551cce532ece20b6c3c63e238f56e2cdee97924604f637a7` |
 
-Copyright (c) 2008-2009, 2014-2015, 2019-2020 Paul Mattes, under the BSD-3-clause licence
+Copyright (c) 2008-2009, 2014-2015, 2019-2020 Paul Mattes, under the BSD-3-clause license
 at the top of the file. Do not edit it. To move to a newer x3270, replace the file, update
 this table and the copyright line in `../../assets/LICENSE-3270-font.txt`, and run
 `node packages/canvas/tools/gen-uni2cg.mjs`.

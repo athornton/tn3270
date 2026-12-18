@@ -95,7 +95,7 @@ import { electron, guiEnv, guiMain, guiMainLabel, privateDisplay, staleness } fr
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..', '..');
 const traces = join(repo, 'packages', 'fixtures', 'traces');
-// The same normalised paths goldens.mjs builds, so `golden.trace !== kase.trace` compares strings.
+// The same normalized paths goldens.mjs builds, so `golden.trace !== kase.trace` compares strings.
 const ISPF = join(traces, 'synthetic-ispf-like.trace');
 const APL = join(traces, 'synthetic-apl-glyphs.trace');
 const main = guiMain();
@@ -172,7 +172,7 @@ const CASES = [
     ],
   },
   {
-    // The tint cache and the fresh frame, seen: drawn in 3270 first (every colour's tint built from
+    // The tint cache and the fresh frame, seen: drawn in 3270 first (every color's tint built from
     // the 3270 atlas), then one Bigger into another font.
     name: 'Bigger from 3270 crosses into 3270gt16 and draws its golden',
     trace: ISPF,

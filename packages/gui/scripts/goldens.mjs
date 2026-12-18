@@ -107,17 +107,17 @@ export const CASES = [
 */
 
 /**
- * A PNG's size and how many distinct colours it has (alpha ignored: `decodePng`'s pixels are
+ * A PNG's size and how many distinct colors it has (alpha ignored: `decodePng`'s pixels are
  * `r,g,b`). This replaces the old 1500-byte "blank" floor, which MEASURED wrong at the font sizes.
  * A renderer that threw captured 723 bytes at 400x200 and 5,210 at 1440x800, while the real
- * 3270gt8 screen is 1,114. Both blank captures have ONE colour, and every real screen has 3 to 5.
+ * 3270gt8 screen is 1,114. Both blank captures have ONE color, and every real screen has 3 to 5.
  *
  * Takes a PATH, as `decodePng` does. It throws `CheckFailed` (an `Error`) on anything but 8-bit
  * RGB/RGBA, not interlaced, rather than misreading it.
  */
 export function pngShape(path) {
   const { width, height, px } = decodePng(path);
-  return { width, height, colours: new Set(px.flat()).size };
+  return { width, height, colors: new Set(px.flat()).size };
 }
 
 /**

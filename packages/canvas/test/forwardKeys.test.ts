@@ -412,7 +412,7 @@ describe('forwardCopy, the browser\'s own copy gesture (Cmd-C, Edit > Copy)', ()
   });
 
   /*
-    NO CACHED TEXT: THE ASYNC FALLBACK, AND NO `preventDefault`. Cancelling with nothing set asks
+    NO CACHED TEXT: THE ASYNC FALLBACK, AND NO `preventDefault`. Canceling with nothing set asks
     the browser to write an EMPTY `clipboardData`. Chromium was MEASURED not to blank the clipboard
     on that; Firefox and Safari were not, so the rule stands as a precaution and this case is its
     only cover -- `browser-clicks.mjs` runs Chromium and stays green on the mutant.
@@ -443,7 +443,7 @@ describe('forwardCopy, the browser\'s own copy gesture (Cmd-C, Edit > Copy)', ()
 
   /*
     AN EMPTY STRING IS NOT CACHED TEXT. `copyCache` never stores '', but `cached` is a dep and this
-    module must not lean on that: setting '' and cancelling would write an EMPTY clipboard, the very
+    module must not lean on that: setting '' and canceling would write an EMPTY clipboard, the very
     thing the fallback's no-`preventDefault` rule exists to avoid. MEASURED 2026-11-03: the first
     version tested `text !== undefined` alone, and this case failed on it.
   */

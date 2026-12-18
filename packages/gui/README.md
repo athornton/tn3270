@@ -53,7 +53,7 @@ ways out:
   `chown root:root <path>/chrome-sandbox && chmod 4755 <path>/chrome-sandbox` — the path is
   in the message, under the global `node_modules/@tn3270/gui/node_modules/electron/dist/`;
 - or run without the sandbox: `tn3270-gui --no-sandbox ...`. In normal use the app loads
-  only its own bundled pages, but a sandbox is defence in depth against a
+  only its own bundled pages, but a sandbox is defense in depth against a
   renderer bug, and this switches it off. The launcher never does this for you.
 
 ### Displays and signals

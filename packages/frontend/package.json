@@ -2,7 +2,7 @@
   "name": "@tn3270/frontend",
   "version": "0.1.4",
   "description": "Shared argument parsing, keymap, actions and session wiring behind the CLI, TUI, GUI and web front ends.",
-  "license": "MIT",
+  "license": "MIT AND BSD-3-Clause",
   "author": "Adam Thornton <athornton@gmail.com>",
   "type": "module",
   "main": "./dist/index.js",

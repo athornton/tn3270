@@ -549,7 +549,7 @@ describe('relaying the run', () => {
       news. And a gateway that helpfully sent ONE EMPTY CHUNK is refused by the browser's own
       reassembler with `chunk 0 arrived after all 0 bytes` -- `ChunkReassembler.accept`'s first
       length check, since `complete()` is already true at construction for a declared 0. So the
-      only correct gateway behaviour is the NEGATIVE one asserted here: send the done, invent no
+      only correct gateway behavior is the NEGATIVE one asserted here: send the done, invent no
       chunk. `transferBridge.finishEmpty()` is the browser half, added in Task 5 for exactly this,
       and it fires on a successful done that staged nothing -- which is what this produces.
     */
@@ -655,7 +655,7 @@ describe('cancel and detach', () => {
     expect(h.sent).toEqual([]);
   });
 
-  it('drops staging as well as the run, so a cancelled upload is not resumable', () => {
+  it('drops staging as well as the run, so a canceled upload is not resumable', () => {
     // Leaving the staged bytes would let the NEXT `transferStart` -- a different file, a different
     // direction -- upload the file the operator just abandoned.
     const h = harness();
@@ -666,7 +666,7 @@ describe('cancel and detach', () => {
   });
 
   it('drops an INCOMPLETE staging on cancel too, so the next start is not refused forever', () => {
-    // The other half of the same clear, and it is the half a latch would break: a cancelled
+    // The other half of the same clear, and it is the half a latch would break: a canceled
     // half-upload whose reassembler survived would make every later `transferStart` on this
     // connection refuse as `incomplete`, for the life of the socket.
     const h = harness();

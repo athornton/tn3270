@@ -11,7 +11,7 @@ import { THAI_HI, THAI_LO } from '../tools/subset-unifont.mjs';
 /**
  * The seven donor BDFs (spec section 2, "Donor glyphs"; plan Task 3): Terminus 4.49.1's six
  * files, vendored unmodified, and a generated Thai-block subset of GNU Unifont 18.0.02. These are
- * never read by FONT_NAMES/the seven x3270 fonts' own tests (bake.test.ts, fontLicence.test.ts's
+ * never read by FONT_NAMES/the seven x3270 fonts' own tests (bake.test.ts, fontLicense.test.ts's
  * VENDORED table) -- this file is the one place their own shapes are checked.
  */
 const assets = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets');

@@ -531,7 +531,7 @@ describe('drain: stops on the TARGET arriving, not on a needle vanishing', () =>
     // THE SAME SET THE WAIT USES. If the two disagree about what "arrived" means, the drain either
     // gives up on a ready host or presses into the panel the wait is about to require.
     expect(harness).toMatch(/wait:Primary Option\|USERID\|BROWSE/);
-    // AND THE LEADING `wait:` IS GONE: it existed to synchronise before the drain, and a wait for a
+    // AND THE LEADING `wait:` IS GONE: it existed to synchronize before the drain, and a wait for a
     // panel sitting BEHIND a prompt can never succeed -- it burned its whole budget, which is how
     // the failure began. The trailing one stays, as the thing that surfaces a drain that gave up.
     expect(harness).not.toMatch(/wait:Primary Option\|USERID\|BROWSE,drain:/);

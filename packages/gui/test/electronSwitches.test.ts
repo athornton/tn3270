@@ -25,7 +25,7 @@ describe('stripElectronSwitches', () => {
   });
 
   it('removes the capture-determinism switches the smokes pass (scale factor 1, sRGB)', () => {
-    // MEASURED, CI run 3 (2026-11-06): macos-26-intel's display is scale 2 with a colour profile, so
+    // MEASURED, CI run 3 (2026-11-06): macos-26-intel's display is scale 2 with a color profile, so
     // its capture was the golden at 1440x700 with greens shifted (36,216,48 -> 43,215,51). These
     // pin the capture to what the golden was recorded under; they must reach Chromium, not us.
     const argv = stripElectronSwitches([

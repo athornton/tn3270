@@ -310,7 +310,7 @@ export class Keyboard {
    * wrapping from `from`, which is why `end` below is `s.size - 1` rather
    * than something reached via `s.dec`. Trailing BLANKS counting as room is
    * x3270's `blankFill` (`toggled(BLANK_FILL)`, ins_prep), off by default and
-   * a separate row -- not modelled here.
+   * a separate row -- not modeled here.
    *
    * No DBCS/charset-SA checks here: `ins_prep`'s `ctlr_mutable_cs()` guard,
    * which refuses an insert that would move a charset SA, has no equivalent

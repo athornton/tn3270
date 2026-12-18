@@ -53,7 +53,7 @@ describe('package.yml release wiring', () => {
     expect(jobBlock('publish')).toMatch(/timeout-minutes:\s*\d+/);
   });
 
-  it('publish serializes on a concurrency group, without cancelling an in-flight run', () => {
+  it('publish serializes on a concurrency group, without canceling an in-flight run', () => {
     const block = jobBlock('publish');
     expect(block).toMatch(/concurrency:\s*\n\s*group:\s*npm-publish/);
     expect(block).toMatch(/cancel-in-progress:\s*false/);

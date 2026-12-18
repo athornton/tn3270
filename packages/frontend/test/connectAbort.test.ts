@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { ConnectCancelledError } from '@tn3270/core';
+import { ConnectCanceledError } from '@tn3270/core';
 
 /**
  * `tcpConnect`'s abort signal (15b C, spec 2026-11-30-connect-from-running-window): the GUI's
@@ -45,7 +45,7 @@ const TLS = { kind: 'tls', verify: true } as const;
 describe.each([['plaintext', PLAIN], ['tls', TLS]] as const)('tcpConnect abort, %s', (_name, opts) => {
   it('an already-aborted signal rejects without making a socket', async () => {
     await expect(tcpConnect('herc', 3270, opts, undefined, undefined, AbortSignal.abort()))
-      .rejects.toBeInstanceOf(ConnectCancelledError);
+      .rejects.toBeInstanceOf(ConnectCanceledError);
     expect(sockets).toHaveLength(0);
   });
 
@@ -53,7 +53,7 @@ describe.each([['plaintext', PLAIN], ['tls', TLS]] as const)('tcpConnect abort, 
     const ac = new AbortController();
     const p = tcpConnect('herc', 3270, opts, undefined, undefined, ac.signal);
     ac.abort();
-    await expect(p).rejects.toBeInstanceOf(ConnectCancelledError);
+    await expect(p).rejects.toBeInstanceOf(ConnectCanceledError);
     expect(sockets[0]!.destroyed).toBe(true);
   });
 
@@ -63,7 +63,7 @@ describe.each([['plaintext', PLAIN], ['tls', TLS]] as const)('tcpConnect abort, 
     const p = tcpConnect('herc', 3270, opts, 10_000, 30_000, ac.signal).then(() => 'resolved', (e: unknown) => e);
     ac.abort();
     const err = await p;
-    expect(err).toBeInstanceOf(ConnectCancelledError);
+    expect(err).toBeInstanceOf(ConnectCanceledError);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -81,14 +81,14 @@ describe.each([['plaintext', PLAIN], ['tls', TLS]] as const)('tcpConnect abort, 
 });
 
 describe('tcpConnect abort during the TLS handshake', () => {
-  it('after TCP is up and before secureConnect, destroys the socket and rejects as cancelled', async () => {
+  it('after TCP is up and before secureConnect, destroys the socket and rejects as canceled', async () => {
     vi.useFakeTimers();
     const ac = new AbortController();
     const p = tcpConnect('herc', 3270, TLS, 10_000, 30_000, ac.signal).then(() => 'resolved', (e: unknown) => e);
     sockets[0]!.emit('connect');
     await vi.advanceTimersByTimeAsync(5_000);
     ac.abort();
-    expect(await p).toBeInstanceOf(ConnectCancelledError);
+    expect(await p).toBeInstanceOf(ConnectCanceledError);
     expect(sockets[0]!.destroyed).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });

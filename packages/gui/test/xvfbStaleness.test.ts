@@ -10,11 +10,11 @@ import { staleness } from '../scripts/xvfb.mjs';
 import { BUNDLE_GUI_FILES, BUNDLE_PACKAGES, bundleStaleness } from '../scripts/bundleVerify.mjs';
 
 /**
- * Guards `xvfb.mjs`'s `staleness()` BEHAVIOURALLY, against a temp `packages/` tree with mtimes
+ * Guards `xvfb.mjs`'s `staleness()` BEHAVIORALLY, against a temp `packages/` tree with mtimes
  * this file sets itself -- not against this repo's own `dist`/`app`, which this suite's own
  * build state makes a moving target.
  *
- * ## WHY BEHAVIOURAL, WHERE THE FIRST VERSION OF THIS FILE WAS TEXT
+ * ## WHY BEHAVIORAL, WHERE THE FIRST VERSION OF THIS FILE WAS TEXT
  *
  * The first version of this file read `xvfb.mjs` as TEXT and pinned regexes against its source
  * -- `/newest\(join\(root, 'dist'\).../` and the like. REVIEW FOUND A REAL GAP those regexes could
@@ -33,7 +33,7 @@ import { BUNDLE_GUI_FILES, BUNDLE_PACKAGES, bundleStaleness } from '../scripts/b
  *
  * The `*-harness-flags.test.ts` files still pin, as text, that each harness calls `staleness(main,
  * [the right package list])` -- that is a WIRING fact (does this harness ask for the right
- * packages at all), not a behavioural one, and reading five Electron processes under Xvfb just to
+ * packages at all), not a behavioral one, and reading five Electron processes under Xvfb just to
  * observe which `pkgs` array reached a function call would be the wrong tool for it.
  */
 const root = () => mkdtempSync(join(tmpdir(), 'staleness-'));
@@ -199,7 +199,7 @@ describe('staleness() -- app mode', () => {
 
 /**
  * canvas's BAKED atlases (`dist/atlas-*.bin`) go stale through inputs the src-vs-dist check never
- * looks at: a BDF, the licence, `scripts/build-atlas.mjs`, a module the bake imports that a bare
+ * looks at: a BDF, the license, `scripts/build-atlas.mjs`, a module the bake imports that a bare
  * `tsc --build` recompiled, or (15c) one of core's compiled code page tables, which the bake
  * reads through `@tn3270/core` for its donor set. `dist/atlas-3270.bin` is the stamp (the bake
  * writes it last).
@@ -262,7 +262,7 @@ describe('staleness() -- the baked atlases', () => {
     });
   });
 
-  it('refuses when the font licence is newer than the baked atlases', () => {
+  it('refuses when the font license is newer than the baked atlases', () => {
     const main = fresh();
     touch(join(tmp!, 'canvas', 'assets', 'LICENSE-3270-font.txt'), 4000);
     expect(staleness(main, ['gui', 'canvas'], tmp)?.why).toBe(

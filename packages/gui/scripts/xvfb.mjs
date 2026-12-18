@@ -71,7 +71,7 @@ export function ensureDisplay() {
  * `-displayfd 3`: the server picks a FREE display number and writes it to fd 3 once it accepts
  * clients, so there is no socket poll and no collision with :99 or with `xvfb-run -a`'s.
  * MEASURED 2026-12-01 with the micromamba Xvfb: it wrote "0\n" within a second, and an Electron
- * window on it reported workAreaSize 1280x1024 and honoured setContentSize from 400x200 to
+ * window on it reported workAreaSize 1280x1024 and honored setContentSize from 400x200 to
  * 1200x600, captures included.
  *
  * The binary is the micromamba env's where that exists (this box, with its libraries), else
@@ -184,12 +184,12 @@ const REBUNDLE = 'run: npm run build && npm run bundle:gui';
  * Whether `main` (whatever `guiMain()` returned) is fresh enough to run, and if not, why and
  * how to fix it -- `undefined` when it is fresh. `packagesRoot` defaults to the real
  * `packages/` and exists as a parameter only so `xvfbStaleness.test.ts` can point this at a
- * temp directory and assert BEHAVIOUR against mtimes it set itself, rather than against
+ * temp directory and assert BEHAVIOR against mtimes it set itself, rather than against
  * whatever this tree's own `dist`/`app` happen to be when the suite runs.
  *
  * SHARED, rather than one copy per harness, because `keys.mjs`, `clicks.mjs` and `transfer.mjs`
  * each carried their own `newest`-plus-per-package-loop and the three had already begun to
- * drift (different package lists, same bug class waiting in each). Centralising it is also what
+ * drift (different package lists, same bug class waiting in each). Centralizing it is also what
  * let the `app`-mode half below be written once instead of five times.
  *
  * `pkgs` is the package list to check in DIST mode only -- each harness's own deliberate choice

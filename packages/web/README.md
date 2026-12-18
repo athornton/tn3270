@@ -198,7 +198,7 @@ memory and never touches its own disk.
   named `defaultLocalName(hostFile, host)`: VM `fn ft fm` → `fn.ft`; TSO lowercased with one pair
   of enclosing quotes stripped; `download.bin` when there is nothing to derive from. The status
   line reads `received <n> bytes; downloaded as <name>`; a cancel landing after the last chunk
-  downloads nothing (`transfer cancelled; nothing was downloaded`).
+  downloads nothing (`transfer canceled; nothing was downloaded`).
 
 Live-verified 2026-10-22: Firefox on macOS, through a reverse proxy, 249 bytes byte-identical
 both ways against VM/370 over CUT — that run used the since-removed Save button. The

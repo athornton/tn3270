@@ -35,7 +35,7 @@ describe('versionText', () => {
     expect(g).toContain('TLS: BoringSSL');
     expect(g).not.toContain('0.0.0');
   });
-  it('ends with the copyright and licence', () => {
+  it('ends with the copyright and license', () => {
     expect(t.split('\n').at(-1)).toBe(COPYRIGHT);
   });
   it('the copyright line matches LICENSE', () => {

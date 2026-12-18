@@ -359,7 +359,7 @@ part of, and has no Other… for an arbitrary font.
 
 **The File menu connects** (as x3270's Connect menu and File → Disconnect do). **Disconnect** is
 enabled while connected *or connecting*: it drops the host session, or cancels an attempt in flight
-(`connection attempt cancelled`), in every mode, `--terminal-type` included. **Connect…** and
+(`connection attempt canceled`), in every mode, `--terminal-type` included. **Connect…** and
 **Recent** are enabled only once disconnected, as x3270 shows its Connect menu only then. Connect…
 opens the Connect dialog over the window; there its left button is **Cancel**, and Cancel, Escape
 or closing it cancel an attempt in flight and never quit. **Recent** lists the last 5 hosts that
@@ -639,8 +639,8 @@ other ways out do not refuse, they cancel**, and they must not be read as the sa
 the app (`Ctrl-]`, `Ctrl-Q` or `Cmd-Q`) cancels a running transfer first and then quits, rather than becoming
 unquittable; and closing the TERMINAL window destroys the transfer window with it, which also
 cancels — Electron fires the child's `closed` **without** its `close`, so the refusal never runs on
-that path and a separate hook does the cancelling. **If the session drops underneath**, the transfer
-is cancelled too, so the window does not sit refusing every close on a dead session.
+that path and a separate hook does the canceling. **If the session drops underneath**, the transfer
+is canceled too, so the window does not sit refusing every close on a dead session.
 
 **`Exist` offers what each direction does (2026-11-13).** On a send it is `replace` (the default)
 or `append`: only `append` reaches the host, as `IND$FILE`'s `APPEND`, and anything else replaces
@@ -658,7 +658,7 @@ typed in the Local file field alone.
 
 **Live-verified on both hosts and both engines (2026-10-02):** VM/CMS over CUT and TSO over DFT,
 249 bytes byte-identical both ways (`packages/gui/scripts/live-transfer.py vm|tso`). On VM a 200 KB
-transfer showed a climbing byte count, refused to close mid-flight, and cancelled at 73987 bytes.
+transfer showed a climbing byte count, refused to close mid-flight, and canceled at 73987 bytes.
 The native dialog was checked by hand on macOS, in ASCII mode. Host-free, the window's Electron
 wiring is covered by `packages/gui/scripts/transfer.mjs` — 11 checks under Xvfb, in replay mode
 with the native dialog stubbed. **Still open:** the close guard on TSO. Closing the terminal
@@ -716,7 +716,7 @@ connect prints the failure and starts a new round, with the last round's answers
 defaults; a plaintext host reached with TLS reads `Answer n to TLS: ...` (see *Connecting over
 TLS*). **`Ctrl-D` (EOF) or `Ctrl-C` at any prompt quits**, exit status 1 — nothing was
 connected — and `Ctrl-C` while a connect is already in flight (the attempt cannot be aborted)
-prints `cancelled; waiting for the connection attempt to end` and waits for it rather than
+prints `canceled; waiting for the connection attempt to end` and waits for it rather than
 appearing to ignore the keystroke. Other flags still apply: `tn3270 -scheme green --colors 16`
 prompts too, and both are used once the session starts. **This only happens at a real terminal** —
 stdin and stdout must both be TTYs. A script or a pipe on either end gets the usage error, exit 2,
@@ -759,7 +759,7 @@ follows the selection rather than showing only the first screenful, or everythin
 (**Sys Req** and **Newline** included) would be unreachable. Those two have no chord anywhere, so
 the list is their only keyboard route. Each line shows the chord that sends that key in the TUI
 (`F2` for PF2, `Shift-F2` for PF14, `Ctrl-A` for Attention), read from the same keymap table the
-TUI decodes its input with, so the list cannot name a chord the keys do not honour. Only Sys Req
+TUI decodes its input with, so the list cannot name a chord the keys do not honor. Only Sys Req
 and Newline show a blank.
 
 **The list is opaque.** Every line is padded to one width — 27 columns: the selection mark, the
@@ -880,7 +880,7 @@ in x3270:
 
 **The File menu** lists the primaries first, in file order, then a separator, Connect…, Recent and Disconnect.
 - **Submenus.** A `>` name becomes a submenu, and names with the same parent share it. `vm>a`, `tk5`, `vm>b` gives one `vm` submenu holding `a` and `b`, before `tk5`.
-- **Labels.** Each item is labelled with its last component.
+- **Labels.** Each item is labeled with its last component.
 - **Picking an entry** connects at once, as Recent does, and is enabled whenever Recent is.
 - **A pick connects by the name, as if typed**, which is x3270's rule. So two entries with the
   same name (`vm>tso` and `mvs>tso`) both reach the first, and the launch's problem summary
@@ -1037,7 +1037,7 @@ connects, and only a connect resolves the geometry.
 `-oversize 160x62`. The Usable Area and Implicit Partition bytes are identical (see
 `docs/live-testing.md`, "Oversize conformance against real s3270"). The TUI's `auto` has been run
 in a real pty (`pty-smoke.py --oversize-auto`), and the GUI's under Xvfb. **Live: VM/370 (VM/CE)
-honours it** -- with `-oversize 160x62`, MECAFF's `EE` switches the screen to 160x62 and leaving it
+honors it** -- with `-oversize 160x62`, MECAFF's `EE` switches the screen to 160x62 and leaving it
 returns to 80x24 (2026-11-04). The web gateway at a fixed 160x62 works in Firefox and Safari on a Mac
 (2026-11-05), and `-oversize auto` sizes the session from the browser window (EE came up about
 180 columns wide). TSO and a modern host are
@@ -1447,7 +1447,7 @@ a fresh click, which the completion callback arrives too late to supply. The dow
 `defaultLocalName(hostFile, host)`: VM `fn ft fm` → `fn.ft`; TSO lowercased with one pair of
 enclosing quotes stripped; `download.bin` when there is nothing to derive from. The status line
 reads `received <n> bytes; downloaded as <name>`; a cancel landing after the last chunk downloads
-nothing (`transfer cancelled; nothing was downloaded`).
+nothing (`transfer canceled; nothing was downloaded`).
 
 Live-verified on VM/370 (CUT) from Firefox, 2026-10-22, against the earlier Save-button flow; the
 download-on-completion flow above is not yet live-witnessed in either Firefox or Chrome
@@ -1568,8 +1568,8 @@ deliberate, and each one looks like something a sweep missed:**
   `/* alias */` in x3270's own comment, and `see.c` and `fprint_screen.c` both emit `grey`. These
   names are an interface to the implementation this client is conformance-tested against, so
   matching it beats internal consistency. `packages/core/src/palette.ts` carries the full note.
-- **`licence` where it refers to IBM's licence for GA23-0059** — quoted external wording.
-- **`colour` inside `packages/fixtures/**/*.trace` header comments** — those files are recorded
+- **`license` where it refers to IBM's license for GA23-0059** — quoted external wording.
+- **`color` inside `packages/fixtures/**/*.trace` header comments** — those files are recorded
   evidence, carrying their own regeneration command, and editing prose inside a capture is churn.
 
 ## Staging
@@ -1623,7 +1623,7 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
 `docs/parity/checklist.yaml` are given in parentheses.
 
 15. **Store parity with x3270**, in eight milestones:
-   - **15a. Correctness first.** Behaviour bugs the checklist found in core, which every front end
+   - **15a. Correctness first.** Behavior bugs the checklist found in core, which every front end
      shares, fixed in three parts and the default code page; all done. **Part 3, keyboard semantics,
      merged from branch `keyboard-semantics`:** a typeahead queue now holds AID and editing keys behind a host lock
      instead of letting them act at once, and an operator error locks the keyboard until a cursor
@@ -1848,7 +1848,7 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   implemented with `lightpen_select()`, which sends an AID and sets MDT — a selection built on that
   would transmit on every copy attempt. x3270 keeps them apart deliberately
   (`wc3270/screen.c:2357`).
-- **THE KEYPAD'S APPEARANCE IS NOT VERIFIED BY ANY TEST.** Its BEHAVIOUR is: `clicks.mjs` clicks
+- **THE KEYPAD'S APPEARANCE IS NOT VERIFIED BY ANY TEST.** Its BEHAVIOR is: `clicks.mjs` clicks
   nine buttons by label in the GUI's window, `browser-clicks.mjs` does the same in a served page
   and reads the gateway's own action log back, and `keypadUi.test.ts` pins all 48 label/action
   pairs. But the screenshot golden that used to photograph the drawn keypad was **deleted** rather
@@ -1912,7 +1912,7 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   connecting (see *Oversize*). The menus offer only fixed choices: a new size is a new `-oversize`
   (or `Set(oversize,...)` in the CLI). The TUI has no chooser for a running session; it changes
   size by being resized and reconnected, and its model by `-model` or, when started with no host,
-  the connect prompt's `Model` question. VM/370 honours an oversize live; TSO, a
+  the connect prompt's `Model` question. VM/370 honors an oversize live; TSO, a
   modern host, and a menu or picker choice renegotiating against a live host are still owed
   (`docs/live-testing.md`).
 - **No mouse support** in the TUI. `Ctrl-K`'s special-keys list is the keyboard substitute for
@@ -1964,9 +1964,9 @@ live-host row below are run by hand, not in CI.
 | `transfer.mjs` — the GUI's transfer window under Xvfb | **pass** — **11 of 11 checks**: the window opens, the form draws its 7 applicable rows, a local path and a host file reach the model, submit is refused with `not in 3270 mode`, **the form still takes an edit after that refusal** — the 10th, added 2026-10-01 because a form frozen by a mis-ordered IPC completion passed all nine others; the 11th, added 2026-12-17, that in ascii mode `Remap characters` is a checked checkbox a real click unchecks (form state, since this window cannot see the keywords sent) — every step was understood, no load failure, no renderer throw, and the client exits on its own. Replay mode with the **native dialog stubbed** — a real modal under Xvfb has nobody to click it and would stall rather than fail. **This is not a live-host check and must not be read as one** |
 | `clicks.mjs` — real mouse events at real keypad buttons | **pass** — 9 buttons clicked by label in the GUI's keypad window, 10 actions in order (the `Ctrl-K` toggle plus one per button). No unit test reaches the HTML button's click handler and its IPC hop. The mutation once recorded for this row (a dead canvas `mousedown` listener, 2026-09-16) was measured on the canvas keypad deleted on 2026-10-06 and has not been re-measured on the HTML one |
 | `select.mjs` — a real drag on the GUI canvas | **runs in CI** — a real `mouseDown`/`mouseMove`/`mouseUp` through Chromium, the renderer's `cellAt`, the IPC hop and `clipboard.writeText`, then the OS clipboard read back and compared with the exact expected text of a replayed screen. Making the `mousedown` selection branch return early leaves build, typecheck and vitest clean and fails only here |
-| `connect.mjs` — the GUI's Connect dialog, at startup and from a running window | **30/30 locally (2026-12-03); in CI's harness list; the 17 host-list cases not yet run in CI** — 7 cases at a launch with no host, 6 driving File → Disconnect, Connect… and Recent, and 17 seeding an `ibm_hosts` (*Host list*: menu entries, a nested entry, an alias typed against the TLS box, a saved `cafile` with a plaintext entry, `-noother`, an unreadable `-hostsfile`, the bad-lines summary, the login notice from the File menu and from both dialogs, a stale recent, an `L:` entry at a plaintext server from the startup dialog, a File-menu entry, Recent and the running dialog, and, twice, a plaintext entry — positional and from the File menu — leaving File → Connect…'s TLS box ticked and a typed host connecting with TLS), the first 13 cases including cancelling an attempt in flight (to `10.255.255.1`, which must not answer; a runner whose network refuses it at once would fail those cases) in both modes. The form is filled through the DOM and submitted with the page's own button; servers are throwaway, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send, and a TLS case only on the client's first bytes being a TLS record header (`16 03`). Each launch gets a throwaway userData and `recent-hosts.json` is checked. Every Electron PID it started is asserted gone afterwards |
+| `connect.mjs` — the GUI's Connect dialog, at startup and from a running window | **30/30 locally (2026-12-03); in CI's harness list; the 17 host-list cases not yet run in CI** — 7 cases at a launch with no host, 6 driving File → Disconnect, Connect… and Recent, and 17 seeding an `ibm_hosts` (*Host list*: menu entries, a nested entry, an alias typed against the TLS box, a saved `cafile` with a plaintext entry, `-noother`, an unreadable `-hostsfile`, the bad-lines summary, the login notice from the File menu and from both dialogs, a stale recent, an `L:` entry at a plaintext server from the startup dialog, a File-menu entry, Recent and the running dialog, and, twice, a plaintext entry — positional and from the File menu — leaving File → Connect…'s TLS box ticked and a typed host connecting with TLS), the first 13 cases including canceling an attempt in flight (to `10.255.255.1`, which must not answer; a runner whose network refuses it at once would fail those cases) in both modes. The form is filled through the DOM and submitted with the page's own button; servers are throwaway, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send, and a TLS case only on the client's first bytes being a TLS record header (`16 03`). Each launch gets a throwaway userData and `recent-hosts.json` is checked. Every Electron PID it started is asserted gone afterwards |
 | `seam-errors.mjs` — a test seam whose file cannot be read or written | **runs in CI** (added 2026-11-12) — each case must exit non-zero, within a time bound, with one stderr line naming the path and the error code. It guards the CI failure where an unreadable `TN3270_GUI_REPLAY` trace left the sandboxed client hanging until the job killed it |
-| `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass, 25 of 25 phase-two checks (2026-12-18)** — `picker` and `pickerClosed` had failed on `main` since the 3279 models (`7973740`) because they expected 10 geometry radios and `3278-2-E` checked; both now derive the count and the default from core's `KNOWN_MODELS` and `TERMINAL_TYPE` — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **25** phase-two checks (20 of 20 measured 2026-11-05; five added since: three on the transfer form 2026-11-12, one 2026-11-13 and `remap` 2026-12-17): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), twelve on the transfer form, **four on the keyboard**, and **seven on copy and paste**. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centred PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centred between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
+| `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass, 25 of 25 phase-two checks (2026-12-18)** — `picker` and `pickerClosed` had failed on `main` since the 3279 models (`7973740`) because they expected 10 geometry radios and `3278-2-E` checked; both now derive the count and the default from core's `KNOWN_MODELS` and `TERMINAL_TYPE` — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **25** phase-two checks (20 of 20 measured 2026-11-05; five added since: three on the transfer form 2026-11-12, one 2026-11-13 and `remap` 2026-12-17): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), twelve on the transfer form, **four on the keyboard**, and **seven on copy and paste**. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centered PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centered between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
 | `browser-lan-copy.mjs` — copy at a plain-`http` LAN address | **pass** — **2 of 2** (measured 2026-11-03): the page is loaded at the machine's own LAN address, where `isSecureContext` is false and there is no `navigator.clipboard`, and a drag then `Ctrl+Shift+C`, and a drag then Meta+C with the `copy` command, each put the text on the OS clipboard, read back from a separate Electron. Chromium only; Firefox and Safari there are a live-pass item. With no LAN IPv4 it exits 77, **SKIPPED, which is not a pass** |
 | web gateway vs VM/370, live | **pass** — 42 of 43 rows agree with the CLI; the 43rd is the cursor, at exactly 9x3 ink pixels |
 | web gateway vs MVS 3.8j TK5, live | **pass** — 24 of 24 rows agree |
@@ -1984,7 +1984,7 @@ live-host row below are run by hand, not in CI.
 | TLS vs both hosts, live | **pass** — verified chain via `-cafile` through the in-repo proxy; default TLS at a plaintext host fails in 10 s naming `-insecure` rather than hanging |
 | model 4 (43×80) vs VM/370, live | **pass** — host sends `f5` (Erase/Write, 24×80) then `7e` (Erase/Write **Alternate**, 43×80); 41 fields, no program checks |
 | GUI vs VM/370 and MVS 3.8j, live | **pass** — renders both; ink compared row-by-row against the CLI's own view of the same host (42/43 and 24/24, the one difference being the cursor); typed input proved end to end through real key events |
-| GUI screenshot goldens under Xvfb | **pass** — **12 of 12** (2026-12-01) from replayed synthetic traces, reproducible across consecutive runs; raw-bitmap hash, not the PNG. The cases are the default scheme and the `green` scheme, each of the seven fonts at 1x (`synthetic-ispf-font-<name>`), and APL written behind Graphic Escapes in `3270`, in `3270gt16` and in `3270gt24`, the last two borrowing it (`synthetic-apl-font-*`; `goldens.test.ts` also checks three of their cells pixel by pixel against the BDFs). Each case states the capture size it must produce, and a capture of fewer than 2 colours is refused as blank. (This row has been out of date in both directions: it said "1 case" while there were three, then "3 of 3" after the keypad case was **deleted** on 2026-10-06 — the keypad became HTML controls, and a capture of system fonts is not a pixel the canvas owns — and it held two cases until 2026-12-01) |
+| GUI screenshot goldens under Xvfb | **pass** — **12 of 12** (2026-12-01) from replayed synthetic traces, reproducible across consecutive runs; raw-bitmap hash, not the PNG. The cases are the default scheme and the `green` scheme, each of the seven fonts at 1x (`synthetic-ispf-font-<name>`), and APL written behind Graphic Escapes in `3270`, in `3270gt16` and in `3270gt24`, the last two borrowing it (`synthetic-apl-font-*`; `goldens.test.ts` also checks three of their cells pixel by pixel against the BDFs). Each case states the capture size it must produce, and a capture of fewer than 2 colors is refused as blank. (This row has been out of date in both directions: it said "1 case" while there were three, then "3 of 3" after the keypad case was **deleted** on 2026-10-06 — the keypad became HTML controls, and a capture of system fonts is not a pixel the canvas owns — and it held two cases until 2026-12-01) |
 | `font-ladder.mjs` — Bigger, Smaller and View → Font under Xvfb | **pass, 5 of 5, in CI's harness list** (2026-12-01) — the View menu driven through the keys seam's `menu:` steps on replayed traces, each step's `view: font=… scale=… content=…` line checked against the 1280x1024 ladder, so a step that kept the old font or the old cell size fails, and three screens photographed after a switch and compared with the golden of the font switched to, one of them APL in `3270gt24` drawn through Graphic Escape cells; and a fifth case with Save Changed Options' notice up, where Bigger, a Font radio and Snap are each refused (`view-refused: a message is shown`, no `view:` line, the radio's check back on the font drawn), after Snap kept the chosen font, About named it and Save wrote it as `efont`. `docs/live-testing.md`, *Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace* |
 | Sys Req vs both hosts, live | **pass, classic path — 2026-09-21** — both predicted forms appeared, one per host: VM's unformatted screen sent the heading plus modified buffer data (`01 6c 61 02 / 11 5b 60`), TK5's formatted panel the heading alone, **no `f0` in either** and no ETX. **VM/370 acts on it** (`RUNNING` → `CP READ`, a second Read Partition, a repaint) where MVS ignores it. The TN3270E `IAC AO` path is still unwitnessed and unobtainable here. **The control run matters: a first attempt ended at 0.003s against the real run's 0.457s and would have credited Sys Req with a transition it could not have caused** |
 | Dup vs MVS 3.8j TK5, live | **partial — 2026-09-21** — `0x1c` reached the host with the MDT set (an unmodified field is not transmitted at all) and TSO answered `INPUT NOT RECOGNIZED`, i.e. it read the field and rejected it. **The TAB half is NOT witnessed**: that panel has one unprotected field, where plain `Tab` does not move either — measured in the same session, not assumed |
@@ -2003,12 +2003,12 @@ and they are the most reusable thing in the file.
 
 MIT. See [LICENSE](LICENSE).
 
-**Five fixture files are not ours and are redistributed under x3270's BSD-3-Clause licence**:
+**Five fixture files are not ours and are redistributed under x3270's BSD-3-Clause license**:
 `sscp-lu-data.trc` and the four `devname_*.trc` in `packages/fixtures/x3270/` are x3270's own test
 traces, copied verbatim from suite3270-4.5, and its notice is reproduced in full in
 [`packages/fixtures/x3270/LICENSE-x3270.md`](packages/fixtures/x3270/LICENSE-x3270.md). Everything
 else in `packages/fixtures/` was made by this project (recordings by this client or by s3270 against
-hosts the author runs, and synthetic traces) and is covered by the MIT licence.
+hosts the author runs, and synthetic traces) and is covered by the MIT license.
 
 **The seven bitmap fonts are x3270's, not ours.** `packages/canvas/assets/*.bdf` (`3270`,
 `3270gt8`, `3270-12`, `3270gt16`, `3270-20`, `3270gt24`, `3270gt32`) are copied byte for byte from
@@ -2017,7 +2017,7 @@ Jeff Sparkes and GTRC on some; a permission notice from Paul Mattes on `3270-12.
 `3270-20.bdf`, which is Network Computing Devices' `10x20`, NCD's permission notice as well. Every
 one is reproduced verbatim, under a line naming the files it covers, in
 [`packages/canvas/assets/LICENSE-3270-font.txt`](packages/canvas/assets/LICENSE-3270-font.txt), and
-`packages/canvas/test/fontLicence.test.ts` checks each BDF's notice against it. The file travels
+`packages/canvas/test/fontLicense.test.ts` checks each BDF's notice against it. The file travels
 with every copy of the atlases. The bake copies it into `@tn3270/canvas`'s `dist/`, which the npm
 package ships, and the GUI bundle copies it into `app/`, which the `@tn3270/gui` package and the
 installers ship. `bundleVerify.mjs` and `pack.mjs` refuse a bundle or tarball without it, and
@@ -2029,12 +2029,38 @@ and `ter-u32n.bdf` are Terminus Font 4.49.1, unmodified, one per emulator font (
 `3270-20` and `3270gt24` take the bold weight (`ter-u20b`/`ter-u24b`), the rest a normal weight.
 `packages/canvas/assets/unifont-thai.bdf` is a generated Thai-block subset of GNU Unifont 18.0.02
 (`tools/subset-unifont.mjs`), used for Thai's combining marks and consonants, which Terminus does
-not have. Both are licensed under the SIL Open Font License, Version 1.1 — a different licence
+not have. Both are licensed under the SIL Open Font License, Version 1.1 — a different license
 from every x3270 font notice above — reproduced in full, with their own notices, in the same
 [`LICENSE-3270-font.txt`](packages/canvas/assets/LICENSE-3270-font.txt); Terminus Font declares the
 Reserved Font Name "Terminus Font" (so a modified copy may not use that name), and Unifont's OFL
 notice declares none.
 
+**Some of the code is derived from x3270's, under its BSD-3-Clause license.** Four x3270 sources are
+vendored unmodified, each beside a README naming its version and hash: `Common/unicode.c`,
+`x3270/fb-x3270` and `Common/ft.c` in `packages/core/tools/x3270/`, and `display8.c` in
+`packages/canvas/tools/x3270/`. Core's code-page tables come from `unicode.c`, with their menu order
+from `fb-x3270`. Its `IND$FILE` remap tables come from `ft.c`. Frontend's `src/transfer.ts` is a
+TypeScript port of `ft.c`'s keyword parser and command builder. Canvas's `uni2cg.ts` is generated
+from `display8.c`. Each of those packages appends the notices to its own `LICENSE`. Canvas
+appends `display8.c`'s to `LICENSE-3270-font.txt` instead, so it travels with the atlases. The GUI's
+`app/` inlines core and frontend, so `packages/gui/LICENSE` carries both packages' notices, and the
+bundle copies it to `app/LICENSE` for the installers. `codepagesLicense.test.ts` and
+`fontLicense.test.ts` check each notice against its vendored source.
+
+Each package's `license` field is an SPDX expression covering what that package ships:
+
+| Package | `license` |
+|---|---|
+| `@tn3270/core`, `@tn3270/frontend` | `MIT AND BSD-3-Clause` |
+| `@tn3270/canvas`, `@tn3270/gui` | `MIT AND BSD-3-Clause AND HPND AND LicenseRef-x3270-3270-12 AND OFL-1.1` |
+| `@tn3270/node-files`, `@tn3270/cli`, `@tn3270/tui`, `@tn3270/web` | `MIT` |
+
+`HPND` is NCD's notice on `3270-20.bdf`. `LicenseRef-x3270-3270-12` is `3270-12.bdf`'s notice. It has
+HPND's permission clause but its own disclaimer, so it matches no SPDX identifier, including
+`HPND-Pbmplus`. `OFL-1.1` covers Terminus and Unifont. Unifont is dual-licensed and used under its OFL
+option. The last four packages depend on the others through npm, and each dependency carries its own
+license.
+
 The rest of the reference material this project was built against is **not** redistributed here:
-IBM's GA23-0059 3270 Data Stream Programmer's Reference, x3270's source beyond those fonts and
-fixtures (Paul Mattes, BSD-3-Clause), tnz/zti, and the host-side `IND$FILE` implementations.
+IBM's GA23-0059 3270 Data Stream Programmer's Reference, the rest of x3270's source (Paul Mattes,
+BSD-3-Clause), tnz/zti, and the host-side `IND$FILE` implementations.

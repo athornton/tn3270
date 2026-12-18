@@ -113,7 +113,7 @@ describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {
     expect([...remapToHost(utf8('\u008e'), cp037)]).toEqual([0x0a]);
   });
 
-  it('sends NUL as NUL (CUT\'s behaviour; x3270\'s DFT sends ?)', () => {
+  it('sends NUL as NUL (CUT\'s behavior; x3270\'s DFT sends ?)', () => {
     expect([...remapToHost(b(0x00), cp037)]).toEqual([0x00]);
   });
 
@@ -131,7 +131,7 @@ describe('remapToHost: a send (ft_dft.c:471-560, ft_cut.c:340-380)', () => {
     expect([...remapToHost(b(0xef, 0xbb, 0xbf, 0x41), cp037)]).toEqual([0x3f, 0x41]);
   });
 
-  it('does not normalise: a decomposed é is e then ?', () => {
+  it('does not normalize: a decomposed é is e then ?', () => {
     expect([...remapToHost(utf8('e\u0301'), cp037)]).toEqual([0x65, 0x3f]);
   });
 

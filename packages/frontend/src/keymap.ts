@@ -255,7 +255,7 @@ const PF_KEYS: readonly (readonly [string, number])[] = [
  *
  * THE NAME LIVES ON THE ROW so that anything showing a chord to an operator -- the TUI's
  * special-keys overlay -- reads it from the table the decoder itself is built from, and cannot
- * claim a key the decoder does not honour. It used to read `BINDING_INTENT` instead, which names
+ * claim a key the decoder does not honor. It used to read `BINDING_INTENT` instead, which names
  * REPRESENTATIVE keys only (F1, F3, F12, Shift-F1), so 20 PF keys the TUI binds showed no chord.
  * `bindings.test.ts` holds the two tables' spellings together.
  *

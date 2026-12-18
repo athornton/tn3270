@@ -1012,7 +1012,7 @@ describe('socketUrl, which a reverse proxy breaks if it is built from the host',
   });
 
   it('resolves against the DIRECTORY when the document names a file', () => {
-    // `new URL('ws', '.../8017/index.html')` drops the filename, which is the behaviour wanted:
+    // `new URL('ws', '.../8017/index.html')` drops the filename, which is the behavior wanted:
     // the socket belongs beside the document, not beside its name.
     expect(socketUrl('https://host/a/b/index.html')).toBe('wss://host/a/b/ws');
   });

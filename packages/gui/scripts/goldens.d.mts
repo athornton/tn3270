@@ -13,7 +13,7 @@ export const GOLDEN_DIR: string;
 export interface PngShape {
   readonly width: number;
   readonly height: number;
-  readonly colours: number;
+  readonly colors: number;
 }
 export function pngShape(path: string): PngShape;
 /** Rows of `r,g,b` strings; throws if the rectangle is not wholly inside the image. */

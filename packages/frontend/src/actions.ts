@@ -24,7 +24,7 @@ import type { Action } from './keymap.js';
  * or `Enter()` never could, because only the CLI runner went through `run` before this. That
  * switch's INDIVIDUAL CASE BODIES, and the defects their commentary recorded (an out-of-range
  * `pf`/`pa` number coercing to AID 0x00, Dup/FieldMark not being AIDs, Sys Req's two wire forms,
- * Newline's plausible-swap neighbours), are gone from here: every case below is `session.run(
+ * Newline's plausible-swap neighbors), are gone from here: every case below is `session.run(
  * action)`, and `core/src/session.ts`'s `perform` is the switch that still has one case per
  * kind, reached by exactly the same route for every caller -- a key, a keypad button, or a
  * script action. The switch below still exists, but only to single out `enter`/`clear` for
@@ -181,7 +181,7 @@ export function applyAction(session: Session, action: Action): void {
       // button, or a script action; its own comments carry the per-kind detail that used to live
       // here (the out-of-range `pf`/`pa` number that once coerced to AID 0x00, Dup/FieldMark
       // being typed characters and not AIDs, Sys Req's two wire forms). `actions.test.ts` still
-      // pins the behaviour; it reads `session.ts`'s source for it now, not this switch's.
+      // pins the behavior; it reads `session.ts`'s source for it now, not this switch's.
       // `backSpaceLeft` ADDED (Task 10): the CLI's `BackSpace()` only -- no key or keypad
       // button produces it (see `keyAction.ts`'s comment on the kind) -- but `KeyAction` is
       // shared, so this switch must stay exhaustive over it like every other member.

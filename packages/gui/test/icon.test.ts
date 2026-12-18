@@ -23,7 +23,7 @@ function expectRgbaPng(rel: string, n: number): void {
   expect(png.subarray(12, 16).toString('latin1'), rel).toBe('IHDR');
   expect([png.readUInt32BE(16), png.readUInt32BE(20)], rel).toEqual([n, n]);
   expect(png[24], `${rel} bit depth`).toBe(8);
-  expect(png[25], `${rel} colour type (6 = truecolour with alpha)`).toBe(6);
+  expect(png[25], `${rel} color type (6 = truecolour with alpha)`).toBe(6);
 }
 
 describe('the application icon', () => {

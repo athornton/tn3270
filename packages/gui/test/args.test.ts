@@ -342,7 +342,7 @@ describe('buildSession', () => {
       expect(session.geometrySetting).toBeUndefined();
       // 24x80, NOT the model's 43x80: `resolveAlternateSize` declines to guess a geometry from a
       // raw terminal-type string (core/src/geometry.ts), exactly as the GUI's code did before
-      // geometry mode -- legacy behaviour, unchanged.
+      // geometry mode -- legacy behavior, unchanged.
       expect(session.screen.alternateSize).toEqual({ rows: 24, cols: 80 });
       await session.connect('127.0.0.1', port);
       await isDone;

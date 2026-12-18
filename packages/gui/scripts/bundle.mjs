@@ -15,8 +15,10 @@
  *    SELF-CONTAINED, so the shipped HTML needs no import map and reaches nothing outside `app/`.
  *  - the window icon (`resources/icon.png` -> `app/icon.png`).
  *  - the documents themselves, `ui.css`, every font's atlas (`ALL_ATLAS_FILES`) and the fonts'
- *    licence (`FONT_LICENCE_FILE`), from canvas's own `assetDir()` -- the package that owns them
- *    answers where they are. The licence must travel with the atlases (see `assets.ts`).
+ *    license (`FONT_LICENSE_FILE`), from canvas's own `assetDir()` -- the package that owns them
+ *    answers where they are. The license must travel with the atlases (see `assets.ts`).
+ *  - `packages/gui/LICENSE` -> `app/LICENSE`: the x3270 notices for the inlined core and frontend
+ *    code. electron-builder packages only `app/`, so this is the desktop artifacts' only copy.
  *  - `package.json` (Electron reads `main`, `type` and `name`) and the `BUNDLED` marker that
  *    `src/appRoot.ts` looks for. The marker is what makes `main.js` read flat paths; without it the
  *    bundle would look for `../index.html` and show a blank window.
@@ -68,7 +70,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetDir, ALL_ATLAS_FILES, FONT_LICENCE_FILE } from '@tn3270/canvas';
+import { assetDir, ALL_ATLAS_FILES, FONT_LICENSE_FILE } from '@tn3270/canvas';
 import { distStaleness } from '../../../scripts/freshness.mjs';
 import { BundleError, DOCUMENTS, ICON_SOURCE, verify } from './bundleVerify.mjs';
 
@@ -277,12 +279,17 @@ async function main() {
     writeFileSync(join(out, doc), html);
   }
 
-  // --- every font's atlas and the fonts' licence, from the package that bakes them, named by
+  // --- every font's atlas and the fonts' license, from the package that bakes them, named by
   // the constants `readAtlas` reads with
-  for (const f of [...ALL_ATLAS_FILES, FONT_LICENCE_FILE]) {
+  for (const f of [...ALL_ATLAS_FILES, FONT_LICENSE_FILE]) {
     need(join(assetDir(), f), `@tn3270/canvas ${f}`);
     copyFileSync(join(assetDir(), f), join(out, f));
   }
+
+  // --- this package's LICENSE, whose x3270 notices cover the code the bundle inlines from core and
+  // frontend. The desktop packages ship only app/, so without this copy they would carry none.
+  need(join(gui, 'LICENSE'), 'packages/gui/LICENSE');
+  copyFileSync(join(gui, 'LICENSE'), join(out, 'LICENSE'));
 
   // --- the window icon, flat beside main.js where `layout.icon` looks for it in a bundle
   need(join(gui, ICON_SOURCE), `packages/gui/${ICON_SOURCE}`);

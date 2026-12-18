@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_ATLAS_FILES, FONT_LICENCE_FILE, atlasFiles, isCanvasSourceDist, readAtlas,
+  ALL_ATLAS_FILES, FONT_LICENSE_FILE, atlasFiles, isCanvasSourceDist, readAtlas,
 } from '../src/assets.js';
 import type { FontName } from '../src/fonts.js';
 
@@ -82,9 +82,9 @@ describe('readAtlas', () => {
     expect(Object.isFrozen(ALL_ATLAS_FILES)).toBe(true);
   });
 
-  it('FONT_LICENCE_FILE names the licence that sits beside the BDFs', () => {
-    expect(FONT_LICENCE_FILE).toBe('LICENSE-3270-font.txt');
-    expect(existsSync(join(pkg, 'assets', FONT_LICENCE_FILE))).toBe(true);
+  it('FONT_LICENSE_FILE names the license that sits beside the BDFs', () => {
+    expect(FONT_LICENSE_FILE).toBe('LICENSE-3270-font.txt');
+    expect(existsSync(join(pkg, 'assets', FONT_LICENSE_FILE))).toBe(true);
   });
 
   it('readAtlas refuses a name that is not a font, listing the seven, before reading anything', () => {

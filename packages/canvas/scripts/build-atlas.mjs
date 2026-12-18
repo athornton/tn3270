@@ -1,7 +1,7 @@
 /**
  * Bake each of x3270's seven fonts into a glyph atlas: one row of cells per font, indexed by CG
  * code, `dist/atlas-<name>.{bin,json}` (names from `atlasFiles`, in `src/assets.ts`), plus a copy
- * of the fonts' licence in `dist/`.
+ * of the fonts' license in `dist/`.
  *
  * DONOR GLYPHS (15c, spec section 2 "Donor glyphs"). After the 431 CG columns, every atlas gets
  * one column per code point in the DONOR SET: every code point any registered code page decodes
@@ -39,11 +39,11 @@
  * EVERY ATLAS HAS `3270`'s INDEX, the same 431 codes in the same columns. The other six fonts
  * have 312 or 314 glyphs and lack APL and most of pages 1-2. For each code a font lacks, its
  * atlas gets `3270`'s glyph through `fillGlyph` (`src/fillGlyph.ts`: exact on the baseline where a
- * whole scale fits, otherwise a nearest-neighbour stretch). So `cg.ts`, `drawlist.ts`, the OIA and
+ * whole scale fits, otherwise a nearest-neighbor stretch). So `cg.ts`, `drawlist.ts`, the OIA and
  * the renderer need no per-font logic, and a lookup miss stays the solid box it always was. A
  * font with a code `3270` lacks would break that, so it is refused rather than dropped.
  *
- * `3270`'s ATLAS IS WRITTEN LAST, after the other six and the licence. `dist/atlas-3270.bin` is
+ * `3270`'s ATLAS IS WRITTEN LAST, after the other six and the license. `dist/atlas-3270.bin` is
  * the stamp `scripts/freshness.mjs` compares the bake's inputs against, so a bake that dies part
  * way leaves the stamp older than its inputs, and the harnesses report it stale.
  *
@@ -54,7 +54,7 @@
  * matches only whole import lines, but a looser reader would count the comment as an input.
  *
  * ONE IMPORT IS DIFFERENT: `@tn3270/core`, for the registered code pages the donor set is
- * computed from. `bakeImports` only recognises `../dist/...` lines (it is reading THIS script
+ * computed from. `bakeImports` only recognizes `../dist/...` lines (it is reading THIS script
  * for ITS OWN relative compiled modules), so it cannot see this one -- `freshness.mjs`'s
  * `bakeStaleness` lists core's compiled code page tables as a SEPARATE, explicit input instead
  * of trying to teach `bakeImports` a second import shape for one case.
@@ -76,7 +76,7 @@ import { fileURLToPath } from 'node:url';
 import { parseBdf } from '../dist/bdf.js';
 import { fillGlyph } from '../dist/fillGlyph.js';
 import { DEFAULT_FONT, FONT_NAMES } from '../dist/fonts.js';
-import { atlasFiles, FONT_LICENCE_FILE } from '../dist/assets.js';
+import { atlasFiles, FONT_LICENSE_FILE } from '../dist/assets.js';
 import { CODE_PAGES } from '@tn3270/core';
 import { unicodeToCg } from '../dist/uni2cg.js';
 import { placeGlyph, narrowed } from '../dist/placeGlyph.js';
@@ -176,7 +176,7 @@ const write = ({ files, geometry, coverage }) => {
   writeFileSync(join(dist, files.coverage), coverage);
 };
 for (const b of baked) if (b.name !== DEFAULT_FONT) write(b);
-copyFileSync(join(assets, FONT_LICENCE_FILE), join(dist, FONT_LICENCE_FILE));
+copyFileSync(join(assets, FONT_LICENSE_FILE), join(dist, FONT_LICENSE_FILE));
 write(baked.find((b) => b.name === DEFAULT_FONT));
 
 // An atlas file no font bakes -- the pre-B3 `atlas.bin`/`atlas.json`, or a removed font's -- is

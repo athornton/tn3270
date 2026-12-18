@@ -173,7 +173,7 @@ const OPEN_LONG = 0x29 - X3270_HEADER_LEN;    // 38
  * Measured, not reasoned: a synthetic `0x23` field with `memcpy(cp + 25, "FT:DATA", 7)`
  * puts the name at field index 28 = payload index 25, and payload index 22 reads
  * zeros. The live-probe evidence (field lengths `0x29`/`0x23` arriving as 38/32-byte
- * payloads) confirms the LENGTH subtraction only, and was wrongly generalised to
+ * payloads) confirms the LENGTH subtraction only, and was wrongly generalized to
  * these offsets.
  *
  * **Why the original error was invisible:** the test helper wrote the name at the

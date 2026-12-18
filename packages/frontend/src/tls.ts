@@ -1,7 +1,7 @@
 import { createConnection } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { readFileSync } from 'node:fs';
-import { ConnectCancelledError, type Connection } from '@tn3270/core';
+import { ConnectCanceledError, type Connection } from '@tn3270/core';
 
 /**
  * TLS for the host connection, and the flags that select it.
@@ -301,9 +301,9 @@ export function tcpConnect(
 ): Promise<Connection> {
   // CANCELLABLE (15b C): the session aborts `signal` when `disconnect()` ends this attempt. Until
   // the promise settles, an abort destroys the socket, clears every deadline and rejects with
-  // core's `ConnectCancelledError`; after it, the socket is the session's and the abort is ignored.
+  // core's `ConnectCanceledError`; after it, the socket is the session's and the abort is ignored.
   // `conn.onError` is NOT called for a cancel: nothing failed, the operator asked for it.
-  if (signal?.aborted === true) return Promise.reject(new ConnectCancelledError());
+  if (signal?.aborted === true) return Promise.reject(new ConnectCanceledError());
   if (options.kind === 'plaintext') {
     return new Promise((resolve, reject) => {
       const sock = createConnection({ host, port });
@@ -314,7 +314,7 @@ export function tcpConnect(
         settled = true;
         clearTimeout(deadline);
         sock.destroy();
-        reject(new ConnectCancelledError());
+        reject(new ConnectCanceledError());
       };
       const done = (): void => { settled = true; signal?.removeEventListener('abort', onAbort); };
       signal?.addEventListener('abort', onAbort, { once: true });
@@ -364,7 +364,7 @@ export function tcpConnect(
       clearTimeout(connectDeadline);
       sock.setTimeout(0);
       sock.destroy();
-      reject(new ConnectCancelledError());
+      reject(new ConnectCanceledError());
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     // THE SAME CONNECT DEADLINE AS THE PLAINTEXT PATH, an explicit timer for the reason given

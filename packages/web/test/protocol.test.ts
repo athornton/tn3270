@@ -583,7 +583,7 @@ describe('transfer messages', () => {
       one was.
 
       `quit` STAYS, and its reason does not expire the way the other two did: it would stop the
-      gateway for every connected operator, and no message travelling back to a browser changes
+      gateway for every connected operator, and no message traveling back to a browser changes
       that. It is the only member of `integration.test.ts`'s `REFUSED` list now.
     */
     expect(() => decodeClientMessage(JSON.stringify({

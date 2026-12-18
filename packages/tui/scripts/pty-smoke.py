@@ -53,7 +53,7 @@ handshake stalls against the plaintext host and fails with the prompt's own word
 afterwards, are checked exactly as the default run's. Two further short sub-runs check Ctrl-C: at
 the very first `Host: ` question (exit 1, a newline, nothing connected) and while `Connecting to
 ...` is in flight against a listener that accepts and never speaks a byte -- the TLS handshake
-waits its own timeout -- which must say `cancelled; waiting for the connection attempt to end`
+waits its own timeout -- which must say `canceled; waiting for the connection attempt to end`
 and still exit 1 once that timeout is reached. All three leave the tty sane (ECHO restored).
 """
 
@@ -712,7 +712,7 @@ def prompt_mode():
               got_both and len(host.connections) == 2)
         check("round 1's connection began with a real TLS ClientHello (0x16 0x03)",
               len(host.connections) >= 1 and host.connections[0][:2] == b"\x16\x03")
-        check("round 2's connection did NOT begin with TLS (0x16): the n answer was honoured",
+        check("round 2's connection did NOT begin with TLS (0x16): the n answer was honored",
               len(host.connections) >= 2 and host.connections[1][:1] != b"\x16")
     finally:
         _cleanup(main_fd, pid, code1, host)
@@ -785,8 +785,8 @@ def prompt_mode():
         check("sub-run 3: said Connecting to the listener",
               _wait_count(main_fd3, captured3, connecting, 1, 5))
         send(main_fd3, b"\x03")               # Ctrl-C while the handshake is in flight
-        check("sub-run 3: said cancelled; waiting for the connection attempt to end",
-              _wait_count(main_fd3, captured3, b"cancelled; waiting for the connection attempt to end", 1, 3))
+        check("sub-run 3: said canceled; waiting for the connection attempt to end",
+              _wait_count(main_fd3, captured3, b"canceled; waiting for the connection attempt to end", 1, 3))
         code3 = _drain_until_exit(main_fd3, pid3, 12, captured3)
         check("sub-run 3: the client exited", code3 is not None)
         time.sleep(0.2)

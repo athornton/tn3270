@@ -161,11 +161,11 @@ export interface SessionOptions {
  * `connect()` and `reconnect()`, and by frontend's `tcpConnect` when its signal aborts, so a front
  * end can tell a cancel the operator asked for from a failure.
  */
-export class ConnectCancelledError extends Error {
-  readonly code = 'CONNECT_CANCELLED';
+export class ConnectCanceledError extends Error {
+  readonly code = 'CONNECT_CANCELED';
   constructor() {
-    super('connection attempt cancelled');
-    this.name = 'ConnectCancelledError';
+    super('connection attempt canceled');
+    this.name = 'ConnectCanceledError';
   }
 }
 
@@ -1006,14 +1006,14 @@ export class Session {
     try {
       conn = await this.opts.connect(host, port, abort.signal);
     } catch (err) {
-      if (abort.signal.aborted) throw new ConnectCancelledError();
+      if (abort.signal.aborted) throw new ConnectCanceledError();
       throw err;
     } finally {
       if (this.attemptAbort === abort) this.attemptAbort = undefined;
     }
     if (abort.signal.aborted) {
       conn.close();
-      throw new ConnectCancelledError();
+      throw new ConnectCanceledError();
     }
     this.conn = conn;
     this.error = undefined;
@@ -1131,7 +1131,7 @@ export class Session {
    *     host_reconnect();
    *
    * So both are refusals rather than no-ops, and the wording is x3270's own — including the
-   * capitalised `Reconnect()` prefix, which is the s3270 ACTION name: `cli/src/runner.ts` passes
+   * capitalized `Reconnect()` prefix, which is the s3270 ACTION name: `cli/src/runner.ts` passes
    * these messages straight through to a script, exactly as it copies `check_argc`'s wording for
    * `Connect()`, so a script written for s3270 reads the same text from us.
    *
@@ -2137,7 +2137,7 @@ export class Session {
    *     only ever true when `isInhibited()` is true for THAT reason, never alongside a
    *     host lock. `oia.reset()` below is therefore safe to call unconditionally in this
    *     branch: it cannot un-lock a host lock that coexists with the OERR state, because
-   *     none ever does. Modelled as a comment rather than a second bit, which is why.
+   *     none ever does. Modeled as a comment rather than a second bit, which is why.
    *
    *     A QUEUED ACTION RAISING A NEW OPERATOR ERROR IS `drainTypeahead`'s OWN CONCERN,
    *     not this branch's: see that method's doc comment (final review #1).
@@ -2219,7 +2219,7 @@ export class Session {
    * action, just lifted); `drainTypeahead` calls it directly for the same reason.
    *
    * Every kind maps to the method `applyAction` uses today, so this task changes no front-end
-   * behaviour -- only where the call comes from.
+   * behavior -- only where the call comes from.
    */
   private perform(action: KeyAction): RunResult {
     const k = this.keyboard;

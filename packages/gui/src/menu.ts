@@ -841,7 +841,7 @@ export function buildMenuTemplate(
   const about: MenuItemTemplate = { label: 'About TN3270', id: 'about', click: onAbout };
   if (platform === 'darwin') {
     // The appMenu role's own items, spelled out so its About can be ours rather than Electron's
-    // stock panel (which shows no licence and no configuration).
+    // stock panel (which shows no license and no configuration).
     const app: MenuItemTemplate = {
       label: 'TN3270',
       submenu: [about, { type: 'separator' }, ...save, { role: 'services' }, { type: 'separator' },

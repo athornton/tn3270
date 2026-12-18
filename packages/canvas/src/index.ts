@@ -26,10 +26,10 @@ export type { Surface, Ctx2D, BlitOptions } from './blit.js';
 export { actionForKey } from './keys.js';
 export type { KeyLike } from './keys.js';
 // One atlas per font: `atlasFiles(name)` is the naming rule, `ALL_ATLAS_FILES` the fourteen the
-// GUI bundle copies, and `FONT_LICENCE_FILE` the notice that must travel with them. `ATLAS_FILES`
+// GUI bundle copies, and `FONT_LICENSE_FILE` the notice that must travel with them. `ATLAS_FILES`
 // (the single pre-B3 pair) is gone.
 export {
-  assetDir, readAtlas, atlasFiles, ALL_ATLAS_FILES, FONT_LICENCE_FILE, BROWSER_MODULES,
+  assetDir, readAtlas, atlasFiles, ALL_ATLAS_FILES, FONT_LICENSE_FILE, BROWSER_MODULES,
 } from './assets.js';
 export { ebcdicToCg, CG_BOXSOLID } from './cg.js';
 export { parseBdf } from './bdf.js';

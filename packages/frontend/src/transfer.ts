@@ -496,7 +496,7 @@ export function parseTransferKeywords(args: readonly string[]): TransferRequest 
   /*
     `send`, AND THIS IS THE SECOND DELIBERATE DIVERGENCE FROM x3270 IN THIS BLOCK.
 
-    x3270 defaults to RECEIVE: `receive_flag` is initialised true (`ft.c:319`). We default to
+    x3270 defaults to RECEIVE: `receive_flag` is initialized true (`ft.c:319`). We default to
     `send`, for the reason the user gave when they asked for it: **people are far more likely to
     use IND$FILE to get something INTO a historic S/370 system than to get it out.** Until VM has
     a TCP/IP stack, this client's main job is putting software onto these machines -- few people
