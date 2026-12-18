@@ -228,8 +228,8 @@ describe('the renderer bundle', () => {
     A NEW ATLAS MUST DROP THE TINT CACHE, BEFORE IT REPAINTS. 2026-12-01 (B3).
 
     `tintCache.test.ts` proves `reset()` does its job. What it cannot see is whether `renderer.ts`
-    CALLS it: the cache is keyed by colour alone, so an `onAtlas` without the reset keeps every
-    colour already drawn on the OLD font's bitmap after a font switch. The pixels are wrong for good,
+    CALLS it: the cache is keyed by color alone, so an `onAtlas` without the reset keeps every
+    color already drawn on the OLD font's bitmap after a font switch. The pixels are wrong for good,
     with no error, and every unit test stays green. The reset must also come BEFORE
     `paint(last)`, or that repaint blits the stale bitmaps once more.
 
@@ -251,8 +251,8 @@ describe('the renderer bundle', () => {
     const reset = body.indexOf('tints.reset()');
     expect(
       reset,
-      'onAtlas must call `tints.reset()`: the tint cache is keyed by colour alone, so without it a '
-      + 'font switch keeps drawing every colour already used from the OLD font\'s bitmap.',
+      'onAtlas must call `tints.reset()`: the tint cache is keyed by color alone, so without it a '
+      + 'font switch keeps drawing every color already used from the OLD font\'s bitmap.',
     ).toBeGreaterThan(-1);
     expect(
       body.indexOf('paint(last)'),
@@ -291,7 +291,7 @@ describe('the renderer bundle', () => {
     // switch of subject forced: `selection.js`'s own docstring EXPLAINS the hazard and so contains
     // `@tn3270/core` as prose. The old `hittest.js` happened not to mention it, so a substring
     // test passed there and would fail here for the wrong reason -- rejecting a file whose only
-    // offence is documenting the rule it obeys.
+    // offense is documenting the rule it obeys.
     const text = readFileSync(join(distDir, 'selection.js'), 'utf8');
     const specifiers = [...text.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
     expect(specifiers, 'selection.js must import nothing at runtime').toEqual([]);

@@ -9,7 +9,7 @@ import { CASES } from '../scripts/goldens.mjs';
  *
  * `pty-smoke.py` sat at 1 of 12 for two days when TLS went on by default, because a harness
  * outside the fast gate is exempt from every change until somebody remembers it. The lesson
- * generalises, so this reads the script as TEXT and pins the things whose absence would
+ * generalizes, so this reads the script as TEXT and pins the things whose absence would
  * disable it silently. `packages/tui/test/harness-flags.test.ts` does the same for the two
  * older harnesses; keep them together in spirit if not in file.
  */
@@ -131,9 +131,9 @@ describe('the screenshot harness', () => {
 
   it('judges blankness and size from the decoded PNG, not from its byte count', () => {
     // MEASURED: blank captures are 723 bytes at 400x200 and 5,210 at 1440x800; the real 3270gt8
-    // screen is 1,114. No byte floor separates those; one colour versus several does.
+    // screen is 1,114. No byte floor separates those; one color versus several does.
     expect(shot).toContain('pngShape(shot)');
-    expect(shot).toContain('shape.colours < 2');
+    expect(shot).toContain('shape.colors < 2');
     expect(shot).toContain('!== kase.size');
     expect(shot).not.toMatch(/statSync\(shot\)\.size/);
   });

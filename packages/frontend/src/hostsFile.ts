@@ -36,7 +36,7 @@ import { parseHostSpec } from './hostspec.js';
 export { trimSpace };
 
 export interface HostEntry {
-  /** The last `>` component: what a lookup matches and a menu item is labelled with. */
+  /** The last `>` component: what a lookup matches and a menu item is labeled with. */
   readonly name: string;
   /** The earlier `>` components, outermost first; empty for a flat name. */
   readonly parents: readonly string[];

@@ -2,7 +2,7 @@
  * `tsc --build`'s output-vs-source freshness check, shared by `bundle.mjs` (which must refuse to
  * bundle a stale `dist/`, BEFORE writing anything) and `xvfb.mjs`'s `staleness()` (which must
  * refuse to let a harness RUN one). One implementation, because the dist-mode check already
- * drifted once across `keys.mjs`, `clicks.mjs` and `transfer.mjs` before it was centralised into
+ * drifted once across `keys.mjs`, `clicks.mjs` and `transfer.mjs` before it was centralized into
  * `xvfb.mjs` -- and bundling is exactly the same question asked at a different moment (build
  * time instead of run time), so it gets the same answer rather than a fourth copy.
  *
@@ -92,7 +92,7 @@ const BAKE_SCRIPT = 'scripts/build-atlas.mjs';
  * CORE'S COMPILED CODE PAGE TABLES ARE A BAKE INPUT TOO (15c): the bake now computes its donor
  * set from `@tn3270/core`'s `CODE_PAGES`, imported as a bare package specifier
  * (`import { CODE_PAGES } from '@tn3270/core';`), not a `../dist/...` line -- `bakeImports` below
- * only recognises the latter, by design (it is reading the bake script for its OWN relative
+ * only recognizes the latter, by design (it is reading the bake script for its OWN relative
  * compiled modules, and a package import resolves through `node_modules`, not a path this
  * function can read off the text). So `packages/core/dist/codepage.js` and every
  * `packages/core/dist/codepages/*.js` are listed here directly, rather than taught to

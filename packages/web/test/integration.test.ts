@@ -123,7 +123,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * drop to a single member in those words ("when it lands, this list should be back to one member").
  *
  * `quit`'s REASON DOES NOT EXPIRE: it would stop the gateway, taking every connected operator's
- * mainframe session with it, and no message travelling back to a browser changes whose process is
+ * mainframe session with it, and no message traveling back to a browser changes whose process is
  * being stopped.
  *
  * `requestCopy`'s DOES NOT EITHER, AND IT IS NOT THE SAME REASON -- which is the distinction that
@@ -1049,7 +1049,7 @@ describe('the gateway end to end', () => {
 describe('served assets are revalidated, never reused stale', () => {
   /*
     MEASURED LIVE, 2026-11-05: after a pull, rebuild and gateway restart, a browser kept running its
-    CACHED bridge and overlay, from before the picker's fixes. The page showed every choice greyed
+    CACHED bridge and overlay, from before the picker's fixes. The page showed every choice grayed
     out while disconnected, and that was reported as a defect -- the second time on this project
     that stale code was mistaken for a regression. The gateway sent no cache headers at all, which
     lets a browser reuse a file heuristically without asking. `no-cache` means: store it, but
@@ -1499,14 +1499,14 @@ describe('socket-carried file transfer', () => {
       THE CANCEL BRANCH WAS INERT TO MUTATION UNTIL THIS CASE -- measured 2026-10-07: replacing
       `transfer.cancel()` in `main.ts` with a bare `return` left all 308 cases in this package
       green. Every other cancel case here sends one with nothing running, where doing nothing and
-      cancelling nothing are indistinguishable; and this gateway cannot have a LIVE run to cancel,
+      canceling nothing are indistinguishable; and this gateway cannot have a LIVE run to cancel,
       because `is3270Mode()` is false under `--replay` (see this suite's header).
 
       WHAT IS STILL OBSERVABLE IS THE STAGING CLEAR. Stage an incomplete upload, cancel, then
       start: with the cancel wired, the staging is gone and the start proceeds as the legal
       zero-byte upload to be refused by the session's own 3270 guard. Without it, the half-filled
       buffer survives and the start is refused `incomplete: 2 of 99 bytes` -- which is also the
-      operator-visible bug the clear exists to prevent, since a cancelled half-upload left in place
+      operator-visible bug the clear exists to prevent, since a canceled half-upload left in place
       makes every later transfer on this connection fail for the life of the socket.
     */
     const { ws, r } = await connected();
@@ -1603,7 +1603,7 @@ describe('socket-carried file transfer', () => {
       `TS2339` (no `seq`). So the mistake does not compile today, and a scan is still worth having
       because the mistake that DOES compile is the opposite one: moving the guard up above them,
       which typechecks perfectly and silently restores the stall this whole task exists to close.
-      `vitest` does not typecheck either way, and the behavioural cases above would all go quiet
+      `vitest` does not typecheck either way, and the behavioral cases above would all go quiet
       rather than fail with a reason -- `next`'s 2s deadline naming a kind that hung.
 
       The same instinct as this file's `tokenMatches` scan and `renderer-imports.test.ts`.
@@ -1631,12 +1631,12 @@ describe('socket-carried file transfer', () => {
     // AND THE `transferForm` INTERCEPTION STAYS, which this task was explicitly told not to
     // replace with real handling: `applyAction` still THROWS on that kind
     // (`frontend/src/actions.ts:57-59`) and the browser opens the form itself. It is also in this
-    // file's `SWALLOWED` list, which asserts the behaviour; this asserts the LINE, because the
+    // file's `SWALLOWED` list, which asserts the behavior; this asserts the LINE, because the
     // tempting mistake while adding the three branches above is to delete it as now-redundant.
     expect(source).toMatch(/if \(msg\.action\.kind === 'transferForm'\) return;/);
     /*
       AND `discard` IS CALLED WHEN THE CONNECTION CLOSES, scanned rather than driven because it is
-      INVISIBLE TO BEHAVIOUR FROM OUT HERE -- measured 2026-10-07: deleting that call left all 309
+      INVISIBLE TO BEHAVIOR FROM OUT HERE -- measured 2026-10-07: deleting that call left all 309
       cases in this package green, and no test in this repo can redden it.
 
       BOTH OF ITS EFFECTS ARE UNREACHABLE TO A CLIENT, for different reasons. The staging clear is

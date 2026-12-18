@@ -18,7 +18,7 @@
  *   the destination's: `top = (dst.height - dst.descent) - k * (src.height - src.descent)`,
  *   clamped into the cell. Of x3270's fonts that is `3270gt16` (9x16, k = 1) and `3270gt32`
  *   (18x32, k = 2): byte-identical APL, on the line.
- * - Otherwise a nearest-neighbour STRETCH to the whole cell:
+ * - Otherwise a nearest-neighbor STRETCH to the whole cell:
  *   `out[y][x] = rows[floor(y * src.height / dst.height)][floor(x * src.width / dst.width)]`.
  *   That is `3270gt8` (5x8), `3270-12` (7x12), `3270-20` (10x20) and `3270gt24` (14x24).
  *
@@ -39,7 +39,7 @@ export interface CellBox { readonly width: number; readonly height: number; read
  * EXACT when some whole k >= 1 gives k*src.width === dst.width and k*src.height <= dst.height:
  * scale k, placed so the source baseline lands on the destination baseline
  * (top = (dst.height - dst.descent) - k*(src.height - src.descent), clamped into the cell);
- * otherwise nearest-neighbour STRETCH to the whole cell:
+ * otherwise nearest-neighbor STRETCH to the whole cell:
  * out[y][x] = glyph.rows[floor(y*src.height/dst.height)][floor(x*src.width/dst.width)].
  *
  * Throws when the glyph's rows are not `src.height` rows of `src.width`: a glyph from the wrong
@@ -81,7 +81,7 @@ function place(glyph: Glyph, src: CellBox, dst: CellBox, k: number): Glyph {
 }
 
 /**
- * Nearest-neighbour stretch to the whole cell, exported so `placeGlyph.ts` (Task 4) shares this
+ * Nearest-neighbor stretch to the whole cell, exported so `placeGlyph.ts` (Task 4) shares this
  * one copy rather than keep a second: its own "no whole k fits" case (5x8 from 6x12; Thai into
  * 7x12 and 9x14) is the identical B3 formula, and `placeGlyph` has already run the same
  * glyph/src shape check `fillGlyph` runs above, so calling straight into this is safe.

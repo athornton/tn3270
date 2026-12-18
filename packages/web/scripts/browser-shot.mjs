@@ -77,7 +77,7 @@ const CASES = [
   compared in pixels any more, because they are no longer the same thing -- Electron opens a window
   of HTML controls and the browser shows an overlay. What covers the keypad instead is
   `browser-clicks.mjs`, which clicks nine of its buttons in a served page and reads the gateway's
-  own action log back over the socket. Stronger for behaviour, nothing for appearance.
+  own action log back over the socket. Stronger for behavior, nothing for appearance.
 */
 
 /**
@@ -226,7 +226,7 @@ async function runCase(kase, url, gateway) {
     fail(kase, 'no capture produced', `${result.stdout}\n--- the gateway said: ---\n${gateway.out}`);
     return;
   }
-  // A uniformly one-colour capture would match another forever. Judged by COLOURS, as shot.mjs
+  // A uniformly one-color capture would match another forever. Judged by COLORS, as shot.mjs
   // does: MEASURED, a blank capture is 5,210 bytes at 1440x800, so a byte floor cannot tell.
   let shape;
   try {
@@ -235,7 +235,7 @@ async function runCase(kase, url, gateway) {
     fail(kase, `the capture is not a PNG this harness can read: ${e.message}`);
     return;
   }
-  if (shape.colours < 2) { fail(kase, `the capture looks blank (one colour over ${shape.width}x${shape.height})`); return; }
+  if (shape.colors < 2) { fail(kase, `the capture looks blank (one color over ${shape.width}x${shape.height})`); return; }
 
   const got = readFileSync(`${shot}.sha256`, 'utf8').trim();
   const want = readFileSync(goldenHash, 'utf8').trim();

@@ -21,7 +21,7 @@ const settle = (): Promise<void> => new Promise((res) => { setTimeout(res, 0); }
 const WHITE = '255,255,255';
 const GREEN = '0,255,0';
 
-describe('tintCache, one tinted atlas per colour, dropped on a new atlas', () => {
+describe('tintCache, one tinted atlas per color, dropped on a new atlas', () => {
   it('a miss starts ONE build, and its bitmap is returned once it lands', async () => {
     let ready = 0;
     const cache = createTintCache<string>(() => { ready += 1; });
@@ -36,7 +36,7 @@ describe('tintCache, one tinted atlas per colour, dropped on a new atlas', () =>
     expect(f.calls()).toBe(1);
   });
 
-  it('keeps colours apart', async () => {
+  it('keeps colors apart', async () => {
     const cache = createTintCache<string>(() => {});
     const f = fakeBuilds();
     cache.get(WHITE, f.build);
@@ -49,7 +49,7 @@ describe('tintCache, one tinted atlas per colour, dropped on a new atlas', () =>
     expect(f.calls()).toBe(2);
   });
 
-  // THE FONT-SWITCH DEFECT: a colour already tinted kept the OLD font's bitmap for good.
+  // THE FONT-SWITCH DEFECT: a color already tinted kept the OLD font's bitmap for good.
   it('reset drops a bitmap already built, and the next get builds afresh', async () => {
     const cache = createTintCache<string>(() => {});
     const f = fakeBuilds();
@@ -65,7 +65,7 @@ describe('tintCache, one tinted atlas per colour, dropped on a new atlas', () =>
     expect(cache.get(WHITE, f.build)).toBe('3270gt16:white');
   });
 
-  // A build in flight at the switch must not block the new atlas's build of the same colour.
+  // A build in flight at the switch must not block the new atlas's build of the same color.
   it('reset forgets a build in flight, so the next get starts one for the new atlas', () => {
     const cache = createTintCache<string>(() => {});
     const f = fakeBuilds();

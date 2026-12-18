@@ -73,7 +73,7 @@ export interface BlitOptions {
   /**
    * Atlas columns with NO INK, whose `drawImage` can be skipped. From `blankColumns`.
    *
-   * Necessary rather than an optimisation detail: an untouched 3270 cell holds EBCDIC
+   * Necessary rather than an optimization detail: an untouched 3270 cell holds EBCDIC
    * 0x00, which maps to CG 0 (`null`), NOT to CG 16 (`space`). An earlier version tested
    * only for space and therefore stamped all 1920 cells of a blank screen -- caught by a
    * test asserting an empty screen issues no draws.

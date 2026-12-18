@@ -10,7 +10,7 @@ import { generateCerts, haveOpenssl } from '../scripts/gen-test-certs.mjs';
 /**
  * Pins the TLS harness and the platform facts the TLS design rests on.
  *
- * These are characterisation tests, not tests of our client — the client has no
+ * These are characterization tests, not tests of our client — the client has no
  * TLS support yet. They exist because the design in
  * docs/superpowers/specs/2026-08-25-tls-support-design.md makes five factual
  * claims about how Node behaves, and a design resting on unpinned claims rots

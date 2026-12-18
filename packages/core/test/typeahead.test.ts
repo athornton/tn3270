@@ -523,7 +523,7 @@ describe('Session.run: operator-error lock (Task 3, oerrLock)', () => {
   /**
    * THE `X Numeric` CASE ITSELF, now that Task 7 exists: `numericLock` is
    * off by default (spec section D), so it has to be turned on to raise the
-   * error at all -- `run`'s drop/alarm behaviour for a non-clearing action
+   * error at all -- `run`'s drop/alarm behavior for a non-clearing action
    * under ANY `KYBDLOCK_IS_OERR` state is otherwise identical to the
    * Overflow case above, which is why that one stood in for this one while
    * Task 7 did not exist yet.

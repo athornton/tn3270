@@ -1,13 +1,49 @@
-# Handoff — state as of 2026-12-18 (15c COMPLETE: PART 4 MERGED `4a509d6` and pushed, CI green; browser-clicks picker checks fixed, 25 of 25; next: the pre-0.2.0 audits; earlier: 15c CODE PAGES PART 4, THE ASCII TRANSFER REMAP, BUILT on branch `transfer-remap`: `Mode=ascii` remaps through the session's code page by default, `Remap=no` turns it off, an explicit `Remap` in binary is refused, a Remap characters checkbox in every form; live-passed against VM/370 from the CLI; 5110 passed + 1 skipped; gate FAIL 94 blocking (`transfer-remap` now `ours`, down from 95); next: the final review and merge of part 4, then the pre-0.2.0 audits; 15c PART 3 (FRONT ENDS), MERGED `00c6d11`: the GUI's Options → Code Page menu (x3270's `charsetList`, a Euro submenu, both `cp870` entries marked together), live switching with no reconnect, About and Save Changed Options, and the TUI's Thai combining-mark fix; Task 5's drive (Xvfb, replayed screen) and Task 7's live pass (Xvfb, VM/370) both clean, the Mac step owed; gate FAIL 95 blocking (`code-page` row now `ours`, down from 96); next: review, then part 4 (the ascii transfer remap); 15c CODE PAGES PART 2 (GLYPHS), BUILT on branch `code-pages-glyphs`; gate FAIL 96 blocking, unchanged (code-page row stays partial: the menu and the ascii transfer remap remain); next: review, then part 3 (the Options → Code Page menu); 15c PART 1 (CORE), MERGED `ac4a98a`, reviewed and live-passed 2026-12-09, gate 96; 15b HOST LIST, MERGED f287b93; live-passed 2026-12-03, gate 96; 15b B3, OTHER FONTS, MERGED bd63ae5; 15b C, CONNECTING FROM A RUNNING WINDOW, MERGED 866b13a and pushed; gate 97; ACTION FUNNEL GUARD MERGED 98e7c0e; ABOUT MODEL FIX MERGED d6d6620; 15b B2 PART 2b, THE VIEW MENU, MERGED efff002 and pushed (B2 complete); 15b B2 PART 2a MERGED d73b892; 15b B2 PART 2a, THE OPTIONS MENU, BUILT on branch `options-menu`, host gate passed; 15b B2 PART 1, COLOR MODE + IBM-3279-N, BUILT on branch `color-mode`; next: Part 2 plan; 15b B1, THE PREFERENCES STORE, BUILT on branch `prefs-store`; gate 101; next: B2, brainstorm first; README *STAGING* 15b SUB-PROJECT A, IDENTITY AND HELP, BUILT on branch `identity-and-help`; gate 102 blocking; next: 15b B, brainstorm first; README *STAGING* 15a LAST ITEM, THE `bracket` DEFAULT CODE PAGE + `-codepage`, BUILT on branch `bracket-codepage` (MERGED a3b836d; witnessed on VM/370 from the CLI and the GUI); README *STAGING* 15a PART 3, KEYBOARD SEMANTICS, MERGED (`d0d8395`): typeahead, oerrLock, Reset's half reset, insert-mode resets, the erase keys, numericLock off, Attn on TN3270E, GUI-witnessed on VM, gate FAIL 107 blocking; next: 15a's remaining item, x3270's default code page `bracket` (then 15b); README *STAGING* 15a PART 2, BLINK/INTENSIFY/THE BELL, MERGED (`86a9999`): canvas blink and intensify drawn, the host's alarm rings in the GUI, the browser and the TUI, `-visualbell` flashes instead, gate still FAIL 113 blocking; 15a PART 1, ASCII LINE ENDS, MERGED (`13e41b2`); PARITY TRIAGED, gate 113 blocking; ROADMAP = README item 15a-15h; x3270 PARITY CHECKLIST MERGED (`df62e6f`); THE PACKAGED GUI'S DROPPED FIRST ARGUMENT AND SYSTEM-WIDE Ctrl-] FIXED (`gui-argv-and-quit`): 413 x3270 names, 158 checklist rows, `parity.mjs gate` FAIL 157 blocking; 0.1.4 RELEASED: npm by the tag workflow with provenance, and the first GitHub release with the seven installers, SHA256SUMS and scriv notes; macOS CODE SIGNING MERGED (`db5a93d`; released installers up to 0.1.4 are UNSIGNED), Windows CI signing DROPPED for the Microsoft Store; STORE PROBE MERGED (`559ea78`); README AUDIT + FIXES MERGED (`ae8724f`); WEB RECEIVE DOWNLOADS ON COMPLETION (`4a940fe`, live-verified); `Exist` PER DIRECTION (`f533bff`); next: README *Staging* 15a part 3, the keyboard semantics (typeahead and keyboard lock, insert-mode reset, x3270's erase rules, oerr-lock))
+# Handoff — state as of 2026-12-18 (THE PRE-0.2.0 AUDITS DONE on branch `us-spelling`: US spelling, and the SPDX fields plus the notices the GUI bundle was missing; next: release 0.2.0 per `docs/releasing.md`; earlier: 15c COMPLETE, part 4 merged `4a509d6`, pushed, CI green)
 
 Written to let a fresh session resume without re-deriving anything. Read this,
 then `docs/superpowers/specs/2026-08-15-tn3270-client-design.md` (the spec) and
 `docs/live-testing.md` (the live-host runbook and log). For the most recent work, read the spec and plan the
 latest START HERE entry names. Each finished feature has its own pair under `docs/superpowers/`.
 
-## START HERE — LATEST FIRST; NEXT: the pre-0.2.0 audits (US spelling, the SPDX license fields)
+## START HERE — LATEST FIRST; NEXT: release 0.2.0 (`docs/releasing.md`)
 
-**2026-12-18, LATEST: 15c IS COMPLETE.** Part 4 merged as `4a509d6` (tree == `2df6b25`), pushed, CI
+**2026-12-18, LATEST: THE PRE-0.2.0 AUDITS ARE DONE** on branch `us-spelling` (from `main` at
+`abc162d`).
+- **US spelling.** A case-preserving UK-to-US pass ran over every tracked text file, covering about
+  610 lines. It handles camelCase pieces, so `fontLicence` and `pfCentred` were caught too. It
+  skipped:
+  - the vendored x3270 sources;
+  - `docs/superpowers/`;
+  - `CHANGELOG.md` and `docs/readme-history.md`;
+  - the fixtures;
+  - `core/src/palette.ts`, whose `GREY`/`'grey'` are x3270's own color names;
+  - x3270's `grey10` and `grey` color names in quoted contexts.
+
+  **Renamed, with no aliases:**
+  - `ConnectCancelledError` is now `ConnectCanceledError`, with the code `CONNECT_CANCELED`;
+  - `FONT_LICENCE_FILE` is now `FONT_LICENSE_FILE`;
+  - the test files are now `fontLicense.test.ts` and `codepagesLicense.test.ts`.
+
+  `HOST_COLOR_GREY` stays. The changelog fragment lists these renames as backwards-incompatible.
+- **SPDX, and a real gap.**
+  - Every `license` field was checked against what its package ships.
+  - The 3270-12 notice matches no SPDX id. `HPND-Pbmplus` has the same permission clause and a
+    different disclaimer, so `LicenseRef-x3270-3270-12` stands.
+  - **frontend** was `MIT`, but `src/transfer.ts` is a port of `ft.c`. It is now
+    `MIT AND BSD-3-Clause`, and its LICENSE has ft.c's notice.
+  - **gui**'s field already said BSD-3-Clause. Its `app/` inlines core and frontend, yet it shipped
+    no unicode.c, fb-x3270 or ft.c notice. electron-builder packages only `app/`, so the installers
+    had none either.
+  - `packages/gui/LICENSE` now carries core's and frontend's appendices. `bundle.mjs` copies it to
+    `app/LICENSE`. `bundleVerify.mjs` refuses a bundle without it (mutation-checked). `pack.mjs`
+    requires `package/app/LICENSE`. `BUNDLE_GUI_FILES` makes an edited LICENSE stale the bundle.
+  - `codepagesLicense.test.ts` now checks ft.c's notice verbatim in all three LICENSEs. It also
+    requires gui's LICENSE to carry both appendices whole.
+  - The README's License section gained the derived-code paragraph and a table of license fields.
+    It also lost a stale claim that no x3270 source beyond the fonts and fixtures is
+    redistributed.
+
+**2026-12-18: 15c IS COMPLETE.** Part 4 merged as `4a509d6` (tree == `2df6b25`), pushed, CI
 50181848412 green 6/6. **The browser harness's two picker checks are fixed** (branch
 `picker-harness`): `picker` and `pickerClosed` expected 10 geometry radios with `3278-2-E` checked,
 which went stale when core gained the 3279 models (`7973740`: sixteen models, `IBM-3279-2-E` the
@@ -225,7 +261,7 @@ Xvfb (2026-12-18).
   `~/scratch/cp15c/sheets/greek.png`, `russian.png`, `hebrew.png`, `thai.png`, `german.png`,
   `bracket.png`. **Findings:** donor letters (Terminus, Unifont) are legible and sit on the
   baseline at every size but `3270gt8` (5x8, the plan's own stated exception); no solid boxes
-  anywhere — cp424's (hebrew) undefined bytes draw as the true background colour, confirmed by
+  anywhere — cp424's (hebrew) undefined bytes draw as the true background color, confirmed by
   pixel sampling, not a box; Thai's combining tone/vowel marks draw correctly shaped but sit high
   in their own cell with blank space below, since each occupies one grid cell with no base
   consonant to stack onto (inherent to one-byte-per-cell, not a defect); `german` and `bracket`
@@ -258,7 +294,7 @@ Xvfb (2026-12-18).
   |---|---|---|
   | 1 | `gen-uni2cg.mjs` `renderUni2cg`: always overwrite on a duplicate code point (last CG wins), not only on the first | SURVIVED the real `display8.c` (it has no duplicate code point) → new test: `uni2cg.test.ts` ("renderUni2cg keeps the LOWEST cg for a code point duplicated in its input table") |
   | 2 | `gen-uni2cg.mjs` `parseDisplay8`: read table `"3270cg-1"` instead of `"3270cg-1a"` | SURVIVED (the vendored file's two tables are byte-identical) → new test: `uni2cg.test.ts` ("reads \"3270cg-1a\", not the differently-valued \"3270cg-1\"") |
-  | 3 | `placeGlyph.ts` `placeGlyph`: `left = 0` always | `placeGlyph.test.ts` ("fits at k = 2, centred with no leftover") |
+  | 3 | `placeGlyph.ts` `placeGlyph`: `left = 0` always | `placeGlyph.test.ts` ("fits at k = 2, centered with no leftover") |
   | 4 | `placeGlyph.ts` `placeGlyph`: `top = 0` always (drop the baseline) | SURVIVED (every existing FIT case happens to land on top=0) → new test: `placeGlyph.test.ts` ("fits at k = 1 with a baseline shift strictly between 0 and its clamp") |
   | 5 | `placeGlyph.ts` `placeGlyph`: `<=` → `<` in the k loop | `placeGlyph.test.ts` ("fits at k = 1 with room, one empty column on the right", plus two more) |
   | 6 | `donors.ts` `DONORS`: `'3270-20': 'ter-u20b'` → `'ter-u20n'` | `donors.test.ts` (direct); the build itself also fails, `ENOENT ... ter-u20n.bdf` (no such asset) |
@@ -395,9 +431,9 @@ Xvfb (2026-12-18).
       expansion is x3270's `var_subst` scan: a `$` or `${` that starts no name is copied with the
       next character, so `/a/$$H` keeps `$H`. `absoluteForSave` takes `{ cwd, env, home }` and keeps
       a value only when it is empty or its expansion is absolute. Anything else is joined to the
-      cwd, normalised only while that still names today's file (`$R/../x` with `R=sub/dir`).
+      cwd, normalized only while that still names today's file (`$R/../x` with `R=sub/dir`).
     - **T2 and T3 (`982616f`, `17aeba5`): harness cases only**, counted in the witness below.
-- **The six behaviours the user checked in the spec review (2026-12-02):**
+- **The six behaviors the user checked in the spec review (2026-12-02):**
   - a menu pick connects by base name, so duplicates reach the first and are reported;
   - a name is looked up once, never chained;
   - a plaintext entry drops `-cafile`, `-verifycert` and `-noverifycert`;
@@ -446,7 +482,7 @@ and partial blocks; `window-size-and-font-scale`'s gap shrank to the fixed size 
   `atlas-<font>.{bin,json}` for all seven (`atlasFiles(name)`, `ALL_ATLAS_FILES`,
   `readAtlas(name, dir)`; `ATLAS_FILES` gone) and fills the 117-119 codes a font lacks from `3270`
   by `fillGlyph` (exact when 9k = width and 14k <= height, so 9x16 and 18x32; otherwise a
-  nearest-neighbour stretch), so every atlas has `3270`'s 431-code index. The renderer drops its
+  nearest-neighbor stretch), so every atlas has `3270`'s 431-code index. The renderer drops its
   tint cache on a new atlas and ignores tints still building for the old one. GUI:
   `fontLadder.ts` (`fontLadder`, `stepFrom`, plus Task 9's `atlasCells`/`viewStep`), View → Font
   (radios `font:<name>`, x3270's labels), Bigger/Smaller enabled by the ladder, `-efont` and the
@@ -475,7 +511,7 @@ and partial blocks; `window-size-and-font-scale`'s gap shrank to the fixed size 
   goldens. `xvfb.mjs` gained `privateDisplay`, which only `font-ladder.mjs` uses, for its own
   1280x1024 server (Task 13, as the plan's file table gives it; spec Amendment item 7 had
   expected a larger shared screen instead). `shot.mjs`'s
-  1500-byte blank floor became "fewer than 2 colours", and each run gets a fresh profile, because
+  1500-byte blank floor became "fewer than 2 colors", and each run gets a fresh profile, because
   a saved `{"scheme":"green"}` had reached the default golden. `viewScale.ts`'s `stepScale` is
   still exported and tested, but nothing outside its test calls it since Bigger and Smaller walk the
   font ladder: delete it, or keep it for a reason, in review. `maxScale` is NOT dead: `targetScale`,
@@ -530,7 +566,7 @@ and pushed (branch `connect-running`, from `06405df`; deleted local and remote).
 files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `disconnect` ours;
 `recent-hosts` partial).
 - **What changed:** core `Session.disconnect()` aborts an attempt in flight (an `AbortSignal` per
-  attempt to the socket factory; `ConnectCancelledError`, `connection attempt cancelled`; a factory
+  attempt to the socket factory; `ConnectCanceledError`, `connection attempt canceled`; a factory
   that ignores the signal has its late connection closed); frontend `tcpConnect`'s sixth parameter
   `signal`, passed by `defaultSession`, so every front end can cancel. GUI: File -> Connect…,
   Recent, Disconnect (`menu.ts` `fileMenuStates`/`FileMenu`; a File menu of its own on macOS);
@@ -571,7 +607,7 @@ files), build and typecheck clean; parity gate 99 -> **97** (`connect-host`, `di
 - **HOST GATE PASSED (2026-11-30)** on VM/370 and TK5 (`docs/live-testing.md`, *File → Connect… against VM/370 and TK5, from the GUI*): VM -> Disconnect -> Connect… to TK5 with a TLS retry; Recent from a relaunch to TK5; TK5 -> Recent to VM.
 - **macOS LOOK PASSED (2026-11-30, the user):** everything works; Escape closes the Connect dialog.
 - **Owed:** nothing for the merge;
-  cancelling a command-line launch's own first attempt is not witnessed (the keys seam runs only
+  canceling a command-line launch's own first attempt is not witnessed (the keys seam runs only
   after it), though it is the same `disconnect()` path.
 - **Not in scope:** `host-list` (ibm_hosts), `maxRecent`/`connectFileName` flags, quit
   confirmation while connected, TUI/web.
@@ -737,7 +773,7 @@ user's choice, for the month's budget). 4019 tests, build and typecheck clean.
 - **Parity (`a41e1fc`):** gate FAIL 113 -> 110 blocking (107 after the GUI witnesses below). **The user decided 2026-11-19 (see below); originally flagged:** aid-keys,
   cursor-movement and attn went `ours` and stopped blocking on live witnesses that PREDATE this
   branch (PA1/PA2, Field Mark/Newline 2026-09-24, Attn-on-VM null result). None of them witnesses
-  the new behaviour (a queued AID; Attn on TN3270E is tests-only), so the user should decide
+  the new behavior (a queued AID; Attn on TN3270E is tests-only), so the user should decide
   whether those rows stay non-blocking or need new witnesses. insert-mode, reset-key, erase-*,
   delete-key are `ours` but unwitnessed; typeahead, oerr-lock, numeric-lock stay `partial`
   ("no setting (15b)").
@@ -1074,11 +1110,11 @@ through PS, if GDDM's device docs confirm it; (21) GOCA, unverifiable until a GD
 **Two findings that shaped it:**
 - **VMGIF needs GDDM at run time** (measured from `~/vmgif/VMGIF.MODULE.T1`: GDDM's application
   stub `ADMASLV 91067 V2R3.0` is linked in, the loader table resolves `FSINN`/`GSWIN`/`GSSEG` and
-  `ADM*` entries to it, and its messages assume GDDM). Without a GDDM host it is a behavioural
+  `ADM*` entries to it, and its messages assume GDDM). Without a GDDM host it is a behavioral
   reference and a palette (`TONETABL`), not something to run. Hence `gif2ps`: PS support is tested
   from generated data streams with no mainframe at all.
 - **The PS capacity of a 3279 must be read from GA23-0059 before item 19 is planned** (number of
-  loadable sets, symbols per set, cell size per model, colour-plane format), since it caps how many
+  loadable sets, symbols per set, cell size per model, color-plane format), since it caps how many
   unique cells an image can use.
 
 The rest of this section is the branch's state as of the merge, kept for its detail.
@@ -1139,9 +1175,9 @@ The rest of this section is the branch's state as of the merge, kept for its det
 separators) — fixed in the commits leading up to this one (`a9a37b0`, `84e5d3d`, `59c3261`).
 
 **CI runs 2-5** each failed only on things the runners newly exposed, all fixed: `macos-26-intel`'s
-display is Retina with a colour profile (capture 1440x700, greens shifted), and Chromium on macOS
+display is Retina with a color profile (capture 1440x700, greens shifted), and Chromium on macOS
 ignores `--force-device-scale-factor` (run 4: byte-identical capture with it), so the smokes accept
-the golden at an exact integer scale with a one-to-one colour remap (`scaledMatch` in
+the golden at an exact integer scale with a one-to-one color remap (`scaledMatch` in
 `scripts/smoke-lib.mjs`); `pack:npm` packed a complete bundle of old code (now `bundleStaleness`);
 the bundle-staleness file list lacked `connect.html`; one CPU-bound test sweep hit vitest's 5 s
 default on the slow Intel runner (now 30 s).
@@ -1318,7 +1354,7 @@ the concerns below.
 
 ### LIVE RESULTS, AND WHAT IS OWED (`docs/live-testing.md`, *OWED: oversize live pass*)
 
-- **VM/370 (VM/CE) honours 160x62, 2026-11-04, by the user:** with `-oversize 160x62`, MECAFF's
+- **VM/370 (VM/CE) honors 160x62, 2026-11-04, by the user:** with `-oversize 160x62`, MECAFF's
   `EE` switches the screen to 160x62, and leaving it returns to 80x24. VM takes the size from our
   Query Reply. **EE's status line is correct (user, 2026-11-05)**, so 14-bit addressing works end
   to end: the bottom rows of a 62x160 screen are reachable only by 14-bit addresses. 80x50 (4000
@@ -1328,7 +1364,7 @@ the concerns below.
   and Safari on a Mac, and `-oversize auto` through the gateway brought EE up about 180 columns
   wide under VM, and a resize applies at the next reconnect; user, 2026-11-05.)
 - **Step 2:** the web picker is DONE live (user, 2026-11-05: Alt-M opens it, Disconnect works,
-  a model change is accepted, and the `-E` reset notice appears; an earlier "all greyed out" was a
+  a model change is accepted, and the `-E` reset notice appears; an earlier "all grayed out" was a
   stale cached page, and every asset is now served `Cache-Control: no-cache`). **Still owed:** the
   GUI Model menu on a real desktop, on Linux and on macOS (radio rendering, disabled items while
   connected, where the `Alt-M` popup appears and whether `Escape` dismisses it, a model choice then
@@ -1563,7 +1599,7 @@ the FULL gate, re-run on `78b4dd8`; 0 leaked Electron processes after every harn
 
 - `clearSelection` without `copyCache.invalidate()`: **EQUIVALENT.** `take` is gated by
   `anchor === null`, and the only place `anchor` is set (mousedown) invalidates first. Kept as
-  defence in depth.
+  defense in depth.
 - `copyCache.invalidate()` keeping only `asked = undefined`: survives all 11 copyCache tests,
   because clearing `asked` alone is sufficient for both stale-text cases (measured). The code
   clears all three fields.
@@ -1598,14 +1634,14 @@ only Chromium is machine-checked there. The earlier Mac `Cmd-C` witness predates
 gateway now listens for the browser's own `copy` event (`forwardCopy` in `canvas/src/forwardKeys.ts`,
 installed by `renderer.ts`, gated on `PASTE_HOSTS` like paste). It is a second trigger for
 `copySelection`, so the text still makes the gateway round trip. It **never calls
-`preventDefault`**: under the spec a cancelled copy writes the event's empty `clipboardData`.
+`preventDefault`**: under the spec a canceled copy writes the event's empty `clipboardData`.
 Chromium was MEASURED not to blank the clipboard on that; Firefox and Safari were not, so the rule
 is a precaution, and its only cover is the unit test.
 
 **Measured in Electron's Chromium:** Meta+C with the `copy` editing command raises one `copy`
 event and puts the selection on the OS clipboard (unchanged `main`: clipboard keeps the sentinel,
 gateway logs nothing). A plain `Ctrl+C` raises **no** copy event and is sent as `{"kind":"clear"}`.
-Both are now `browser-clicks`' 14th check, `webNativeCopy`. It is labelled **injected** because
+Both are now `browser-clicks`' 14th check, `webNativeCopy`. It is labeled **injected** because
 Linux Chromium binds no command to Meta+C, so the harness names `commands: ['copy']`, which is
 what the macOS Edit menu does. Mutation-proved: dropping the `forwardCopy` call fails it 13/14.
 
@@ -1887,7 +1923,7 @@ the user's own 5271 (`~/s-l960.png`), an IBM 4978, an IBM 3270 PC, and finally a
 (`~/DSC08836-scaled.jpeg`) that corrected four caps I had misread as PC keys.
 
 **THE LAYOUT IS A TRUE RECTANGLE** — every main row exactly 15 key units, verified in a real
-browser as five equal row right edges. `Z` centres between `A` and `S`, which is the constraint
+browser as five equal row right edges. `Z` centers between `A` and `S`, which is the constraint
 that generates the stagger. The Return key spans two rows and is drawn as a plain RECTANGLE, with
 the 0.25-unit space beside it left as an oversized gap — the user's call, see the design rules
 below.
@@ -1900,7 +1936,7 @@ press, or when the surface closes.
 
 `browser-clicks.mjs`'s `keyboard` phase resizes a real browser and measures **ten LAYOUT
 properties**: side-by-side layout, narrow reflow, the special bar on the left, the arrow diamond,
-the centred PF strip, numpad column alignment, the main block's rectangle, the `Z` stagger, the
+the centered PF strip, numpad column alignment, the main block's rectangle, the `Z` stagger, the
 Return's shape (the gap below equals the row gap, the gap beside it is at least 3x it, and nothing
 is painted into it), and **no cap clipped** (`scrollWidth > clientWidth`, which is the browser
 saying a label did not fit).
@@ -1929,7 +1965,7 @@ the thing it claimed to check:
 
 1. **A 2px tolerance** on numpad column alignment — and the defect was off by exactly 2px. Integer
    grid positions either match or do not; the tolerance hid a whole class of error.
-2. **`elementFromPoint`** to prove the Return did not cover `{` — hit-testing HONOURS `clip-path`,
+2. **`elementFromPoint`** to prove the Return did not cover `{` — hit-testing HONORS `clip-path`,
    so notched and un-notched both reported the brace. It proved the clip worked by assuming it did.
 3. **Comparing glyph advance widths to `U+FFFD`** to detect a missing font glyph — an absent
    codepoint measures 5.40px against U+FFFD's 9.23px, so the comparison matched nothing.
@@ -1973,9 +2009,9 @@ afternoon, and the sixth sat green in the fast gate for a day.
   2026-10-23 (`forwardKeys.ts`), so the focus objection is gone — what remains is the state
   question. A physical Shift held down does NOT arm the on-screen one-shot, and if held and
   one-shot share one flag, releasing a physical Shift clears an arm set by clicking. Two states
-  OR'd together avoids that. The user has seen the current behaviour and chose to live with it:
+  OR'd together avoids that. The user has seen the current behavior and chose to live with it:
   *"if it feels weird we will revisit it later."*
-- **TWO CAPS REMAIN AMBIGUOUS** rather than unread: the arrow cluster's centre diagonal (Home has
+- **TWO CAPS REMAIN AMBIGUOUS** rather than unread: the arrow cluster's center diagonal (Home has
   its own cap, so it is something else) and `Ex Sel` (Erase Input on some units, a field-select on
   others). Both inert, both named with the ambiguity.
 - **AN SVG FOR THREE APPROXIMATED GLYPHS** is the someday fix: no Unicode point draws an `a` under
@@ -2067,7 +2103,7 @@ text including passwords. Correct, and it means a live session cannot be action-
    The completion message names Save, the button takes focus so Enter saves, and **all** overlay
    buttons got a focus ring — `ui.css` had **zero `:focus`/`outline` rules** before, so this was an
    accessibility fix for a deliberately keyboard-navigable form, and it reaches the Electron GUI's
-   two windows as well. **All three behaviours derive from ONE `hasUnsaved()` read**, so the text,
+   two windows as well. **All three behaviors derive from ONE `hasUnsaved()` read**, so the text,
    the enablement and the focus cannot disagree.
    **`:focus-visible` ALONE WAS NOT ENOUGH, and this is the thing to remember:** it is decided by
    the UA's heuristic about the user's **last input modality**, not by how focus was set, so a
@@ -2112,7 +2148,7 @@ explicitly in `live-testing.md`.
 
 **`parseTransferKeywords` DEFAULTS TO `send` TOO — A DELIBERATE BREAK WITH x3270, decided by the
 user after an earlier revision of this work had deliberately kept the two apart.** x3270
-initialises `receive_flag` true (`ft.c:319`); we default to `send` in the form *and* in a scripted
+initializes `receive_flag` true (`ft.c:319`); we default to `send` in the form *and* in a scripted
 `Transfer(...)` that omits `Direction=`. **The reason:** people are far more likely to use
 `IND$FILE` to get something INTO a historic S/370 system than to get it out, so the default should
 reflect what the tool is for — and a form/parser disagreement is its own trap for anyone who learns
@@ -2188,7 +2224,7 @@ The plan predicted 38; the real figure is 37, because that block held five tests
 non-zero offset, which no Xvfb harness can reach. They went because their subject did.
 
 **TWO GOLDEN CASES WERE DELETED, NOT REGENERATED, and that is a real loss of evidence stated
-plainly: THE KEYPAD'S APPEARANCE IS NOW VERIFIED BY NOTHING.** Its behaviour is covered three ways
+plainly: THE KEYPAD'S APPEARANCE IS NOW VERIFIED BY NOTHING.** Its behavior is covered three ways
 (`clicks.mjs`, `browser-clicks.mjs`, `keypadUi.test.ts` on all 48 pairs), but a capture of
 system-font HTML is machine-dependent — the one thing that stops a golden reproducing, and the
 reason this project blits its own atlas for the screen. `browser-shot.mjs`'s surviving case still
@@ -2286,7 +2322,7 @@ somewhere to go. That was the front-loading argument for this ordering and it ha
 ## SUPERSEDED — NEXT ACTION, earlier on 2026-10-05
 
 **THE ROADMAP IS REORDERED BY THE USER, 2026-10-05: GUI COPY AND PASTE COMES FIRST, AHEAD OF THE
-GUI KEYPAD WINDOW.** The keypad window is not cancelled and not demoted in importance — it is the
+GUI KEYPAD WINDOW.** The keypad window is not canceled and not demoted in importance — it is the
 item immediately after, and the user asked for both in one instruction: *copy-paste first, then the
 keypad*. So where the section below says the next action is (0b), read **(0ab) copy and paste**
 first.
@@ -2720,8 +2756,8 @@ them:**
    (`Common/glue.c:1041-1042` marks `Gray` as the alias, in x3270's own comment), and these names
    interface with the implementation we are conformance-tested against. Long note in
    `packages/core/src/palette.ts`.
-2. **`licence` at `README.md:1249`** — IBM's own wording for the GA23-0059 licence.
-3. **`colour` in `packages/fixtures/**/*.trace` headers** — recorded evidence; those files carry
+2. **`license` at `README.md:1249`** — IBM's own wording for the GA23-0059 license.
+3. **`color` in `packages/fixtures/**/*.trace` headers** — recorded evidence; those files carry
    their own regeneration command and `render.test.ts:840` warns that a differing number means the
    conversion differs.
 
@@ -2962,7 +2998,7 @@ own advertised `DFT_BUF` less DFT's frame overhead, and x3270 only traces it. Re
    **It also front-loads everything the MENU BAR touches** — the keypad's toolbar icon needs one, and
    so does the connect dialog — so the window chrome is settled before packaging puts it in front of a
    first-time user.
-   **Three pieces of the user's reasoning, all worth carrying because each is a judgement about what
+   **Three pieces of the user's reasoning, all worth carrying because each is a judgment about what
    the tool is for rather than about effort:**
    - *"Without graphics it's still a pretty useful tool, but without packaging, it's very difficult
      to run"* — which is why packaging leads the graphics work.
@@ -3162,7 +3198,7 @@ Host On-Demand order-support matrix, and a 3192G ROM disassembly** (`$HOME/blueg
 READING*. **The ROM is a different KIND of evidence from the rest — measured firmware, not a
 specification's intent** — and it closes the coordinate origin (center pel 360,191, Y up; the 720x384 drawing area is a hardware fact, not a ROM one),
 confirms Arc and character angle/shear are honored, and supplies firmware-exact image rules with
-error codes. **Two lessons generalise: a support matrix documents a CLIENT, not a device** (HOD leaves
+error codes. **Two lessons generalize: a support matrix documents a CLIENT, not a device** (HOD leaves
 Arc blank for the 3192-G while the firmware has a handler), and **`Box` is now settled as absent from
 the 3270 binding by three independent sources**, which corrects `docs/ideas/composite-model-idea.md`.
 **Still missing: GA18-2177, GA18-2535, blueglass's own `GRAPHICS_DATA_STREAM.md` holding the ROM
@@ -3307,7 +3343,7 @@ where `IND$FILE` runs as a plain command with no ISPF panel involved. And **comp
 status line**: the form says `done: N bytes transferred` either way, so a transfer that reports
 success and writes a wrong file is the failure mode to look for.
 
-**FOUR FINDINGS FROM THIS BRANCH THAT GENERALISE, all measured:**
+**FOUR FINDINGS FROM THIS BRANCH THAT GENERALIZE, all measured:**
 1. **A test can pass against the bug it names.** Three times here. A truncation test asserted
    `not.toContain('>\n')` over joined lines and the truncation marker was the document's final
    character; an "Enter must not reach the host" test spied on `sendAID` while an unconnected
@@ -3433,7 +3469,7 @@ a real press. The rest of the prediction held: the key table, the button rectang
 test are indeed independent of how a button is drawn, and `clicks.mjs` still passes 9 for 9 with
 every hit rectangle moved.
 
-**DONE, NOT WAITING: THE NON-TN3270E SYS REQ PATH.** Authorised by the user 2026-09-17 and
+**DONE, NOT WAITING: THE NON-TN3270E SYS REQ PATH.** Authorized by the user 2026-09-17 and
 implemented. Sys Req now sends a **test request read** against a classic host, so all four front
 ends do something against VM/370 and TK5 where they previously did nothing. **It is IMPLEMENTED and
 NOT VERIFIED** — no host has been driven with it. It is on `docs/live-testing.md`'s next-run list.
@@ -4159,7 +4195,7 @@ copy was deliberately thrown away.
   `AaCcLlNnPpSsBbYyTt` (`split_host.c:38`), so `Z:host` silently became prefix `Z` plus
   host `host`. Prefixes we do not implement are now refused by name.
 
-**And one lesson that generalises, from the harness rather than the client:** two of the
+**And one lesson that generalizes, from the harness rather than the client:** two of the
 three failures in the first `drive-e.py` run were the HARNESS's, and both presented as
 client bugs — `e-server.py` scored a correct `WONT` refusal as `FAIL`, and the driver's
 own readiness probe was accepted as the client (the server serves exactly one
@@ -4273,7 +4309,7 @@ branch — BIND/UNBIND is built, see *START HERE*.** The table itself is left as
 | 6. TLS | **DONE** and live-verified |
 | 7. the printer session | not started |
 | 8. real TN3270E + `IBM-DYNAMIC` (added 2026-09-14) | **`IBM-DYNAMIC` IS NEXT** — the user scheduled it immediately after the keypad on 2026-09-16. It has a live path (TK5's Read Partition); the negotiation still does not — both Hercules hosts refuse option 40, and z/VM 4.4 (`evievm.pubvm.org:23`, probed 2026-09-17) offers it and then withdraws it, so the offer and the backoff have live witnesses and a completed negotiation does not |
-| 9. keypad / special-keys menu (added 2026-09-14) | **BUILT AND VERIFIED on branch `keypad-and-special-keys`, NOT MERGED.** All 15 tasks, plus the non-TN3270E Sys Req path the user authorised on 2026-09-17; the whole gate passes. Two things wait on the user — the merge and the keypad's styling. See the top of this file |
+| 9. keypad / special-keys menu (added 2026-09-14) | **BUILT AND VERIFIED on branch `keypad-and-special-keys`, NOT MERGED.** All 15 tasks, plus the non-TN3270E Sys Req path the user authorized on 2026-09-17; the whole gate passes. Two things wait on the user — the merge and the keypad's styling. See the top of this file |
 
 **So the order from here is: land (9), then `IBM-DYNAMIC` from (8), then (4) PS + VMGIF, with
 packaging, the printer session and BIND/UNBIND unscheduled.** The user asked about more TN3270E on
@@ -4406,7 +4442,7 @@ decoder and tests. **43 opcodes agree exactly with our Table 16 extraction** —
 from an independent source. **Crucially it is based on IBM HOST ON-DEMAND, not on the AFP book**
 (`GocaDecoder.java` cites `HODDecoder`/`HODEllipse` with line numbers), so it reads the **3270
 binding** we lack: ten extra orders, several obviously display-oriented, plus `Object Control`
-procedure orders with no AFP analogue at all (attach/detach **graphic cursor**, erase plane). **One
+procedure orders with no AFP analog at all (attach/detach **graphic cursor**, erase plane). **One
 real conflict is unresolved — Partial Arc is `A3`/`E3` in our book and `86`/`C6` in j3270 — and it
 must not be "fixed" in either direction.** It claims **no live-host verification** of graphics (its
 "verified against" list is JDK builds), so it is a better paper reference, not the witness this

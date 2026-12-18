@@ -49,7 +49,7 @@ describe('typing', () => {
    * kybd.c:1232-1238): with the resource off, the whole test is false and
    * ANY character is accepted. The refusal this test pins is therefore no
    * longer the default; it is what `keyboard.numericLock = true` restores.
-   * The default-off behaviour has its own test right after this one.
+   * The default-off behavior has its own test right after this one.
    */
   it('refuses a letter in a numeric field, with numericLock on', () => {
     const s = new Screen();
@@ -391,7 +391,7 @@ describe('erase actions', () => {
    * nulls, within the field") pinned a null-in-place that happened to look
    * identical to a close-up on its own sparse data (everything past the
    * deleted cell was already NUL); this one uses data on both sides of the
-   * deleted cell so the two behaviours are distinguishable, per spec
+   * deleted cell so the two behaviors are distinguishable, per spec
    * section C.
    */
   it('Backspace (Erase) moves left, deletes and closes up the rest of the field', () => {

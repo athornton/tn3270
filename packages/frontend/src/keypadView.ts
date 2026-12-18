@@ -93,7 +93,7 @@ export interface KeypadBlock {
  */
 const byLabel = (label: string): KeypadKey => {
   const key = KEYPAD_KEYS.find((k) => k.label === label);
-  if (key === undefined) throw new Error(`no keypad key labelled ${label}`);
+  if (key === undefined) throw new Error(`no keypad key labeled ${label}`);
   return key;
 };
 
@@ -121,7 +121,7 @@ export const KEYPAD_BLOCKS: readonly KeypadBlock[] = Object.freeze([
     //  - TN3270E, UNBOUND: nothing goes on the wire. The OIA shows the minus-function indicator,
     //    `X -f` (`KeyboardState.MinusFunction`), and the keyboard stays locked until Reset.
     //  - CLASSIC 3270: Telnet BREAK, as the paragraph below still correctly says was once the
-    //    WHOLE of this key's behaviour.
+    //    WHOLE of this key's behavior.
     //
     // THIS COMMENT USED TO SAY, AT LENGTH, THAT `Attn` IS `IAC BREAK` AND NOT `IAC IP`, FULL
     // STOP, AND RECORDED A "FINDING" THAT THIS PROJECT DIVERGED FROM x3270 IN TN3270E MODE WITH

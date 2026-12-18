@@ -300,7 +300,7 @@ genuinely part of the 3270 binding. Note `X'70'` Begin Segment is a *command* in
 not a drawing order; j3270 puts it in the same dispatch, which may be a namespace difference or may be
 how the 3270 binding works. **Unresolved.**
 
-It also defines **procedure orders** for `Object Control X'0F11'` that have no AFP analogue at all:
+It also defines **procedure orders** for `Object Control X'0F11'` that have no AFP analog at all:
 `P_ATTCUR X'08'` attach graphic cursor, `P_DETCUR X'09'`, `P_ERASE X'0A'`, `P_STOPDR X'0F'`,
 `P_BEGPROC X'30'`, `P_SETCUR X'31'`. A **graphics cursor** is a display concept; this is the clearest
 sign that the 3270 binding has a whole dimension AFP does not.
@@ -354,7 +354,7 @@ other implementation's reading of a specification, that is the device itself.
 
 | Source | What it is | Standing |
 |---|---|---|
-| <https://scc.its.state.nc.us/hod/en/help/nativegraph.html> | IBM Host On-Demand's own order-support matrix, 5 emulator columns x 50 rows. **Fetched and parsed in full, not summarised** | Documents what *emulators* accept, including a `HOD V4.0/3192-G` column |
+| <https://scc.its.state.nc.us/hod/en/help/nativegraph.html> | IBM Host On-Demand's own order-support matrix, 5 emulator columns x 50 rows. **Fetched and parsed in full, not summarized** | Documents what *emulators* accept, including a `HOD V4.0/3192-G` column |
 | `$HOME/blueglass — 3270 Graphics & SNA Research Findings.md` | @MK, 2026-09-25. GDDM Base + GA23-0059 + ZZ20-4167 + **a 3192G ROM disassembly**, every claim provenance-marked | The firmware claims are the strongest evidence this project has for graphics |
 
 **Read blueglass's own provenance markers before relying on a line of it.** It distinguishes

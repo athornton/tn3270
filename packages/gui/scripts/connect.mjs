@@ -10,7 +10,7 @@
  * ## EACH CASE GETS ITS OWN THROWAWAY SERVER, AND THE SERVER IS THE ORACLE
  *
  * A fresh `net.createServer` on port 0 per case, recording every connection and the first bytes the
- * client sent. A TCP connection alone does NOT prove the form's TLS choice was honoured -- a TLS
+ * client sent. A TCP connection alone does NOT prove the form's TLS choice was honored -- a TLS
  * client connects too, then sends a ClientHello. So the server opens with `IAC DO TERMINAL-TYPE`
  * and the plaintext cases pass only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client
  * cannot send. MEASURED: with main.ts made to ignore the checkbox (always TLS), case 1 fails on
@@ -88,7 +88,7 @@ function recentIn(userData) {
 /**
  * An address that never answers a SYN, for the cancel cases. 10.255.255.1 hangs here (measured
  * 2026-11-30: no RST, no ICMP), but that is the network's choice, so each case checks the attempt
- * was still in flight when it cancelled (no `cannot connect` before the cancel line).
+ * was still in flight when it canceled (no `cannot connect` before the cancel line).
  */
 const BLACKHOLE = '10.255.255.1:3270';
 
@@ -449,7 +449,7 @@ const CASES = [
         ['the attempt was still in flight at the cancel (no connect failure before it)',
           cancelAt >= 0 && !r.stderr.includes('cannot connect')],
         ['the dialog closed within 2 s of Cancel', closed !== null && Number(closed[1]) < 2000],
-        ['stderr says the attempt was cancelled', r.stderr.includes('connection attempt cancelled')],
+        ['stderr says the attempt was canceled', r.stderr.includes('connection attempt canceled')],
         ['the blackhole was not recorded', JSON.stringify(recentIn(ud)) === JSON.stringify([`127.0.0.1:${a.port}`])],
       ];
       return { r, srv: a, checks };
@@ -502,8 +502,8 @@ const CASES = [
       const checks = [
         ['Recent (the blackhole) was enabled', clicks[0] === 'keys: clicked menu file-recent:0'],
         ['Disconnect during the attempt was ENABLED', clicks[1] === 'keys: clicked menu file-disconnect'],
-        ['the attempt ended as cancelled, not by the 30 s deadline',
-          r.stderr.includes('connection attempt cancelled') && !r.stderr.includes('no answer within')],
+        ['the attempt ended as canceled, not by the 30 s deadline',
+          r.stderr.includes('connection attempt canceled') && !r.stderr.includes('no answer within')],
         ['Connect... after the cancel is enabled again', clicks[2] === 'keys: clicked menu file-connect'],
         ['nothing new was recorded', JSON.stringify(recentIn(ud)) === JSON.stringify([BLACKHOLE])],
       ];
@@ -855,7 +855,7 @@ const CASES = [
     },
   },
   {
-    name: 'ibm_hosts: a recent stored without TLS whose name is now an L: entry is labelled and connected as TLS (item 12)',
+    name: 'ibm_hosts: a recent stored without TLS whose name is now an L: entry is labeled and connected as TLS (item 12)',
     async run() {
       const b = await tracked(startServer());
       const ud = freshUserData();

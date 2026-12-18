@@ -95,7 +95,7 @@ describe('measureTerminal: what -oversize auto may ask for', () => {
   });
 });
 
-describe('layout: centring, and which border sides fit', () => {
+describe('layout: centering, and which border sides fit', () => {
   const S = { rows: 24, cols: 80 };
 
   it('exactly fits: no border, no status, no offset', () => {

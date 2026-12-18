@@ -40,7 +40,7 @@
  * those five survivors by name, plus the checks the receive's DOWNLOAD added later (2026-11-12):
  * there is no Save button, a receive draws no Local file field and no Browse, a completed receive
  * downloads ONCE under the name derived from the host file with the bytes the gateway sent, and
- * a receive cancelled between its last chunk and its ending downloads nothing.
+ * a receive canceled between its last chunk and its ending downloads nothing.
  *
  * ## ALL SIX MUTANTS NOW DIE, AND EACH WAS RE-RUN RATHER THAN REASONED ABOUT
  *
@@ -113,7 +113,7 @@
  * "the button drawn `FldMk` sends `fieldMark`". A coordinate list would be a second copy of the
  * layout that passes while the layout is wrong.
  *
- * Not in `npm test`; run it by hand, like its neighbours:
+ * Not in `npm test`; run it by hand, like its neighbors:
  *
  *     node packages/web/scripts/browser-clicks.mjs
  */
@@ -245,7 +245,7 @@ const refuse = (why, fix) => {
 };
 
 // An empty CASES would compare zero against zero and print "0 buttons" as a pass -- the same
-// zero-length false green its neighbours guard against.
+// zero-length false green its neighbors guard against.
 if (CASES.length === 0) {
   refuse('CASES is empty, so this run would click nothing and still compare equal',
     'restore at least one { label, action } case');
@@ -334,7 +334,7 @@ for (const pkg of ['gui', 'canvas', 'web', 'frontend']) {
      encoded by the GATEWAY'S OWN `encodeServerMessage` and handed to the page's
      `WebSocket.onmessage`. They are byte-identical to what a gateway on a live host would send;
      what is not real is that no host sent them. They are NOT dressed up as a live transfer:
-     `liveRefusal` above is what a replay gateway actually answers, and this check is labelled
+     `liveRefusal` above is what a replay gateway actually answers, and this check is labeled
      `(injected)` in its own `ok` line.
    - `download` AND `cancelRace` ARE INJECTED THE SAME WAY, and they are the replay gateway's
      stand-in for a host: no host is reachable under `--replay`, so the "host" is these encoded
@@ -357,7 +357,7 @@ for (const pkg of ['gui', 'canvas', 'web', 'frontend']) {
   string it sends. That reference is how a message is fed in, and the send log is how "nothing
   was sent" is asserted rather than assumed -- the nothing-staged guard is a DATA-LOSS guard, so
   "the status line complained" is not sufficient evidence on its own. The wrapper forwards
-  everything; it does not change behaviour.
+  everything; it does not change behavior.
 
   ONE THING IT DOES SUPPRESS, AND ONLY FOR THE INJECTED CHECK: with `hold` set it drops the
   outgoing `transferStart` instead of forwarding it. That is needed because `transferUi.ts` arms
@@ -491,8 +491,8 @@ const TRANSFER_CHECKS = [
   {
     name: 'cancelRace',
     kind: 'injected',
-    what: 'a receive cancelled AFTER its last chunk and BEFORE the gateway\'s transferDone {ok:true} '
-      + 'downloads NOTHING and says "transfer cancelled; nothing was downloaded"',
+    what: 'a receive canceled AFTER its last chunk and BEFORE the gateway\'s transferDone {ok:true} '
+      + 'downloads NOTHING and says "transfer canceled; nothing was downloaded"',
     mutant: 'transferBoot.ts  the cancel handler\'s `receiveError = ... ? ... : undefined` as a '
       + 'bare `receiveError = undefined` (MEASURED 2026-11-12: build 0, 22/23, this check only -- '
       + 'status "received 0 bytes; downloaded as nap.h" and 1 download begun: the 0-byte file '
@@ -578,7 +578,7 @@ const TRANSFER_CHECKS = [
       + 'clearSelection() without `copyCache.invalidate()`. `cachedSelection()` returns undefined '
       + 'while `anchor` is null, `clearSelection` nulls it, and the one place `anchor` is set again '
       + '(the mousedown listener) calls `copyCache.invalidate()` first. So a stale cache is never '
-      + 'readable; the call stays as defence in depth.  '
+      + 'readable; the call stays as defense in depth.  '
       + 'AND, SINCE 2026-10-27, THE GESTURE ITSELF: keys.ts  move the `requestCopy` '
       + 'branch BELOW the case-folded `CTRL[e.key.toLowerCase()]` lookup -- the chord then folds '
       + 'to Clear and the clipboard keeps the sentinel; renderer.ts  move the '
@@ -687,7 +687,7 @@ const TRANSFER_CHECKS = [
       + 'fallback clause; measured)  AND  forwardKeys.ts  forwardCopy\'s CACHED branch without '
       + '`e.preventDefault()` (measured: the clipboard keeps the sentinel).  NOT caught here: a '
       + 'preventDefault on forwardCopy\'s FALLBACK branch -- MEASURED 14/14 before the prefetch, '
-      + 'because Chromium does not blank the clipboard on a cancelled empty copy. '
+      + 'because Chromium does not blank the clipboard on a canceled empty copy. '
       + 'forwardKeys.test.ts is that rule\'s only cover',
   },
   {
@@ -1208,7 +1208,7 @@ async function runTransferPhase(url) {
       WHY THE EXTRA `char` EVENT IS STILL THE RIGHT THING FOR THIS HARNESS. Chromium's own
       pipeline derives the character from the OS and suppresses it on a prevented `keydown`; CDP's
       `char` is a SEPARATE injected event that is not suppressed, so sending it puts the letter in
-      the field. That is the behaviour the form would have once the bug is fixed, which is what
+      the field. That is the behavior the form would have once the bug is fixed, which is what
       lets the checks below assert the form's REAL logic -- the nothing-staged guard, the refusal,
       the field applicability -- instead of all failing on the typing bug. The leaked `type`
       actions still happen on the side (visible in this run's own gateway log) and are harmless
@@ -1627,7 +1627,7 @@ async function runTransferPhase(url) {
     // chooser that actually opened under Xvfb would be a modal nobody can click, i.e. a hang.
     // Verified here 2026-10-07: `Page.fileChooserOpened` fires and no dialog appears.
     //
-    // WHAT THIS CHECK CAN AND CANNOT SEE, stated because it is weaker than its neighbours.
+    // WHAT THIS CHECK CAN AND CANNOT SEE, stated because it is weaker than its neighbors.
     // `transferBoot.ts` assigns `fileInput.oncancel` to resolve the promise `browseLocal` awaits,
     // and without it a dismissed chooser leaves that promise PENDING FOREVER -- Browse unusable
     // for the page's life. This check proves the handler is ASSIGNED and that the form still
@@ -1952,7 +1952,7 @@ async function runTransferPhase(url) {
     // WHAT IT GUARDS: `bridge.cancel()` drops the staged bytes, so the ending then sees "nothing
     // staged, nothing refused" -- the legal ZERO-BYTE receive -- and `finishEmpty()` would
     // download an empty `nap.h`. `transferBoot.ts`'s cancel handler holds a refusal for a
-    // cancelled receive to stop that. `transferBoot.test.ts` does not cover the cancel handler, so
+    // canceled receive to stop that. `transferBoot.test.ts` does not cover the cancel handler, so
     // this is its cover.
     {
       const downloadsBeforeCancel = downloadsBegun().length;
@@ -1966,20 +1966,20 @@ async function runTransferPhase(url) {
       const cancelSent = (await cdp.eval(
         `window.__tn3270Probe.sent.slice(${sentBeforeCancel}).filter((t) => t.includes('"transferCancel"'))`)).length;
       await feed({ kind: 'transferDone', ok: true, bytes: INJECTED_BYTES.length });
-      const wantCancelled = 'transfer cancelled; nothing was downloaded';
-      const said = await waitForStatus((t) => t === wantCancelled);
+      const wantCanceled = 'transfer canceled; nothing was downloaded';
+      const said = await waitForStatus((t) => t === wantCanceled);
       await new Promise((r) => { setTimeout(r, DOWNLOAD_QUIET_MS); });
       const late = downloadsBegun().slice(downloadsBeforeCancel);
       if (armedAgain === 'transferring' && cancelEnabled && cancelSent === 1
-        && said === wantCancelled && late.length === 0) {
+        && said === wantCanceled && late.length === 0) {
         ok(check('cancelRace'),
           'all chunks in, a real Cancel click (one transferCancel sent), then transferDone '
           + `{ok:true}: ${JSON.stringify(said)}, and 0 downloads begun over ${DOWNLOAD_QUIET_MS} ms`);
       } else {
-        no(check('cancelRace'), 'a receive cancelled before its ending still downloaded, or said otherwise',
+        no(check('cancelRace'), 'a receive canceled before its ending still downloaded, or said otherwise',
           `armed: ${JSON.stringify(armedAgain)}, Cancel enabled: ${cancelEnabled}, `
           + `transferCancel frames sent: ${cancelSent} (want 1), status: ${JSON.stringify(said)} `
-          + `(want ${JSON.stringify(wantCancelled)}), downloads begun: ${late.length} (want 0) `
+          + `(want ${JSON.stringify(wantCanceled)}), downloads begun: ${late.length} (want 0) `
           + `${JSON.stringify(late.map((d) => d.suggestedFilename))}`);
       }
     }
@@ -2104,7 +2104,7 @@ async function runTransferPhase(url) {
 
         A plain `w > 0` passes a near-blank fallback: U+2041 measured 2.3px here against 7.5px for
         U+21E4, and 2.3px is not zero. The RATIO is the signal -- a glyph the font genuinely has
-        measures comparably to its neighbours, and a fallback box does not.
+        measures comparably to its neighbors, and a fallback box does not.
 
         This is the one font question a width CAN answer. Per-character COVERAGE cannot be probed
         from the DOM at all, which the note above this records after two vacuous attempts.
@@ -2141,7 +2141,7 @@ async function runTransferPhase(url) {
 
         AND ONE MUTANT SURVIVED, WHICH IS THE INTERESTING RESULT: moving the Return's table `x`
         from 13.75 to 13.5 changed NOTHING -- `gap left` stayed 10px and every check still passed.
-        That is correct behaviour, not a hole: `ui.css` positions the tall cap `absolute; right: 0`,
+        That is correct behavior, not a hole: `ui.css` positions the tall cap `absolute; right: 0`,
         so its `x` is never read and its WIDTH alone sets its left edge. Worth writing down because
         the `x` is heavily commented in the table as the thing that stops the `{` overlap -- and it
         is not: the width is. A future edit that "fixes" the `x` will do nothing, and the brace
@@ -2176,7 +2176,7 @@ async function runTransferPhase(url) {
       })()`);
       /*
         `>= 3 *` RATHER THAN `> `: an oversized gap the user would call oversized is not one pixel
-        wider than its neighbours. At this pitch the real numbers are 9px against 2px.
+        wider than its neighbors. At this pitch the real numbers are 9px against 2px.
       */
       const returnMeasures = /^gap below=(\d+)px gap left=(\d+)px ordinary=(\d+)px paint=(.*)$/
         .exec(returnShape);
@@ -2289,17 +2289,17 @@ async function runTransferPhase(url) {
         && Math.max(...edges) - Math.min(...edges) <= 2;
 
       /*
-        AND `Z` MUST CENTRE BETWEEN `A` AND `S` -- the user's own test for the stagger, and the
+        AND `Z` MUST CENTER BETWEEN `A` AND `S` -- the user's own test for the stagger, and the
         reason the left Shift is 2.25 units rather than 1.25.
       */
-      const centreOf = (key) => cdp.eval(
+      const centerOf = (key) => cdp.eval(
         `(() => { const el = document.querySelector(`
         + `'#keyboard-overlay button[data-key="' + ${JSON.stringify(key)} + '"]');`
         + ' if (el === null) return null; const r = el.getBoundingClientRect();'
         + ' return Math.round(r.x + r.width / 2); })()');
-      const cA = await centreOf('A');
-      const cS = await centreOf('S');
-      const cZ = await centreOf('Z');
+      const cA = await centerOf('A');
+      const cS = await centerOf('S');
+      const cZ = await centerOf('Z');
       const staggered = cA !== null && cS !== null && cZ !== null
         && Math.abs(cZ - (cA + cS) / 2) <= 2;
 
@@ -2315,7 +2315,7 @@ async function runTransferPhase(url) {
 
         This check first used `elementFromPoint` at the brace cap's right edge, back when a
         `clip-path` was cutting a notch, and a mutant that REMOVED the clip still PASSED:
-        hit-testing HONOURS a clip-path for pointer events, so the notched and un-notched cases
+        hit-testing HONORS a clip-path for pointer events, so the notched and un-notched cases
         both reported the brace. The check proved the clip worked by assuming it worked -- the same
         shape of mistake as the 2px tolerance that let the numpad defect through. The clip is long
         gone; the lesson is why this compares boxes and is kept for that reason.
@@ -2353,7 +2353,7 @@ async function runTransferPhase(url) {
         + ' return { x: Math.round(r.x), y: Math.round(r.y) }; })()');
 
       const barOnLeft = barBox !== null && wideMain !== null && barBox.x < wideMain.x;
-      const pfCentred = pfBox !== null && wideMain !== null
+      const pfCentered = pfBox !== null && wideMain !== null
         && Math.abs((pfBox.x + pfBox.w / 2) - (wideMain.x + wideMain.w / 2)) <= 20;
       // WITHIN 3px, not exact: sub-pixel rounding on a calc() is normal and not a defect.
       const arrowsAligned = upBox !== null && downBox !== null
@@ -2362,10 +2362,10 @@ async function runTransferPhase(url) {
       const sideBySide = wideMain !== null && wideNum !== null
         && wideNum.x > wideMain.x && Math.abs(wideNum.y - wideMain.y) < 20
         && barOnLeft && arrowsAligned && overflowing === ''
-        // THE PF STRIP IS CENTRED OVER THE MAIN BLOCK, the user's other request. Measured on
-        // CENTRES rather than edges, which is what "centred" means, and within 20px because the
+        // THE PF STRIP IS CENTERED OVER THE MAIN BLOCK, the user's other request. Measured on
+        // CENTERS rather than edges, which is what "centered" means, and within 20px because the
         // strip is 12 units against the main block's 15 and the arithmetic is in `calc`.
-        && pfCentred && numpadAligned && rectangle && staggered && braceClickable
+        && pfCentered && numpadAligned && rectangle && staggered && braceClickable
         && insertGlyph.startsWith('renders') && returnOk;
       const reflowed = narrowMain !== null && narrowNum !== null
         && narrowNum.y > narrowMain.y;
@@ -2376,11 +2376,11 @@ async function runTransferPhase(url) {
           + `(x ${wideMain.x} -> ${wideNum.x}, same row), at 520px it reflows below `
           + `(y ${narrowMain.y} -> ${narrowNum.y}); the special bar is left of it `
           + `(x ${barBox?.x} < ${wideMain.x}) and the arrows form an inverted T `
-          + `(up x ${upBox?.x}, down x ${downBox?.x}); the PF strip is centred over it `
-          + `(centres ${Math.round((pfBox?.x ?? 0) + (pfBox?.w ?? 0) / 2)} vs `
+          + `(up x ${upBox?.x}, down x ${downBox?.x}); the PF strip is centered over it `
+          + `(centers ${Math.round((pfBox?.x ?? 0) + (pfBox?.w ?? 0) / 2)} vs `
           + `${Math.round(wideMain.x + wideMain.w / 2)}); the numpad lines up `
           + `(. at ${xPeriod} under 3 at ${xThree}, Ent at ${xEnter} under - at ${xMinus}); `
-          + `the main block is a RECTANGLE (row right edges ${edges.join(', ')}) with Z centred `
+          + `the main block is a RECTANGLE (row right edges ${edges.join(', ')}) with Z centered `
           + `between A and S (${cZ} vs ${(cA + cS) / 2}); the Return leaves { clickable; `
           + `NO cap is clipped; the Insert glyph ${insertGlyph}; the Return is a plain two-row `
           + `RECTANGLE with an oversized gap beside it and nothing painted into it `
@@ -2393,10 +2393,10 @@ async function runTransferPhase(url) {
           + `narrow main: ${JSON.stringify(narrowMain)}, narrow numpad: ${JSON.stringify(narrowNum)}, `
           + `special bar: ${JSON.stringify(barBox)} (must be LEFT of main), `
           + `up: ${JSON.stringify(upBox)}, down: ${JSON.stringify(downBox)} (x must match), `
-          + `pf: ${JSON.stringify(pfBox)} (centre must match main's), `
+          + `pf: ${JSON.stringify(pfBox)} (center must match main's), `
           + `numpad x: 3=${xThree} .=${xPeriod} -=${xMinus} Ent=${xEnter} (columns must align), `
           + `main row right edges: ${edges.join(', ')} (must be equal), `
-          + `A=${cA} S=${cS} Z=${cZ} (Z must centre between A and S), `
+          + `A=${cA} S=${cS} Z=${cZ} (Z must center between A and S), `
           + `at the { cap's right edge the browser finds: ${braceHitTest} (must be the { cap, `
           + 'not the Return key), '
           + `CLIPPED CAPS: ${overflowing === '' ? 'none' : overflowing}; `
@@ -2426,7 +2426,7 @@ async function runTransferPhase(url) {
            validated it -- not from the page that sent it.
 
         THE FULL ACTION OBJECT IS COMPARED, NOT ITS `kind`. Matching only `"pf"` would pass a cap
-        that sent `{kind:'pf', n:7}`, and a mis-wired cap sending its NEIGHBOUR's action is the
+        that sent `{kind:'pf', n:7}`, and a mis-wired cap sending its NEIGHBOR's action is the
         defect this check is most likely to meet. The expected JSON is written out here rather than
         imported, deliberately: importing the table would make this harness agree with the table by
         construction and assert nothing about what crosses the wire.
@@ -2447,7 +2447,7 @@ async function runTransferPhase(url) {
       const sentJson = () => cdp.eval('JSON.stringify(window.__tn3270Probe.sent)');
       const capSelector = (name) => `#keyboard-overlay button[data-key=${JSON.stringify(name)}]`;
       /**
-       * WHAT THE BROWSER FINDS AT A CAP'S CENTRE, which is what `clickCenter` will actually hit.
+       * WHAT THE BROWSER FINDS AT A CAP'S CENTER, which is what `clickCenter` will actually hit.
        *
        * `clickCenter` computes a point and lets Chromium hit-test it, so a cap covered by another
        * fixed overlay is NOT clicked -- and the transfer form is still open at this point, fixed at
@@ -2533,14 +2533,14 @@ async function runTransferPhase(url) {
         AN INERT CAP SENDS NOTHING. The inert caps are `disabled` with NO click handler at all --
         deliberately, because `keyboardUi.ts` says a handler that returned early would be a second
         place for the no-op to be wrong. So this asserts the `disabled` attribute is doing its job:
-        a cap that lost it would send an action this emulator cannot honour.
+        a cap that lost it would send an action this emulator cannot honor.
 
         A UNIT TEST CANNOT ASK THIS, AND THE MEASUREMENT IS BLUNTER THAN THE ARGUMENT. Giving the
         Caps Lock cap `action: { kind: 'attn' }` in `keyboard3279.ts` left THE WHOLE SUITE GREEN --
         109 files, 2577 tests, not one failure -- while this check failed with `it sent
         [{"kind":"action","action":{"kind":"attn"}}]`. The table's own test counts inert caps and
         does not pin WHICH caps are inert, so a cap quietly becoming actionable has no unit witness
-        at all; whether `disabled` stops a real mouse event at a real cap's centre is a question
+        at all; whether `disabled` stops a real mouse event at a real cap's center is a question
         only a browser answers.
       */
       const inert = await clickCap('Caps Lock (not implemented: see the header)');
@@ -2838,7 +2838,7 @@ async function runTransferPhase(url) {
        * `mousedown` sets anchor AND focus to the same cell, so without a move the rectangle would
        * never leave the press point, which the renderer calls a CLICK (its 4 px drag threshold,
        * `movedPastThreshold`) -- a drag that never moved would look like a selection that was never
-       * made. `end` offsets the last move and the release from the end cell's centre, in CSS px:
+       * made. `end` offsets the last move and the release from the end cell's center, in CSS px:
        * it is how a press and release on ONE cell still moves, by more or less than the threshold.
        */
       const dragCells = async (fromRow, fromCol, toRow, toCol, end = { dx: 0, dy: 0 }) => {
@@ -3628,7 +3628,7 @@ async function runTransferPhase(url) {
       // rule (4 px), though anchor and focus are the same cell. Cell (0,1) is the fixture's "M" --
       // `synthetic-ispf-like.trace` puts a field attribute at address 0 and " MENU" from there, and
       // `fixtures/screens/synthetic-ispf-like.txt` shows row 0 as " MENU". 5 px DOWN stays inside
-      // the cell: the press is at its centre and a cell is 14 px tall at scale 1 (the BDF's
+      // the cell: the press is at its center and a cell is 14 px tall at scale 1 (the BDF's
       // `FONTBOUNDINGBOX 9 14`), and taller at any larger scale.
       //
       // BEFORE webNativeCopy, AND HERE THE POSITION IS LOAD-BEARING -- MEASURED. Placed after it,
@@ -4188,7 +4188,7 @@ try {
    * PHASE TWO, ALWAYS RUN, even when phase one failed.
    *
    * Not short-circuited on `failed`, deliberately: the two phases drive different things -- one
-   * the keypad's clicks over the wire, the other the transfer form's own behaviour -- and a
+   * the keypad's clicks over the wire, the other the transfer form's own behavior -- and a
    * reader diagnosing a broken page is better served by both accounts than by the first one and
    * silence. It also keeps the final count honest about how many checks EXIST.
    */

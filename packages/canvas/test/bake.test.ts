@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CODE_PAGES } from '@tn3270/core';
-import { ALL_ATLAS_FILES, FONT_LICENCE_FILE, readAtlas } from '../src/assets.js';
+import { ALL_ATLAS_FILES, FONT_LICENSE_FILE, readAtlas } from '../src/assets.js';
 import { parseBdf } from '../src/bdf.js';
 import { fillGlyph } from '../src/fillGlyph.js';
 import { FONT_NAMES, type FontName } from '../src/fonts.js';
@@ -55,7 +55,7 @@ const CELLS: Record<FontName, { w: number; h: number }> = {
 const CG_COLS = 431;
 
 describe('the bake', () => {
-  it('leaves exactly the fourteen atlases and the licence in dist, beside the compiled code', () => {
+  it('leaves exactly the fourteen atlases and the license in dist, beside the compiled code', () => {
     // Everything that is not tsc's output. This also catches the pre-B3 `atlas.bin`/`atlas.json`
     // surviving in a developer's dist, which `files: ["dist"]` would ship.
     const baked = readdirSync(dist).filter((f) => !/\.(js|js\.map|d\.ts)$/.test(f)).sort();
@@ -66,7 +66,7 @@ describe('the bake', () => {
       'atlas-3270gt24.bin', 'atlas-3270gt24.json', 'atlas-3270gt32.bin', 'atlas-3270gt32.json',
       'atlas-3270gt8.bin', 'atlas-3270gt8.json',
     ]);
-    expect(baked).toEqual([...ALL_ATLAS_FILES, FONT_LICENCE_FILE].sort());
+    expect(baked).toEqual([...ALL_ATLAS_FILES, FONT_LICENSE_FILE].sort());
   });
 
   it("gives every font 3270's 431 CG codes in 3270's columns, at the font's own cell size, plus the donor columns", () => {
@@ -268,7 +268,7 @@ describe('the bake', () => {
    */
   it("places Hebrew vav (U+05D5) in 3270gt8's atlas undistorted by Unifont's narrowing rule (BUG, item 1)", () => {
     // CORRECT (no narrowing): placeGlyph(vav, {width:6,height:12,descent:2}, 3270gt8={width:5,
-    // height:8,descent:2}). No k>=1 fits (k=1 needs 6<=5, false), so it's the nearest-neighbour
+    // height:8,descent:2}). No k>=1 fits (k=1 needs 6<=5, false), so it's the nearest-neighbor
     // STRETCH: out[y][x] = src.rows[floor(y*12/8)][floor(x*6/5)].
     //   y (0..7) -> src row floor(1.5y):     0, 1, 3, 4, 6, 7, 9, 10
     //   x (0..4) -> src col floor(6x/5):     0, 1, 2, 3, 4
@@ -284,8 +284,8 @@ describe('the bake', () => {
     // left = floor((7-6)/2) = 0. tall = 12 = dst.height, so top is forced to 0 regardless of the
     // baseline term. Rows map 1-for-1 (src row y -> out row y); columns 0-5 = src columns 0-5
     // (left=0), column 6 always blank.
-    // Buggy behaviour, for contrast (not asserted here): narrowing first crops vav to 3 wide,
-    // then placeGlyph's left-centring for a 3-wide source in a 7-wide cell is
+    // Buggy behavior, for contrast (not asserted here): narrowing first crops vav to 3 wide,
+    // then placeGlyph's left-centering for a 3-wide source in a 7-wide cell is
     // floor((7-3)/2) = 2, shifting the whole glyph two columns right of this.
     const want = [
       '0000000', '0000000', '1100000', '0010000', '0010000', '0010000',
@@ -352,12 +352,12 @@ describe('the bake', () => {
     expect(glyphAt('3270-20', 313)).toEqual(want);
   });
 
-  it('copies the fonts\' licence into dist, byte for byte', () => {
-    expect(readFileSync(join(dist, FONT_LICENCE_FILE)).equals(readFileSync(join(assets, FONT_LICENCE_FILE)))).toBe(true);
+  it('copies the fonts\' license into dist, byte for byte', () => {
+    expect(readFileSync(join(dist, FONT_LICENSE_FILE)).equals(readFileSync(join(assets, FONT_LICENSE_FILE)))).toBe(true);
   });
 
-  it("ships the licence beside all fourteen atlases in canvas's npm tarball", () => {
-    // The file list npm itself would publish, not a reading of `files`: the licence reached no
+  it("ships the license beside all fourteen atlases in canvas's npm tarball", () => {
+    // The file list npm itself would publish, not a reading of `files`: the license reached no
     // tarball before B3 although `assets/` held it. `--dry-run` writes nothing.
     const r = process.platform === 'win32'
       ? spawnSync('npm pack --dry-run --json', { cwd: pkg, shell: true, encoding: 'utf8' })

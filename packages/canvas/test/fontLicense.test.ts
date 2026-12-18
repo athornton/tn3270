@@ -19,7 +19,7 @@ import { FONT_NAMES } from '../src/fonts.js';
  */
 
 const assets = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets');
-const LICENCE = 'LICENSE-3270-font.txt';
+const LICENSE = 'LICENSE-3270-font.txt';
 
 /** Read on 2026-12-01 from suite3270-4.5 x3270/ with `wc -c` and `sha256sum`, not computed here. */
 const VENDORED: readonly { file: string; bytes: number; sha256: string }[] = [
@@ -37,7 +37,7 @@ const VENDORED: readonly { file: string; bytes: number; sha256: string }[] = [
  * `COMMENT "Copyright` line to the last COMMENT before `FONT`. 3270.bdf lines 9-41; 3270gt8,
  * 3270gt16, 3270gt24 and 3270gt32 lines 9-40; 3270-12 lines 9-19; 3270-20 lines 9-62 (its own
  * Paul Mattes notice, then NCD's 10x20 notice). A parser that found less would pass a
- * truncated licence, so the count is pinned as well as the text.
+ * truncated license, so the count is pinned as well as the text.
  */
 const NOTICE_LINES: Readonly<Record<string, number>> = {
   '3270.bdf': 33, '3270gt8.bdf': 32, '3270-12.bdf': 11, '3270gt16.bdf': 32,
@@ -96,7 +96,7 @@ function headingFiles(line: string): string[] | undefined {
   return m ? m[1]!.split(', ') : undefined;
 }
 
-const licence = (): string[] => lines(LICENCE);
+const license = (): string[] => lines(LICENSE);
 
 describe('the vendored fonts', () => {
   it('are exactly the seven FONT_NAMES, one BDF each', () => {
@@ -122,9 +122,9 @@ describe.skipIf(!existsSync(x3270))(`the vendored fonts against ${x3270}`, () =>
   });
 });
 
-describe(LICENCE, () => {
+describe(LICENSE, () => {
   it.each(VENDORED)('carries every COPYRIGHT property of $file as a whole line', ({ file }) => {
-    const text = licence();
+    const text = license();
     for (const value of copyrightProperties(file)) expect(text, `${file}: ${value}`).toContain(value);
   });
 
@@ -135,7 +135,7 @@ describe(LICENCE, () => {
   });
 
   it.each(VENDORED)('carries every Copyright COMMENT line of $file as a whole line', ({ file }) => {
-    const text = licence();
+    const text = license();
     const copyrights = headerComments(file).filter((t) => t.startsWith('Copyright'));
     expect(copyrights.length, file).toBeGreaterThan(0);
     for (const line of copyrights) expect(text, `${file}: ${line}`).toContain(line);
@@ -144,16 +144,16 @@ describe(LICENCE, () => {
   it.each(VENDORED)('carries the whole notice of $file verbatim, under a heading naming it', ({ file }) => {
     const block = notice(file);
     expect(block.length, `${file}'s notice length`).toBe(NOTICE_LINES[file]);
-    const text = licence();
+    const text = license();
     const at = findRun(text, block);
-    expect(at, `${file}'s notice is not in ${LICENCE} line for line`).toBeGreaterThanOrEqual(0);
+    expect(at, `${file}'s notice is not in ${LICENSE} line for line`).toBeGreaterThanOrEqual(0);
     let h = at - 1;
     while (h >= 0 && text[h] === '') h--;
     expect(headingFiles(text[h] ?? '') ?? [], `the line above ${file}'s notice`).toContain(file);
   });
 
   it('names every vendored BDF in exactly one heading, and nothing else', () => {
-    const named = licence().flatMap((l) => headingFiles(l) ?? []);
+    const named = license().flatMap((l) => headingFiles(l) ?? []);
     expect([...named].sort()).toEqual(VENDORED.map((v) => v.file).sort());
   });
 });
@@ -163,12 +163,12 @@ describe(LICENCE, () => {
  * `files` field ships only `dist/`, and this file is copied into `dist/` at bake time -- but they
  * are derived from a different vendored x3270 source, `tools/x3270/display8.c`, not any BDF font.
  * Its own BSD-3 notice (a different copyright year and line wrap from every font notice above) is
- * demanded here verbatim, under its own heading, the way codepagesLicence.test.ts does for core's
+ * demanded here verbatim, under its own heading, the way codepagesLicense.test.ts does for core's
  * `packages/core/LICENSE` -- except here the notice lives in this asset file, not in
  * `packages/canvas/LICENSE`, since manifests.test.ts requires every published package's LICENSE
  * besides core's to equal the root LICENSE byte for byte.
  */
-describe(`${LICENCE}: display8.c`, () => {
+describe(`${LICENSE}: display8.c`, () => {
   const display8 = readFileSync(join(dirname(dirname(fileURLToPath(import.meta.url))), 'tools', 'x3270', 'display8.c'), 'utf8');
 
   /** The first `/* ... *\/` block comment in a C file, its ` * ` / `/*` / ` *\/` markers stripped. */
@@ -191,7 +191,7 @@ describe(`${LICENCE}: display8.c`, () => {
   it("carries display8.c's BSD-3 notice verbatim, under a heading naming it", () => {
     const block = notice(cHeaderComment(display8));
     expect(block.length).toBeGreaterThan(10); // a parser that matched nothing would pass vacuously
-    const text = licence();
+    const text = license();
     const at = findRun(text, block);
     expect(at, "display8.c's notice is not in LICENSE-3270-font.txt line for line").toBeGreaterThanOrEqual(0);
     let h = at - 1;
@@ -200,45 +200,45 @@ describe(`${LICENCE}: display8.c`, () => {
   });
 
   it('says what the notice covers', () => {
-    expect(licence()).toContain('This file also carries the notice for packages/canvas/src/uni2cg.ts (generated) and its compiled');
+    expect(license()).toContain('This file also carries the notice for packages/canvas/src/uni2cg.ts (generated) and its compiled');
   });
 });
 
 /**
  * The donor fonts (spec section 2, "Donor glyphs"; plan Task 3): Terminus 4.49.1's six BDFs and a
  * generated Thai-block subset of GNU Unifont 18.0.02. Both are under the SIL Open Font License,
- * Version 1.1 -- a different licence from every notice above, including display8.c's BSD-3 -- so
+ * Version 1.1 -- a different license from every notice above, including display8.c's BSD-3 -- so
  * this uses its own heading marker (`---- ... ----`, like display8.c's) rather than the `====`
  * marker the generic VENDORED tests above check is used for exactly the seven x3270 BDFs and
  * nothing else.
  */
-describe(`${LICENCE}: donor fonts`, () => {
+describe(`${LICENSE}: donor fonts`, () => {
   const TERMINUS_FILES = [
     'ter-u12n.bdf', 'ter-u14n.bdf', 'ter-u16n.bdf', 'ter-u20b.bdf', 'ter-u24b.bdf', 'ter-u32n.bdf',
   ] as const;
 
   it('names every Terminus BDF in one heading', () => {
-    const text = licence();
+    const text = license();
     const at = text.findIndex((l) => l.startsWith('---- Terminus Font 4.49.1'));
     expect(at, "Terminus's heading").toBeGreaterThanOrEqual(0);
     for (const file of TERMINUS_FILES) expect(text[at], file).toContain(file);
   });
 
   it.each(TERMINUS_FILES)("carries %s's COPYRIGHT property as a whole line", (file) => {
-    const text = licence();
+    const text = license();
     const copyrights = copyrightProperties(file);
     expect(copyrights.length, file).toBeGreaterThan(0);
     for (const value of copyrights) expect(text, `${file}: ${value}`).toContain(value);
   });
 
   it('declares the Terminus Font Reserved Font Name, and that the atlases do not use it', () => {
-    const text = licence().join('\n');
+    const text = license().join('\n');
     expect(text).toContain('Reserved Font Name "Terminus Font"');
     expect(text).toContain('is named Terminus or uses that Reserved Font Name');
   });
 
   it('names unifont-thai.bdf in its own heading', () => {
-    const text = licence();
+    const text = license();
     const at = text.findIndex((l) => l.startsWith('---- GNU Unifont 18.0.02'));
     expect(at, "Unifont's heading").toBeGreaterThanOrEqual(0);
     expect(text[at]).toContain('unifont-thai.bdf');
@@ -247,18 +247,18 @@ describe(`${LICENCE}: donor fonts`, () => {
   it("carries unifont-thai.bdf's COPYRIGHT property verbatim", () => {
     const value = copyrightProperties('unifont-thai.bdf');
     expect(value.length, 'unifont-thai.bdf has no COPYRIGHT property').toBeGreaterThan(0);
-    const text = licence();
+    const text = license();
     for (const v of value) expect(text, v).toContain(v);
   });
 
   it('says Unifont declares no Reserved Font Name, and that the subset is made by subset-unifont.mjs', () => {
-    const text = licence().join('\n');
+    const text = license().join('\n');
     expect(text).toContain('declares no Reserved Font Name');
     expect(text).toContain('tools/subset-unifont.mjs');
   });
 
-  it('includes the OFL 1.1 licence text exactly once, long enough to be the real thing', () => {
-    const text = licence();
+  it('includes the OFL 1.1 license text exactly once, long enough to be the real thing', () => {
+    const text = license();
     expect(text.filter((l) => l === 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007')).toHaveLength(1);
     const preamble = text.findIndex((l) => l === 'PREAMBLE');
     const disclaimer = text.findIndex((l) => l === 'DISCLAIMER');

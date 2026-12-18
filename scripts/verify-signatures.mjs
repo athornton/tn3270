@@ -13,7 +13,7 @@
  * does; it keeps the bundle's symlinks) and the one `.dmg` is mounted read-only; the `TN3270.app`
  * in EACH is checked with `codesign --verify --deep --strict`, `codesign -dv --verbose=4`,
  * `spctl -a -t exec -vv` and `xcrun stapler validate`. The dmg itself is not required to be signed.
- * `unsigned` passes only on output it recognises as an unsigned app (see judgeMacApp): an ad-hoc
+ * `unsigned` passes only on output it recognizes as an unsigned app (see judgeMacApp): an ad-hoc
  * or absent signature, a `: rejected` from spctl, no stapled ticket. A tool answering anything
  * else is a FAIL, never "unsigned".
  *
@@ -67,7 +67,7 @@ const gatekeeper = (text) => (text.includes('override=security disabled')
 /**
  * One .app's four command results -> problems (empty = as expected).
  *
- * `unsigned` passes ONLY on recognised shapes, so a broken tool is never read as "unsigned":
+ * `unsigned` passes ONLY on recognized shapes, so a broken tool is never read as "unsigned":
  * `codesign -dv` exits non-zero saying `code object is not signed at all`, or exits 0 with an
  * ad-hoc signature (no authorities, no team); AND `spctl` exits non-zero with a `: rejected`
  * line; AND `stapler` exits non-zero saying `does not have a ticket stapled to it`.

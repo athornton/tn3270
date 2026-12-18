@@ -8,7 +8,7 @@ import type { GeometryChoices, OversizeName } from './geometryOverlay.js';
  * The gateway half of the `Alt-M` picker: what to offer, and what a pick does. 2026-11-04.
  *
  * THE GUI's MODEL MENU IS THE REFERENCE (`gui/src/menu.ts`'s `modelMenu` and `modelMenuStates`),
- * and every rule here is that one: the eight models in `KNOWN_MODELS` order, each labelled with
+ * and every rule here is that one: the eight models in `KNOWN_MODELS` order, each labeled with
  * its size in words; oversize None, Auto and the startup fixed size if there was one; the checked
  * model from core's own `resolveTerminalType`; disabled while connected OR connecting. Gateway-side
  * because the browser module that draws them is served unbundled and cannot import core.

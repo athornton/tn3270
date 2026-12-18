@@ -109,7 +109,7 @@ const EBCDIC_SPACE = 0x40;
  * to the draw (x3270/screen.c:3244-3247 excludes only spaces), turns `CS_GE` into `CS_APL`
  * (:3285-3286) and draws CG 0x100, which `3270.bdf` lacks, so it shows the stipple; Erase EOF keeps
  * `CS_GE` (kybd.c:3031), so an erased APL field is a row of stipples there. That stipple is an
- * artefact of a missing glyph, not a designed marker, and a null is no character, so we draw it
+ * artifact of a missing glyph, not a designed marker, and a null is no character, so we draw it
  * blank. A GE space needs no rule: page 1's 0x110 is `apl_space`, blank.
  *
  * EVERY OTHER CELL (bytes 0x40-0xFE) is read through the session's page to a Unicode code point,

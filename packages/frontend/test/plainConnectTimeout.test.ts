@@ -68,7 +68,7 @@ describe('tcpConnect plaintext connect deadline', () => {
     expect(sockets[0]!.destroyed).toBe(false);          // the timer did not come back to destroy it
   });
 
-  it('honours a shorter deadline when one is passed', async () => {
+  it('honors a shorter deadline when one is passed', async () => {
     vi.useFakeTimers();
     const p = tcpConnect('herc', 3270, { kind: 'plaintext' }, undefined, 500)
       .then(() => undefined, (e: unknown) => e);

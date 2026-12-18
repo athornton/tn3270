@@ -78,7 +78,7 @@ describe('judgeMacApp (CI captures, then each varied)', () => {
   });
 });
 
-describe('judgeMacApp --expect unsigned: only recognised shapes pass (CI captures, then each varied)', () => {
+describe('judgeMacApp --expect unsigned: only recognized shapes pass (CI captures, then each varied)', () => {
   it('passes the captured unsigned build exactly as CI saw it', () => {
     expect(judgeMacApp(UNSIGNED_MAC(), 'unsigned', undefined)).toEqual([]);
     expect(judgeMacApp(UNSIGNED_MAC(), 'signed', TEAM).length).toBeGreaterThan(0);

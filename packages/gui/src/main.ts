@@ -6,7 +6,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import {
-  resolve, ConnectCancelledError, OversizeError, TerminalTypeError, KNOWN_MODELS,
+  resolve, ConnectCanceledError, OversizeError, TerminalTypeError, KNOWN_MODELS,
   isColorModel, withColorMode,
   type GeometrySetting, type Session, type Size,
 } from '@tn3270/core';
@@ -147,7 +147,7 @@ const SEAM = Object.freeze({
    *
    * Labels, not coordinates. A coordinate list would be a second copy of the layout, and it would
    * pass while the layout was wrong -- which is the one thing this seam exists to catch. Main finds
-   * the labelled button in the keypad window's DOM and calls its real `.click()`, so the browser
+   * the labeled button in the keypad window's DOM and calls its real `.click()`, so the browser
    * does its own hit testing and the same listener a real press runs is the one that fires; see
    * `maybeSendClicks` below for the mechanism in full.
    *
@@ -194,7 +194,7 @@ const SEAM = Object.freeze({
    * this file had opened anything, so the whole scenario would have printed nothing at all. One
    * fact, one place.
    *
-   * A STEP THIS FILE DOES NOT RECOGNISE IS REPORTED, not ignored, the same way `clicks: NO BUTTON`
+   * A STEP THIS FILE DOES NOT RECOGNIZE IS REPORTED, not ignored, the same way `clicks: NO BUTTON`
    * reports a label that is not in the layout: a typo would otherwise present as a field that never
    * got set, which reads as a broken form.
    */
@@ -298,7 +298,7 @@ const SEAM = Object.freeze({
  * or ended by `SEAM.shot`) can see `bell: audible`/`bell: visual` on stdout while a normal run --
  * none of these set -- prints nothing. Not every `SEAM.*` field: `SEAM.size`, `SEAM.url`,
  * `SEAM.connect` and the rest gate their OWN prints already; this is only the three the alarm
- * listener below needs to recognise a harness by.
+ * listener below needs to recognize a harness by.
  */
 const SEAM_ACTIVE = SEAM.keys !== '' || SEAM.replay !== '' || SEAM.shot !== '';
 
@@ -470,7 +470,7 @@ function explain(err: unknown, target?: ConnectTarget): string {
   if (err instanceof OversizeError) return err.message;
   // A CANCEL IS NOT A FAILURE (15b C): the operator asked for it, so no `cannot connect`, and no
   // TLS remedy either -- `describeTlsError` would word an unknown code as a handshake problem.
-  if (err instanceof ConnectCancelledError) return err.message;
+  if (err instanceof ConnectCanceledError) return err.message;
   if (err instanceof Error) {
     const code = (err as { code?: string }).code;
     if (code !== undefined && target !== undefined) {
@@ -815,7 +815,7 @@ async function openConnectDialog(
       nextHost = undefined;
       if (!result.ok) {
         // stderr, as for every failure; the dialog's error line, NOT the window's status line, is
-        // where the user sees it -- `fail()` is not called (spec, "The behaviour").
+        // where the user sees it -- `fail()` is not called (spec, "The behavior").
         process.stderr.write(`${result.error}\n`);
         return { error: result.error, modelLocked: result.modelLocked };
       }
@@ -2141,7 +2141,7 @@ async function startSession(
     session.on(ev, refreshFileMenu);
   }
   /**
-   * RECORD A SUCCESS in the recent list (15b C, spec "The behaviour" 6-7): the host the last attempt
+   * RECORD A SUCCESS in the recent list (15b C, spec "The behavior" 6-7): the host the last attempt
    * was for (`attemptHost`), whichever path made it, reconnects included. A failed write is said on
    * stderr and changes nothing else. The menu is rebuilt only once live.
    */
@@ -2646,7 +2646,7 @@ async function startSession(
      * overlapping OPAQUE overlays over one canvas would be unreadable. **That reason does not
      * exist here.** These are two separate windows the operator can place side by side, and an
      * operator who wants both -- the quick keypad for AIDs and the full keyboard for characters --
-     * should get both. Closing one because the other opened would be the MODAL behaviour this
+     * should get both. Closing one because the other opened would be the MODAL behavior this
      * whole feature was built to remove, and the user's complaint about the old canvas keypad was
      * precisely that.
      *
@@ -2994,7 +2994,7 @@ async function startSession(
  *
  * A formatted screen PADS WITH BLANKS and a phrase can straddle a field boundary, so
  * `CP READ` on screen may be `CP   READ` in cells. Runs of whitespace become one space and the
- * ends are trimmed, which is the same normalisation `live-drive.py`'s `plain()` applies before its
+ * ends are trimmed, which is the same normalization `live-drive.py`'s `plain()` applies before its
  * own `wait_for`. Exported for the test, which cannot otherwise reach it.
  */
 export function screenNeedleText(cells: readonly { readonly text: string }[]): string {
@@ -3433,7 +3433,7 @@ async function maybeSelect(win: BrowserWindow): Promise<void> {
     return;
   }
   const [top, left, bottom, right] = parts as [number, number, number, number];
-  // AN OPTIONAL PIXEL OFFSET for the move and the release, from the end cell's centre, 2026-11-03.
+  // AN OPTIONAL PIXEL OFFSET for the move and the release, from the end cell's center, 2026-11-03.
   // It is what lets a ONE-CELL case drag at all: with `0,1,0,1` the move would land on the press
   // point, which is a click and selects nothing -- correctly. `0,1,0,1,0,5` moves 5 px down,
   // inside the cell, past the renderer's 4 px drag threshold.
@@ -3819,7 +3819,7 @@ async function driveSteps(
          *
          * So the text after TSO's own prompt is replaced. Matched on the HOST'S WORDING rather than
          * on a field attribute, because the panel echoes it as ordinary text: there is no
-         * `hidden` cell to honour here, which is what makes a structural fix unavailable.
+         * `hidden` cell to honor here, which is what makes a structural fix unavailable.
          * `docs/live-testing.md` already warns the /tmp log may carry a password; this keeps the one
          * line that is MEANT to be read from being the thing that puts it there.
          */
@@ -3838,7 +3838,7 @@ async function driveSteps(
       /**
        * `drain:PROMPT` or `drain:PROMPT>TARGET` -- press Enter until the host gets somewhere.
        *
-       * ## WHY `>TARGET` EXISTS, AND IT IS A MEASURED FIX RATHER THAN A GENERALISATION
+       * ## WHY `>TARGET` EXISTS, AND IT IS A MEASURED FIX RATHER THAN A GENERALIZATION
        *
        * The one-needle form stops when `PROMPT` is ABSENT, and that is the wrong stopping rule
        * whenever the host has not caught up yet: an absent prompt is indistinguishable from a prompt
@@ -3947,7 +3947,7 @@ async function driveSteps(
        *
        * So: skip the Clear when the keyboard is free and the screen already has an unprotected field
        * to type into, which is exactly the "already at a prompt" case. A locked or unformatted screen
-       * still gets it, which keeps the VM `MORE...` behaviour this step was built for.
+       * still gets it, which keeps the VM `MORE...` behavior this step was built for.
        */
       const needsClear = session.oia.isInhibited() || !session.screen.isFormatted();
       if (needsClear) {

@@ -74,7 +74,7 @@ export { defaultSession } from './session.js';
 // The terminal keymap. Shared for its ACTION VOCABULARY, which every front end needs --
 // the byte-sequence table itself is terminal-specific, and the GUI will have its own
 // KeyboardEvent mapper beside it rather than a shared abstraction over both. See
-// keymap.ts on why the table is MOVED here rather than generalised.
+// keymap.ts on why the table is MOVED here rather than generalized.
 export {
   lookup, printableRun, isValidPf, PARTIAL, MAX_SEQUENCE_LENGTH, TERMINAL_BINDINGS,
 } from './keymap.js';

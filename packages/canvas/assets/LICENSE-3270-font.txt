@@ -14,7 +14,7 @@ the COMMENT lines of its BDF, under a line naming the file or files it covers. W
 carry the identical notice, it appears once and its heading names both.
 
 3270-12.bdf's notice refers to "the file LICENSE": that is suite3270's top-level LICENSE.md,
-x3270's BSD-3-Clause licence, reproduced in this repository as
+x3270's BSD-3-Clause license, reproduced in this repository as
 packages/fixtures/x3270/LICENSE-x3270.md.
 
 This file also carries the notice for packages/canvas/src/uni2cg.ts (generated) and its compiled
@@ -29,7 +29,7 @@ Six more BDFs are vendored here as donor glyphs, drawn when `3270cg-1a` has no c
 ter-u16n.bdf, ter-u20b.bdf, ter-u24b.bdf and ter-u32n.bdf, copied unmodified, and a generated
 Thai-block subset of GNU Unifont 18.0.02, unifont-thai.bdf, made from the release BDF by
 tools/subset-unifont.mjs. Both are licensed under the SIL Open Font License, Version 1.1 -- a
-different licence from every x3270 notice above -- whose own notices and full text follow,
+different license from every x3270 notice above -- whose own notices and full text follow,
 after display8.c's.
 
 ==== 3270.bdf ====
@@ -348,7 +348,7 @@ unifont-thai.bdf is a subset of that file -- its Thai block, U+0E00-U+0E7F, noth
 tools/subset-unifont.mjs, which checks the release file's SHA-256 before subsetting it; the subset
 keeps that COPYRIGHT property and records its own source and hash in a COMMENT.
 
-It is used here under the first of Unifont's two licences, the SIL Open Font License, Version 1.1:
-Unifont's copy of that licence's text is identical to Terminus Font's above but for its own header
+It is used here under the first of Unifont's two licenses, the SIL Open Font License, Version 1.1:
+Unifont's copy of that license's text is identical to Terminus Font's above but for its own header
 (checked 2026-12-09), so it is not repeated. Unifont's OFL notice declares no Reserved Font Name,
 so this subset may be vendored under its own name, unifont-thai.bdf.

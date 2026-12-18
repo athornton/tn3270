@@ -855,7 +855,7 @@ mutated `stageHostsFile` path (`packageChecks.test.ts`: *stageHostsFile writes H
 <userData>/ibm_hosts…*, *a staged route: every path the app gets is the stage's…*, *dialogConnects
 stages ibm_hosts on every route…*; `storeProbeHosts.test.ts`: *the paths: the app's default is
 where stageHostsFile writes…*) for the reason above; no unit test pins main's `sandboxed:` value.
-Run 47190498027; the matrix is fail-fast, so Windows' failure cancelled the macOS job, which was
+Run 47190498027; the matrix is fail-fast, so Windows' failure canceled the macOS job, which was
 re-run alone in the same run. The FAIL lines are verbatim (paths shortened only where marked):
 
 - **5, the host list's MAS suffix off (`sandboxed: false` in main's `loadHostsFile` call):**

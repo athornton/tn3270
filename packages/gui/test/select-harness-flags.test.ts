@@ -68,7 +68,7 @@ describe('the selection harness', () => {
 
   it('ASSERTS THE EXACT CLIPBOARD TEXT, not merely that something was copied', () => {
     // THE PLAN FOR THIS HARNESS CHECKED `copied=true` AND A NON-EMPTY CLIPBOARD, which passes
-    // against an off-by-one rectangle, a transposed row/column, a dropped centring offset, or text
+    // against an off-by-one rectangle, a transposed row/column, a dropped centering offset, or text
     // taken from the wrong row entirely -- most of the ways this actually breaks. Every case
     // therefore carries a `want` string, and the comparison is an equality against the client's own
     // JSON encoding.

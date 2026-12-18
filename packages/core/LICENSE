@@ -26,7 +26,7 @@ This package's src/codepages/*.ts (every one except cp037.ts, which is generated
 codec) and their compiled forms are derived from x3270's Common/unicode.c (tools/x3270/unicode.c,
 tools/x3270/README.md), and the order of their Options -> Code Page menu is read from x3270's
 fb-x3270. src/ft/indfileTables.ts and its compiled form are derived from x3270's Common/ft.c
-(tools/x3270/ft.c). All three are vendored unmodified under the BSD-3-clause licence below.
+(tools/x3270/ft.c). All three are vendored unmodified under the BSD-3-clause license below.
 
 unicode.c carries this notice:
 

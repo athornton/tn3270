@@ -52,7 +52,7 @@ import { createTransferUi, type UiDeps } from '../../canvas/src/transferUi.js';
  * `c.running()`, which was always right. **An ordering this file does not encode is an ordering
  * nobody checks** -- so when a new way for the two sides to interleave is added, it belongs here.
  *
- * ## HOW THE SEAM IS MODELLED, AND WHAT THAT IS WORTH
+ * ## HOW THE SEAM IS MODELED, AND WHAT THAT IS WORTH
  *
  * `compose()` wires the controller's `send` to the UI's `progress`/`finished` and the UI's `submit`
  * to the controller's `submit`, which is what `main.ts` and `transferBoot.ts` do through
@@ -168,7 +168,7 @@ interface Composed {
  * IT ONLY GOVERNS SENDS ISSUED WHILE A SUBMIT IS IN FLIGHT, and that was measured rather than
  * reasoned: holding every send unconditionally queued the ordinary mid-transfer `onDone` -- issued
  * long after the submit resolved -- behind a drain that had already run, so the form was never told
- * and a test asserting the NORMAL path failed. A delay that outlives the window it is modelling is
+ * and a test asserting the NORMAL path failed. A delay that outlives the window it is modeling is
  * not a slower seam, it is a broken one.
  */
 function compose(

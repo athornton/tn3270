@@ -21,7 +21,7 @@
  *
  * `{ exe, prefix, env, installDir?, processDir?, stage?, probe? }`. `exe` is started with
  * `[...prefix, ...args]` and `env` over the inherited environment. The optional fields, with
- * the defaults that are package-smoke's behaviour (`routeDefaults`):
+ * the defaults that are package-smoke's behavior (`routeDefaults`):
  *   - `stage(dir) -> { trace, shot, userData }`: where a launch's input trace, its capture and
  *     its Electron userData live. `dir` is the launch's fresh directory. Default `defaultStage`:
  *     the repository's trace, and `shot.png` and `user-data` in `dir`. A route whose app cannot

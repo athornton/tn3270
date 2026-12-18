@@ -22,7 +22,7 @@ and the keypad's appearance is now verified by nothing.
 
 ---
 
-**The user's judgement after using the shipped keypad, 2026-09-30. Not designed, not scheduled.**
+**The user's judgment after using the shipped keypad, 2026-09-30. Not designed, not scheduled.**
 Parked here rather than folded into the transfer-UI spec, because it would change a SHIPPED feature
 that a second front end shares and that has pixel goldens and two by-hand harnesses pinned to it.
 
@@ -62,7 +62,7 @@ in-canvas overlay must own it.
   change the browser's, so this SPLITS a currently-converged feature — the transfer UI merely starts
   out diverged, which is much cheaper.
 - **It has real guards to re-satisfy**: the GUI goldens (`shot.mjs` 3/3), `clicks.mjs` (9 buttons/10
-  actions, which clicks BY LABEL through `__tn3270ButtonCentre`), and `browser-keys.mjs`. A native
+  actions, which clicks BY LABEL through `__tn3270ButtonCenter`), and `browser-keys.mjs`. A native
   window has no canvas coordinates for `clicks.mjs` to aim at, so that harness needs rethinking, not
   merely rerunning. See [[harness-passes-on-stale-artifacts]].
 - **`hitTest`/`hitTestAt` exist FOR the in-canvas keypad** (`packages/canvas/src/hittest.ts`) and are
@@ -116,7 +116,7 @@ job: "if in doubt, do what x3270 does."**
    gateway*).
 3. **`clicks.mjs` gets REWIRED to the native window's real buttons**, not retired. It stays the only
    cover for the click path and for 9 of the 48 label/action pairs. Note what changes: it clicks by
-   LABEL today via `__tn3270ButtonCentre` and canvas coordinates, and a DOM button has no canvas
+   LABEL today via `__tn3270ButtonCenter` and canvas coordinates, and a DOM button has no canvas
    coordinates — so the seam becomes a DOM query by label. **Keep the by-label property**, since a
    coordinate list would be a second copy of the layout and would pass while the layout was wrong.
 4. **The four otherwise-unreachable keys MUST keep a route** — Sys Req, Dup, Field Mark, Newline.
@@ -137,7 +137,7 @@ job: "if in doubt, do what x3270 does."**
 **MEASURED REFINEMENT THE USER'S SKETCH DID NOT INCLUDE: x3270 has FIVE placements, not two** —
 `left`, `right`, `bottom`, `integral`, `inside-right` (`x3270/keypad.c:318-332`, from the `keypad`
 resource). **`integral` is precisely what we ship today**, and the other four are variations on
-detached or docked. So "separate window" is x3270's majority behaviour and ours is its one in-window
+detached or docked. So "separate window" is x3270's majority behavior and ours is its one in-window
 mode. **The spec need not offer all five** — offering a choice at all is a preferences question — but
 it should say which one it is implementing and that the others exist.
 
@@ -150,7 +150,7 @@ forward/back and Newline may want **drawn or sourced icons** rather than the cur
 abbreviated words. Note the constraint that makes this more than taste: the present labels are
 atlas glyphs in CG order, so they are limited to the 3270 character set — a native window is not,
 which is what makes icons possible at all. **Licensing matters if icons are sourced rather than
-drawn**, since this repo already vendors x3270's font with its licence and is careful about it.
+drawn**, since this repo already vendors x3270's font with its license and is careful about it.
 
 ## What a spec still has to decide
 
