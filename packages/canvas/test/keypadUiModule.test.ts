@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
  *  - THIS FILE                            -- `keypadUi.js` reaches only `@tn3270/frontend`
  *  - `frontend/test/keypadModule.test.ts` -- `keypadView.js` closes at two import-free leaves
  *
- * A gap in any one of them is a blank window, which is why each names its neighbours.
+ * A gap in any one of them is a blank window, which is why each names its neighbors.
  *
  * ## IT READS THE BUILT JAVASCRIPT
  *

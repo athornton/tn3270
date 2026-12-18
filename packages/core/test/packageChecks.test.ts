@@ -13,7 +13,7 @@ import {
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const bare: Route = { exe: 'x', prefix: [], env: {} };
 
-describe('package-checks route defaults (package-smoke\'s behaviour)', () => {
+describe('package-checks route defaults (package-smoke\'s behavior)', () => {
   it('the default stage is the repository trace, and shot.png and user-data in the launch dir', () => {
     const dir = join(tmpdir(), 'launch-1');
     expect(defaultStage(dir)).toEqual({

@@ -14,7 +14,7 @@
  *    without a bundle npm packs a gui with no app in it and reports success.
  *  - A tsc ORPHAN in any `dist/`: a compiled `.js` whose source is gone. `tsc --build` never deletes
  *    output for a removed source, and `files: ["dist"]` ships whatever is there. MEASURED
- *    2026-11-06 on the dev box: `web/dist/__t8sim.js`, `tui/dist/colours.js`,
+ *    2026-11-06 on the dev box: `web/dist/__t8sim.js`, `tui/dist/colors.js`,
  *    `tui/dist/transferRun.js` and `cli/dist/transfer.js` were all in the tarballs.
  *
  *  - A `dist/` OLDER THAN ITS OWN `src/`, in any published workspace: `distStaleness()` from
@@ -36,7 +36,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL_ATLAS_FILES, FONT_LICENCE_FILE } from '@tn3270/canvas';
+import { ALL_ATLAS_FILES, FONT_LICENSE_FILE } from '@tn3270/canvas';
 import { distStaleness } from './freshness.mjs';
 import { readTar } from './tarball.mjs';
 // MOVED to `workspaces.mjs`, dependency-free for `publish.mjs`; re-exported for `install-smoke.mjs`.
@@ -57,13 +57,14 @@ function die(message) {
 
 /**
  * The entries a published tarball must hold, beyond what npm decides: `package/LICENSE` for all,
- * and for the two packages that ship the fonts' atlases, every atlas plus the fonts' licence in
- * the directory they ship from (canvas `dist/`, gui `app/`).
+ * and for the two packages that ship the fonts' atlases, every atlas plus the fonts' license in
+ * the directory they ship from (canvas `dist/`, gui `app/`). gui also needs `app/LICENSE`, the
+ * copy of its own LICENSE that electron-builder's `app/`-only packages carry.
  */
 export function requiredEntries(name) {
-  const fonts = [...ALL_ATLAS_FILES, FONT_LICENCE_FILE];
+  const fonts = [...ALL_ATLAS_FILES, FONT_LICENSE_FILE];
   if (name === '@tn3270/canvas') return ['package/LICENSE', ...fonts.map((f) => `package/dist/${f}`)];
-  if (name === '@tn3270/gui') return ['package/LICENSE', ...fonts.map((f) => `package/app/${f}`)];
+  if (name === '@tn3270/gui') return ['package/LICENSE', 'package/app/LICENSE', ...fonts.map((f) => `package/app/${f}`)];
   return ['package/LICENSE'];
 }
 

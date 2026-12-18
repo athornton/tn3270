@@ -121,16 +121,16 @@ function shown(id: TransferFieldId, values: TransferValues): string {
     `transferOverlay.test.ts` pins the whole box inside 24x80 so a future rewording that did not
     fit would fail there rather than silently clipping to `>`.
   */
-  const labelled = id === 'direction' ? directionLabel(raw) : raw;
+  const labeled = id === 'direction' ? directionLabel(raw) : raw;
   const toggle = TRANSFER_FIELDS.find((f) => f.id === id)?.kind === 'toggle';
-  const text = labelled !== '' ? labelled : toggle ? 'yes' : '-';
+  const text = labeled !== '' ? labeled : toggle ? 'yes' : '-';
   return text.length > VALUE_WIDTH ? text.slice(0, VALUE_WIDTH - 1) + '>' : text;
 }
 
 /**
  * The form as lines: a title, one line per APPLICABLE field, then a status line.
  *
- * An inapplicable field is omitted entirely rather than drawn blank or greyed -- the TUI
+ * An inapplicable field is omitted entirely rather than drawn blank or grayed -- the TUI
  * has one attribute to spend and a blank row invites a user to try to type in it.
  *
  * `state.selected` indexes `TRANSFER_FIELDS`, not the lines, so the caller never has to

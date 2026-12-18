@@ -8,7 +8,7 @@ import { forwardKeys } from '@tn3270/canvas/dist/forwardKeys.js';
  *
  * `vitest.config.ts` sets `environment: 'node'`, so nothing in this repo can execute a line of
  * this file -- it reads `document` in its module body. `keyboardUi.ts` holds every decision
- * (including the one-shot Shift, which is the only behaviour in the whole surface); this only
+ * (including the one-shot Shift, which is the only behavior in the whole surface); this only
  * adapts primitives. `keypadBoot.ts` is this file's precedent in every respect.
  *
  * THE OTHER HALF OF THAT LESSON: an untestable boot file must be LOADED to be believed, never

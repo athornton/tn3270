@@ -12,7 +12,7 @@ import type { GuiArgs } from './args.js';
  *
  * A host that accepts the TCP connection and then just hangs up still reports `{ ok: true }` here:
  * a plaintext `connect()` resolves on the TCP connect, before any 3270 negotiation, and a drop
- * right after is the terminal window's ordinary reconnect path (spec, behaviour rule 2) -- not
+ * right after is the terminal window's ordinary reconnect path (spec, behavior rule 2) -- not
  * this module's problem, deliberately.
  *
  * Nothing else can start a connect while `attempt` is running: the Connect dialog is modal over

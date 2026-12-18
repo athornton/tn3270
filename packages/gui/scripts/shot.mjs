@@ -155,11 +155,11 @@ for (const kase of CASES) {
     failed++;
     continue;
   }
-  // And a golden that is uniformly one colour would match itself forever. Judged by COLOURS, not
+  // And a golden that is uniformly one color would match itself forever. Judged by COLORS, not
   // bytes: MEASURED, a blank capture is 723 bytes at 400x200 but 5,210 at 1440x800, while the
   // real 3270gt8 screen is 1,114 -- so no byte floor works across the fonts. See goldens.mjs.
-  if (shape.colours < 2) {
-    console.log(`FAIL     ${kase.name}: the capture looks blank (one colour over ${shape.width}x${shape.height})`);
+  if (shape.colors < 2) {
+    console.log(`FAIL     ${kase.name}: the capture looks blank (one color over ${shape.width}x${shape.height})`);
     failed++;
     continue;
   }

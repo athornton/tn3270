@@ -42,9 +42,9 @@ describe('browser-shot.mjs', () => {
     }
   });
 
-  it('judges a blank capture by its colours, not its byte count', () => {
+  it('judges a blank capture by its colors, not its byte count', () => {
     expect(harness).toContain("import { pngShape } from '../../gui/scripts/goldens.mjs';");
-    expect(harness).toContain('shape.colours < 2');
+    expect(harness).toContain('shape.colors < 2');
     expect(harness).not.toMatch(/statSync\(shot\)\.size/);
   });
 });

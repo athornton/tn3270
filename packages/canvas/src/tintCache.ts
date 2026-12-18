@@ -1,19 +1,19 @@
 /**
- * THE TINTED-ATLAS CACHE, one bitmap per colour, for ONE atlas at a time. 2026-12-01 (B3).
+ * THE TINTED-ATLAS CACHE, one bitmap per color, for ONE atlas at a time. 2026-12-01 (B3).
  *
- * The atlas is coverage, not colour, so `renderer.ts` builds one tinted copy per colour on first
- * use (`createImageBitmap`, which is asynchronous) and keeps it. A 3279 has sixteen colours, so
+ * The atlas is coverage, not color, so `renderer.ts` builds one tinted copy per color on first
+ * use (`createImageBitmap`, which is asynchronous) and keeps it. A 3279 has sixteen colors, so
  * the cache is bounded by the palette.
  *
- * KEYED BY COLOUR ALONE, WHICH IS WHY `reset()` EXISTS. Until B3 there was only one atlas per
+ * KEYED BY COLOR ALONE, WHICH IS WHY `reset()` EXISTS. Until B3 there was only one atlas per
  * session and the cache was never cleared. A font switch sends a second atlas, and without a reset
- * every colour already drawn would go on blitting the OLD font's bitmap with the NEW cell
+ * every color already drawn would go on blitting the OLD font's bitmap with the NEW cell
  * rectangles: wrong glyphs, permanently, and no error.
  *
  * THE GENERATION, NOT TIMING, KEEPS A STALE BUILD OUT, the same idea as `copyCache.ts`. A build
  * started before a `reset()` can resolve after it. Its result must not be stored: it would
  * reinstate the old font. It must not repaint: there is nothing new to show. And it must not clear
- * the in-flight mark that a build for the NEW atlas, for the same colour, has set meanwhile:
+ * the in-flight mark that a build for the NEW atlas, for the same color, has set meanwhile:
  * that would start a duplicate. So the result is discarded unless the generation it started
  * under is still current, and the discard comes BEFORE any other effect.
  *
@@ -22,7 +22,7 @@
  * (`assets.ts`), since `renderer.ts` imports it.
  *
  * NOT HANDLED, as before this module existed: a build that REJECTS leaves its key marked in
- * flight for the current atlas, so that colour is skipped until the next `reset()`.
+ * flight for the current atlas, so that color is skipped until the next `reset()`.
  * `createImageBitmap` of a well-formed `ImageData` is not known to reject.
  */
 export interface TintCache<B> {

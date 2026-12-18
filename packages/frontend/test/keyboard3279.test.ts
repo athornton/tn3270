@@ -177,7 +177,7 @@ describe('KEYBOARD_3279', () => {
         .toBeUndefined();
     });
 
-    it('names every inert cap with a REASON, so a tooltip can explain the grey', () => {
+    it('names every inert cap with a REASON, so a tooltip can explain the gray', () => {
       // An inert cap the operator cannot interrogate is just a broken button. Every one says
       // either why it will never work, or that its legend could not be read.
       /*

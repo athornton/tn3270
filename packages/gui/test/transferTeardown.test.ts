@@ -98,7 +98,7 @@ describe('every path that ends a transfer reaches shutdown', () => {
   /**
    * PATH 4: the operator's own Cancel button, and the close guard that makes it the only way out.
    *
-   * This one is REFUSED rather than cancelled, which is why it is not a `shutdown` call: an
+   * This one is REFUSED rather than canceled, which is why it is not a `shutdown` call: an
    * accidental Cmd-W must not abandon a transfer. Pinned here so the set of four stays visible in
    * one place -- and because deleting `preventDefault` is what would silently turn an accident into
    * an abandoned transfer.

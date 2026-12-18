@@ -54,7 +54,7 @@ import { createTintCache } from './tintCache.js';
  * than by the screen. Tinting per cell would be 1920 composites a frame.
  *
  * KEPT PER ATLAS, NOT FOR GOOD, since B3 (2026-12-01): a font switch sends a second atlas, and
- * the cache is keyed by colour alone, so `onAtlas` must `reset()` it or every colour already drawn
+ * the cache is keyed by color alone, so `onAtlas` must `reset()` it or every color already drawn
  * keeps blitting the OLD font's bitmap with the NEW cell rectangles. The reset also makes a build
  * still in flight from the old atlas unable to store its result. The rule lives in
  * `tintCache.ts`, DOM-free, so `tintCache.test.ts` can drive that race; this file only wires it.
@@ -131,7 +131,7 @@ let moved = false;
  * no `fetchSelection`, which is the Electron GUI's normal `file:` window, so there it stays empty
  * and every copy gesture takes the path it took before this existed. Electron's `TN3270_GUI_URL`
  * mode is NOT that case: it loads the gateway's page with the gateway's bridge (no preload), so
- * the cache fills and `copyByChord` runs `execCommand` there. That is web behaviour by design --
+ * the cache fills and `copyByChord` runs `execCommand` there. That is web behavior by design --
  * the window is a browser on the gateway, and its copy reaches the gateway's `selection` arm.
  */
 const copyCache = createCopyCache();
@@ -209,10 +209,10 @@ let noticeOnly = false;
 let messageText: string | undefined;
 
 /**
- * The tinted atlases, one per colour, for the CURRENT atlas only -- `onAtlas` resets it. See
+ * The tinted atlases, one per color, for the CURRENT atlas only -- `onAtlas` resets it. See
  * "THE TINT CACHE" above and `tintCache.ts`.
  *
- * A colour arriving late must not leave a hole: the callback repaints once a bitmap is stored.
+ * A color arriving late must not leave a hole: the callback repaints once a bitmap is stored.
  * A build from a replaced atlas stores nothing and does not call it.
  *
  * NOT OVER A MESSAGE: like the blink tick and the resize listener, a tint landing while `errored`
@@ -629,7 +629,7 @@ function copiedFromCache(): void {
  * A click on a keypad button.
  *
  * THE INVERSE OF THE DRAWING ARITHMETIC: the draw list is in scale-1 pixels and `paint` multiplies
- * by `scale` and adds the centring offset, so a click subtracts that offset and divides by the
+ * by `scale` and adds the centering offset, so a click subtracts that offset and divides by the
  * scale. Getting it backwards puts the hit some multiple of the scale away from the finger, and at
  * scale 1 it would look correct -- which is why `browser-shot.mjs` runs at a size where the scale is
  * 1 and the click harness must not.
@@ -662,7 +662,7 @@ function copiedFromCache(): void {
  *
  * ## THE ARITHMETIC IS `hitTestAt`'s INVERSE, OFFSET AND ALL
  *
- * `paint` multiplies the scale-1 draw list by `scale` and adds the centring offset `at`, so going
+ * `paint` multiplies the scale-1 draw list by `scale` and adds the centering offset `at`, so going
  * back subtracts `at` and divides by `scale` -- exactly what `hitTestAt` did for a keypad button,
  * before the canvas keypad (and `hitTestAt` with it) was deleted in favor of a real HTML window.
  * The plan for this feature omitted the offset and divided only by the scale, which is correct ONLY
@@ -922,7 +922,7 @@ function cachedSelection(): string | undefined {
  * all, and the page's default copy of an empty DOM selection never runs there.
  *
  * THE RESIDUAL RISK, NOT YET MEASURED. `copyHandled` says the `copy` EVENT reached our listener,
- * not that the browser then honoured the data it set. A browser that dispatches the event but
+ * not that the browser then honored the data it set. A browser that dispatches the event but
  * refuses the clipboard write -- Firefox and Safari are unmeasured -- leaves `copyHandled` true, so
  * this returns without falling back and that copy is lost SILENTLY. The live pass is what will
  * tell; if it happens, the fix belongs here, not in `forwardCopy`.
@@ -1012,7 +1012,7 @@ function copyByChord(): void {
 /*
   `__tn3270ButtonCenter` WAS HERE AND IS GONE, 2026-10-06.
 
-  It returned the viewport-pixel centre of a named keypad button so `clicks.mjs` could click it
+  It returned the viewport-pixel center of a named keypad button so `clicks.mjs` could click it
   without knowing the layout, the scale or the offset -- and it was the model for
   `__tn3270CellCenter` above, which survives it. Both front ends' keypads are real HTML controls
   now, so `clicks.mjs` queries `button[data-label=...]` and calls the element's own `click()`:

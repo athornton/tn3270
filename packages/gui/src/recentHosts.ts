@@ -3,7 +3,7 @@ import type { PrefsFs } from '@tn3270/frontend';
 
 /**
  * The recently used hosts (15b C, spec docs/superpowers/specs/2026-11-30-connect-from-running-window-design.md,
- * "The behaviour" 6-7): File -> Recent and the Connect dialog's host suggestions.
+ * "The behavior" 6-7): File -> Recent and the Connect dialog's host suggestions.
  *
  * HERE AND NOT IN main.ts, which imports electron and so cannot be loaded by vitest.
  *

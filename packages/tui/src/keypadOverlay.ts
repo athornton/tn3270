@@ -21,7 +21,7 @@
  * `TERMINAL_BINDINGS` (`frontend/src/keymap.ts`) is the table `lookup` is built from -- the
  * decoder `app.ts`'s `pump()` runs every keystroke through -- and every row carries the name of the
  * key that sends it. Reading it here means the on-screen help cannot claim a chord the decoder does
- * not honour, nor omit one it does. `app.test.ts` keeps that promise by pressing: it feeds each
+ * not honor, nor omit one it does. `app.test.ts` keeps that promise by pressing: it feeds each
  * shown chord's bytes through `onInput` and demands the line's own action.
  *
  * THIS USED TO READ `BINDING_INTENT`, AND THAT WAS THE BUG. That table states cross-front-end
@@ -57,7 +57,7 @@ import type { Geometry } from './render.js';
  * would make it correct by construction and unable to catch a change in either.
  * `keypadOverlay.test.ts` recomputes it, which is also what pins `LINE_WIDTH` from above.
  *
- * `rows` is a judgement, not a derivation: 12 terminal rows leave 10 lines of list inside a frame,
+ * `rows` is a judgment, not a derivation: 12 terminal rows leave 10 lines of list inside a frame,
  * and below that a window onto 48 entries shows so little that scrolling is worse than nothing.
  *
  * NO FRAME IS ACTUALLY DRAWN as of Task 12 -- the list is written straight over the screen's

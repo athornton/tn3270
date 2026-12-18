@@ -58,7 +58,7 @@
   title: Host list (ibm_hosts) in the Connect menu
   covers: [option:-hostsfile, resource:noOther, resource:confDir]
   x3270: "Connect menu entries from the hosts file (primaries; > submenus; aliases only when typed); a bare name resolves once, case-insensitively, on the command line, in Other… and in Connect()/Open() (Common/host.c:417-438, 589-601); -hostsfile; confDir locates ibm_hosts; noOther hides Other…"
-  gui: "File-menu entries from ibm_hosts: the primaries in file order, a > name as a submenu merged with an existing sibling of the same name, each labelled with its last component, then Connect…, Recent and Disconnect; a pick connects by that name as if typed, so a repeated name reaches its first match (as x3270/menubar.c:1413). A bare name (no : @ = [ or backslash) resolves once, case-insensitively, in the GUI's positional host, Connect dialog, File menu and Recent, and in the TUI's positional host and Host: prompt; the entry's L: or its absence decides TLS on every path (a plaintext entry needs no -insecure and drops -cafile/-verifycert/-noverifycert; -insecure still reaches only the positional host). The dialog suggests the primaries, then the recents, and shows a hint and the entry's TLS, disabled. -hostsfile PATH (GUI and TUI, saved; a relative path saved absolute); confDir is fixed to the app's data directory (the TUI's: beside tui.json) and not settable, as in x3270; -noother on|off (GUI, saved) hides Connect… and makes the dialog's host a drop-down once anything is listed; x3270's other noOther effects (Other font, the keymap item) have nothing to hide here. Declared differences: a CRLF file's carriage returns are stripped; a leading UTF-8 byte-order mark is dropped; a typed name is trimmed of TABs and the other ASCII white space (C isspace), not only blanks; an entry whose name is not a bare name (lu@mvs, L:tso), or ends in a VT, FF or CR that a typed name loses to the trim, is reported and not listed, where x3270 lists it and a pick dials the name; short lines, empty > components and repeated names are reported in one summary per launch; no line-length limit; a default file that exists but cannot be read is reported; Recent stays a submenu with no primaries; login strings are kept, not run (login-macro), with a once-per-entry notice"
+  gui: "File-menu entries from ibm_hosts: the primaries in file order, a > name as a submenu merged with an existing sibling of the same name, each labeled with its last component, then Connect…, Recent and Disconnect; a pick connects by that name as if typed, so a repeated name reaches its first match (as x3270/menubar.c:1413). A bare name (no : @ = [ or backslash) resolves once, case-insensitively, in the GUI's positional host, Connect dialog, File menu and Recent, and in the TUI's positional host and Host: prompt; the entry's L: or its absence decides TLS on every path (a plaintext entry needs no -insecure and drops -cafile/-verifycert/-noverifycert; -insecure still reaches only the positional host). The dialog suggests the primaries, then the recents, and shows a hint and the entry's TLS, disabled. -hostsfile PATH (GUI and TUI, saved; a relative path saved absolute); confDir is fixed to the app's data directory (the TUI's: beside tui.json) and not settable, as in x3270; -noother on|off (GUI, saved) hides Connect… and makes the dialog's host a drop-down once anything is listed; x3270's other noOther effects (Other font, the keymap item) have nothing to hide here. Declared differences: a CRLF file's carriage returns are stripped; a leading UTF-8 byte-order mark is dropped; a typed name is trimmed of TABs and the other ASCII white space (C isspace), not only blanks; an entry whose name is not a bare name (lu@mvs, L:tso), or ends in a VT, FF or CR that a typed name loses to the trim, is reported and not listed, where x3270 lists it and a pick dials the name; short lines, empty > components and repeated names are reported in one summary per launch; no line-length limit; a default file that exists but cannot be read is reported; Recent stays a submenu with no primaries; login strings are kept, not run (login-macro), with a once-per-entry notice"
   status: ours
   evidence:
     code: [packages/frontend/src/hostsFile.ts:90, packages/frontend/src/hostsFile.ts:221, packages/frontend/src/hostsFile.ts:264, packages/frontend/src/hostsFileIo.ts:114, packages/gui/src/main.ts:658, packages/gui/src/menu.ts:344, packages/tui/src/main.ts:208, packages/tui/src/connectPrompt.ts:158]
@@ -172,7 +172,7 @@
   gui: "n/a: TLS is the default on every port"
   status: skipped
   category: n/a
-  reason: "TLS is already on for every port unless -insecure (or an unticked TLS box) turns it off, so port 992 needs no rule of its own; the one difference is that we honour an explicit -insecure at 992."
+  reason: "TLS is already on for every port unless -insecure (or an unticked TLS box) turns it off, so port 992 needs no rule of its own; the one difference is that we honor an explicit -insecure at 992."
   decided: "2026-11-17, user"
 - id: terminal-name
   area: connection
@@ -190,7 +190,7 @@
   others: {tui: "--terminal-type", cli: "--terminal-type"}
 - id: wrong-terminal-name
   area: connection
-  title: Send the 3279 colour digit in the terminal type for models 4 and 5
+  title: Send the 3279 color digit in the terminal type for models 4 and 5
   covers: [resource:wrongTerminalName]
   x3270: "wrongTerminalName resource"
   gui: none
@@ -512,7 +512,7 @@
     code: [packages/core/src/keyAction.ts:61, packages/core/src/session.ts:1901, packages/core/src/session.ts:1918, packages/core/src/oia.ts:161]
     tests: [packages/core/test/typeahead.test.ts, packages/core/test/keyboard.test.ts]
     live: "The keyboard semantics, from the GUI against VM/370 — 2026-11-19"
-  browser: "the same core behaviour"
+  browser: "the same core behavior"
 - id: numeric-lock
   area: keyboard
   title: Refuse non-numeric characters in a numeric field (numericLock)
@@ -524,7 +524,7 @@
   evidence:
     code: [packages/core/src/keyboard.ts:28, packages/core/src/keyboard.ts:87]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts]
-  browser: "the same core behaviour"
+  browser: "the same core behavior"
 - id: unlock-delay
   area: keyboard
   title: Delay the keyboard unlock after a host write (unlockDelay)
@@ -536,7 +536,7 @@
   evidence:
     code: [packages/core/src/session.ts:1190]
     tests: [packages/core/test/session.test.ts]
-  browser: "the same core behaviour"
+  browser: "the same core behavior"
 - id: cursor-extras
   area: keyboard
   title: Field End, Next/Previous Word, and two-column moves
@@ -629,7 +629,7 @@
   gui: "n/a: the keypad is its own window of native HTML buttons"
   status: skipped
   category: n/a
-  reason: "these size and place x3270's Athena widget keypad, and ours is a separate window of HTML buttons that shows all 24 PF keys at once, so there is no pixel size, attachment or shifted PF bank to set, and the background colour (keypadBackground, x3270/resources.c:254) is the platform's."
+  reason: "these size and place x3270's Athena widget keypad, and ours is a separate window of HTML buttons that shows all 24 PF keys at once, so there is no pixel size, attachment or shifted PF bank to set, and the background color (keypadBackground, x3270/resources.c:254) is the platform's."
   decided: "2026-11-17, user"
 - id: keymaps
   area: keyboard
@@ -783,7 +783,7 @@
   gap: "no Other… (any X font name); no SetFont() action; no suppressFontMenu; the seven fonts are fixed (no emulatorFontList resource); the menu is under View, not Options"
   evidence:
     code: [packages/canvas/src/fonts.ts, packages/canvas/src/fillGlyph.ts, packages/canvas/scripts/build-atlas.mjs, packages/canvas/src/assets.ts, packages/canvas/src/drawlist.ts, packages/gui/src/menu.ts, packages/gui/src/main.ts, packages/web/src/main.ts]
-    tests: [packages/canvas/test/fonts.test.ts, packages/canvas/test/fillGlyph.test.ts, packages/canvas/test/bake.test.ts, packages/canvas/test/fontLicence.test.ts, packages/canvas/test/drawlistGe.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/args.test.ts, packages/gui/test/guiPrefs.test.ts, packages/web/test/args.test.ts, packages/gui/test/goldens.test.ts]
+    tests: [packages/canvas/test/fonts.test.ts, packages/canvas/test/fillGlyph.test.ts, packages/canvas/test/bake.test.ts, packages/canvas/test/fontLicense.test.ts, packages/canvas/test/drawlistGe.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/args.test.ts, packages/gui/test/guiPrefs.test.ts, packages/web/test/args.test.ts, packages/gui/test/goldens.test.ts]
     live: "Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01"
   browser: "the gateway's -efont flag: one font for every browser it serves, with no menu"
 - id: window-size-and-font-scale
@@ -939,9 +939,9 @@
   title: Iconify or restore the window
   covers: [action:WindowState]
   x3270: "WindowState(Iconic|Normal), from a keymap or a script (x3270/screen.c:6746)"
-  gui: "none: no action, key or script command; only the platform's own title-bar minimise control"
+  gui: "none: no action, key or script command; only the platform's own title-bar minimize control"
   status: missing
-  browser: "n/a: a page cannot minimise its browser window"
+  browser: "n/a: a page cannot minimize its browser window"
 - id: icon
   area: display
   title: Icon name, position, live miniature and label font
@@ -962,7 +962,7 @@
   gap: "matches x3270's default (the screen is kept), but there is no flag or preference to clear it"
   evidence:
     code: [packages/core/src/session.ts:1018]
-  browser: "the same core behaviour"
+  browser: "the same core behavior"
 - id: menu-bar
   area: display
   title: Hide the menu bar, and pop up menus with a mouse chord
@@ -1468,8 +1468,8 @@
   area: other
   title: About dialog with the version and copyright
   covers: [menu:aboutOption, menu:aboutCopyright]
-  x3270: "File → About x3270 → Copyright, a popup with the build string, copyright and licence text (x3270/menubar.c:1103-1124, x3270/about.c:183)"
-  gui: "Help → About TN3270 on every platform (the macOS app menu's About opens it too, instead of Electron's stock panel): the version block and the copyright and licence line. One window, not x3270's three panels (the user's choice, 2026-11-24); Copy copies it all"
+  x3270: "File → About x3270 → Copyright, a popup with the build string, copyright and license text (x3270/menubar.c:1103-1124, x3270/about.c:183)"
+  gui: "Help → About TN3270 on every platform (the macOS app menu's About opens it too, instead of Electron's stock panel): the version block and the copyright and license line. One window, not x3270's three panels (the user's choice, 2026-11-24); Copy copies it all"
   status: ours
   browser: "none"
   evidence:
@@ -1480,7 +1480,7 @@
   area: other
   title: About → Configuration (model, terminal name, fonts, code page, keymap)
   covers: [menu:aboutConfig]
-  x3270: "File → About x3270 → Configuration: process and window id, model and size, colour and data-stream mode, terminal name, fonts, character sets, code page and CGCSGIDs, input method, locale codeset, keymaps and compose map (x3270/about.c:301-490)"
+  x3270: "File → About x3270 → Configuration: process and window id, model and size, color and data-stream mode, terminal name, fonts, character sets, code page and CGCSGIDs, input method, locale codeset, keymaps and compose map (x3270/about.c:301-490)"
   gui: "the About window's Configuration section: model, terminal type, color mode, code page and CGCSGID, font, scheme, keymap. Less than x3270's (no process or window id, input method, locale or compose map, which have no equivalent here)"
   status: ours
   browser: "none"
@@ -1570,7 +1570,7 @@
   title: RPQ Names query reply and its self-defining terms
   covers: [resource:rpq]
   x3270: "x3270 sends an RPQ Names reply, QCODE 0xA1 (Common/sf.c:91), unconditionally in Query and QueryList All/Equiv (Common/sf.c:237-241, :280-298), carrying the program name when no rpq resource is set (Common/rpq.c:146-174, :242-245); the rpq resource, or X3270RPQ in the environment, adds self-defining terms (timezone, user, address, version), and is settable at run time (Common/rpq.c:811)"
-  gui: "none: the query reply has no RPQ Names unit (packages/core/src/queryreply.ts: summary, usable area, character sets, colour, highlighting, implicit partition, plus DDM unless -ddm off, null)"
+  gui: "none: the query reply has no RPQ Names unit (packages/core/src/queryreply.ts: summary, usable area, character sets, color, highlighting, implicit partition, plus DDM unless -ddm off, null)"
   status: missing
   browser: "none"
 - id: xrm
@@ -1588,7 +1588,7 @@
   area: other
   title: Allow unit-test options in the environment
   covers: [option:-utenv]
-  x3270: "-utenv (x3270/x3270.c:210, :302) lets environment variables such as ORDER change internal behaviour (Common/util.c:1059, Common/sched.c:321, :559)"
+  x3270: "-utenv (x3270/x3270.c:210, :302) lets environment variables such as ORDER change internal behavior (Common/util.c:1059, Common/sched.c:321, :559)"
   gui: "n/a"
   status: skipped
   category: n/a
@@ -1625,7 +1625,7 @@
   gui: "none: our messages are compiled in"
   status: skipped
   category: declined
-  reason: "message.<key> is x3270's catalogue of its own UI text, reworded only through X resources; ours compiles its text in, and rewording it is a localization feature nobody has asked for."
+  reason: "message.<key> is x3270's catalog of its own UI text, reworded only through X resources; ours compiles its text in, and rewording it is a localization feature nobody has asked for."
   decided: "2026-11-17, user"
   browser: "n/a"
 - id: value-constants
@@ -1636,7 +1636,7 @@
   gui: "n/a"
   status: skipped
   category: n/a
-  reason: "these are extraction artefacts: true and false are value strings that x3270 compares resources against, not resources a user can set."
+  reason: "these are extraction artifacts: true and false are value strings that x3270 compares resources against, not resources a user can set."
   decided: "2026-11-17, user"
   browser: "n/a"
 - id: window-id

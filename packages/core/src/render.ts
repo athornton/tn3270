@@ -306,7 +306,7 @@ const HIGHLIGHTS: ReadonlySet<number> = new Set([
 ]);
 
 /**
- * Is `code` a highlighting value we can act on? The exact analogue of
+ * Is `code` a highlighting value we can act on? The exact analog of
  * `usableColor`, and deliberately so: all three properties then read as ONE
  * rule and the `??` chain in `resolve` is uniform across them.
  *

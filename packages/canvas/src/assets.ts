@@ -145,7 +145,7 @@ export const ALL_ATLAS_FILES: readonly string[] = Object.freeze(FONT_NAMES.flatM
 }));
 
 /**
- * The fonts' licence: `assets/LICENSE-3270-font.txt`, which the bake copies into `dist/`.
+ * The fonts' license: `assets/LICENSE-3270-font.txt`, which the bake copies into `dist/`.
  *
  * IT MUST TRAVEL WITH THE ATLASES. The atlases are the fonts' bitmaps in another container, and
  * the fonts' notices (x3270's BSD text, the `3270-12` permission notice, NCD's for `3270-20`)
@@ -154,7 +154,7 @@ export const ALL_ATLAS_FILES: readonly string[] = Object.freeze(FONT_NAMES.flatM
  * the GUI bundle copies it into `app/`, and `scripts/pack.mjs` refuses a canvas or gui tarball
  * without it.
  */
-export const FONT_LICENCE_FILE = 'LICENSE-3270-font.txt';
+export const FONT_LICENSE_FILE = 'LICENSE-3270-font.txt';
 
 /**
  * Read the baked atlas. Throws NAMING THE BUILD when the package was not built.

@@ -11,7 +11,7 @@ import { placeGlyph, narrowed } from '../src/placeGlyph.js';
  * 4). EVERY EXPECTED ROW BELOW IS HAND-COMPUTED from the FIT formula --
  * `left = floor((dst.width - k*src.width) / 2)`, `top = clamp((dst.height - dst.descent) -
  * k*(src.height - src.descent), 0, dst.height - k*src.height)` -- or, when no k fits, from the
- * nearest-neighbour STRETCH `fillGlyph` already pins (`out[y][x] =
+ * nearest-neighbor STRETCH `fillGlyph` already pins (`out[y][x] =
  * glyph.rows[floor(y*src.height/dst.height)][floor(x*src.width/dst.width)]`), never by running
  * the code under test.
  */
@@ -44,7 +44,7 @@ describe('placeGlyph: FIT', () => {
     expect(pic(placeGlyph(glyph, src, dst))).toEqual(expected);
   });
 
-  it('fits at k = 2, centred with no leftover', () => {
+  it('fits at k = 2, centered with no leftover', () => {
     // SRC 8x16 descent 4, DST 18x32 descent 8.
     // k: largest with k*8<=18 and k*16<=32 -> k=2 (k=3 needs 24<=18, false).
     // left = floor((18 - 2*8)/2) = floor(2/2) = 1. top = (32-8) - 2*(16-4) = 24 - 24 = 0, and
@@ -110,7 +110,7 @@ describe('placeGlyph: FIT', () => {
 });
 
 describe('placeGlyph: STRETCH, when no k fits', () => {
-  it('stretches a 6x12 source into 5x8 by B3 nearest neighbour, as fillGlyph does', () => {
+  it('stretches a 6x12 source into 5x8 by B3 nearest neighbor, as fillGlyph does', () => {
     // SRC 6x12 (descent is unused by the stretch formula), DST 5x8.
     // No k>=1 has k*6<=5, so this stretches: out[y][x] = src[floor(y*12/8)][floor(x*6/5)].
     // Rows: floor(1.5y) for y=0..7 is 0,1,3,4,6,7,9,10 (1.5*0=0, 1.5*1=1.5->1, 1.5*2=3.0->3,

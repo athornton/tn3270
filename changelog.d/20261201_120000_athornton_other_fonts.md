@@ -33,7 +33,7 @@
   and draws blank. x3270 draws a stipple there; that difference is deliberate.
 - The CLI's `ScreenJson` marks a Graphic Escape cell with `"ge":true`. Every other cell prints as
   before.
-- The fonts' licence notices, every font's verbatim (one of them Network Computing Devices'
+- The fonts' license notices, every font's verbatim (one of them Network Computing Devices'
   notice for `3270-20`, its `10x20`), are in `LICENSE-3270-font.txt`, which now ships in
   `@tn3270/canvas`'s `dist/` and in the GUI's bundle.
 - `@tn3270/canvas` bakes one atlas per font, `atlas-<font>.{bin,json}`, and `readAtlas` takes a font

@@ -70,7 +70,7 @@ PAYLOAD = bytes(range(249))
 # **THE 249-BYTE FIXTURE CANNOT EXERCISE EITHER ITEM**: it completes in ONE frame, so there is
 # nothing to interrupt and exactly one status line to sample.
 #
-# RANDOM WITH A FIXED SEED, matching `cancel-transfer.py`: random maximises the codec expansion (so
+# RANDOM WITH A FIXED SEED, matching `cancel-transfer.py`: random maximizes the codec expansion (so
 # the frame count is the worst case rather than a lucky one) and the seed keeps the run repeatable.
 BIG_SEED = 11
 BIG_SIZE = 200 * 1024
@@ -211,7 +211,7 @@ def vm_logon(user, pw):
         # painted a moment before `CP READ` appears: the `logon` went in against a locked keyboard,
         # was correctly refused, and the run then timed out at the password prompt that never came.
         #
-        # THE LESSON GENERALISES PAST THIS LINE: an alternation is only as good as its WEAKEST
+        # THE LESSON GENERALIZES PAST THIS LINE: an alternation is only as good as its WEAKEST
         # needle. Adding one to cover a second entry state also widens what the FIRST state will
         # accept, and the wider needle wins the race. `RECONNECTED` is safe because it is the
         # reconnect message itself and appears only in that state.
@@ -576,7 +576,7 @@ def main():
         # **THE FIX IS `drain:***>Primary Option`, IN THE SEAM, and it is one step not three.** The
         # `>TARGET` form presses Enter until the ISPF PANEL ARRIVES rather than until `***` is absent,
         # so a host that has not caught up yet means "keep pressing" instead of "nothing to do". The
-        # leading `wait:` is GONE: it was there to synchronise before the drain, and with the drain
+        # leading `wait:` is GONE: it was there to synchronize before the drain, and with the drain
         # now ending on the panel itself it has nothing left to do -- and as the diagnosis above
         # records, a leading wait cannot succeed anyway when the panel is behind a prompt.
         #
@@ -814,7 +814,7 @@ def main():
         # `cancel -> enabled=false at done: 204800 bytes`, i.e. the transfer had already FINISHED, and
         # a finished transfer correctly disables Cancel. CUT on VM takes ~15 ms a frame over ~185
         # frames and is comfortably interruptible, which is where this property is proven.
-        # Scoring it as a FAIL on TSO would mark correct behaviour wrong and train the reader to
+        # Scoring it as a FAIL on TSO would mark correct behavior wrong and train the reader to
         # ignore a real failure; reporting it keeps the observation without the false alarm. The
         # close guard above IS still asserted here, because it is checked before the transfer ends.
         if which == "tso":

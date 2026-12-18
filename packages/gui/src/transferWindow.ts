@@ -255,7 +255,7 @@ export function createTransferController(deps: TransferDeps): TransferController
      * -- the placeholder cannot outlive the call that armed it, whatever that call does. The cost is
      * three lines; the failure it bounds is an application that must be killed.
      *
-     * AND IT IS NOT A LICENCE TO DELETE ON A GREEN SUITE. Failing to find a trigger is not a proof
+     * AND IT IS NOT A LICENSE TO DELETE ON A GREEN SUITE. Failing to find a trigger is not a proof
      * that none exists, which is the whole reason this is written as defense in depth rather than as
      * a fix for a known bug: no test can redden this, by construction, because nothing reachable
      * throws here today.

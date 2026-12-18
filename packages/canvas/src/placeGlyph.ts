@@ -6,9 +6,9 @@ import { stretch } from './fillGlyph.js';
  * Fit a DONOR glyph into a font's cell (15c spec section 2, "The placement rule"). Not B3's APL
  * rule: that one stretches whenever the widths differ, which would duplicate a column of every
  * 8-wide Terminus letter to fill 9. Here: the largest whole k >= 1 with k*src.width <= dst.width
- * and k*src.height <= dst.height; scale by k, centre horizontally (an odd leftover pixel on the
+ * and k*src.height <= dst.height; scale by k, center horizontally (an odd leftover pixel on the
  * right), baseline on the destination's baseline (fillGlyph's formula, clamped into the cell).
- * With no such k (5x8 from 6x12; Thai's 8x16 into 7x12 or 9x14), B3's nearest-neighbour stretch
+ * With no such k (5x8 from 6x12; Thai's 8x16 into 7x12 or 9x14), B3's nearest-neighbor stretch
  * -- shared with `fillGlyph`, which exports it for exactly this reuse, rather than a second copy
  * of the same formula here.
  */

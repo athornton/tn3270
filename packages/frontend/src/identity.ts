@@ -16,7 +16,7 @@ export function infoFlag(argv: readonly string[]): 'help' | 'version' | undefine
 }
 
 /**
- * Line 3 of the repo's `LICENSE` plus the licence name. Written here rather than read from
+ * Line 3 of the repo's `LICENSE` plus the license name. Written here rather than read from
  * `LICENSE`, which this package does not ship (`files` is dist and README); a test compares the
  * two so they cannot drift.
  */

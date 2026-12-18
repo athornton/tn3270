@@ -58,17 +58,17 @@ export async function promptConnect(
   });
   let closed = false;
   let connecting = false;
-  /** Quit asked for while connecting: honoured when the attempt ends. */
-  let cancelled = false;
+  /** Quit asked for while connecting: honored when the attempt ends. */
+  let canceled = false;
   const say = (text: string): void => { io.output.write(`${text}\n`); };
   /**
    * The attempt cannot be aborted, and a TLS handshake can take its full timeout to give up: say
    * why nothing happens yet, rather than appear to ignore the Ctrl-C.
    */
   const cancel = (): void => {
-    if (cancelled) return;
-    cancelled = true;
-    say('cancelled; waiting for the connection attempt to end');
+    if (canceled) return;
+    canceled = true;
+    say('canceled; waiting for the connection attempt to end');
   };
   rl.on('close', () => {
     closed = true;
@@ -201,10 +201,10 @@ export async function promptConnect(
         say(args.tls?.kind === 'tls'
           ? describeTlsError(code, args.host, port, entry !== undefined ? 'hostsfile' : 'prompt', entry?.name)
           : describeConnectError(code, args.host, port, (err as Error).message));
-        if (cancelled) return quit();
+        if (canceled) return quit();
         continue;
       }
-      if (cancelled) { session.disconnect(); return quit(); }   // quit while it was connecting
+      if (canceled) { session.disconnect(); return quit(); }   // quit while it was connecting
       return session;
     }
   } finally {

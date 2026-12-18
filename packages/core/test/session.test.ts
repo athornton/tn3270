@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ConnectCancelledError, Session, type Connection, type SessionOptions } from '../src/session.js';
+import { ConnectCanceledError, Session, type Connection, type SessionOptions } from '../src/session.js';
 import { CodePage, cp037, resolveCodePage } from '../src/codepage.js';
 import { CP037_TO_UNICODE } from '../src/codepages/cp037.js';
 import { resolve } from '../src/render.js';
@@ -380,7 +380,7 @@ describe('reconnect() replays the remembered target', () => {
   });
 });
 
-describe('cancelling a connect in flight (15b C)', () => {
+describe('canceling a connect in flight (15b C)', () => {
   /** A factory that hangs until released, recording the signal it was given. */
   const hanging = () => {
     const seen: { signal: AbortSignal | undefined; conn: FakeConnection | undefined } = { signal: undefined, conn: undefined };
@@ -398,10 +398,10 @@ describe('cancelling a connect in flight (15b C)', () => {
   };
   /** A factory that hangs until its signal aborts, then rejects as a real one does. */
   const abortable = (signal: AbortSignal | undefined) => new Promise<never>((_r, reject) => {
-    signal?.addEventListener('abort', () => { reject(new ConnectCancelledError()); });
+    signal?.addEventListener('abort', () => { reject(new ConnectCanceledError()); });
   });
 
-  it('disconnect() aborts the signal, and the attempt rejects as cancelled', async () => {
+  it('disconnect() aborts the signal, and the attempt rejects as canceled', async () => {
     const { session, seen, release } = hanging();
     const settled = vi.fn();
     session.on('connectSettled', settled);
@@ -410,19 +410,19 @@ describe('cancelling a connect in flight (15b C)', () => {
     session.disconnect();
     expect(seen.signal?.aborted).toBe(true);
     release();   // a factory that ignored the signal still resolves
-    await expect(attempt).rejects.toBeInstanceOf(ConnectCancelledError);
-    await expect(attempt).rejects.toThrow('connection attempt cancelled');
+    await expect(attempt).rejects.toBeInstanceOf(ConnectCanceledError);
+    await expect(attempt).rejects.toThrow('connection attempt canceled');
     expect(seen.conn!.closed, 'the late connection was not closed').toBe(true);
     expect(session.isConnected()).toBe(false);
     expect(session.isConnecting()).toBe(false);
     expect(settled).toHaveBeenCalledTimes(1);
   });
 
-  it('a factory that honours the signal rejects through, still as cancelled', async () => {
+  it('a factory that honors the signal rejects through, still as canceled', async () => {
     const session = new Session({ connect: async (_h, _p, signal) => abortable(signal) });
     const attempt = session.connect('vm.example', 3270);
     session.disconnect();
-    await expect(attempt).rejects.toBeInstanceOf(ConnectCancelledError);
+    await expect(attempt).rejects.toBeInstanceOf(ConnectCanceledError);
     expect(session.isConnecting()).toBe(false);
   });
 
@@ -438,14 +438,14 @@ describe('cancelling a connect in flight (15b C)', () => {
     });
     const attempt = session.connect('vm.example', 3270);
     session.disconnect();
-    await expect(attempt).rejects.toBeInstanceOf(ConnectCancelledError);
+    await expect(attempt).rejects.toBeInstanceOf(ConnectCanceledError);
     hang = false;
     await session.reconnect();
     expect(dialled).toEqual(['vm.example:3270', 'vm.example:3270']);
     expect(session.isConnected()).toBe(true);
   });
 
-  it('a reconnect() in flight is cancelled the same way', async () => {
+  it('a reconnect() in flight is canceled the same way', async () => {
     let calls = 0;
     const session = new Session({
       connect: async (_h, _p, signal) => {
@@ -459,7 +459,7 @@ describe('cancelling a connect in flight (15b C)', () => {
     const again = session.reconnect();
     expect(session.isConnecting()).toBe(true);
     session.disconnect();
-    await expect(again).rejects.toBeInstanceOf(ConnectCancelledError);
+    await expect(again).rejects.toBeInstanceOf(ConnectCanceledError);
     expect(session.isConnecting()).toBe(false);
   });
 
@@ -480,13 +480,13 @@ describe('cancelling a connect in flight (15b C)', () => {
     expect(seen).toEqual(['true vm.example', 'true vm.example']);
   });
 
-  it('an ordinary failure is not reported as cancelled', async () => {
+  it('an ordinary failure is not reported as canceled', async () => {
     const session = new Session({
       connect: async () => { throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); },
     });
     const attempt = session.connect('vm.example', 3270);
     await expect(attempt).rejects.toThrow('refused');
-    await expect(attempt).rejects.not.toBeInstanceOf(ConnectCancelledError);
+    await expect(attempt).rejects.not.toBeInstanceOf(ConnectCanceledError);
   });
 
   it('a disconnect() with no attempt in flight aborts nothing later', async () => {
@@ -777,7 +777,7 @@ describe('sending AIDs', () => {
       // x3270 refuses outright on KL_OIA_MINUS and QUEUES on any other lock, via enq_ta
       // (kybd.c:2858-2864). WE HAVE NO ACTION QUEUE, and inventing one for a single key
       // would be a new mechanism nothing else in this codebase uses. Refusing is the
-      // honest analogue of both: the operator's press is declined rather than deferred,
+      // honest analog of both: the operator's press is declined rather than deferred,
       // the OIA already says why, and nothing goes on the wire out of turn.
       const { session, conn } = await connected();
       session.oia.inhibit(KeyboardState.ProtectedField);

@@ -667,7 +667,7 @@ export function buildServer(args: WebArgs) {
         `applyPaste` IS THE SHARED HELPER AND NOT A SECOND COPY OF THE RULES. The Electron GUI
         calls the same function (`frontend/src/pasteAction.ts`), so which outcomes deserve a
         warning, and in which words, is decided in exactly one place -- this project has already
-        watched a fix reach a message's prose body and never the heading that summarised it.
+        watched a fix reach a message's prose body and never the heading that summarized it.
 
         THE WARNING TRAVELS AS THE EXISTING `error` MESSAGE rather than a new kind. It is already
         operator-facing text and remedy-first, because the browser's status line TRUNCATES; a

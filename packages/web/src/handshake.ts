@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 /**
- * The WebSocket upgrade decision: is this a WebSocket request, is it authorised, and is it from
+ * The WebSocket upgrade decision: is this a WebSocket request, is it authorized, and is it from
  * somewhere allowed?
  *
  * Split out from `wsserver.ts` so it can be tested as a pure function over headers, which is the

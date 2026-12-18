@@ -46,7 +46,7 @@ export interface TransferBridgeDeps {
    * transient user activation, which the click on Start has spent by the time `transferDone`
    * arrives. Firefox and Safari never had a picker at all (CONFIRMED LIVE 2026-10-22: the first
    * real operator was in Firefox over `https://` and took this route), so the browser's own
-   * download behaviour now applies everywhere: the Downloads folder, or a prompt if the operator
+   * download behavior now applies everywhere: the Downloads folder, or a prompt if the operator
    * configured one.
    *
    * **A SAVE DIALOG STILL DOES NOT PROVE ANYTHING ABOUT THE ROUTE.** Firefox's *always ask where
@@ -84,7 +84,7 @@ export type SendResult = { readonly ok: true } | { readonly ok: false; readonly 
  * INSIDE `acceptData` THE TWO ARE EQUIVALENT, and that is stated because it was measured rather
  * than assumed: `accept` returns `done: received === declared` and `complete()` is
  * `!failed && received === declared`, with `failed` necessarily false on the success arm, so
- * swapping one for the other changes no behaviour any test can see -- MEASURED 2026-10-06, the
+ * swapping one for the other changes no behavior any test can see -- MEASURED 2026-10-06, the
  * mutation leaves all 49 cases green. `complete()` is kept because it is the question that stays
  * correct if `ChunkReassembler` ever grows a way to be complete without a final `accept`, not
  * because today's code differs.
@@ -322,7 +322,7 @@ export function createTransferBridge(deps: TransferBridgeDeps): TransferBridge {
       refused = false;
       // THE ONLY RESET PATH, and it has to clear `inbound` as well as `complete`: without that a
       // latched refusal would make the overlay refuse every later transfer for the session, since
-      // `acceptData` deliberately keeps the dead reassembler. A cancelled transfer's partial
+      // `acceptData` deliberately keeps the dead reassembler. A canceled transfer's partial
       // bytes are dropped on purpose -- leaving them deliverable would let a later completion
       // download a truncated copy of a file the operator abandoned.
       inbound = undefined;

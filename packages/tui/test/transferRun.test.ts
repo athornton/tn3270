@@ -1393,7 +1393,7 @@ describe('ascii line ends, end to end through startTransfer (x3270 cr_flag)', ()
 /**
  * The ascii transfer remap, end to end through `startTransfer` (x3270's `remap_flag`).
  *
- * Modelled on "ascii line ends, end to end through startTransfer" above, reusing its helpers
+ * Modeled on "ascii line ends, end to end through startTransfer" above, reusing its helpers
  * (`connected`, `fakeFiles`, `wholeDftDownload`, `wsfBytes`, `openPayload`, `aReceive`, `aSend`).
  * The page is set with `session.setCodePage` AFTER `connected()` returns, because `connected`
  * negotiates and unlocks the keyboard against whatever page the session already has.

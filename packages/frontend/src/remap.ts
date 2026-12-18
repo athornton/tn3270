@@ -28,8 +28,8 @@
  * - The local file is always UTF-8. x3270 writes the process locale's multibyte encoding
  *   (`ft_multibyte_to_unicode`/`ft_unicode_to_multibyte`), usually UTF-8 on Linux but not always.
  *
- * Two more differences are NOT departures from x3270, only from elsewhere: no NFC normalisation
- * (x3270's local read is `fgetc`, one byte at a time, and never normalises either -- `CodePage.
+ * Two more differences are NOT departures from x3270, only from elsewhere: no NFC normalization
+ * (x3270's local read is `fgetc`, one byte at a time, and never normalizes either -- `CodePage.
  * encode` does, for keyboard input, which is why this module calls `fromUnicode` directly instead)
  * and the whole file decoded in one pass with no state kept across frames (x3270 does the same,
  * one byte at a time inside one file handle; our two engines just happen to hold the whole file

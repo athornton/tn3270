@@ -51,7 +51,7 @@
   that package's `exports` map DECLARES the subpath -- deliberately only that one, so
   `dist/tls.js` and its `node:net`/`node:tls`/`node:fs` stay refused by the resolver.
   `@tn3270/canvas/dist/transferUi.js` resolves because `canvas` has NO `exports` FIELD AT ALL:
-  see the capitalised warning at `canvas/src/index.ts:73`, which measured that adding one fails
+  see the capitalized warning at `canvas/src/index.ts:73`, which measured that adding one fails
   the build with `TS2307` at `gui/src/transferBoot.ts`. An earlier version of this comment said
   both were declared, which would have sent a reader to "tidy" `canvas/package.json` and blank
   the Electron transfer window.

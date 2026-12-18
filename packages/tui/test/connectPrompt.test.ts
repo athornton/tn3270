@@ -217,7 +217,7 @@ describe('promptConnect', () => {
     });
     const p = promptConnect([], { input, output }, attempt);
     await new Promise((r) => setTimeout(r, 20));
-    expect(transcript).toContain('cancelled; waiting for the connection attempt to end');
+    expect(transcript).toContain('canceled; waiting for the connection attempt to end');
     release();
     expect(await p).toBeUndefined();
     expect(disconnected).toBe(1);
@@ -325,7 +325,7 @@ describe('promptConnect in terminal mode', () => {
     await t.until('TLS [Y/n]: '); t.input.write('\r');
     await t.until('Connecting to vm:23...\n');
     t.input.write('\x03');
-    await t.until('cancelled; waiting for the connection attempt to end\n');
+    await t.until('canceled; waiting for the connection attempt to end\n');
     t.input.write('abc');
     await new Promise((r) => setTimeout(r, 10));
     release();
@@ -346,7 +346,7 @@ describe('promptConnect in terminal mode', () => {
     await t.until('TLS [Y/n]: '); t.input.write('\r');
     await t.until('Connecting to vm:23...\n');
     t.input.write('\x03');
-    await t.until('cancelled; waiting for the connection attempt to end\n');
+    await t.until('canceled; waiting for the connection attempt to end\n');
     fail();
     expect(await p).toBeUndefined();
     expect(t.transcript()).toContain('Answer n to TLS: vm:23');

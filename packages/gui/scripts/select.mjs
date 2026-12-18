@@ -22,7 +22,7 @@
  * ## IT ASSERTS THE EXACT TEXT, NOT MERELY THAT SOMETHING WAS COPIED
  *
  * The plan for this task checked only `copied=true` and a non-empty clipboard, which would pass
- * against an off-by-one rectangle, a transposed row/column, a missing centring offset or text taken
+ * against an off-by-one rectangle, a transposed row/column, a missing centering offset or text taken
  * from the wrong row entirely -- i.e. against most of the ways this can actually break. The fixture
  * is a REPLAY, so its screen is fixed and the expected strings can be spelled out: row 0 is
  * `" MENU"` and row 1 is `" OPTION ===>"`. A wrong rectangle now names what it got.
@@ -103,7 +103,7 @@ const CASES = [
     that cell. Until then it was refused as a 1x1 "click" (`isEmptyRect`), and the minimum
     selection was two cells. Cell (0,1) is the fixture's "M": row 0 is " MENU", column 0 holding the
     field attribute. A cell is 14 px tall at scale 1 (`FONTBOUNDINGBOX 9 14`), so 5 px from its
-    centre stays inside it. The copy-NOTHING half of this rule -- a 2 px move -- is
+    center stays inside it. The copy-NOTHING half of this rule -- a 2 px move -- is
     `browser-clicks.mjs`'s `webClickNoCopy`, since this seam's line says `copied=false` for it and
     that check can also prove the clipboard was not touched.
   */

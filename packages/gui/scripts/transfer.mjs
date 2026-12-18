@@ -287,7 +287,7 @@ const out = `${result.stdout ?? ''}${result.stderr ?? ''}`;
  *
  * The other three harnesses bail on error/signal/status before scoring, because for them a client
  * that died is a client whose run says nothing. Here the client's OWN EXIT is part of what is under
- * test: `quitIfKeysOnly` has to recognise a transfer-only run, and until it does the process hangs
+ * test: `quitIfKeysOnly` has to recognize a transfer-only run, and until it does the process hangs
  * until this harness's deadline. Bailing would report that as "the client never ran to completion",
  * which reads as a broken client rather than as the missing exit it is -- and it would also throw
  * away a perfectly intact stdout that has every other answer in it.

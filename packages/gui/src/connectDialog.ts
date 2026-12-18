@@ -151,7 +151,7 @@ export type SubmitResult =
 /** The form's shape, checked: it arrived over IPC, so nothing about it is a type yet. */
 /**
  * One `TN3270_GUI_CONNECT` form: the dialog's three fields, and optionally `cancelAfterMs`, which
- * presses the dialog's Cancel (or Quit) that long after Connect -- the witness for cancelling an
+ * presses the dialog's Cancel (or Quit) that long after Connect -- the witness for canceling an
  * attempt in flight (15b C). `tls: 'as-shown'` leaves the box as the dialog set it, so the press
  * uses the dialog's own default -- the witness for finding tls-1. A NAMED value, not an absent
  * field: a missing or misspelt `tls` is still refused.

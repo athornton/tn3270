@@ -101,7 +101,7 @@ export const TRANSFER_FIELDS: readonly TransferField[] = [
  * `send`/`receive` the wrong way round and OVERWROTE THEIR OWN `PROFILE EXEC A` on VM/370 under
  * `Exist=replace`. All four of this feature's guards defend against an EMPTY file reaching the
  * host; NONE covers a valid file hitting the wrong target. Naming the endpoints is the cheap half
- * of that gap. x3270 does not confirm a direction either, so the old behaviour was arguably
+ * of that gap. x3270 does not confirm a direction either, so the old behavior was arguably
  * correct -- it was also one click from data loss.
  *
  * ## `local`, NOT `browser`
@@ -170,7 +170,7 @@ export interface TransferFormState {
  * to read. The user overruled that, 2026-10-22: a default should reflect what the tool is FOR
  * (PEOPLE ARE FAR MORE LIKELY TO USE IND$FILE TO GET SOFTWARE INTO a historic S/370 system than to
  * get it OUT), and a form/parser disagreement is its own trap for anyone who learns the tool
- * through the form and then writes a script. This diverges from x3270, which initialises
+ * through the form and then writes a script. This diverges from x3270, which initializes
  * `receive_flag` true (`ft.c:319`); the other direction is still reachable by naming it.
  *
  * **The risk is real and is not softened anywhere:** a script written against x3270's default, or

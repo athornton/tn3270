@@ -84,7 +84,7 @@ const ELECTRON_ARGV = ['--no-sandbox', '--disable-gpu', '--no-proxy-server'];
  * It used to be a positive here -- the keypad was a REGION OF THE DRAW LIST the server built, so
  * the chord crossed the socket, the gateway logged it and flipped a flag. The web keypad is a DOM
  * OVERLAY now, so `bridgecore.ts` intercepts `toggleKeypad` CLIENT-SIDE and it never reaches the
- * gateway at all. Asserting its absence is therefore asserting the new behaviour, not giving up
+ * gateway at all. Asserting its absence is therefore asserting the new behavior, not giving up
  * on the old one: a `toggleKeypad` appearing in this log would mean the client-side interception
  * had stopped working and the server was being asked to repaint for nothing.
  *
@@ -105,7 +105,7 @@ const CASES = [
   { spec: 'Ctrl+A', action: { kind: 'attn' } },
   { spec: 'Ctrl+C', action: { kind: 'clear' } },
   // A NEGATIVE as of 2026-10-06: intercepted client-side, so the gateway never sees it. See the
-  // note above -- this asserts the new behaviour rather than abandoning the old assertion.
+  // note above -- this asserts the new behavior rather than abandoning the old assertion.
   { spec: 'Ctrl+K', action: null },
   // A NEGATIVE BY THE SAME RULE, 2026-11-04: `geometryMenu` is intercepted client-side and opens
   // the picker overlay, so the gateway must never log it. Appearing here would mean the

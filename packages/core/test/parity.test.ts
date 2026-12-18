@@ -89,7 +89,7 @@ describe('parity check', () => {
     ['proposed-skipped with a bad category', [ours({ status: 'proposed-skipped', category: 'meh' as never, reason: 'r' })], 'thing: category must be one of'],
     ['a non-string id', [ours({ id: 123 as never })], '123: id must be a string'],
     ['a missing id', [ours({ id: undefined as never })], '(row 0): id must be a string'],
-    ['an unknown row key', [ours({ colour: 'red' } as never)], 'thing: unknown key colour'],
+    ['an unknown row key', [ours({ color: 'red' } as never)], 'thing: unknown key color'],
     ['a misspelt row key', [ours({ 'accept-unwitnesed': 'x' } as never)], 'thing: unknown key accept-unwitnesed'],
     ['an unknown evidence key', [ours({ evidence: { code: ['src/a.ts'], tests: ['src/a.test.ts'], live: 'n/a', test: [] } as never })], 'thing: unknown key evidence.test'],
     ['a missing title', [ours({ title: '' })], 'thing: needs title'],

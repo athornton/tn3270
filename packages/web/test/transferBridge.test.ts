@@ -253,7 +253,7 @@ describe('cancel', () => {
     expect(b.hasUnsaved()).toBe(true);
     b.cancel();
     expect(sent.map((s) => JSON.parse(s).kind)).toEqual(['transferCancel']);
-    // DROPPED ON PURPOSE: a cancelled transfer's bytes are not a file the operator asked for.
+    // DROPPED ON PURPOSE: a canceled transfer's bytes are not a file the operator asked for.
     expect(b.hasUnsaved()).toBe(false);
     expect(b.deliver('x.bin').ok, 'nothing left to download').toBe(false);
   });
@@ -468,15 +468,15 @@ describe('endTransfer: a receive downloads as it completes', () => {
     const { b, saved } = bridge();
     b.acceptData(0, 4, new Uint8Array([1, 2]));
     b.cancel();
-    expect(endTransfer(b, end({ ok: false, error: 'cancelled' })).result.ok).toBe(false);
+    expect(endTransfer(b, end({ ok: false, error: 'canceled' })).result.ok).toBe(false);
     // A `transferDone {ok:true}` that crossed the cancel on the wire. AFTER A CANCEL THE BRIDGE
     // ALONE CANNOT TELL THIS FROM THE LEGAL ZERO-BYTE RECEIVE -- nothing staged, nothing refused
     // -- and measured 2026-11-12 it downloaded a 0-byte `nap.h`. So `transferBoot.ts`'s cancel
-    // handler holds a refusal for a cancelled receive, and this is the ending it produces.
+    // handler holds a refusal for a canceled receive, and this is the ending it produces.
     b.acceptData(0, 4, new Uint8Array([1, 2]));
     b.cancel();
-    const out = endTransfer(b, end({ refusal: 'transfer cancelled; nothing was downloaded' }));
-    expect(out.result).toEqual({ ok: false, error: 'transfer cancelled; nothing was downloaded' });
+    const out = endTransfer(b, end({ refusal: 'transfer canceled; nothing was downloaded' }));
+    expect(out.result).toEqual({ ok: false, error: 'transfer canceled; nothing was downloaded' });
     expect(saved).toEqual([]);
   });
 

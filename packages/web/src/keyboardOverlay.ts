@@ -1,7 +1,7 @@
 /**
  * The web gateway's FULL KEYBOARD: an opaque, bottom-docked overlay in the same pane.
  *
- * ## A SIBLING OF `keypadOverlay.ts`, NOT A GENERALISATION OF IT
+ * ## A SIBLING OF `keypadOverlay.ts`, NOT A GENERALIZATION OF IT
  *
  * The two share four rules and differ in one, and that one is why this is a second small file
  * rather than a parameter added to the first: **this surface has an `onHide`**, because closing it
