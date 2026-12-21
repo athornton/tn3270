@@ -143,13 +143,16 @@ describe('the golden case list', () => {
       CASES.flatMap((k) => [`${k.name}.png`, `${k.name}.sha256`]).sort());
   });
 
-  it("has each committed PNG at its case's size, and none of them blank", () => {
-    for (const k of CASES) {
+  // One test per case, not one loop: decoding every PNG in a single test reached 5278 ms on the
+  // macos-26-intel runner (run 50353472745) against vitest's 5000 ms default, after 3.8-4.6 s on the
+  // runs before it. Locally the 1440x800 case is a quarter of the total, so each now has headroom.
+  for (const k of CASES) {
+    it(`has ${k.name}.png at its case's size, ${k.size}, and not blank`, () => {
       const shape = pngShape(join(GOLDEN_DIR, `${k.name}.png`));
-      expect(`${shape.width}x${shape.height}`, k.name).toBe(k.size);
-      expect(shape.colors, k.name).toBeGreaterThanOrEqual(2);
-    }
-  });
+      expect(`${shape.width}x${shape.height}`).toBe(k.size);
+      expect(shape.colors).toBeGreaterThanOrEqual(2);
+    });
+  }
 
   it('draws `-efont 3270 -scale 1` byte-identical to the default case', () => {
     // On the 1280x1024 Xvfb screen Fit is 1 for 720x350 (80% is 1024x819), and 3270 is the default
