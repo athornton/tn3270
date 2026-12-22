@@ -32,15 +32,15 @@ import type { Action } from './keymap.js';
  * the `try`'s `default` arm). `frontend/test/actions.test.ts` still pins the old defects' shape;
  * they just redden a different file's test now.
  *
- * ## `quit` AND SEVEN OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
+ * ## `quit` AND NINE OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
  * BEING IGNORED
  *
  * Teardown is the front end's: the TUI restores raw mode on every exit path, the GUI closes a
  * window. Silently ignoring `quit` would leave a front end that forgot to check for it simply
  * unquittable, and that failure would show up as a hang rather than an error. `toggleKeypad`,
- * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste` and `requestCopy` are the
- * same shape for their own reasons, each explained where it guards below and on its member of
- * the `Action` union in `keymap.ts`. None of the eight is a `KeyAction`, so none of them could
+ * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste`, `requestCopy`, `click` and
+ * `selected` are the same shape for their own reasons, each explained where it guards below and on
+ * its member of the `Action` union in `keymap.ts`. None of the ten is a `KeyAction`, so none of them could
  * reach `session.run` even by accident -- `KeyAction`'s type excludes them structurally, which
  * is what makes the exhaustiveness note on the switch's `default` arm below a compile-time
  * guarantee rather than a style preference.
@@ -157,6 +157,24 @@ export function applyAction(session: Session, action: Action): void {
     throw new Error(
       'applyAction does not handle geometryMenu: the front end owns its own display',
     );
+  }
+  /*
+    THE NINTH AND TENTH OF THE SAME SHAPE, 2026-12-22 (15d piece A, the mouse), and outside the
+    `try` for the reason the eight above give: the catch-all would swallow the throw and hand back
+    the silent no-op it exists to prevent.
+
+    `click` IS THE FRONT END'S BECAUSE ITS MEANING DEPENDS ON WHAT THAT FRONT END DREW: one click
+    moves the cursor, two select a word, three a line, and the word and line are resolved against
+    the cells and the selection that front end holds (`frontend/src/click.ts`'s `resolveClick`,
+    called by each front end) -- `requestCopy`'s reason, the selection being the front end's.
+    `selected` IS THE FRONT END'S BECAUSE OF WHOSE MACHINE IT LANDS ON, `copy`'s reason: the Linux
+    GUI writes PRIMARY from it and everyone else ignores it. Neither is anything a `Session` does.
+  */
+  if (action.kind === 'click') {
+    throw new Error('applyAction does not handle click: the front end owns the mouse');
+  }
+  if (action.kind === 'selected') {
+    throw new Error('applyAction does not handle selected: the front end owns PRIMARY');
   }
   try {
     switch (action.kind) {

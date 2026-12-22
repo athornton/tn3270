@@ -140,6 +140,29 @@ export type Action =
   // Do not "tidy" this into an import.
   | { kind: 'copy'; rect: { top: number; left: number; bottom: number; right: number } }
   /**
+   * A mouse click on a screen cell (15d piece A), raised by `canvas/src/renderer.ts` and the TUI.
+   * `clicks` is the count within x3270's 300 ms (1 moves the cursor, 2 a word, 3 a line). `gen`
+   * is the renderer's press number, echoed on `onSelect` so a stale answer is dropped. Resolved by
+   * `frontend/src/click.ts`'s `resolveClick` in each front end, and `applyAction` refuses it.
+   *
+   * NOT YET RAISED OR RESOLVED ANYWHERE, 2026-12-22, and neither is `selected`: these members,
+   * `applyAction`'s throws and the gateway's decode rejections (`web/src/protocol.ts`) landed
+   * together, ahead of `click.ts` and every producer. A "not yet" rots silently when it comes
+   * true, so whoever adds the first producer deletes this paragraph. The gateway rejection is the
+   * two-branch rule's stop-gap and is meant to become an interception.
+   *
+   * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/
+   * actionKinds.ts` reads this union up to the first semicolon-newline, so one here would cut
+   * the scan short.
+   */
+  | { kind: 'click'; row: number; col: number; clicks: 1 | 2 | 3; gen: number }
+  /**
+   * A selection was finished (a drag, or an `onSelect` answer). The Linux GUI writes PRIMARY from
+   * it, and everyone else ignores it. `applyAction` refuses it. The rect is spelled inline for the
+   * reason `copy`'s is: `CellRect` is `canvas`'s, and `frontend` must not import from `canvas`.
+   */
+  | { kind: 'selected'; rect: { top: number; left: number; bottom: number; right: number } }
+  /**
    * THE OPERATOR ASKED TO COPY, CARRYING NO RECT. 2026-10-27, for the web copy gesture.
    *
    * SEPARATE FROM `copy` BECAUSE A KEY MAPPER CANNOT SEE A SELECTION. The spec for this feature

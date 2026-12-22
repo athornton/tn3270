@@ -117,7 +117,8 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * business, like `toggleKeypad`, belongs in `main.ts` as an interception and must be answered here,
  * not added to this list.
  *
- * TWO MEMBERS NOW, `requestCopy` having joined on 2026-10-27. The full size history is tabulated
+ * FOUR MEMBERS NOW, `click` and `selected` having joined on 2026-12-22 as a stop-gap (see the
+ * foot of this note), and `requestCopy` on 2026-10-27 before them. The full size history is tabulated
  * at the foot of this note rather than narrated here, which is what keeps it checkable; the one
  * episode worth calling out in prose is that the docblock which stood here predicted the 2026-10-23
  * drop to a single member in those words ("when it lands, this list should be back to one member").
@@ -185,8 +186,16 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-23 `a7995a4`  3  `paste` joins with the kind itself
  *   2026-10-23 `3eb562b`  1  `copy` and `paste` both leave -- SAME DAY as the line above
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
+ *   2026-12-22  (this)    4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
+ *
+ * `click` AND `selected` ARE HERE TEMPORARILY, and that is the difference from the two above.
+ * `applyAction` throws on both and the gateway has no mouse handling yet, so `protocol.ts` rejects
+ * them at decode until a later task of the mouse plan intercepts them in `main.ts` -- at which
+ * point they leave this list, as `transferForm`, `copy` and `paste` did. MEASURED on the way in:
+ * with the kinds in the union and neither branch, this case reported `no reply to the click
+ * action` over an uncaught `applyAction does not handle click`.
  */
-const REFUSED: readonly string[] = ['quit', 'requestCopy'];
+const REFUSED: readonly string[] = ['quit', 'requestCopy', 'click', 'selected'];
 
 /**
  * Kinds the gateway accepts and answers with SILENCE, which is a third category this loop needed.

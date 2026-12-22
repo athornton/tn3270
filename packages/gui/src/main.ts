@@ -2851,7 +2851,9 @@ async function startSession(
       return;
     }
     // GUARDED, so the next kind `applyAction` throws on is reported and dropped instead of freezing
-    // the main process (actionFunnel.ts). Every kind known to throw today has its arm above.
+    // the main process (actionFunnel.ts). Every kind known to throw today has its arm above,
+    // except `click` and `selected` (15d piece A, 2026-12-22): nothing raises either yet, so this
+    // guard reports and drops them until their arms land.
     if (applyGuarded((a) => { applyAction(session, a); }, action, (l) => { process.stdout.write(`${l}\n`); })) {
       send();
     }

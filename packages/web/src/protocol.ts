@@ -402,6 +402,27 @@ export function decodeClientMessage(text: string): ClientMessage {
     if (aKind === 'requestCopy') {
       throw new Error('requestCopy is not accepted from a client: the browser holds the selection');
     }
+    /*
+      `click` AND `selected` ARE REFUSED, 2026-12-22 (15d piece A, the mouse), AND UNLIKE THE TWO
+      ABOVE THIS REFUSAL IS A STOP-GAP: `toggleKeypad`'s `c94979f` shape, not `quit`'s.
+
+      `applyAction` THROWS on both (`frontend/src/actions.ts`, the ninth and tenth guards), and
+      `main.ts` calls it outside any try in a socket text handler, so the two-branch rule above
+      demands a rejection here or an interception there in the same change that added the kinds.
+      The interception is a later task of the mouse plan (Task 7), which needs `resolveClick` and
+      the session's cells to answer a click with anything; until it lands, an `error` naming the
+      kind is honest and a bare `return` would not be. MEASURED 2026-12-22 with the kinds in the
+      union and neither branch: `integration.test.ts` reported `no reply to the click action` over
+      an uncaught `applyAction does not handle click` -- the gateway process gone.
+
+      WHOEVER ADDS THE INTERCEPTION DELETES THIS REJECTION IN THE SAME COMMIT, moves both kinds out
+      of `integration.test.ts`'s `REFUSED` list, and replaces `protocol.test.ts`'s refusal case --
+      and, for `click`, shape-checks its four fields here: an accepted kind with fields is exactly
+      the "necessary and not sufficient" case the `copy` note below records.
+    */
+    if (aKind === 'click' || aKind === 'selected') {
+      throw new Error(`${aKind} is not accepted from a client yet: the gateway has no mouse handling`);
+    }
     // `transferForm` IS NOW ACCEPTED, 2026-10-06. It was refused because a browser-initiated
     // transfer would have moved bytes between the host and the GATEWAY's filesystem rather than
     // the operator's -- and socket-carried file I/O is precisely what removes that reason. The

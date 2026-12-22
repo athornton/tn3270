@@ -155,6 +155,24 @@ describe('decodeClientMessage', () => {
       .toThrow(/selection/);
   });
 
+  it.each(['click', 'selected'])('REFUSES %s until the gateway handles the mouse', (kind) => {
+    /*
+      A STOP-GAP REFUSAL, 2026-12-22 (15d piece A), and this case pins its REASON -- the
+      integration loop only asserts the message names the kind. `/no mouse handling/` and not
+      `/click/`, for the reason the `requestCopy` case above measured: the loose pattern would also
+      pass against an accidental `action.click is not a function`. When the gateway intercepts
+      these kinds this case is REPLACED by an acceptance, not deleted alongside the rejection.
+
+      The frame carries well-formed fields on purpose: the refusal is unconditional, so a valid
+      `click` must be refused too, not only a malformed one.
+    */
+    const action = kind === 'click'
+      ? { kind, row: 0, col: 0, clicks: 1, gen: 1 }
+      : { kind, rect: { top: 0, left: 0, bottom: 0, right: 0 } };
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action })))
+      .toThrow(/no mouse handling/);
+  });
+
   it('accepts copy and paste, both of which it refused until 2026-10-23', () => {
     /*
       THE DECODE HALF ONLY, AND SAYING SO IS THE POINT. `applyAction` THROWS on both of these
