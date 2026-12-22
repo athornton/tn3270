@@ -21,9 +21,9 @@ interface WordRect { readonly top: number; readonly left: number; readonly botto
  * (class 32, like x3270's `ec` 0).
  *
  * PRECONDITION: `0 <= row < rows`. The caller must bounds-check the row itself --
- * `resolveClick` (`frontend/src/click.ts:39`) does, before ever calling this. `col` has no such
- * precondition -- a click or a drag can land past either edge of a row -- so it is clamped into
- * `[0, cols - 1]` below.
+ * `resolveClick` (`frontend/src/click.ts`) checks the row against the current screen before
+ * calling this. `col` has no such precondition -- a click or a drag can land past either edge of
+ * a row -- so it is clamped into `[0, cols - 1]` below.
  */
 export function wordAt(
   cells: readonly Pick<ResolvedCell, 'text' | 'hidden'>[], cols: number, row: number, col: number,

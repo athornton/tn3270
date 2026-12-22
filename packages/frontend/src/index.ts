@@ -204,6 +204,8 @@ export { wordAt, lineAt } from './wordSelect.js';
 // Resolving a raised `click` action (15d piece A, Task 4): x3270's `SelectUp_xaction` after the
 // click count -- a cursor move on click 1, a word/line selection on clicks 2 and 3. Each front
 // end owns a `ClickState` and calls this from its own `click` handler; `applyAction` refuses the
-// action itself (see `actions.ts`).
-export { newClickState, resolveClick } from './click.js';
+// action itself (see `actions.ts`). `ClickOutcome`'s `selected` rect is typed `ReturnType<typeof
+// wordAt>` rather than a named `CellRect` -- see click.ts's own comment on that member for why.
+// `describeClick` is the one log line Tasks 7, 8 and 10 share for it.
+export { newClickState, resolveClick, describeClick } from './click.js';
 export type { ClickSession, ClickState, ClickOutcome } from './click.js';
