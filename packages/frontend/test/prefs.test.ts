@@ -57,6 +57,13 @@ describe('argvToPrefs, the inverse', () => {
     const prefs = { model: '3278-4-E', oversize: 'auto', codepage: 'cp037', tn3270e: true, cafile: '/c' };
     expect(argvToPrefs(prefsToArgv(prefs, GUI_PREF_KEYS).argv, GUI_PREF_KEYS)).toEqual(prefs);
   });
+  it('round-trips cc, stored as the string -cc takes', () => {
+    expect(prefsToArgv({ cc: '46:48' }, GUI_PREF_KEYS).argv).toEqual(['-cc', '46:48']);
+    expect(argvToPrefs(['-cc', '46:48', 'vm'], GUI_PREF_KEYS)).toEqual({ cc: '46:48' });
+  });
+  it('skips -cc\'s value where cc is not stored (the TUI\'s keys)', () => {
+    expect(argvToPrefs(['-cc', '-model', 'vm'], TUI_PREF_KEYS)).toEqual({});
+  });
   it('round-trips sbcscgcsgid, stored as the string the flag takes', () => {
     const prefs = { codepage: 'cp037', sbcscgcsgid: '0x02b70474' };
     expect(argvToPrefs(prefsToArgv(prefs, GUI_PREF_KEYS).argv, GUI_PREF_KEYS)).toEqual(prefs);

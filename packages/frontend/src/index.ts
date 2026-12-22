@@ -209,3 +209,6 @@ export { wordAt, lineAt } from './wordSelect.js';
 // `describeClick` is the one log line Tasks 7, 8 and 10 share for it.
 export { newClickState, resolveClick, describeClick } from './click.js';
 export type { ClickSession, ClickState, ClickOutcome } from './click.js';
+// The `click`/`selected` field checks and the rect check, one copy for the gateway's
+// `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
+export { checkMouseAction, checkRect } from './actionShape.js';

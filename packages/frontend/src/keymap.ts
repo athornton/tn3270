@@ -154,8 +154,8 @@ export type Action =
    * RAISED BY `renderer.ts` SINCE 2026-12-22, and so is `selected`: a release that was not a drag
    * sends `click`, and a finished drag or `onSelect` answer sends `selected`. The gateway
    * (`web/src/main.ts`) resolves `click` and answers a word or line with `select`, and swallows
-   * `selected`. TEMPORARILY, the GUI's main drops both in `applyGuarded` with a log line,
-   * harmlessly, until Task 8 resolves them.
+   * `selected`. The GUI's main (`gui/src/mouseActions.ts`) resolves `click` the same way and
+   * writes PRIMARY from `selected` on Linux.
    * The TUI does not raise `click` yet, and the change that makes it do so deletes that sentence.
    *
    * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/

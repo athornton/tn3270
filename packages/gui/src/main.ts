@@ -15,6 +15,7 @@ import {
   applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
+  newClickState, parseCharClass, DEFAULT_CHAR_CLASS,
   type Action, type GeometryChoice, type HostEntry, type HostsLoad, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
@@ -42,6 +43,7 @@ import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
 import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
+import { handleMouseAction } from './mouseActions.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from './guiPrefs.js';
@@ -1228,6 +1230,19 @@ async function startSession(
     await maybeCapture(win, 1);
     return;
   }
+  /*
+    ONE `ClickState` FOR THE SESSION (15d piece A, Task 8). `saved` is x3270's `saved_cursor_addr`,
+    the cursor a click 1 moved FROM, which a click 2 or 3 puts back. Its lifetime is the
+    `Session`'s, as in the gateway (`web/src/main.ts`, one per `Session`): `startSession` runs once
+    per process and builds this one `session`, and a reconnect (File -> Connect..., Recent, the
+    dialog's retries) reuses that same object through the connector rather than building another.
+    A state carried across a reconnect is never read stale either: a click 2 or 3 after a resize
+    or a mode change is judged against the CURRENT screen, and the next click 1 overwrites it.
+  */
+  const clickState = newClickState();
+  // `-cc`'s table, parsed ONCE like `-visualbell` is read once. `parseGuiArgs` already proved it
+  // parses, so this cannot throw.
+  const charClasses = args.charClass !== undefined ? parseCharClass(args.charClass) : DEFAULT_CHAR_CLASS;
   // THE CONNECTOR, IN BOTH MODES since 15b C: the dialog's presses, and File -> Connect... and
   // Recent in a running window, all go through it (`connectAttempt.ts`), so the model, the TLS
   // trap's ordering and the failure wording are one path.
@@ -2735,6 +2750,42 @@ async function startSession(
       return;
     }
     /*
+      `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), and these arms are not
+      optional: `applyAction` throws on both ("the front end owns the mouse"). The arms themselves
+      live in `mouseActions.ts`, where vitest can reach them, and that file's comment has the
+      reasoning: the field checks shared with the gateway (`checkMouseAction`), a malformed one
+      dropped with a line rather than thrown, `describeClick`'s log line, and `send()` BEFORE the
+      `select` answer, because the renderer's `onFrame` clears the selection. `send` (above) is
+      synchronous: it builds the list and calls `win.webContents.send('frame', ...)` before it
+      returns, so the `select` posted after it reaches the renderer second.
+
+      ONLY THE MAIN WINDOW RAISES EITHER. The keypad and keyboard windows reach this listener
+      through `forwardKeys` (`canvas/src/forwardKeys.ts`), which forwards `actionForKey`'s results,
+      and no key binds `click` or `selected`: only `renderer.ts`'s mouse handlers raise them, and
+      only the main window runs that renderer. So the `select` answer goes to `win`, never the
+      sender.
+
+      PRIMARY IS LINUX'S ALONE (`process.platform === 'linux'`): X's selection, which x3270 owns
+      on every finished selection. macOS and Windows have no PRIMARY: Electron 44's
+      `clipboard.selection` (`electron.d.ts`, "`undefined` on all other platforms") is Linux-only,
+      and the old `writeText(text, 'selection')` form is gone from the typings. So `primary` is
+      undefined there and `selected` is ignored silently. The write is a PROMISE in Electron 44
+      (the `onPaste` note below), CAUGHT rather than voided so a refused selection (no X owner)
+      reports instead of becoming an unhandled rejection.
+    */
+    if (handleMouseAction(action, {
+      session, clickState, charClasses, send,
+      select: (rect, gen) => { if (!win.isDestroyed()) win.webContents.send('select', rect, gen); },
+      primary: process.platform === 'linux'
+        ? (text) => {
+          clipboard.selection.writeText(text).catch((err: unknown) => {
+            process.stdout.write(`primary: write failed: ${explain(err)}\n`);
+          });
+        }
+        : undefined,
+      report: (l) => { process.stdout.write(`${l}\n`); },
+    })) return;
+    /*
       `requestCopy` IS DROPPED HERE, AND THIS ARM IS REACHABLE -- DO NOT DELETE IT AS DEAD CODE.
 
       WHO ACTUALLY SENDS IT. `canvas/src/renderer.ts` consumes the kind in its own keydown listener
@@ -2851,9 +2902,7 @@ async function startSession(
       return;
     }
     // GUARDED, so the next kind `applyAction` throws on is reported and dropped instead of freezing
-    // the main process (actionFunnel.ts). Every kind known to throw today has its arm above,
-    // except `click` and `selected` (15d piece A, 2026-12-22): nothing raises either yet, so this
-    // guard reports and drops them until their arms land.
+    // the main process (actionFunnel.ts). Every kind known to throw today has its arm above.
     if (applyGuarded((a) => { applyAction(session, a); }, action, (l) => { process.stdout.write(`${l}\n`); })) {
       send();
     }

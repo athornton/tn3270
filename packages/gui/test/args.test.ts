@@ -436,6 +436,24 @@ describe('-codepage', () => {
   });
 });
 
+describe('-cc', () => {
+  it('keeps a well-formed class table as given, and is absent by default', () => {
+    expect(parseGuiArgs(['-cc', '46:48', 'host']).charClass).toBe('46:48');
+    expect(parseGuiArgs(['host']).charClass).toBeUndefined();
+  });
+  it('refuses a malformed one as a usage error naming -cc, with no trimming', () => {
+    for (const bad of ['1:256', '33-47', ' 33:48']) {
+      expect(() => parseGuiArgs(['-cc', bad, 'host'])).toThrow(UsageError);
+      expect(() => parseGuiArgs(['-cc', bad, 'host'])).toThrow(/^-cc: cannot parse/);
+    }
+    expect(() => parseGuiArgs(['host', '-cc'])).toThrow(UsageError);
+    expect(() => parseGuiArgs(['host', '-cc'])).toThrow(/-cc needs a value/);
+  });
+  it('is in the usage line', () => {
+    expect(USAGE).toContain('[-cc SPEC]');
+  });
+});
+
 describe('usage covers every flag', () => {
   it('every case label in the parser appears in USAGE', async () => {
     const { readFileSync } = await import('node:fs');
@@ -464,6 +482,7 @@ describe('a flag beats the preferences file, for every stored key', () => {
     ['efont', '3270gt16', ['-efont', '3270'], (a) => a.efont, '3270gt16', '3270'],
     ['hostsfile', '/file_hosts', ['-hostsfile', '/flag_hosts'], (a) => a.hostsFile, '/file_hosts', '/flag_hosts'],
     ['noother', true, ['-noother', 'off'], (a) => a.noOther, true, false],
+    ['cc', '46:48', ['-cc', '33-47:48'], (a) => a.charClass, '46:48', '33-47:48'],
   ];
   for (const [key, fileValue, flag, read, fromFile, fromFlag] of rows) {
     it(key, () => {

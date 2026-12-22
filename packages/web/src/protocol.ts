@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { KNOWN_MODELS, PA_AIDS, PF_AIDS } from '@tn3270/core';
 import type { AtlasGeometry, DrawList } from '@tn3270/canvas';
-import type { Action } from '@tn3270/frontend';
+import { checkMouseAction, checkRect, type Action } from '@tn3270/frontend';
 import type { GeometryChoices, OversizeName } from './geometryOverlay.js';
 
 /**
@@ -218,40 +218,16 @@ export function encodeServerMessage(msg: ServerMessage): Buffer {
   return deflateSync(Buffer.from(JSON.stringify(wire)));
 }
 
-/**
- * THE FOUR RECT FIELDS, CHECKED ONCE FOR EVERY KIND THAT CARRIES ONE. (`selected` is the third,
- * 2026-12-22; it reaches nothing, and is checked so no accepted kind carries an unvouched field --
- * see its note in `decodeClientMessage`.) `copy` and `selection` both
- * reach `extractText` in the socket handler, so both need the rule the `copy` note below records:
- * a missing rect throws there, and a FRACTIONAL one silently extracts nothing. `what` keeps each
- * kind's error naming itself, which is what `protocol.test.ts`'s `/copy (needs a rect|rect )/` and
- * `/selection (...)/` patterns need -- `integration.test.ts` never matches a rect error by kind.
- *
- * `typeof r[k] !== 'number'` is redundant both AT RUNTIME, next to `Number.isInteger`, and for
- * TYPES: TS does not narrow `r[k]` through a `for...of` loop variable, so deleting the `typeof`
- * clause still compiles -- the `as number` casts in the return below are what type it, not this
- * check. It is kept only as the clearer phrasing, same as the `copy` comment it replaces said.
- *
- * Returns a fresh object with only the four fields. `copy` discards this return and passes the
- * client's own rect object through unchanged, which stays safe because `extractText` reads only
- * the four named fields off it. `selection` returns the rebuilt object, because it is stored on
- * `ClientMessage` and compared with `toEqual` in tests, where a stray extra field would be visible.
+/*
+ * THE FOUR RECT FIELDS are checked by `checkRect`, imported from `@tn3270/frontend`
+ * (`frontend/src/actionShape.ts`) since 2026-12-22 (15d piece A, Task 8), so the GUI's action
+ * listener checks `selected`'s rect with the identical rule. Every kind here that carries a rect
+ * (`copy`, `selection`, `selected`) goes through it. `what` keeps each kind's error naming itself,
+ * which is what `protocol.test.ts`'s `/copy (needs a rect|rect )/` and `/selection (...)/`
+ * patterns need. `copy` discards the return and passes the client's own rect through, which stays
+ * safe because `extractText` reads only the four named fields; `selection` keeps the rebuilt
+ * object, because it is stored on `ClientMessage` and compared with `toEqual` in tests.
  */
-function checkRect(rect: unknown, what: string): {
-  top: number; left: number; bottom: number; right: number;
-} {
-  if (typeof rect !== 'object' || rect === null) throw new Error(`${what} needs a rect object`);
-  const r = rect as Record<string, unknown>;
-  for (const k of ['top', 'left', 'bottom', 'right']) {
-    if (typeof r[k] !== 'number' || !Number.isInteger(r[k])) {
-      throw new Error(`${what} rect ${k} must be an integer`);
-    }
-  }
-  return {
-    top: r['top'] as number, left: r['left'] as number,
-    bottom: r['bottom'] as number, right: r['right'] as number,
-  };
-}
 
 /** The largest viewport side accepted, in CSS pixels: far past any display, small enough to be sane. */
 const MAX_VIEWPORT = 100_000;
@@ -580,30 +556,13 @@ export function decodeClientMessage(text: string): ClientMessage {
       the same commit as the interception.
 
       BOTH CARRY FIELDS, SO BOTH ARE SHAPE-CHECKED, for the `copy` note's "necessary and not
-      sufficient" reason. `resolveClick` does arithmetic on `row`/`col` (`row * cols + col`, handed
-      to `moveCursor`) and `wordAt` indexes the resolved grid with them, so a string or a fraction
-      would reach the session's cursor; `clicks` picks the branch, and anything but 1, 2 or 3 would
-      fall through to the word case; `gen` is echoed back in `select`, where the bridge compares it.
-      RANGE IS NOT CHECKED beyond non-negative: `resolveClick` drops an off-screen click itself,
-      against the CURRENT screen, which is the only place the size is known. `selected`'s rect is
-      never read by the gateway (it is swallowed: PRIMARY belongs to the Linux GUI), but it is
-      checked anyway, so an accepted kind never carries a field nobody vouched for.
+      sufficient" reason, by `checkMouseAction` (`frontend/src/actionShape.ts`, which says why each
+      field matters). ONE COPY, shared with the GUI's action listener since Task 8, so the two front
+      ends cannot drift apart on what a well-formed click is. `selected`'s rect is never read by the
+      gateway (it is swallowed: PRIMARY belongs to the Linux GUI), but it is checked anyway, so an
+      accepted kind never carries a field nobody vouched for.
     */
-    if (aKind === 'click') {
-      const a = action as Record<string, unknown>;
-      for (const k of ['row', 'col', 'gen'] as const) {
-        const v = a[k];
-        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
-          throw new Error(`click ${k} must be a non-negative integer`);
-        }
-      }
-      if (a['clicks'] !== 1 && a['clicks'] !== 2 && a['clicks'] !== 3) {
-        throw new Error('click clicks must be 1, 2 or 3');
-      }
-    }
-    if (aKind === 'selected') {
-      checkRect((action as { rect?: unknown }).rect, 'selected');
-    }
+    checkMouseAction(action as { kind: string });
     /*
       `toggleKeyboard` IS ACCEPTED TOO, 2026-10-22, AND BY THE SAME RULE -- stated rather than left
       to the default, because "accepted because nothing refuses it" is how a kind ends up in

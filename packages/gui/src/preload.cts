@@ -49,4 +49,15 @@ contextBridge.exposeInMainWorld('tn3270', {
   onFlash: (fn: () => void) => {
     ipcRenderer.on('flash', () => { fn(); });
   },
+  /**
+   * A double- or triple-click's word or line (15d piece A), main's answer to a `click` whose
+   * `resolveClick` outcome was `selected`: main sends the frame first and this second, because the
+   * renderer's `onFrame` clears the selection. `gen` is the click's own, and the renderer drops an
+   * answer for any press but its latest. A message, never an `invoke` reply, for main.ts's reason.
+   */
+  onSelect: (fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void) => {
+    ipcRenderer.on('select', (_e, rect: { top: number; left: number; bottom: number; right: number }, gen: number) => {
+      fn(rect, gen);
+    });
+  },
 });
