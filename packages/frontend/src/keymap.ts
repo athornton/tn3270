@@ -148,15 +148,15 @@ export type Action =
    * reaches the renderer through `onSelect`, and the renderer ignores any answer whose `gen` is
    * not its latest. A producer with no `onSelect` (the TUI) may send any integer.
    *
-   * To be resolved by `resolveClick` (`frontend/src/click.ts`, Task 4, not yet written) in each
-   * front end, and `applyAction` refuses it.
+   * Resolved by `resolveClick` (`frontend/src/click.ts`, Task 4) in each front end, and
+   * `applyAction` refuses it.
    *
-   * NOT YET RAISED OR RESOLVED ANYWHERE, 2026-12-22, and neither is `selected`: these members,
-   * `applyAction`'s throws and the gateway's decode rejections (`web/src/protocol.ts`) landed
-   * together, ahead of `click.ts` and every producer. A "not yet" rots silently when it comes
-   * true, so it has two triggers: Task 4 rewords the "resolved" half, and the first producer
-   * deletes the paragraph. The gateway rejection is the two-branch rule's stop-gap and is meant to
-   * become an interception.
+   * NOT YET RAISED ANYWHERE, 2026-12-22, and neither is `selected`: these members, `applyAction`'s
+   * throws and the gateway's decode rejections (`web/src/protocol.ts`) landed ahead of every
+   * producer, and `click.ts` (Task 4) landed ahead of every caller of it. A "not yet" rots
+   * silently when it comes true, so it has one remaining trigger: the first producer deletes this
+   * paragraph. The gateway rejection is the two-branch rule's stop-gap and is meant to become an
+   * interception.
    *
    * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/
    * actionKinds.ts` reads this union up to the first semicolon-newline, so one here would cut

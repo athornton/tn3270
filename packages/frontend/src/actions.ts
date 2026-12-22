@@ -164,8 +164,8 @@ export function applyAction(session: Session, action: Action): void {
     the silent no-op it exists to prevent.
 
     `click` IS THE FRONT END'S FOR THREE REASONS, and NOT because a `Session` cannot act on one:
-    a single click IS a cursor move, on `session.keyboard`. It is to be resolved by `resolveClick`
-    (`frontend/src/click.ts`, Task 4, not yet written), which reads `session.screen`, and:
+    a single click IS a cursor move, on `session.keyboard`. It is resolved by `resolveClick`
+    (`frontend/src/click.ts`, Task 4), which reads `session.screen`, and:
       - each front end keeps its own click state (x3270's `saved_cursor_addr`), which this
         stateless function has nowhere to hold;
       - a word or line outcome must go back to the renderer that raised the click, carrying its
