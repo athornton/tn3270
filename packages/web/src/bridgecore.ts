@@ -749,9 +749,13 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
       if (msg.kind === 'select') {
         const r = msg['rect'];
         const gen = msg['gen'];
-        if (typeof r !== 'object' || r === null || !Number.isInteger(gen)) return;
-        const f = r as Record<string, unknown>;
-        if (!['top', 'left', 'bottom', 'right'].every((k) => Number.isInteger(f[k]))) return;
+        // A debug line, NOT an error: `onError` would clear the selection and cover the screen
+        // over a highlight that did not appear. Logged so a gateway/page version skew is findable.
+        const f = (typeof r === 'object' && r !== null ? r : {}) as Record<string, unknown>;
+        if (!Number.isInteger(gen) || !['top', 'left', 'bottom', 'right'].every((k) => Number.isInteger(f[k]))) {
+          console.debug('select dropped: malformed');
+          return;
+        }
         const rect = {
           top: f['top'] as number, left: f['left'] as number,
           bottom: f['bottom'] as number, right: f['right'] as number,

@@ -1,4 +1,4 @@
-import { KNOWN_MODELS } from '@tn3270/core';
+import { KNOWN_MODELS, Session } from '@tn3270/core';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { inflateSync } from 'node:zlib';
 import { connect, createServer, type Socket } from 'node:net';
@@ -62,7 +62,9 @@ let stop: (() => void) | undefined;
 afterEach(() => { stop?.(); stop = undefined; });
 
 /** Start on an ephemeral port and return its URL and token. */
-async function start(extra: string[] = []): Promise<{ url: string; token: string; port: number }> {
+async function start(extra: string[] = []): Promise<{
+  url: string; token: string; port: number; registry: ReturnType<typeof buildServer>['registry'];
+}> {
   // `--auth on` EXPLICITLY, because the default is now OFF and these tests are about the
   // authenticated path. Relying on the default would have made every one of them silently stop
   // exercising the token the moment that default changed -- which is exactly what happened: the
@@ -74,7 +76,7 @@ async function start(extra: string[] = []): Promise<{ url: string; token: string
   await new Promise<void>((r) => { server.listen(0, '127.0.0.1', r); });
   const port = (server.address() as { port: number }).port;
   stop = () => { registry.closeAll(); server.close(); };
-  return { url: `ws://127.0.0.1:${port}/ws?t=${args.token}`, token: args.token, port };
+  return { url: `ws://127.0.0.1:${port}/ws?t=${args.token}`, token: args.token, port, registry };
 }
 
 /**
@@ -1272,9 +1274,55 @@ describe('mouse clicks', () => {
       expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
       // Row 0 of the fixture is ` MENU ...`: the word under column 2 is columns 1-4.
       expect(after[1]).toEqual({ kind: 'select', rect: { top: 0, left: 1, bottom: 0, right: 4 }, gen: 41 });
-      expect(written.join('')).toContain('click 2 at (0,2): selected 0,1-0,4\n');
-      expect(written.some((w) => w.includes('MENU'))).toBe(false);
+      // THE WHOLE LINE, EXACTLY: a format string that grew a second interpolation (the word's
+      // text, say) would still `toContain` the right prefix, and fails this.
+      const clickLines = written.join('').split('\n').filter((l) => l.startsWith('click '));
+      expect(clickLines).toEqual(['click 2 at (0,2): selected 0,1-0,4']);
     });
+  });
+
+  it('click 1 moves the cursor and click 2 puts it back: the SESSION keeps the saved address', async () => {
+    /*
+      THE ONLY CASE THAT REACHES `ClickState`. Under `--replay` a click 1 always drops, so without
+      this a fresh state per click, or no state at all, would pass every other case here. 3270
+      mode is FORCED on the prototype for this case alone and restored in `finally`; the session
+      is fetched through the registry's observe-only `peek`, by the id `hello` returned.
+    */
+    const mode = vi.spyOn(Session.prototype, 'is3270Mode').mockReturnValue(true);
+    try {
+      await withStdout(async (written) => {
+        const { url, registry } = await start();
+        const ws = new WebSocket(url);
+        await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+        const first = collect(ws, 4);
+        ws.send(JSON.stringify({ kind: 'hello' }));
+        const id = String((await first)[0]!['id']);
+        const session = registry.peek(id)!;
+        const c0 = session.screen.cursor;
+        expect(c0, 'the fixture cursor must differ from the click target').not.toBe(180);
+        const after: Array<Record<string, unknown>> = [];
+        ws.addEventListener('message', (e) => {
+          after.push(JSON.parse(inflateSync(Buffer.from(e.data as ArrayBuffer)).toString()) as Record<string, unknown>);
+        });
+
+        ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 2, col: 20, clicks: 1, gen: 1 } }));
+        for (let waited = 0; waited < 40 && after.length < 1; waited += 1) await quiet(25);
+        await quiet(100);
+        expect(after.map((m) => m['kind'])).toEqual(['frame']);
+        expect(written.join('')).toContain('click 1 at (2,20): moved cursor=180\n');
+        expect(session.screen.cursor).toBe(180);
+
+        after.length = 0;
+        ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 2, col: 20, clicks: 2, gen: 2 } }));
+        for (let waited = 0; waited < 40 && after.length < 2; waited += 1) await quiet(25);
+        await quiet(100);
+        ws.close();
+        expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
+        expect(session.screen.cursor, 'click 2 must restore the cursor click 1 moved from').toBe(c0);
+      });
+    } finally {
+      mode.mockRestore();
+    }
   });
 
   it('answers a triple-click with the whole line, frame first', async () => {

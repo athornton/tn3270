@@ -63,12 +63,13 @@ export function buildServer(args: WebArgs) {
   // double-click finds its word with the same classes. `parseWebArgs` already proved it parses.
   const charClasses = args.charClass !== undefined ? parseCharClass(args.charClass) : DEFAULT_CHAR_CLASS;
   /*
-    ONE `ClickState` PER SESSION, NOT PER SOCKET -- the opposite of `transfer`'s rule below, and
-    for a reason of the same kind. `saved` is x3270's `saved_cursor_addr`: the cursor a click 1
-    moved FROM, which a click 2 or 3 puts back. It describes the SESSION's cursor, so it has to
-    follow the session through a reattach; per socket, a reload between click 1 and click 2 would
-    leave the cursor moved with nothing to restore it. Nothing in it is anybody's input -- it is
-    one cursor address -- so handing it to the next attacher leaks nothing.
+    ONE `ClickState` PER SESSION. `saved` is x3270's `saved_cursor_addr`: the cursor a click 1
+    moved FROM, which a click 2 or 3 puts back. Per session because that matches the GUI's single
+    per-window state (Task 8), one cursor and one saved address beside it, and because its
+    lifetime is then exactly the `Session`'s. Per socket would BEHAVE THE SAME: a reloaded page's
+    first release is always a click 1, which overwrites `saved` before anything could restore it,
+    so no state carried across a reattach is ever read. Nothing in it is anybody's input -- it is
+    one cursor address -- so handing it to the next attacher leaks nothing either way.
 
     A `WeakMap` KEYED ON THE `Session`, created on a session's first click, rather than a field on
     the registry's handle: the state then lives exactly as long as the session object and needs
@@ -700,17 +701,19 @@ export function buildServer(args: WebArgs) {
             selection it paints. `repaint` is this socket's `send`, which calls `conn.sendBinary`
             synchronously, and `sendBinary` is a synchronous `socket.write`; both writes are on
             THIS socket, so they reach the browser in this order, and `bridgecore.ts` handles
-            messages on one chain in arrival order. A frame raised by a host write in between
-            would clear the selection too, which is right: the word may no longer be there.
+            messages on one chain in arrival order. A host frame after the `select` would clear
+            the selection too, which is right: the word may no longer be there.
         The `select` goes to THIS connection only, with THIS click's `gen`: another tab on another
         session never sees it, and the renderer drops an answer whose `gen` is not its latest.
 
-        THE SIZE IS READ AFTER `resolveClick`, from the session's screen as it is now, which is the
-        screen the click was judged against -- not a value stored from some earlier frame.
+        The size is the session's current screen, the one `resolveClick` judged the click against,
+        not a value stored from some earlier frame.
 
         UNGATED ON STDOUT, like `copy`'s line above: `describeClick` prints coordinates, a count
         and a rectangle, NEVER SCREEN TEXT, and `--log-actions` exists only for actions that carry
-        typed text. The rectangle can cover a password field; its characters never reach the log.
+        typed text. Nor can the logged rectangle reveal a hidden field's EXTENT: `wordAt` reads a
+        hidden cell as a space (`frontend/src/wordSelect.ts`), so a double-click on a password
+        returns the blank run around it, never the length of what was typed.
 
         THE FIELDS ARE ALREADY VALIDATED by `decodeClientMessage`, for `copy`'s measured reason.
       */

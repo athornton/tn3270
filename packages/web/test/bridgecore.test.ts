@@ -736,6 +736,7 @@ describe('createBridge', () => {
     });
     const selected: unknown[] = [];
     const errors: string[] = [];
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     api.onSelect?.((rect, gen) => { selected.push([rect, gen]); });
     api.onError((m) => errors.push(m));
     const rect = { top: 0, left: 0, bottom: 0, right: 4 };
@@ -752,8 +753,12 @@ describe('createBridge', () => {
       deliver(socket, bad);
     }
     await settle();
+    const debugCalls = [...debug.mock.calls];
+    debug.mockRestore();
     expect(selected).toEqual([]);
     expect(errors).toEqual([]);
+    // Logged once per drop, so a gateway/page version skew is findable in the console.
+    expect(debugCalls).toEqual(Array.from({ length: 8 }, () => ['select dropped: malformed']));
   });
 
   it('REPORTS a message it cannot read, rather than dropping it as an unhandled rejection', async () => {
