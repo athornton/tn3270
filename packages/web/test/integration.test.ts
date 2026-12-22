@@ -1287,6 +1287,31 @@ describe('mouse clicks', () => {
     expect(after[1]).toEqual({ kind: 'select', rect: { top: 3, left: 0, bottom: 3, right: 79 }, gen: 2 });
   });
 
+  it('-cc reaches the word a double-click finds', async () => {
+    /*
+      Row 1 of the fixture is ` OPTION ===>`. By default `=` and `>` are different classes, so the
+      word under column 9 is the `===` run alone (8-10); `-cc 61-62:48` puts both in the
+      alphanumeric class, and the word grows to take the `>` (8-11). The gateway reading
+      `DEFAULT_CHAR_CLASS` instead of `-cc`'s table would answer 8-10 both times.
+    */
+    const wordAt9 = async (extra: string[]): Promise<unknown> => {
+      const { url } = await start(extra);
+      const ws = new WebSocket(url);
+      await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+      const first = collect(ws, 4);
+      ws.send(JSON.stringify({ kind: 'hello' }));
+      await first;
+      const answer = collect(ws, 2);
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 1, col: 9, clicks: 2, gen: 3 } }));
+      const got = await answer;
+      ws.close();
+      stop?.(); stop = undefined;
+      return got[1]!['rect'];
+    };
+    expect(await wordAt9([])).toEqual({ top: 1, left: 8, bottom: 1, right: 10 });
+    expect(await wordAt9(['-cc', '61-62:48'])).toEqual({ top: 1, left: 8, bottom: 1, right: 11 });
+  });
+
   it.each([
     [{ row: 0, col: 2, clicks: 1 }, 'click 1 at (0,2): dropped, not in 3270 mode\n'],
     [{ row: 24, col: 0, clicks: 2 }, 'click 2 at (24,0): dropped, off the screen (24x80)\n'],
