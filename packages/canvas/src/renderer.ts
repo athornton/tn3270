@@ -743,6 +743,8 @@ function cellAt(offsetX: number, offsetY: number, list: DrawList): CellAddr | nu
 
 canvas.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
+  // Before the early returns: a refused press must not leave an older `press` for its release.
+  press = null;
   // Read the module state ONCE: everything below must agree about which frame was clicked.
   const list = last;
   // A COPY NOTICE DOES NOT BLOCK A PRESS, A REAL ERROR DOES: the notice changed nothing on the
@@ -776,12 +778,13 @@ canvas.addEventListener('mousedown', (e) => {
   focus = cell;
   dragging = true;
   // `press.at` IS IN CLIENT COORDINATES FOR THE THRESHOLD, NOT `offsetX`, and the asymmetry with
-  // `cellAt` above is deliberate. `offsetX` is relative to the EVENT'S TARGET, and the `mousemove` that compares
-  // against this point is on the WINDOW: over the canvas its target is the canvas, but over an
-  // overlay or the page margin it is that element, and the two `offsetX`s would be from different
-  // origins. `clientX`/`clientY` are viewport-relative whatever the target, so the press and every
-  // move are measured from one origin. (A scroll mid-drag would shift them by the scroll; a drag of
-  // a few pixels does not scroll the page, and a drag long enough to is past the threshold anyway.)
+  // `cellAt` above is deliberate. `offsetX` is relative to the EVENT'S TARGET, and the `mousemove`
+  // that compares against this point is on the WINDOW: over the canvas its target is the canvas,
+  // but over an overlay or the page margin it is that element, and the two `offsetX`s would be from
+  // different origins. `clientX`/`clientY` are viewport-relative whatever the target, so the press
+  // and every move are measured from one origin. (A scroll mid-drag would shift them by the scroll;
+  // a drag of a few pixels does not scroll the page, and a drag long enough to is past the
+  // threshold anyway.)
   press = { cell, at: { x: e.clientX, y: e.clientY }, gen: pressGen, dragged: false };
   moved = false;
   errored = false;
