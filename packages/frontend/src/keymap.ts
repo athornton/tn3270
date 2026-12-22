@@ -141,15 +141,22 @@ export type Action =
   | { kind: 'copy'; rect: { top: number; left: number; bottom: number; right: number } }
   /**
    * A mouse click on a screen cell (15d piece A), raised by `canvas/src/renderer.ts` and the TUI.
-   * `clicks` is the count within x3270's 300 ms (1 moves the cursor, 2 a word, 3 a line). `gen`
-   * is the renderer's press number, echoed on `onSelect` so a stale answer is dropped. Resolved by
-   * `frontend/src/click.ts`'s `resolveClick` in each front end, and `applyAction` refuses it.
+   * `clicks` is the count within x3270's 300 ms (1 moves the cursor, 2 a word, 3 a line).
+   *
+   * `gen` is the renderer's press number, incremented on every press, per renderer. The answer to
+   * a word or line click travels back as a gateway `select` frame or an IPC `select` message and
+   * reaches the renderer through `onSelect`, and the renderer ignores any answer whose `gen` is
+   * not its latest. A producer with no `onSelect` (the TUI) may send any integer.
+   *
+   * To be resolved by `resolveClick` (`frontend/src/click.ts`, Task 4, not yet written) in each
+   * front end, and `applyAction` refuses it.
    *
    * NOT YET RAISED OR RESOLVED ANYWHERE, 2026-12-22, and neither is `selected`: these members,
    * `applyAction`'s throws and the gateway's decode rejections (`web/src/protocol.ts`) landed
    * together, ahead of `click.ts` and every producer. A "not yet" rots silently when it comes
-   * true, so whoever adds the first producer deletes this paragraph. The gateway rejection is the
-   * two-branch rule's stop-gap and is meant to become an interception.
+   * true, so it has two triggers: Task 4 rewords the "resolved" half, and the first producer
+   * deletes the paragraph. The gateway rejection is the two-branch rule's stop-gap and is meant to
+   * become an interception.
    *
    * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/
    * actionKinds.ts` reads this union up to the first semicolon-newline, so one here would cut

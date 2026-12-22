@@ -410,15 +410,18 @@ export function decodeClientMessage(text: string): ClientMessage {
       `main.ts` calls it outside any try in a socket text handler, so the two-branch rule above
       demands a rejection here or an interception there in the same change that added the kinds.
       The interception is a later task of the mouse plan (Task 7), which needs `resolveClick` and
-      the session's cells to answer a click with anything; until it lands, an `error` naming the
+      the session's screen to answer a click with anything; until it lands, an `error` naming the
       kind is honest and a bare `return` would not be. MEASURED 2026-12-22 with the kinds in the
       union and neither branch: `integration.test.ts` reported `no reply to the click action` over
       an uncaught `applyAction does not handle click` -- the gateway process gone.
 
-      WHOEVER ADDS THE INTERCEPTION DELETES THIS REJECTION IN THE SAME COMMIT, moves both kinds out
-      of `integration.test.ts`'s `REFUSED` list, and replaces `protocol.test.ts`'s refusal case --
-      and, for `click`, shape-checks its four fields here: an accepted kind with fields is exactly
-      the "necessary and not sufficient" case the `copy` note below records.
+      WHOEVER ADDS THE INTERCEPTION (Task 7) DELETES THIS REJECTION IN THE SAME COMMIT, and also:
+        - shape-checks `click`'s four fields AND `selected`'s rect here: an accepted kind with
+          fields is exactly the "necessary and not sufficient" case the `copy` note below records;
+        - adds both kinds to `integration.test.ts`'s `ACTION_FIELDS`, since its every-kind loop
+          sends a field-less frame and the new shape check would reject a field-less `click`;
+        - moves both kinds out of that file's `REFUSED` list, `selected` into `SWALLOWED`;
+        - and replaces `protocol.test.ts`'s refusal case with an acceptance.
     */
     if (aKind === 'click' || aKind === 'selected') {
       throw new Error(`${aKind} is not accepted from a client yet: the gateway has no mouse handling`);

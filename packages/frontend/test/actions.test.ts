@@ -575,8 +575,10 @@ describe('the keypad-era actions', () => {
 
   it('REFUSES click: the front end owns the mouse', () => {
     // The NINTH of the same shape, 2026-12-22 (15d piece A). A click lands on a screen cell, and
-    // what it means -- move the cursor, select a word, select a line -- is resolved by
-    // `frontend/src/click.ts` in each front end against the cells that front end drew. A front end
+    // what it means -- move the cursor, select a word, select a line -- is to be resolved by
+    // `resolveClick` (`frontend/src/click.ts`, Task 4, not yet written) in each front end: each
+    // keeps its own click state, a word or line goes back to the renderer that raised it with its
+    // `gen`, and `applyAction`'s void, swallowing `try` would discard that outcome. A front end
     // that raised it and forgot the arm must fail loudly rather than click into silence.
     //
     // `/does not handle click/` rather than `/click/`, for the reason measured on the
@@ -588,11 +590,12 @@ describe('the keypad-era actions', () => {
 
   it('REFUSES selected: the front end owns PRIMARY', () => {
     // The TENTH, 2026-12-22. A finished selection is something only the Linux GUI acts on (it
-    // writes PRIMARY); every other front end ignores it. None of that is a `Session`'s business.
+    // writes PRIMARY); every other front end ignores it -- whose machine, `copy`'s reason.
     //
     // `/does not handle selected/` rather than `/selected/`, for the same measured reason.
     const { session } = newSession();
-    expect(() => applyAction(session, { kind: 'selected', rect: { top: 0, left: 0, bottom: 0, right: 0 } }))
+    const rect = { top: 0, left: 0, bottom: 0, right: 0 };
+    expect(() => applyAction(session, { kind: 'selected', rect }))
       .toThrow(/does not handle selected/);
   });
 });
@@ -907,13 +910,14 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     // together satisfies both sets while quietly shrinking what is pinned, and the count makes that
     // a decision someone has to write down. 34 members now, 24 switch cases plus the 10 guards --
     // `click` and `selected` the ninth and tenth guards, added 2026-12-22 with 15d piece A (the
-    // mouse); before them there were 32, 24 switch cases plus 8 guards. `insert` is the 24th switch case, added keyboard-semantics Task 9 (2026-11-18) for the
-    // keypad's Ins button, which used to share `toggleInsert`'s case; before it there were 31: 23
-    // switch cases plus the 8 guards, `geometryMenu` the eighth of those, added 2026-11-04 with
-    // model switching; `requestCopy` the seventh, added 2026-10-27 with the web copy gesture;
-    // `paste` was the sixth, 2026-10-23 with web copy/paste; `toggleKeyboard` the fifth,
-    // 2026-10-22 with the full keyboard; `copy` the fourth, with the GUI's clipboard;
-    // `transferForm` the third, with the TUI's transfer form.
+    // mouse); before them there were 32, 24 switch cases plus 8 guards. `insert` is the 24th
+    // switch case, added keyboard-semantics Task 9 (2026-11-18) for the keypad's Ins button, which
+    // used to share `toggleInsert`'s case; before it there were 31: 23 switch cases plus the 8
+    // guards, `geometryMenu` the eighth of those, added 2026-11-04 with model switching;
+    // `requestCopy` the seventh, added 2026-10-27 with the web copy gesture; `paste` was the sixth,
+    // 2026-10-23 with web copy/paste; `toggleKeyboard` the fifth, 2026-10-22 with the full
+    // keyboard; `copy` the fourth, with the GUI's clipboard; `transferForm` the third, with the
+    // TUI's transfer form.
     expect(ROWS.length, 'the number of pinned cases changed').toBe(34);
   });
 });

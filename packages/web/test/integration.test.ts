@@ -186,7 +186,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-23 `a7995a4`  3  `paste` joins with the kind itself
  *   2026-10-23 `3eb562b`  1  `copy` and `paste` both leave -- SAME DAY as the line above
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
- *   2026-12-22  (this)    4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
+ *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
  *
  * `click` AND `selected` ARE HERE TEMPORARILY, and that is the difference from the two above.
  * `applyAction` throws on both and the gateway has no mouse handling yet, so `protocol.ts` rejects

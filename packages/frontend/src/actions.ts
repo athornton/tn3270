@@ -40,10 +40,10 @@ import type { Action } from './keymap.js';
  * unquittable, and that failure would show up as a hang rather than an error. `toggleKeypad`,
  * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste`, `requestCopy`, `click` and
  * `selected` are the same shape for their own reasons, each explained where it guards below and on
- * its member of the `Action` union in `keymap.ts`. None of the ten is a `KeyAction`, so none of them could
- * reach `session.run` even by accident -- `KeyAction`'s type excludes them structurally, which
- * is what makes the exhaustiveness note on the switch's `default` arm below a compile-time
- * guarantee rather than a style preference.
+ * its member of the `Action` union in `keymap.ts`. None of the ten is a `KeyAction`, so none of
+ * them could reach `session.run` even by accident -- `KeyAction`'s type excludes them
+ * structurally, which is what makes the exhaustiveness note on the switch's `default` arm below a
+ * compile-time guarantee rather than a style preference.
  *
  * ## `enter` AND `clear` DEPEND ON THE CONNECTION STATE, WHICH NOTHING ELSE HERE DOES
  *
@@ -163,12 +163,17 @@ export function applyAction(session: Session, action: Action): void {
     `try` for the reason the eight above give: the catch-all would swallow the throw and hand back
     the silent no-op it exists to prevent.
 
-    `click` IS THE FRONT END'S BECAUSE ITS MEANING DEPENDS ON WHAT THAT FRONT END DREW: one click
-    moves the cursor, two select a word, three a line, and the word and line are resolved against
-    the cells and the selection that front end holds (`frontend/src/click.ts`'s `resolveClick`,
-    called by each front end) -- `requestCopy`'s reason, the selection being the front end's.
+    `click` IS THE FRONT END'S FOR THREE REASONS, and NOT because a `Session` cannot act on one:
+    a single click IS a cursor move, on `session.keyboard`. It is to be resolved by `resolveClick`
+    (`frontend/src/click.ts`, Task 4, not yet written), which reads `session.screen`, and:
+      - each front end keeps its own click state (x3270's `saved_cursor_addr`), which this
+        stateless function has nowhere to hold;
+      - a word or line outcome must go back to the renderer that raised the click, carrying its
+        `gen`, and only the front end knows which renderer that is;
+      - and this function returns `void` inside a `try` that swallows everything, so it would
+        discard the outcome -- `paste`'s "second, concrete reason" above, not `requestCopy`'s.
     `selected` IS THE FRONT END'S BECAUSE OF WHOSE MACHINE IT LANDS ON, `copy`'s reason: the Linux
-    GUI writes PRIMARY from it and everyone else ignores it. Neither is anything a `Session` does.
+    GUI writes PRIMARY from it and everyone else ignores it.
   */
   if (action.kind === 'click') {
     throw new Error('applyAction does not handle click: the front end owns the mouse');
