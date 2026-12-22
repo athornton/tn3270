@@ -6,8 +6,16 @@
  * each their own class (`ucs4_class`, select.c:314-317).
  */
 
+/**
+ * A full 256-entry table: the default, or the default with `-cc` applied. Every table this
+ * module hands out or accepts -- `DEFAULT_CHAR_CLASS` and `parseCharClass`'s return value --
+ * has exactly 256 entries; a caller building its own table for `charClassOf` must supply all 256
+ * too, since `charClassOf` indexes it directly with no bounds check.
+ */
+export type CharClasses = readonly number[];
+
 /** x3270's default table, indexed by Latin-1 code point. Ported value for value, quirks included. */
-export const DEFAULT_CHAR_CLASS: readonly number[] = Object.freeze([
+export const DEFAULT_CHAR_CLASS: CharClasses = Object.freeze([
   32, 1, 1, 1, 1, 1, 1, 1, 1, 32, 1, 1, 1, 1, 1, 1,
   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
   32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -26,19 +34,26 @@ export const DEFAULT_CHAR_CLASS: readonly number[] = Object.freeze([
   48, 48, 48, 48, 48, 48, 48, 247, 48, 48, 48, 48, 48, 48, 48, 48,
 ]);
 
-/** A full 256-entry table: the default, or the default with `-cc` applied. */
-export type CharClasses = readonly number[];
-
+/**
+ * x3270's `ucs4_class` (select.c:314-317): the table's entry for code points below 0x100, the
+ * code point itself for everything at or above it. `cp` must be a non-negative integer.
+ */
 export function charClassOf(cp: number, classes: CharClasses = DEFAULT_CHAR_CLASS): number {
   return cp < 0x100 ? classes[cp]! : cp;
 }
 
 /**
- * `-cc`/`charClass`: `[low-]high:value[,...]`, every number 0-255. Returns a new table; throws
- * an error naming `-cc` on anything x3270's `reclass` would reach `fail:` for.
+ * `-cc`/`charClass`: `[low-]high:value[,...]`, every number 0-255. Returns a new table built
+ * from `DEFAULT_CHAR_CLASS`; throws an error naming `-cc` on anything x3270's `reclass` would
+ * reach `fail:` for.
+ *
+ * DELIBERATE DEPARTURE FROM x3270, pinned by `charClass.test.ts`: x3270's `reclass` pops an
+ * error (`popup_an_error`, select.c:309) and keeps whatever entries it had already applied from
+ * earlier, well-formed clauses before the bad one -- there is no rollback. This throws instead
+ * and applies nothing: a malformed `-cc` is a startup error, not a partially-applied table.
  */
-export function parseCharClass(spec: string, base: CharClasses = DEFAULT_CHAR_CLASS): number[] {
-  const out = [...base];
+export function parseCharClass(spec: string): number[] {
+  const out = [...DEFAULT_CHAR_CLASS];
   const fail = (): never => { throw new Error(`-cc: cannot parse ${JSON.stringify(spec)}: want [low-]high:value[,...], each 0-255`); };
   let n = -1;
   let low = -1;
