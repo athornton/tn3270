@@ -364,6 +364,15 @@ export interface BridgeApi {
    * running, and a bridge built with neither (the gateway's own tests) is still well-formed.
    */
   onFlash?(fn: () => void): void;
+  /**
+   * A double- or triple-click's word or line, as the gateway resolved it, with the `gen` of the
+   * `click` it answers; the renderer drops an answer for any press but its latest. 2026-12-22.
+   *
+   * OPTIONAL FOR `onFlash`'s REASON, and DECLARED ONLY so far: this bridge does not implement it
+   * yet, and `renderer.ts` registers through `onSelect?.`, so the page loads without it. The rect
+   * is spelled inline for `fetchSelection`'s reason.
+   */
+  onSelect?(fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void): void;
 }
 
 /**

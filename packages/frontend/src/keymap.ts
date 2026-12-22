@@ -151,12 +151,12 @@ export type Action =
    * Resolved by `resolveClick` (`frontend/src/click.ts`, Task 4) in each front end, and
    * `applyAction` refuses it.
    *
-   * NOT YET RAISED ANYWHERE, 2026-12-22, and neither is `selected`: these members, `applyAction`'s
-   * throws and the gateway's decode rejections (`web/src/protocol.ts`) landed ahead of every
-   * producer, and `click.ts` (Task 4) landed ahead of every caller of it. A "not yet" rots
-   * silently when it comes true, so it has one remaining trigger: the first producer deletes this
-   * paragraph. The gateway rejection is the two-branch rule's stop-gap and is meant to become an
-   * interception.
+   * RAISED BY `renderer.ts` SINCE 2026-12-22, and so is `selected`: a release that was not a drag
+   * sends `click`, and a finished drag or `onSelect` answer sends `selected`. The gateway's decode
+   * (`web/src/protocol.ts`) still REJECTS both with an error frame until it intercepts them, which
+   * is the two-branch rule's stop-gap, and the GUI's main drops them in `applyGuarded` until it
+   * resolves them -- so for now a click on either client does nothing but report that. The TUI
+   * does not raise `click` yet either, and the change that makes it do so deletes this sentence.
    *
    * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/
    * actionKinds.ts` reads this union up to the first semicolon-newline, so one here would cut

@@ -108,6 +108,11 @@ export const BROWSER_MODULES: readonly string[] = Object.freeze([
   // graph like the three above: the per-atlas tinted bitmaps `renderer.ts` blits from. Safe to
   // serve: it imports nothing. The same closure case in `web` catches its absence.
   'tintCache.js',
+  // `clickCounter.js` joins 2026-12-22 (15d), the renderer's eighth relative import and inside its
+  // graph like the four above: x3270's 300 ms click count, fed by `renderer.ts`'s mouse listeners.
+  // Safe to serve: it imports nothing. The same closure case in `web` catches its absence --
+  // measured: with the import in and this line out, it failed `imported but not served`.
+  'clickCounter.js',
 ]);
 
 /**

@@ -96,7 +96,9 @@ describe('resolveAsset', () => {
     // renderer-graph entry the same way, and the same closure case below would catch its removal.
     // ELEVEN since `tintCache.js` joined on 2026-12-01 (B3), the renderer's per-atlas tint cache --
     // a renderer-graph entry again, and the closure case below catches its removal.
-    expect(BROWSER_MODULES.length).toBe(11);
+    // TWELVE since `clickCounter.js` joined on 2026-12-22 (15d), the renderer's click count -- a
+    // renderer-graph entry again, and the closure case below failed on its omission (measured).
+    expect(BROWSER_MODULES.length).toBe(12);
     for (const m of BROWSER_MODULES) expect(resolveAsset(`/${m}`), `for ${m}`).toBeDefined();
   });
 

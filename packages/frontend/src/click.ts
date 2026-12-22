@@ -36,24 +36,24 @@ export function resolveClick(
 ): ClickOutcome {
   const { rows, cols } = session.screen;
   const { row, col } = action;
-  /**
-   * DELIBERATE DEPARTURE FROM x3270, covering both `state.saved = undefined` lines below:
-   * `SelectUp_xaction`'s case 1 (x3270/select.c:972-977) touches `cursor_moved`/`saved_cursor_addr`
-   * only inside its `else if (IN_3270)` branch, so a click 1 outside 3270 mode leaves an earlier
-   * saved cursor untouched, and x3270 never clears it on an off-screen click at all. We clear
-   * `state.saved` on every path here that is not itself a successful cursor move -- an off-screen
-   * drop, a mode-refused click 1 -- rather than only where x3270 does: it is safer to lose a
-   * pending restore than to let a later click move the cursor to an address saved before a
-   * resize, a mode change or a disconnect, since `moveCursor`'s wraparound can land that address
-   * anywhere on the CURRENT screen. (Without the off-screen clear, a click 2 dropped by a resize
-   * would leave a click 3 on the new, smaller screen free to restore a cursor from the old one.)
-   *
-   * x3270's case 1 ALSO leaves `cursor_moved` alone on its `saw_motion` (drag) and
-   * `click_unselected` paths, earlier in the same case -- but neither reaches `resolveClick` at
-   * all: a drag resets the click count in the renderer (Task 5/6), and a press that only cleared
-   * a selection raises no click 1 action here. So there is nothing in this function that "fixes"
-   * those two paths to match x3270, because there is nothing here that reaches them either.
-   */
+  // DELIBERATE DEPARTURE FROM x3270, covering both `state.saved = undefined` lines below:
+  // `SelectUp_xaction`'s case 1 (x3270/select.c:972-977) touches `cursor_moved`/`saved_cursor_addr`
+  // only inside its `else if (IN_3270)` branch, so a click 1 outside 3270 mode leaves an earlier
+  // saved cursor untouched, and x3270 never clears it on an off-screen click at all. We clear
+  // `state.saved` on every path here that is not itself a successful cursor move -- an off-screen
+  // drop, a mode-refused click 1 -- rather than only where x3270 does: it is safer to lose a
+  // pending restore than to let a later click move the cursor to an address saved before a
+  // resize, a mode change or a disconnect, since `moveCursor`'s wraparound can land that address
+  // anywhere on the CURRENT screen. (Without the off-screen clear, a click 2 dropped by a resize
+  // would leave a click 3 on the new, smaller screen free to restore a cursor from the old one.)
+  //
+  // x3270's case 1 ALSO leaves `cursor_moved` alone on its `saw_motion` (drag) and
+  // `click_unselected` paths, earlier in the same case -- but neither reaches `resolveClick` at
+  // all: a drag zeroes the click count (`mousemove` calls `clicks.dragged()`) and its release
+  // sends `selected`, not `click`; and a press that started a new click sequence over a selection
+  // sets the renderer's `pressCleared`, so its release sends no click 1 (`canvas/src/renderer.ts`'s
+  // `mouseup`). So there is nothing in this function that "fixes" those two paths to match x3270,
+  // because there is nothing here that reaches them either.
   if (row < 0 || row >= rows || col < 0 || col >= cols) {
     state.saved = undefined;
     return { kind: 'dropped', reason: 'off the screen' };

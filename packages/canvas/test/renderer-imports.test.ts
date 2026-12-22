@@ -66,6 +66,9 @@ describe('the renderer bundle', () => {
     // The fifth, 2026-12-01 (B3): `tintCache.ts` holds the per-atlas tinted bitmaps. Named for the
     // same reason as the other four.
     expect(graph.some((f) => f.endsWith('tintCache.js')), 'tintCache.js not reached').toBe(true);
+    // The sixth, 2026-12-22 (15d): `clickCounter.ts` counts x3270's double and triple clicks.
+    // Named for the same reason as the other five.
+    expect(graph.some((f) => f.endsWith('clickCounter.js')), 'clickCounter.js not reached').toBe(true);
     const offenders: string[] = [];
     for (const file of graph) {
       const text = readFileSync(file, 'utf8');

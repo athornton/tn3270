@@ -24,6 +24,10 @@ import { createBlinker } from './blinker.js';
 // `BROWSER_MODULES` (`assets.ts`) for the same reason, and `httpstatic.test.ts`'s graph closure in
 // `web` is what fails on the omission.
 import { createTintCache } from './tintCache.js';
+// The EIGHTH relative import, 2026-12-22 (15d Task 6), INSIDE the graph like the others:
+// `clickCounter.ts` imports nothing at all. Listed in `BROWSER_MODULES` (`assets.ts`) for the
+// same reason, and `httpstatic.test.ts`'s graph closure in `web` fails on the omission.
+import { createClickCounter } from './clickCounter.js';
 
 /**
  * The renderer: a canvas, key events, and nothing else.
@@ -35,8 +39,8 @@ import { createTintCache } from './tintCache.js';
  * assumed: an earlier version imported `drawList` and died with "Failed to resolve module
  * specifier", leaving a blank window and no clue anywhere. So the draw list arrives finished
  * over IPC, the atlas arrives as bytes over IPC, and the only runtime imports are
- * `./blit.js`, `./keys.js`, `./selection.js`, `./forwardKeys.js`, `./copyCache.js`, `./blinker.js`
- * and `./tintCache.js`, whose own
+ * `./blit.js`, `./keys.js`, `./selection.js`, `./forwardKeys.js`, `./copyCache.js`, `./blinker.js`,
+ * `./tintCache.js` and `./clickCounter.js`, whose own
  * imports are either `import type` and thus erased or (for `forwardKeys.js`) `./keys.js`, already
  * here. EACH ONE IS ALSO LISTED IN `BROWSER_MODULES` (`assets.ts`), without which the web front end
  * serves a 404 for it and the canvas goes black instead -- measured twice now, for
@@ -74,6 +78,8 @@ declare global {
       onCopyFailed?(fn: (message: string) => void): void;
       /** OPTIONAL: the host's alarm with `-visualbell`/the gateway's flash choice. See `flash()` below. */
       onFlash?(fn: () => void): void;
+      /** OPTIONAL: a double or triple click's word or line, from main or the gateway. See bridgecore.ts. */
+      onSelect?(fn: (rect: CellRect, gen: number) => void): void;
     };
   }
 }
@@ -122,6 +128,20 @@ let focus: CellAddr | null = null;
 let dragging = false;
 let pressAt: { x: number; y: number } | null = null;
 let moved = false;
+/** x3270's click count, fed by `mousedown`, `mouseup` and `mousemove` -- see `clickCounter.ts`. */
+const clicks = createClickCounter();
+/**
+ * This page's press number: a `click` carries it, and an `onSelect` answer with any other is
+ * dropped, so a late word for an older press cannot replace a newer selection. Not called `gen`,
+ * which `prefetchSelection` already uses for the copy cache's own, unrelated generation.
+ */
+let pressGen = 0;
+/**
+ * The press that began this gesture started a NEW click sequence while a selection existed, so its
+ * release sends no click 1 -- x3270's `click_unselected` (select.c:773-781, cleared at the end of
+ * `SelectUp_xaction`). Set in `mousedown`, consumed and reset in `mouseup`.
+ */
+let pressCleared = false;
 /**
  * The selection's prefetched text, 2026-11-02 -- see `copyCache.ts`. Invalidated exactly where the
  * selection dies, which is `clearSelection()` below and a new press on the screen, so a frame from
@@ -725,6 +745,15 @@ canvas.addEventListener('mousedown', (e) => {
   // 2026-10-06. Nothing to send, so nothing to do.
   const cell = cellAt(e.offsetX, e.offsetY, list);
   if (cell === null) return;
+  // THE CLICK COUNT'S PRESS LEG, after the `cell === null` return because x3270's `SelectDown`
+  // ignores a press off the screen widget too. `pressCleared` is read from the selection BEFORE
+  // the lines below replace it, and only for a press that starts a new sequence -- x3270 unselects
+  // and sets `click_unselected` only when `num_clicks == 0` (select.c:773-781), so the second press
+  // of a double click on a selected word still counts. The highlight itself is still replaced by
+  // every press, as it was before; only the click-1 suppression follows x3270.
+  const first = clicks.press(e.timeStamp);
+  pressCleared = first && selectedRect() !== null;
+  pressGen += 1;
   // A NEW PRESS ON THE SCREEN REPLACES THE SELECTION, so its prefetched text dies with it. After
   // the `cell === null` return, matching the selection: a press on the OIA leaves both alone.
   copyCache.invalidate();
@@ -796,12 +825,56 @@ function prefetchSelection(): void {
 }
 
 // `dragging` IS READ BEFORE `release()` CLEARS IT, so only a release that ends a drag THIS PAGE
-// started prefetches. A press off the screen region, on an overlay or outside the window never set
-// it, and a stray `mouseup` after a `blur` already ended the drag finds it false.
-window.addEventListener('mouseup', () => {
+// started prefetches -- or clicks. A press off the screen region, on an overlay or outside the
+// window never set it, and a stray `mouseup` after a `blur` already ended the drag finds it false.
+//
+// A RELEASE THAT WAS NOT A DRAG IS A CLICK, at `focus`: set on the press and moved only by a
+// sub-threshold `mousemove` into another cell, so it is the cell under the release, as x3270's
+// `SelectUp` reads it from the release event. `e.timeStamp` is milliseconds and monotonic within
+// the page, which is all the 300 ms interval needs. `pressCleared` is consumed here whatever the
+// outcome, as x3270 clears `click_unselected` at the end of `SelectUp`.
+window.addEventListener('mouseup', (e) => {
   const ended = dragging;
+  const cell = focus;
+  const wasDrag = moved;
+  const cleared = pressCleared;
+  pressCleared = false;
   release();
-  if (ended) prefetchSelection();
+  if (!ended) return;
+  if (wasDrag) { prefetchSelection(); announceSelected(); return; }
+  if (cell === null || e.button !== 0) return;
+  const n = clicks.release(e.timeStamp);
+  if (n === 1 && cleared) return;
+  window.tn3270.sendAction({ kind: 'click', row: cell.row, col: cell.col, clicks: n, gen: pressGen });
+});
+
+/** A finished selection, for PRIMARY on the Linux GUI. Every other front end ignores the action. */
+function announceSelected(): void {
+  const rect = selectedRect();
+  if (rect !== null) window.tn3270.sendAction({ kind: 'selected', rect });
+}
+
+/**
+ * A double- or triple-click's answer, treated exactly as a finished drag: highlighted, prefetched
+ * and announced. Dropped when it answers an older press than the latest (`pressGen`), when a real
+ * error is up, or before any frame.
+ *
+ * REGISTERED AT MODULE LOAD, BELOW EVERYTHING IT READS: `copyCache`, `pressGen`, `errored`,
+ * `noticeOnly` and `last` are declared above this line, and `paint`, `prefetchSelection` and
+ * `announceSelected` are hoisted function declarations, so even a bridge that answered during
+ * registration would find no binding in its temporal dead zone. (Optional chaining guards only a
+ * missing `onSelect`, never a TDZ.) OPTIONAL, like `onFlash`, so a bridge without it still loads
+ * the page and simply never selects a word.
+ */
+window.tn3270.onSelect?.((rect, forGen) => {
+  if (forGen !== pressGen || (errored && !noticeOnly) || last === undefined) return;
+  anchor = { row: rect.top, col: rect.left };
+  focus = { row: rect.bottom, col: rect.right };
+  moved = true;
+  copyCache.invalidate();
+  paint(last);
+  prefetchSelection();
+  announceSelected();
 });
 window.addEventListener('blur', release);
 
@@ -826,6 +899,8 @@ window.addEventListener('mousemove', (e) => {
   if (!moved && pressAt !== null && movedPastThreshold(pressAt, { x: e.clientX, y: e.clientY })) {
     moved = true;
     crossed = true;
+    // x3270's `SelectMotion` zeroes the click count: a drag is never part of a double click.
+    clicks.dragged();
   }
   const cell = cellAt(e.offsetX, e.offsetY, list);
   if (cell === null) { if (crossed) paint(list); return; }
