@@ -189,3 +189,8 @@ export type { KeyCap, KeyboardRegion } from './keyboard3279.js';
 export type {
   TransferFieldId, TransferFieldKind, TransferField, TransferValues, TransferFormState,
 } from './transferForm.js';
+
+// Word classes for double-click/triple-click selection: x3270's `char_class` table and its
+// `reclass` (`-cc`) parser, ported value for value from select.c.
+export { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
+export type { CharClasses } from './charClass.js';
