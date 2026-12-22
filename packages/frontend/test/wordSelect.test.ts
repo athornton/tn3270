@@ -11,6 +11,24 @@ function screen(row0: string, attr = 0x00): { cells: ReturnType<typeof resolve>;
   return { cells: resolve(s.snapshot(), {}), cols: 80 };
 }
 
+/**
+ * A 24x80 screen with three fields on row 0, so the hidden field is bounded by visible text on
+ * BOTH sides: unprotected LABEL (attribute 0x00 at col 0, text cols 1-5), hidden SECRET
+ * (attribute 0x0c at col 7, text cols 8-13), and unprotected OPEN (attribute 0x00 at col 20, text
+ * cols 21-24). The lone-hidden-field test above covers a field spanning the whole buffer, which
+ * can't show whether the guard also holds with real neighbours on both sides.
+ */
+function labelSecretOpen(): { cells: ReturnType<typeof resolve>; cols: number } {
+  const s = new Screen({ rows: 24, cols: 80 });
+  s.setFieldAttribute(0, 0x00);
+  [...cp037.encode('LABEL')].forEach((b, i) => { s.setChar(1 + i, b); });
+  s.setFieldAttribute(7, 0x0c);
+  [...cp037.encode('SECRET')].forEach((b, i) => { s.setChar(8 + i, b); });
+  s.setFieldAttribute(20, 0x00);
+  [...cp037.encode('OPEN')].forEach((b, i) => { s.setChar(21 + i, b); });
+  return { cells: resolve(s.snapshot(), {}), cols: 80 };
+}
+
 describe('wordAt', () => {
   it('selects the run of same-class characters around the cell, on one row', () => {
     const { cells, cols } = screen('OPTION ===> 3.4');
@@ -39,6 +57,37 @@ describe('wordAt', () => {
     expect(cells[1]!.hidden).toBe(true);
     // Every cell of the row is blank-class, so the word is the whole row.
     expect(wordAt(cells, cols, 0, 3)).toEqual({ top: 0, left: 0, bottom: 0, right: 79 });
+  });
+  it('a hidden field bounded by visible text on both sides leaks neither its start nor its length', () => {
+    const { cells, cols } = labelSecretOpen();
+    expect(cells[7]!.hidden).toBe(true); // SECRET's own field-attribute cell
+    expect(cells[10]!.hidden).toBe(true); // inside SECRET's text
+    // LABEL (cols 1-5, class 48) is bounded left by col 0 (LABEL's own field-attribute cell,
+    // always ' ', class 32) and right by col 6 (an unwritten cell of LABEL's own field -- null,
+    // so ' ', class 32, and NOT hidden: LABEL's field attribute is 0x00). Neither neighbour is
+    // class 48, so the word is exactly cols 1-5.
+    expect(wordAt(cells, cols, 0, 3)).toEqual({ top: 0, left: 1, bottom: 0, right: 5 });
+    // From col 10 (inside SECRET), x3270's algorithm walks left and right while the class stays
+    // 32 (blank). Left: cols 9, 8 are SECRET's hidden text (forced to ' ' by `hidden`); col 7 is
+    // SECRET's own field-attribute cell (hidden, and a field attribute is always ' ' anyway);
+    // col 6 is LABEL's trailing unwritten cell (null -> ' ', not hidden -- but still class 32);
+    // col 5 is 'L', class 48, which stops the walk, so left = 6. Right: cols 11-13 are more of
+    // SECRET's hidden text, cols 14-19 are SECRET's unwritten trailing cells (null and hidden,
+    // so ' ' either way); col 20 is OPEN's own field-attribute cell (not hidden, but a field
+    // attribute is always ' ', class 32); col 21 is 'O', class 48, which stops the walk, so
+    // right = 20. The whole run from col 6 to col 20 is blank-class, so nothing about where
+    // SECRET starts or how long it is shows up in the rectangle's bounds.
+    const rect = wordAt(cells, cols, 0, 10);
+    expect(rect).toEqual({ top: 0, left: 6, bottom: 0, right: 20 });
+    // Extracting the rectangle with the same hidden-aware rule `wordAt` uses (a renderer's
+    // `extractText` would do the same) must show nothing of SECRET: every cell in [6, 20] reads
+    // as a space.
+    const width = rect.right - rect.left + 1;
+    const extracted = Array.from({ length: width }, (_, i) => {
+      const c = cells[rect.left + i]!;
+      return c.hidden ? ' ' : c.text;
+    }).join('');
+    expect(extracted).toBe(' '.repeat(width));
   });
   it('applies a -cc table: with . in the word class, 3.4 is one word', () => {
     const { cells, cols } = screen('OPTION ===> 3.4');
