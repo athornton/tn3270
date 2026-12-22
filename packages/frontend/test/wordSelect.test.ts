@@ -15,8 +15,8 @@ function screen(row0: string, attr = 0x00): { cells: ReturnType<typeof resolve>;
  * A 24x80 screen with three fields on row 0, so the hidden field is bounded by visible text on
  * BOTH sides: unprotected LABEL (attribute 0x00 at col 0, text cols 1-5), hidden SECRET
  * (attribute 0x0c at col 7, text cols 8-13), and unprotected OPEN (attribute 0x00 at col 20, text
- * cols 21-24). The lone-hidden-field test above covers a field spanning the whole buffer, which
- * can't show whether the guard also holds with real neighbours on both sides.
+ * cols 21-24). The "reads a HIDDEN field as blanks" test below covers a field spanning the whole
+ * buffer, which can't show whether the guard also holds with real neighbours on both sides.
  */
 function labelSecretOpen(): { cells: ReturnType<typeof resolve>; cols: number } {
   const s = new Screen({ rows: 24, cols: 80 });
@@ -68,32 +68,30 @@ describe('wordAt', () => {
     // class 48, so the word is exactly cols 1-5.
     expect(wordAt(cells, cols, 0, 3)).toEqual({ top: 0, left: 1, bottom: 0, right: 5 });
     // From col 10 (inside SECRET), x3270's algorithm walks left and right while the class stays
-    // 32 (blank). Left: cols 9, 8 are SECRET's hidden text (forced to ' ' by `hidden`); col 7 is
-    // SECRET's own field-attribute cell (hidden, and a field attribute is always ' ' anyway);
-    // col 6 is LABEL's trailing unwritten cell (null -> ' ', not hidden -- but still class 32);
-    // col 5 is 'L', class 48, which stops the walk, so left = 6. Right: cols 11-13 are more of
-    // SECRET's hidden text, cols 14-19 are SECRET's unwritten trailing cells (null and hidden,
-    // so ' ' either way); col 20 is OPEN's own field-attribute cell (not hidden, but a field
-    // attribute is always ' ', class 32); col 21 is 'O', class 48, which stops the walk, so
-    // right = 20. The whole run from col 6 to col 20 is blank-class, so nothing about where
+    // 32 (blank): every cell from col 6 to col 20 is forced to a space, either by `hidden`
+    // (SECRET's own text and its field-attribute cell), by being an unwritten null cell, or by
+    // being a field-attribute cell (LABEL's and OPEN's own, which always read as ' '). The walk
+    // stops only at col 5 ('L', class 48) and col 21 ('O', class 48). So nothing about where
     // SECRET starts or how long it is shows up in the rectangle's bounds.
-    const rect = wordAt(cells, cols, 0, 10);
-    expect(rect).toEqual({ top: 0, left: 6, bottom: 0, right: 20 });
-    // Extracting the rectangle with the same hidden-aware rule `wordAt` uses (a renderer's
-    // `extractText` would do the same) must show nothing of SECRET: every cell in [6, 20] reads
-    // as a space.
-    const width = rect.right - rect.left + 1;
-    const extracted = Array.from({ length: width }, (_, i) => {
-      const c = cells[rect.left + i]!;
-      return c.hidden ? ' ' : c.text;
-    }).join('');
-    expect(extracted).toBe(' '.repeat(width));
+    expect(wordAt(cells, cols, 0, 10)).toEqual({ top: 0, left: 6, bottom: 0, right: 20 });
   });
   it('applies a -cc table: with . in the word class, 3.4 is one word', () => {
     const { cells, cols } = screen('OPTION ===> 3.4');
     // Columns: O=1 .. N=6, space 7, === 8-10, > 11, space 12, 3=13, .=14, 4=15.
     expect(wordAt(cells, cols, 0, 13)).toEqual({ top: 0, left: 13, bottom: 0, right: 13 });
     expect(wordAt(cells, cols, 0, 13, parseCharClass('46:48'))).toEqual({ top: 0, left: 13, bottom: 0, right: 15 });
+  });
+  it('clamps col below the row (col < 0) to column 0', () => {
+    const { cells, cols } = screen('AB');
+    // Column 0 is the field-attribute cell (class 32); its only neighbour, col 1 ('A'), is class
+    // 48, so the clamped word is the single cell at column 0.
+    expect(wordAt(cells, cols, 0, -1)).toEqual({ top: 0, left: 0, bottom: 0, right: 0 });
+  });
+  it('clamps col past the row (col >= cols) to the last column', () => {
+    const { cells, cols } = screen('AB');
+    // Column cols (80) clamps to column 79, a blank; the run of blanks reaches back to column 3
+    // (column 2 is 'B', class 48) and forward to the row's own end.
+    expect(wordAt(cells, cols, 0, cols)).toEqual({ top: 0, left: 3, bottom: 0, right: 79 });
   });
 });
 

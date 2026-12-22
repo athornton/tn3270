@@ -196,6 +196,7 @@ export { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js'
 export type { CharClasses } from './charClass.js';
 
 // Double-click (word) and triple-click (line) selection extents: x3270's `select_word_x` and
-// `select_line` (select.c:332-441).
+// `select_line` (select.c:332-441). The rectangle shape is NOT exported as a type here: it would
+// be a second `CellRect`, and canvas's own `CellRect` (selection.ts) is the one callers across
+// that package boundary already use (frontend cannot import it -- see wordSelect.ts).
 export { wordAt, lineAt } from './wordSelect.js';
-export type { CellRect } from './wordSelect.js';
