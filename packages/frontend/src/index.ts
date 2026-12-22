@@ -194,3 +194,8 @@ export type {
 // `reclass` (`-cc`) parser, ported value for value from select.c.
 export { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
 export type { CharClasses } from './charClass.js';
+
+// Double-click (word) and triple-click (line) selection extents: x3270's `select_word_x` and
+// `select_line` (select.c:332-441).
+export { wordAt, lineAt } from './wordSelect.js';
+export type { CellRect } from './wordSelect.js';
