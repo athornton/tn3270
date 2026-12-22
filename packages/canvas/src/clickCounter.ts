@@ -1,37 +1,54 @@
 /**
- * x3270's click count (x3270/select.c, `SelectUp_xaction`): a release within `CLICK_INTERVAL_MS`
- * of the previous one adds a click; a fourth wraps to one. Pure, so vitest can drive it with fake
- * times. A drag is not a click, and ends any count in progress.
+ * x3270's click count (x3270/select.c): a release within `CLICK_INTERVAL_MS` of the previous one
+ * adds a click; a fourth wraps to one. Pure, so vitest can drive it with fake times.
  *
- * PORTED FROM `SelectUp_xaction` ALONE, measured against `~/src/suite3270-4.5/x3270/select.c`:
+ * TWO LEGS, BOTH PORTED, BOTH NEEDED -- an earlier version of this module ported only the release
+ * leg and argued the press leg was redundant for the count. That argument used the wrong baseline
+ * (it compared the press to the PREVIOUS RELEASE); x3270 compares the press to the PREVIOUS
+ * PRESS, a different clock, so the two legs do not collapse into one. See the counterexample test.
  *
- *   if (event_time(event) - up_time > CLICK_INTERVAL) num_clicks = 0;
- *   up_time = event_time(event);
- *   if (++num_clicks > 3) num_clicks = 1;
+ * - `SelectDown_xaction` (select.c:760-783), the press leg:
  *
- * `CLICK_INTERVAL` there is 300 (select.c:134), and the comparison is strict `>`, so a release
- * exactly 300 ms after the last one is still within the interval and counts as the next click;
- * 301 ms is not (see the test).
+ *     if (event_time(event) - down_time > CLICK_INTERVAL) num_clicks = 0;   // select.c:769-771
+ *     down_time = event_time(event);                                       // select.c:772
+ *     if (num_clicks == 0) { ... if (any_selected) { unselect(...); click_unselected = true; } }
+ *                                                                           // select.c:773-781
  *
- * `SelectDown_xaction` (select.c ~465-474) resets `num_clicks` on PRESS too, when `down_time -
- * up_time > CLICK_INTERVAL`, before the matching release is even seen. This module only counts on
- * release, so it was checked against that for a slow press-hold-release (press arrives promptly,
- * but the button is held past the interval before releasing): it still matches x3270.
+ *   `press()` below runs the reset-then-record half. The unselect/`click_unselected` half is a
+ *   PRESS-TIME side effect gated on the same `num_clicks == 0` test, done once the count this
+ *   press starts is known to be a fresh sequence rather than a continued double/triple click; it
+ *   belongs to the renderer's mousedown handling (Task 6), not to this module, so `press()`
+ *   returns the boolean that test needs (`count === 0` after the reset) instead of doing the
+ *   unselect itself.
  *
- * Reasoning: time only moves forward, and a release can only happen at or after its own press.
- * So if `down_time - up_time_old > CLICK_INTERVAL` (the press-side reset fires), then
- * `up_time_new - up_time_old >= down_time - up_time_old > CLICK_INTERVAL` too, since
- * `up_time_new >= down_time`. The release-side reset in `SelectUp_xaction` -- the only one this
- * module runs -- therefore always fires whenever the press-side one would have, using the SAME
- * `up_time_old` baseline (no other release lands between them). The count x3270 reports at
- * `SelectUp` is thus identical whether or not the press-side reset ran: it is redundant for the
- * number this module produces. (`SelectDown_xaction`'s reset instead gates a PRESS-time side
- * effect -- whether to unselect before the click's own count is known -- which this module does
- * not model and which is out of scope for a click count.)
+ * - `SelectUp_xaction` (select.c:928-968), the release leg:
+ *
+ *     if (event_time(event) - up_time > CLICK_INTERVAL) num_clicks = 0;    // select.c:944-949
+ *     up_time = event_time(event);                                        // select.c:950
+ *     if (++num_clicks > 3) num_clicks = 1;                                // select.c:952-957
+ *
+ *   `release()` below ports this unchanged from the first version of this module.
+ *
+ * `CLICK_INTERVAL` is 300 (select.c:134), and both comparisons are strict `>`, so a press or
+ * release exactly 300 ms after its own previous same-kind event is still within the interval;
+ * 301 ms is not (see the tests).
+ *
+ * `dragged()` ports `SelectMotion_xaction`'s `num_clicks = 0` (select.c:881, 923): a drag zeroes
+ * the shared count but does not touch `down_time`/`up_time` in the source, so `dragged()` here
+ * only zeroes `count` and leaves `downAt`/`upAt` alone. (An earlier version also reset `upAt`;
+ * that extra reset cannot be justified from `SelectMotion_xaction`, which touches only
+ * `num_clicks`, so it is removed.)
  */
 export const CLICK_INTERVAL_MS = 300;
 
 export interface ClickCounter {
+  /**
+   * A press at `now` ms. Applies `SelectDown_xaction`'s reset and records the press time.
+   * Returns `true` when the count is 0 right after that reset -- this press starts a fresh click
+   * sequence (the one in which x3270 unselects any existing selection, select.c:773-781) rather
+   * than continuing a double- or triple-click already in progress.
+   */
+  press(now: number): boolean;
   /** A release with no drag, at `now` ms; returns this click's number, 1-3. */
   release(now: number): 1 | 2 | 3;
   /** A press became a drag. */
@@ -40,14 +57,20 @@ export interface ClickCounter {
 
 export function createClickCounter(): ClickCounter {
   let count = 0;
+  let downAt = Number.NEGATIVE_INFINITY;
   let upAt = Number.NEGATIVE_INFINITY;
   return {
+    press(now) {
+      if (now - downAt > CLICK_INTERVAL_MS) count = 0;
+      downAt = now;
+      return count === 0;
+    },
     release(now) {
       if (now - upAt > CLICK_INTERVAL_MS) count = 0;
       upAt = now;
       count = count >= 3 ? 1 : count + 1;
       return count as 1 | 2 | 3;
     },
-    dragged() { count = 0; upAt = Number.NEGATIVE_INFINITY; },
+    dragged() { count = 0; },
   };
 }
