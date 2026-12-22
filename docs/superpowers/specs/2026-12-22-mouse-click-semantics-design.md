@@ -117,8 +117,13 @@ A malformed value is a startup error that names `-cc`, in place of x3270's popup
 
 ## The rules, and the errors
 
-- **Only in 3270 mode**, as in x3270, in every front end: in NVT, SSCP, or a half-connected state
-  a click is dropped. (c3270 does not check; one rule for all three front ends is simpler.)
+- **Click 1 moves the cursor only in 3270 mode**, as in x3270, in every front end: in NVT, SSCP,
+  a half-connected state or a replay, click 1 is dropped. (c3270 does not check; one rule for all
+  three front ends is simpler.) **Clicks 2 and 3 select in any mode**: x3270 tests `IN_3270` only
+  in click 1's arm of `SelectUp_xaction`. Corrected 2026-12-22 while planning: the first version of
+  this spec dropped every click outside 3270 mode. A replayed session is never in 3270 mode
+  (`Session.replay` never assigns `this.telnet`; measured `is3270Mode() === false`), so the
+  replay-driven harnesses can test selection but not click 1, which needs a host.
 - **The keyboard lock does not stop a move**, and a click may land on a field attribute cell, as
   in x3270.
 - **A click is checked against the current screen.** A host write or a size change can land
@@ -143,8 +148,8 @@ A malformed value is a startup error that names `-cc`, in place of x3270's popup
   reject cases from `reclass`'s grammar.
 - The click counter with fake times: 300 ms is a double-click and 301 ms is not, a fourth click
   wraps, a press that clears a selection sends nothing, a drag is not a click.
-- The shared click resolver: moves only in 3270 mode, moves while locked, restores on click 2,
-  drops a click outside the current screen.
+- The shared click resolver: click 1 moves only in 3270 mode, clicks 2 and 3 select in any mode,
+  click 1 moves while locked, click 2 restores, a click outside the current screen is dropped.
 - The gateway's shape check: each malformed field gets an `error` frame and the socket stays up.
 - The TUI recognizer: a report split across reads, a truncated report that times out without
   typing `[`, wheel and other buttons consumed, three-digit coordinates, a report between typed
@@ -152,12 +157,13 @@ A malformed value is a startup error that names `-cc`, in place of x3270's popup
 
 **Harnesses (real input, results read back; each check mutation-run before it is trusted):**
 
-- `select.mjs` (GUI under Xvfb): a click moves the cursor, asserted from the session's cursor
-  address in a counted log line, not from pixels; a double-click on the replay's `OPTION` copies
+- `select.mjs` (GUI under Xvfb): against a fake host (a replay is never in 3270 mode), a click
+  moves the cursor, asserted from the cursor address in the host's Read Modified after Enter, not
+  from pixels; a double-click on the replay's `OPTION` copies
   exactly that word, and a triple-click the row; on Linux `clipboard.readText('selection')` holds
   the same text; a double-click in a hidden field copies no hidden text.
 - `browser-clicks` (web): the same click and double-click checks over the gateway, asserting the
-  prefetched text.
+  prefetched text; click 1 against the same fake host, since `--replay` cannot reach 3270 mode.
 - `pty-smoke.py` (TUI): a synthetic SGR click moves the cursor; the bytes written at quit contain
   `ESC[?1006l` and `ESC[?1000l` before `ESC[?1049l`; with `-nomouse`, `ESC[?1000h` is never written.
 
