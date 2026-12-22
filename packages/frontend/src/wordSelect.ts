@@ -20,9 +20,10 @@ interface WordRect { readonly top: number; readonly left: number; readonly botto
  * from showing where a password ends. The field attribute cell is already a space in `text`
  * (class 32, like x3270's `ec` 0).
  *
- * PRECONDITION: `0 <= row < rows`. The caller (`resolveClick`, Task 4, not yet written) must
- * bounds-check the row itself. `col` has no such precondition -- a click or a drag can land past
- * either edge of a row -- so it is clamped into `[0, cols - 1]` below.
+ * PRECONDITION: `0 <= row < rows`. The caller must bounds-check the row itself --
+ * `resolveClick` (`frontend/src/click.ts:39`) does, before ever calling this. `col` has no such
+ * precondition -- a click or a drag can land past either edge of a row -- so it is clamped into
+ * `[0, cols - 1]` below.
  */
 export function wordAt(
   cells: readonly Pick<ResolvedCell, 'text' | 'hidden'>[], cols: number, row: number, col: number,

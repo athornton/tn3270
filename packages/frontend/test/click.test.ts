@@ -51,6 +51,23 @@ describe('resolveClick', () => {
     resolveClick(s, st, click(0, 3, 3));
     expect(s.screen.cursor).toBe(700);
   });
+  it('click 1 outside 3270 mode does not leave an earlier saved cursor for click 2 to restore '
+    + '(a DELIBERATE DEPARTURE from x3270 select.c:972-977)', () => {
+    const screen = new Screen({ rows: 24, cols: 80 });
+    screen.setFieldAttribute(0, 0x00);
+    [...cp037.encode('OPTION ===>')].forEach((b, i) => { screen.setChar(1 + i, b); });
+    screen.cursor = 500;
+    const keyboard = new Keyboard(screen, new Oia());
+    let in3270 = true;
+    const s: ClickSession = { screen, keyboard, is3270Mode: () => in3270 };
+    const st = newClickState();
+    expect(resolveClick(s, st, click(0, 3, 1))).toEqual({ kind: 'moved', cursor: 3 });
+    expect(screen.cursor).toBe(3);
+    in3270 = false;
+    expect(resolveClick(s, st, click(0, 3, 1))).toEqual({ kind: 'dropped', reason: 'not in 3270 mode' });
+    resolveClick(s, st, click(0, 3, 2));
+    expect(screen.cursor).toBe(3);
+  });
   it('moves while the keyboard is locked, as x3270\'s cursor_move does', () => {
     const screen = new Screen({ rows: 24, cols: 80 });
     const oia = new Oia();

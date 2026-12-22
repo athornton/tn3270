@@ -38,6 +38,13 @@ export function resolveClick(
   const { row, col } = action;
   if (row < 0 || row >= rows || col < 0 || col >= cols) return { kind: 'dropped', reason: 'off the screen' };
   if (action.clicks === 1) {
+    // DELIBERATE DEPARTURE FROM x3270: its `SelectUp_xaction` (x3270/select.c:972-977) only
+    // touches `cursor_moved`/`saved_cursor_addr` inside the `else if (IN_3270)` branch, so a
+    // click 1 outside 3270 mode leaves whatever was saved by an earlier click untouched -- a
+    // later click 2 can then restore a cursor address saved before the mode changed. We clear
+    // `state.saved` unconditionally instead, before the mode check: it is safer to lose a
+    // pending restore than to let click 2 move the cursor back to an address from before a
+    // disconnect or other mode change, which could by then belong to a different screen.
     state.saved = undefined;
     if (!session.is3270Mode()) return { kind: 'dropped', reason: 'not in 3270 mode' };
     state.saved = session.screen.cursor;
