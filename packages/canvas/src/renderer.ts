@@ -118,22 +118,37 @@ let last: DrawList | undefined;
  * must KEEP the selection, because the operator presses Copy afterwards. Clearing on release would
  * make every copy impossible.
  *
- * `pressAt` AND `moved` DECIDE CLICK OR DRAG, 2026-11-03. `pressAt` is where the button went down,
- * in `clientX`/`clientY`; `moved` latches true once the pointer has gone `movedPastThreshold` from
- * it, and only then is there a selection -- see `selectedRect()`. Before this the rule was the
- * rectangle's SIZE (`isEmptyRect`: 1x1 is a click), which made a single character unselectable.
+ * MOVEMENT DECIDES CLICK OR DRAG, 2026-11-03: `moved` latches true once the pointer has gone
+ * `movedPastThreshold` from where the button went down (`press.at`, below), and only then is there
+ * a selection -- see `selectedRect()`. Before this the rule was the rectangle's SIZE
+ * (`isEmptyRect`: 1x1 is a click), which made a single character unselectable.
  */
 let anchor: CellAddr | null = null;
 let focus: CellAddr | null = null;
 let dragging = false;
-let pressAt: { x: number; y: number } | null = null;
 let moved = false;
+/**
+ * The primary-button press in progress, or `null`: its cell, where it went down (`clientX`/
+ * `clientY`, for the drag threshold), its `pressGen`, and whether it has passed the threshold.
+ * 2026-12-22.
+ *
+ * OWNED BY THE MOUSE ALONE -- set by `mousedown`, ended by `release()` -- and NOT by the selection,
+ * which is the point. A host frame between press and release runs `clearSelection()`, which ends
+ * `dragging`; when the click was read from the selection state, that frame silently ate the click
+ * and skipped `clicks.release`, skewing the next count. Click 1 itself causes such a frame (the
+ * cursor moves), so on a slow link a double click's second click was lost. This record survives
+ * the frame, so the click still goes out and the count stays honest. It replaced `pressAt`.
+ */
+let press: { cell: CellAddr; at: { x: number; y: number }; gen: number; dragged: boolean } | null = null;
 /** x3270's click count, fed by `mousedown`, `mouseup` and `mousemove` -- see `clickCounter.ts`. */
 const clicks = createClickCounter();
 /**
  * This page's press number: a `click` carries it, and an `onSelect` answer with any other is
  * dropped, so a late word for an older press cannot replace a newer selection. Not called `gen`,
  * which `prefetchSelection` already uses for the copy cache's own, unrelated generation.
+ *
+ * BUMPED ONLY BY A PRESS, NEVER BY A FRAME: click 1 moves the cursor, so its own frame arrives
+ * between the double click's presses, and a frame that bumped this would drop click 2's answer.
  */
 let pressGen = 0;
 /**
@@ -174,9 +189,9 @@ function clearSelection(): void {
   anchor = null;
   focus = null;
   dragging = false;
-  pressAt = null;
   moved = false;
   copyCache.invalidate();
+  // NOT `press`: a frame clears the selection, but the button is still down -- see `press`.
 }
 
 /**
@@ -760,14 +775,14 @@ canvas.addEventListener('mousedown', (e) => {
   anchor = cell;
   focus = cell;
   dragging = true;
-  // CLIENT COORDINATES FOR THE THRESHOLD, NOT `offsetX`, and the asymmetry with `cellAt` above is
-  // deliberate. `offsetX` is relative to the EVENT'S TARGET, and the `mousemove` that compares
+  // `press.at` IS IN CLIENT COORDINATES FOR THE THRESHOLD, NOT `offsetX`, and the asymmetry with
+  // `cellAt` above is deliberate. `offsetX` is relative to the EVENT'S TARGET, and the `mousemove` that compares
   // against this point is on the WINDOW: over the canvas its target is the canvas, but over an
   // overlay or the page margin it is that element, and the two `offsetX`s would be from different
   // origins. `clientX`/`clientY` are viewport-relative whatever the target, so the press and every
   // move are measured from one origin. (A scroll mid-drag would shift them by the scroll; a drag of
   // a few pixels does not scroll the page, and a drag long enough to is past the threshold anyway.)
-  pressAt = { x: e.clientX, y: e.clientY };
+  press = { cell, at: { x: e.clientX, y: e.clientY }, gen: pressGen, dragged: false };
   moved = false;
   errored = false;
   noticeOnly = false;
@@ -775,13 +790,14 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 /**
- * End a drag.
+ * End a drag, and the press with it.
  *
  * `mouseup` ON THE WINDOW covers a release outside the canvas, and outside the window too:
  * Chromium takes native mouse capture on `mousedown`, so the release is still delivered here.
  * `blur` covers what capture cannot -- focus lost mid-drag by Alt+Tab, an X grab, a lock screen or
  * a native context menu. Without both, `dragging` would latch on and every later `mousemove` would
- * keep extending a selection with no button held.
+ * keep extending a selection with no button held. `press` ends here too, so a `blur` mid-press
+ * cancels the click as well as the drag: the release that follows finds no press and sends nothing.
  *
  * THE SELECTION ITSELF SURVIVES, deliberately: the operator presses Copy after releasing the
  * mouse, so clearing it here would make every copy impossible. Only the drag ends.
@@ -789,10 +805,11 @@ canvas.addEventListener('mousedown', (e) => {
  * IT USED TO CLEAR A KEYPAD PRESS HIGHLIGHT TOO, which is why it was called `release` and why it
  * returned early when no button was held -- a shape that once made `dragging = false` dead code
  * when it was appended after that guard. The keypad left the canvas on 2026-10-06 and the guard
- * went with it, leaving the one assignment this function now exists for.
+ * went with it, leaving `dragging = false` -- and, since 2026-12-22, `press = null`.
  */
 function release(): void {
   dragging = false;
+  press = null;
 }
 
 /**
@@ -824,28 +841,42 @@ function prefetchSelection(): void {
     .catch(() => { /* the cache stays empty; every gesture falls back */ });
 }
 
-// `dragging` IS READ BEFORE `release()` CLEARS IT, so only a release that ends a drag THIS PAGE
-// started prefetches -- or clicks. A press off the screen region, on an overlay or outside the
-// window never set it, and a stray `mouseup` after a `blur` already ended the drag finds it false.
+// PRIMARY BUTTON ONLY, FIRST: a right- or middle-button release must not end a left press.
 //
-// A RELEASE THAT WAS NOT A DRAG IS A CLICK, at `focus`: set on the press and moved only by a
-// sub-threshold `mousemove` into another cell, so it is the cell under the release, as x3270's
-// `SelectUp` reads it from the release event. `e.timeStamp` is milliseconds and monotonic within
-// the page, which is all the 300 ms interval needs. `pressCleared` is consumed here whatever the
-// outcome, as x3270 clears `click_unselected` at the end of `SelectUp`.
+// `press`, `dragging` AND `moved` ARE READ BEFORE `release()` CLEARS THEM. Only a release that ends
+// a press THIS PAGE started does anything: a press off the screen region, on an overlay or outside
+// the window never set `press`, and a stray `mouseup` after a `blur` finds it null.
+//
+// A DRAG prefetches and announces its selection only if the selection is still there (`dragging`
+// and `moved`): a frame mid-drag cleared it, and then there is nothing to select. Either way a
+// drag is never a click.
+//
+// ANYTHING ELSE IS A CLICK, even when a frame cleared the selection mid-press -- `press` is the
+// mouse's own record and survives it. AT THE PRESS CELL: x3270's `SelectUp` reads the RELEASE
+// position, but without a drag the pointer stayed within the threshold of the press, a few pixels,
+// so the press cell is the same cell or its neighbor across a boundary the operator straddled, and
+// it is the one the operator aimed at. NOT OVER A REAL ERROR: `onError`'s `clearSelection()` used to
+// stop a click reaching a failing session by ending `dragging`; `press` survives that, so the guard
+// is explicit. `e.timeStamp` is milliseconds and monotonic within the page, which is all the 300 ms
+// interval needs. `pressCleared` is consumed whatever the outcome, as x3270 clears
+// `click_unselected` at the end of `SelectUp`.
 window.addEventListener('mouseup', (e) => {
+  if (e.button !== 0) return;
+  const p = press;
   const ended = dragging;
-  const cell = focus;
   const wasDrag = moved;
   const cleared = pressCleared;
   pressCleared = false;
   release();
-  if (!ended) return;
-  if (wasDrag) { prefetchSelection(); announceSelected(); return; }
-  if (cell === null || e.button !== 0) return;
+  if (p === null) return;
+  if (p.dragged) {
+    if (ended && wasDrag) { prefetchSelection(); announceSelected(); }
+    return;
+  }
   const n = clicks.release(e.timeStamp);
   if (n === 1 && cleared) return;
-  window.tn3270.sendAction({ kind: 'click', row: cell.row, col: cell.col, clicks: n, gen: pressGen });
+  if (errored && !noticeOnly) return;
+  window.tn3270.sendAction({ kind: 'click', row: p.cell.row, col: p.cell.col, clicks: n, gen: p.gen });
 });
 
 /** A finished selection, for PRIMARY on the Linux GUI. Every other front end ignores the action. */
@@ -872,6 +903,10 @@ window.tn3270.onSelect?.((rect, forGen) => {
   focus = { row: rect.bottom, col: rect.right };
   moved = true;
   copyCache.invalidate();
+  // A COPY NOTICE IS LIFTED, as a press or a new atlas lifts it: the screen is repainted over it,
+  // and `errored` left set under a visible screen would refuse the next click and prefetch.
+  errored = false;
+  noticeOnly = false;
   paint(last);
   prefetchSelection();
   announceSelected();
@@ -888,20 +923,23 @@ window.addEventListener('blur', release);
  * keep the selection the operator was building.
  */
 window.addEventListener('mousemove', (e) => {
+  const p = press;
+  if (p === null) return;
+  // THE THRESHOLD FIRST, BEFORE EVERY RETURN BELOW, because each would skip it: the same-cell
+  // return is exactly the case a one-character drag lives in, the off-screen one is a drag that has
+  // plainly moved, and `!dragging` is a press whose selection a frame cleared, which is still a drag
+  // and not a click. Latched -- moving back to the press point does not undo a drag, as it does not
+  // in a browser's own text selection. `clientX`/`clientY`, matching `press.at`.
+  let crossed = false;
+  if (!p.dragged && movedPastThreshold(p.at, { x: e.clientX, y: e.clientY })) {
+    p.dragged = true;
+    // x3270's `SelectMotion` zeroes the click count: a drag is never part of a double click.
+    clicks.dragged();
+    if (dragging) { moved = true; crossed = true; }
+  }
   if (!dragging) return;
   const list = last;
   if (list === undefined) return;
-  // THE THRESHOLD FIRST, BEFORE EITHER RETURN BELOW, because both would skip it: the same-cell
-  // return is exactly the case a one-character drag lives in, and the off-screen one is a drag
-  // that has plainly moved. Latched -- moving back to the press point does not undo a drag, as it
-  // does not in a browser's own text selection. `clientX`/`clientY`, matching `pressAt`.
-  let crossed = false;
-  if (!moved && pressAt !== null && movedPastThreshold(pressAt, { x: e.clientX, y: e.clientY })) {
-    moved = true;
-    crossed = true;
-    // x3270's `SelectMotion` zeroes the click count: a drag is never part of a double click.
-    clicks.dragged();
-  }
   const cell = cellAt(e.offsetX, e.offsetY, list);
   if (cell === null) { if (crossed) paint(list); return; }
   // Repaint ONLY when the cell actually changed -- or when this move is the one that turned the
