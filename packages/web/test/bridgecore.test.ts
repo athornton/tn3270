@@ -708,6 +708,54 @@ describe('createBridge', () => {
     expect(errors).toEqual([]);
   });
 
+  /*
+    A DOUBLE- OR TRIPLE-CLICK'S ANSWER, 2026-12-22. `main.ts` answers a `click` whose outcome is
+    `selected` with `{kind:'select', rect, gen}`; this is the receiving half, which hands the rect
+    and gen to every `onSelect` handler, exactly as `alarm` reaches every `onFlash`.
+  */
+  it('calls every onSelect handler with the rect and gen of a select', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({
+      socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d),
+    });
+    const a: unknown[] = [];
+    const b: unknown[] = [];
+    api.onSelect?.((rect, gen) => { a.push([rect, gen]); });
+    api.onSelect?.((rect, gen) => { b.push([rect, gen]); });
+    const rect = { top: 3, left: 10, bottom: 3, right: 15 };
+    deliver(socket, { kind: 'select', rect: { ...rect, extra: 'dropped' }, gen: 7 });
+    await settle();
+    expect(a).toEqual([[rect, 7]]);
+    expect(b).toEqual([[rect, 7]]);
+  });
+
+  it('DROPS a malformed select rather than acting on it, throwing, or painting an error', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({
+      socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d),
+    });
+    const selected: unknown[] = [];
+    const errors: string[] = [];
+    api.onSelect?.((rect, gen) => { selected.push([rect, gen]); });
+    api.onError((m) => errors.push(m));
+    const rect = { top: 0, left: 0, bottom: 0, right: 4 };
+    for (const bad of [
+      { kind: 'select', gen: 1 },
+      { kind: 'select', rect: null, gen: 1 },
+      { kind: 'select', rect, gen: '1' },
+      { kind: 'select', rect },
+      { kind: 'select', rect, gen: 1.5 },
+      { kind: 'select', rect: { ...rect, top: '0' }, gen: 1 },
+      { kind: 'select', rect: { top: 0, left: 0, bottom: 0 }, gen: 1 },
+      { kind: 'select', rect: { ...rect, right: 4.5 }, gen: 1 },
+    ]) {
+      deliver(socket, bad);
+    }
+    await settle();
+    expect(selected).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   it('REPORTS a message it cannot read, rather than dropping it as an unhandled rejection', async () => {
     /**
      * `onmessage` runs an async chain nothing awaits, so before 2026-11-02 a throw anywhere in it

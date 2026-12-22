@@ -152,12 +152,10 @@ export type Action =
    * `applyAction` refuses it.
    *
    * RAISED BY `renderer.ts` SINCE 2026-12-22, and so is `selected`: a release that was not a drag
-   * sends `click`, and a finished drag or `onSelect` answer sends `selected`. TEMPORARILY, until
-   * each front end handles them: the gateway's decode (`web/src/protocol.ts`) REJECTS both with an
-   * error frame, the two-branch rule's stop-gap, and the page paints that error over the screen and
-   * clears the selection -- so on the web every click AND every finished drag currently breaks the
-   * screen until the next frame (Task 7 makes the gateway intercept them and deletes this). The
-   * GUI's main drops both in `applyGuarded` with a log line, harmlessly, until Task 8 resolves them.
+   * sends `click`, and a finished drag or `onSelect` answer sends `selected`. The gateway
+   * (`web/src/main.ts`) resolves `click` and answers a word or line with `select`, and swallows
+   * `selected`. TEMPORARILY, the GUI's main drops both in `applyGuarded` with a log line,
+   * harmlessly, until Task 8 resolves them.
    * The TUI does not raise `click` yet, and the change that makes it do so deletes that sentence.
    *
    * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/

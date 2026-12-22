@@ -121,7 +121,21 @@ export type ServerMessage =
   */
   | { kind: 'alarm'; visual: boolean }
   /** The window title, `frontend`'s `windowTitle`: sent on hello and on each `'connection'` event. */
-  | { kind: 'title'; text: string };
+  | { kind: 'title'; text: string }
+  /*
+    A DOUBLE- OR TRIPLE-CLICK'S WORD OR LINE, 2026-12-22 (15d piece A) -- the answer to a `click`
+    whose `resolveClick` outcome was `selected`. Only this side can find the word: like `copy`'s
+    extraction, `wordAt` needs `ResolvedCell.text`, which a `DrawCell` does not carry. `gen` echoes
+    the click's, and the renderer drops an answer for any press but its latest.
+
+    SENT TO THE CONNECTION THAT CLICKED, AFTER THE REPAINT FRAME. The renderer's `onFrame` calls
+    `clearSelection()`, so a frame handled after this would wipe the selection it paints; `main.ts`
+    sends the frame first, on the same socket, and the bridge handles messages in arrival order.
+
+    PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
+    `bridgecore.ts`, like `alarm`, and dropped there if malformed.
+  */
+  | { kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number };
 
 /** A browser viewport in CSS pixels, for `-oversize auto`. See `checkViewport`. */
 export interface Viewport { readonly width: number; readonly height: number }
@@ -205,7 +219,9 @@ export function encodeServerMessage(msg: ServerMessage): Buffer {
 }
 
 /**
- * THE FOUR RECT FIELDS, CHECKED ONCE FOR BOTH KINDS THAT CARRY ONE. `copy` and `selection` both
+ * THE FOUR RECT FIELDS, CHECKED ONCE FOR EVERY KIND THAT CARRIES ONE. (`selected` is the third,
+ * 2026-12-22; it reaches nothing, and is checked so no accepted kind carries an unvouched field --
+ * see its note in `decodeClientMessage`.) `copy` and `selection` both
  * reach `extractText` in the socket handler, so both need the rule the `copy` note below records:
  * a missing rect throws there, and a FRACTIONAL one silently extracts nothing. `what` keeps each
  * kind's error naming itself, which is what `protocol.test.ts`'s `/copy (needs a rect|rect )/` and
@@ -402,30 +418,6 @@ export function decodeClientMessage(text: string): ClientMessage {
     if (aKind === 'requestCopy') {
       throw new Error('requestCopy is not accepted from a client: the browser holds the selection');
     }
-    /*
-      `click` AND `selected` ARE REFUSED, 2026-12-22 (15d piece A, the mouse), AND UNLIKE THE TWO
-      ABOVE THIS REFUSAL IS A STOP-GAP: `toggleKeypad`'s `c94979f` shape, not `quit`'s.
-
-      `applyAction` THROWS on both (`frontend/src/actions.ts`, the ninth and tenth guards), and
-      `main.ts` calls it outside any try in a socket text handler, so the two-branch rule above
-      demands a rejection here or an interception there in the same change that added the kinds.
-      The interception is a later task of the mouse plan (Task 7), which needs `resolveClick` and
-      the session's screen to answer a click with anything; until it lands, an `error` naming the
-      kind is honest and a bare `return` would not be. MEASURED 2026-12-22 with the kinds in the
-      union and neither branch: `integration.test.ts` reported `no reply to the click action` over
-      an uncaught `applyAction does not handle click` -- the gateway process gone.
-
-      WHOEVER ADDS THE INTERCEPTION (Task 7) DELETES THIS REJECTION IN THE SAME COMMIT, and also:
-        - shape-checks `click`'s four fields AND `selected`'s rect here: an accepted kind with
-          fields is exactly the "necessary and not sufficient" case the `copy` note below records;
-        - adds both kinds to `integration.test.ts`'s `ACTION_FIELDS`, since its every-kind loop
-          sends a field-less frame and the new shape check would reject a field-less `click`;
-        - moves both kinds out of that file's `REFUSED` list, `selected` into `SWALLOWED`;
-        - and replaces `protocol.test.ts`'s refusal case with an acceptance.
-    */
-    if (aKind === 'click' || aKind === 'selected') {
-      throw new Error(`${aKind} is not accepted from a client yet: the gateway has no mouse handling`);
-    }
     // `transferForm` IS NOW ACCEPTED, 2026-10-06. It was refused because a browser-initiated
     // transfer would have moved bytes between the host and the GATEWAY's filesystem rather than
     // the operator's -- and socket-carried file I/O is precisely what removes that reason. The
@@ -579,6 +571,38 @@ export function decodeClientMessage(text: string): ClientMessage {
       if (typeof (action as { text?: unknown }).text !== 'string') {
         throw new Error('paste text must be a string');
       }
+    }
+    /*
+      `click` AND `selected` ARE ACCEPTED, 2026-12-22 (15d piece A, the mouse). They were refused
+      here for one commit as a stop-gap (`toggleKeypad`'s `c94979f` shape): `applyAction` throws on
+      both, and `main.ts` had no mouse handling yet. It has one now -- `click` is resolved there by
+      `resolveClick` and `selected` is swallowed -- so this is the rule's other branch, landing in
+      the same commit as the interception.
+
+      BOTH CARRY FIELDS, SO BOTH ARE SHAPE-CHECKED, for the `copy` note's "necessary and not
+      sufficient" reason. `resolveClick` does arithmetic on `row`/`col` (`row * cols + col`, handed
+      to `moveCursor`) and `wordAt` indexes the resolved grid with them, so a string or a fraction
+      would reach the session's cursor; `clicks` picks the branch, and anything but 1, 2 or 3 would
+      fall through to the word case; `gen` is echoed back in `select`, where the bridge compares it.
+      RANGE IS NOT CHECKED beyond non-negative: `resolveClick` drops an off-screen click itself,
+      against the CURRENT screen, which is the only place the size is known. `selected`'s rect is
+      never read by the gateway (it is swallowed: PRIMARY belongs to the Linux GUI), but it is
+      checked anyway, so an accepted kind never carries a field nobody vouched for.
+    */
+    if (aKind === 'click') {
+      const a = action as Record<string, unknown>;
+      for (const k of ['row', 'col', 'gen'] as const) {
+        const v = a[k];
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+          throw new Error(`click ${k} must be a non-negative integer`);
+        }
+      }
+      if (a['clicks'] !== 1 && a['clicks'] !== 2 && a['clicks'] !== 3) {
+        throw new Error('click clicks must be 1, 2 or 3');
+      }
+    }
+    if (aKind === 'selected') {
+      checkRect((action as { rect?: unknown }).rect, 'selected');
     }
     /*
       `toggleKeyboard` IS ACCEPTED TOO, 2026-10-22, AND BY THE SAME RULE -- stated rather than left

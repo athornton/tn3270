@@ -106,6 +106,12 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   type: { text: 'a' },
   copy: { rect: { top: 0, left: 0, bottom: 1, right: 9 } },
   paste: { text: 'AB' },
+  // A DOUBLE-CLICK, NOT A SINGLE ONE: under `--replay` a click 1 is always dropped (a replayed
+  // `Session` is never in 3270 mode) and answered with silence, so it would exercise only the drop.
+  // A click 2 on row 0 runs `resolveClick`'s word path for real and owes a frame, then a `select`;
+  // the loop reads the frame and `settle` discards the `select`, which `mouse clicks` below asserts.
+  click: { row: 0, col: 2, clicks: 2, gen: 1 },
+  selected: { rect: { top: 0, left: 0, bottom: 0, right: 4 } },
 };
 
 /**
@@ -117,8 +123,8 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * business, like `toggleKeypad`, belongs in `main.ts` as an interception and must be answered here,
  * not added to this list.
  *
- * FOUR MEMBERS NOW, `click` and `selected` having joined on 2026-12-22 as a stop-gap (see the
- * foot of this note), and `requestCopy` on 2026-10-27 before them. The full size history is tabulated
+ * TWO MEMBERS AGAIN, `click` and `selected` having joined on 2026-12-22 as a stop-gap and left the
+ * same day (see the foot of this note), and `requestCopy` on 2026-10-27. The full size history is tabulated
  * at the foot of this note rather than narrated here, which is what keeps it checkable; the one
  * episode worth calling out in prose is that the docblock which stood here predicted the 2026-10-23
  * drop to a single member in those words ("when it lands, this list should be back to one member").
@@ -187,15 +193,16 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-23 `3eb562b`  1  `copy` and `paste` both leave -- SAME DAY as the line above
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
  *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
+ *   2026-12-22 (Task 7)   2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
  *
- * `click` AND `selected` ARE HERE TEMPORARILY, and that is the difference from the two above.
- * `applyAction` throws on both and the gateway has no mouse handling yet, so `protocol.ts` rejects
- * them at decode until a later task of the mouse plan intercepts them in `main.ts` -- at which
- * point they leave this list, as `transferForm`, `copy` and `paste` did. MEASURED on the way in:
- * with the kinds in the union and neither branch, this case reported `no reply to the click
- * action` over an uncaught `applyAction does not handle click`.
+ * `click` AND `selected` WERE HERE FOR ONE DAY, as `transferForm`, `copy` and `paste` were for
+ * longer: `applyAction` throws on both and the gateway had no mouse handling, so `protocol.ts`
+ * rejected them at decode until `main.ts` could intercept them. MEASURED on the way in: with the
+ * kinds in the union and neither branch, this case reported `no reply to the click action` over an
+ * uncaught `applyAction does not handle click`. `click` now owes a frame (its `ACTION_FIELDS`
+ * entry is a double-click); `selected` is answered with silence.
  */
-const REFUSED: readonly string[] = ['quit', 'requestCopy', 'click', 'selected'];
+const REFUSED: readonly string[] = ['quit', 'requestCopy'];
 
 /**
  * Kinds the gateway accepts and answers with SILENCE, which is a third category this loop needed.
@@ -239,8 +246,10 @@ const REFUSED: readonly string[] = ['quit', 'requestCopy', 'click', 'selected'];
  */
 // `geometryMenu` JOINED 2026-11-04, by the `toggleKeyboard` rule: the picker is the browser's own
 // overlay, the choice travels later as its own message, and `main.ts` returns before `applyAction`.
+// `selected` JOINED 2026-12-22, out of `REFUSED`: a finished selection is PRIMARY to the Linux GUI
+// and nothing to a browser, so `main.ts` returns before `applyAction` and sends nothing.
 const SWALLOWED: readonly string[] =
-  ['toggleKeypad', 'transferForm', 'toggleKeyboard', 'geometryMenu'];
+  ['toggleKeypad', 'transferForm', 'toggleKeyboard', 'geometryMenu', 'selected'];
 
 /**
  * Kinds whose correct reply is a SERVER MESSAGE OTHER THAN A FRAME. Anything absent owes a frame.
@@ -1212,6 +1221,95 @@ describe('the selection prefetch', () => {
     ws.close();
     expect(after.map((m) => m['kind'])).toEqual(['error', 'frame']);
     expect(String(after[0]!['message'])).toMatch(/selection needs a rect/);
+  });
+});
+
+describe('mouse clicks', () => {
+  /*
+    THE GATEWAY HALF OF 15d PIECE A, 2026-12-22. `main.ts` resolves a `click` with `resolveClick`
+    against the socket's own session and answers by outcome: `dropped` with NOTHING (never an
+    `error`, which the page would paint over the screen), `moved` with a frame, `selected` with a
+    frame and THEN a `select` carrying the click's `gen` -- in that order, because the renderer's
+    `onFrame` clears the selection a `select` paints.
+
+    `moved` IS NOT REACHABLE HERE: a `--replay` session is never in 3270 mode (`Session.replay`
+    never assigns a telnet layer), so every click 1 is dropped. That drop is asserted instead, as
+    the property the browser harness depends on: silence, not an error.
+  */
+  async function attached(): Promise<{ ws: WebSocket; after: Array<Record<string, unknown>> }> {
+    const { url } = await start();
+    const ws = new WebSocket(url);
+    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+    const first = collect(ws, 4);
+    ws.send(JSON.stringify({ kind: 'hello' }));
+    await first;
+    const after: Array<Record<string, unknown>> = [];
+    ws.addEventListener('message', (e) => {
+      after.push(JSON.parse(inflateSync(Buffer.from(e.data as ArrayBuffer)).toString()) as Record<string, unknown>);
+    });
+    return { ws, after };
+  }
+  /** Run `body` with stdout captured (and still written), so the click log line is checkable. */
+  async function withStdout(body: (written: string[]) => Promise<void>): Promise<void> {
+    const written: string[] = [];
+    const through = process.stdout.write.bind(process.stdout);
+    const spy = vi.spyOn(process.stdout, 'write')
+      .mockImplementation(((chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+        written.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString());
+        return (through as (...a: unknown[]) => boolean)(chunk, ...rest);
+      }) as typeof process.stdout.write);
+    try { await body(written); } finally { spy.mockRestore(); }
+  }
+  const quiet = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+
+  it('answers a double-click with a frame and THEN a select carrying its gen, and logs no text', async () => {
+    await withStdout(async (written) => {
+      const { ws, after } = await attached();
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 0, col: 2, clicks: 2, gen: 41 } }));
+      for (let waited = 0; waited < 40 && after.length < 2; waited += 1) await quiet(25);
+      await quiet(100);
+      ws.close();
+      expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
+      // Row 0 of the fixture is ` MENU ...`: the word under column 2 is columns 1-4.
+      expect(after[1]).toEqual({ kind: 'select', rect: { top: 0, left: 1, bottom: 0, right: 4 }, gen: 41 });
+      expect(written.join('')).toContain('click 2 at (0,2): selected 0,1-0,4\n');
+      expect(written.some((w) => w.includes('MENU'))).toBe(false);
+    });
+  });
+
+  it('answers a triple-click with the whole line, frame first', async () => {
+    const { ws, after } = await attached();
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 3, col: 9, clicks: 3, gen: 2 } }));
+    for (let waited = 0; waited < 40 && after.length < 2; waited += 1) await quiet(25);
+    await quiet(100);
+    ws.close();
+    expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
+    expect(after[1]).toEqual({ kind: 'select', rect: { top: 3, left: 0, bottom: 3, right: 79 }, gen: 2 });
+  });
+
+  it.each([
+    [{ row: 0, col: 2, clicks: 1 }, 'click 1 at (0,2): dropped, not in 3270 mode\n'],
+    [{ row: 24, col: 0, clicks: 2 }, 'click 2 at (24,0): dropped, off the screen (24x80)\n'],
+  ])('DROPS %j SILENTLY -- no error, no frame -- logs it, and keeps serving', async (click, line) => {
+    await withStdout(async (written) => {
+      const { ws, after } = await attached();
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', ...click, gen: 5 } }));
+      await quiet(250);
+      expect(after).toEqual([]);
+      expect(written.join('')).toContain(line);
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'tab' } }));
+      for (let waited = 0; waited < 40 && after.length === 0; waited += 1) await quiet(25);
+      ws.close();
+      expect(after.map((m) => m['kind'])).toEqual(['frame']);
+    });
+  });
+
+  it('SWALLOWS selected: nothing is sent back', async () => {
+    const { ws, after } = await attached();
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'selected', rect: { top: 0, left: 0, bottom: 1, right: 9 } } }));
+    await quiet(250);
+    ws.close();
+    expect(after).toEqual([]);
   });
 });
 

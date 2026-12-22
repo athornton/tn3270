@@ -3,7 +3,7 @@ import {
   resolveGeometry, OversizeError, TerminalTypeError, type CodePage, type Oversize, type Session,
 } from '@tn3270/core';
 import {
-  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, defaultSession, resolveHostSpec, takeOversizeFlag, takeTlsFlag,
+  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, defaultSession, parseCharClass, resolveHostSpec, takeOversizeFlag, takeTlsFlag,
   OVERSIZE_USAGE, TLS_USAGE,
   type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
@@ -137,6 +137,16 @@ export interface WebArgs {
    * GUI's View menu only (spec Decision 3).
    */
   readonly efont?: FontName;
+  /**
+   * `-cc SPEC`: x3270's `charClass` resource, the character classes a double-click's word is
+   * made of (`frontend/src/charClass.ts`). Absent means `DEFAULT_CHAR_CLASS`. ONE TABLE FOR THE
+   * WHOLE GATEWAY PROCESS, like `-visualbell`: `buildServer` parses it once.
+   *
+   * KEPT AS THE RAW STRING, already proven to parse here, so a bad value is a usage error at
+   * startup naming `-cc`; `buildServer` parses it again into the table. STRICT, NO TRIMMING, like
+   * x3270's own command-line `-cc`.
+   */
+  readonly charClass?: string;
 }
 
 /** One flag that takes a value, or throw naming the flag rather than the index. */
@@ -170,7 +180,7 @@ export const USAGE = 'usage: tn3270-web [--bind ADDR] [--listen PORT] [--token T
   + '[--allow-origin ORIGIN]... [--grace SECONDS] [--max-sessions N] [--tls-cert FILE --tls-key FILE '
   + '[--tls-chain FILE]] [--replay TRACE] [--log-actions] [-model M] [-scheme S] [-bind-image on|off] '
   + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-sbcscgcsgid N] [-efont NAME] '
-  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] '
+  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-cc SPEC] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseWebArgs(argv: readonly string[]): WebArgs {
@@ -203,6 +213,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
   let cursorColor: boolean | undefined;
   let visualBell: boolean | undefined;
   let efont: FontName | undefined;
+  let charClass: string | undefined;
   const geometry: { oversize?: Oversize } = {};
 
   const args = [...argv];
@@ -288,6 +299,16 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
       // Bare, like the GUI's own `-visualbell` -- no `on`/`off` value, unlike the mainframe-client
       // flags just above. See `WebArgs.visualBell` for why this is one flag across every front end.
       case '-visualbell': visualBell = true; continue;
+      case '-cc': {
+        const v = value(args, i, a); i += 1;
+        // `parseCharClass` throws a plain Error naming `-cc`; rethrown as a UsageError for
+        // `-efont`'s reason above, so `run()` prints the message alone and exits 2.
+        try { parseCharClass(v); } catch (err) {
+          throw new UsageError(err instanceof Error ? err.message : String(err));
+        }
+        charClass = v;
+        continue;
+      }
       default:
         if (a.startsWith('-')) throw new UsageError(`unknown flag ${a}`);
         rest.push(a);
@@ -388,6 +409,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
     ...(oversize === undefined ? {} : { oversize }),
     ...(visualBell === undefined ? {} : { visualBell }),
     ...(efont === undefined ? {} : { efont }),
+    ...(charClass === undefined ? {} : { charClass }),
   };
 }
 

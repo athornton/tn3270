@@ -368,9 +368,10 @@ export interface BridgeApi {
    * A double- or triple-click's word or line, as the gateway resolved it, with the `gen` of the
    * `click` it answers; the renderer drops an answer for any press but its latest. 2026-12-22.
    *
-   * OPTIONAL FOR `onFlash`'s REASON. DECLARED ONLY, 2026-12-22: this bridge does not implement it
-   * yet, and `renderer.ts` registers through `onSelect?.`, so the page loads without it -- Task 7
-   * implements it and removes this note. The rect is spelled inline for `fetchSelection`'s reason.
+   * OPTIONAL FOR `onFlash`'s REASON: `renderer.ts` registers through `onSelect?.`, so a bridge
+   * built without it still loads. Fed by the gateway's `select` message, shape-checked and dropped
+   * if malformed (the `select` branch of `onmessage`). The rect is spelled inline for
+   * `fetchSelection`'s reason.
    */
   onSelect?(fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void): void;
 }
@@ -575,6 +576,9 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
   // possibly arrive (the socket has not even said `hello` yet), so there is nothing to queue, and
   // queuing an unclaimed one would strand it forever in a client that never registers it.
   const flashFns: Array<() => void> = [];
+  // EVERY `onSelect` THE RENDERER REGISTERED, for `flashFns`' reasons exactly: registered at module
+  // load, long before any click could be answered, so nothing to queue and nothing to strand.
+  const selectFns: Array<(rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void> = [];
   // `tone`'s own `AudioContext`, built lazily on the first alarm and reused by every one after --
   // see `ToneCache`'s doc comment and `tone`'s. One per bridge, the same scope `flashFns` has.
   const toneCache: ToneCache = { attempted: false, ac: undefined };
@@ -731,6 +735,30 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
         if (visual) { for (const fn of flashFns) fn(); } else { tone(deps.audioContext, toneCache); }
         return;
       }
+      /*
+        A DOUBLE- OR TRIPLE-CLICK'S WORD OR LINE, 2026-12-22 -- the gateway's answer to a `click`.
+        NOT THROUGH `dispatch`, for `alarm`'s reason. SHAPE-CHECKED THE WAY `alarm` IS: four
+        integer rect fields and an integer `gen`, and a malformed one is DROPPED, never thrown and
+        NEVER PAINTED AS AN ERROR. Painting it would be worse than the defect it reports: the
+        renderer's `onError` clears the selection and covers the screen, all for a highlight that
+        did not appear -- and the operator can simply click again. Dropping matches `alarm` and
+        `title`, which is this file's precedent for every inbound kind whose failure costs only a
+        missing effect. The handlers get a FRESH rect of exactly four fields, so a stray extra field
+        from the wire never reaches the renderer's selection state.
+      */
+      if (msg.kind === 'select') {
+        const r = msg['rect'];
+        const gen = msg['gen'];
+        if (typeof r !== 'object' || r === null || !Number.isInteger(gen)) return;
+        const f = r as Record<string, unknown>;
+        if (!['top', 'left', 'bottom', 'right'].every((k) => Number.isInteger(f[k]))) return;
+        const rect = {
+          top: f['top'] as number, left: f['left'] as number,
+          bottom: f['bottom'] as number, right: f['right'] as number,
+        };
+        for (const fn of selectFns) fn(rect, gen as number);
+        return;
+      }
       if (msg.kind === 'transferProgress' || msg.kind === 'transferDone'
         || msg.kind === 'transferData') {
         // `atob`, NOT `Buffer.from(s, 'base64')`: this module is SERVED TO THE BROWSER by
@@ -760,6 +788,7 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
     onError: (fn) => { register('error', (p) => { fn(String(p)); }); },
     onCopyFailed: (fn) => { copyFailed = fn; },
     onFlash: (fn) => { flashFns.push(fn); },
+    onSelect: (fn) => { selectFns.push(fn); },
     sendAction: (action) => {
       // `quit` never goes to the server: a browser must not be able to stop the gateway. But the
       // renderer binds Ctrl-] and a dead key is worse than either alternative, so it means
