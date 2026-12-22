@@ -121,8 +121,12 @@ describe('extractText via wordAt: the real double-click-to-copy path', () => {
    * The same row as `@tn3270/frontend`'s `wordSelect.test.ts`: unprotected LABEL (attribute 0x00
    * at col 0, text cols 1-5), hidden SECRET (attribute 0x0c at col 7, text cols 8-13), unprotected
    * OPEN (attribute 0x00 at col 20, text cols 21-24). Built with core's real `Screen`, not the
-   * hand-built `grid()` fixture above, because `wordAt`'s own hidden guard needs a genuine
-   * `Screen`-derived field to govern `hidden` the way `resolve()` computes it.
+   * hand-built `grid()` fixture above, so the cells carry a genuine `Screen`-derived field and
+   * `hidden` the way `resolve()` actually computes it.
+   *
+   * This pins `extractText`'s redaction over a real `wordAt` rectangle. It does NOT pin `wordAt`'s
+   * own hidden check -- that one is pinned in `frontend/test/wordSelect.test.ts` -- since
+   * `extractText` would hide this field without it.
    */
   function labelSecretOpen(): ResolvedCell[] {
     const s = new Screen({ rows: 24, cols: 80 });
