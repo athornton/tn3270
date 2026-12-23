@@ -175,10 +175,10 @@ export function applyAction(session: Session, action: Action): void {
     `selected` IS THE FRONT END'S BECAUSE OF WHOSE MACHINE IT LANDS ON, `copy`'s reason: the Linux
     GUI writes PRIMARY from it and everyone else ignores it.
 
-    `lightpen` IS THE ELEVENTH, 2026-12-23 (15d piece B). A `Session` CAN act on it -- it is
-    `lightpenSelect` -- but the cell must be re-checked against the CURRENT screen
-    (`resolveLightpen`, `frontend/src/lightpen.ts`) and its outcome logged, and this function's
-    void, swallowing `try` would discard that outcome, `click`'s third reason.
+    `lightpen` IS THE ELEVENTH, 2026-12-23 (15d piece B), FOR `click`'s THIRD REASON ALONE. A
+    `Session` CAN act on it -- it is `lightpenSelect`, and this function holds the session -- but
+    the outcome is what the front end logs (`describeLightpen`, `frontend/src/lightpen.ts`) and
+    what decides its repaint, and this function's void, swallowing `try` would discard it.
   */
   if (action.kind === 'click') {
     throw new Error('applyAction does not handle click: the front end owns the mouse');

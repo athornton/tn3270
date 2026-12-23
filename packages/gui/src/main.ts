@@ -2757,21 +2757,23 @@ async function startSession(
       return;
     }
     /*
-      `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), and these arms are not
-      optional: `applyAction` throws on both ("the front end owns the mouse"). The arms themselves
+      `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), AND `lightpen` (15d piece B),
+      and these arms are not optional: `applyAction` throws on all three. The arms themselves
       live in `mouseActions.ts`, where vitest can reach them, and that file's comment has the
       reasoning: the field checks shared with the gateway (`checkMouseAction`), a malformed one
       dropped with a line rather than thrown, `describeClick`'s log line, and `send()` BEFORE the
       `select` answer, because the renderer's `onFrame` clears the selection. `send` (above) is
       synchronous: it builds the list and calls `win.webContents.send('frame', ...)` before it
-      returns, so the `select` posted after it reaches the renderer second.
+      returns, so the `select` posted after it reaches the renderer second. A `lightpen` answers
+      with `send()` alone, on every outcome but a drop or a refusal (`mouseActions.ts` says why).
 
       ONLY THE MAIN WINDOW RAISES EITHER, so the `select` answer goes to `win`, never the sender.
       The keypad and keyboard windows reach this listener by TWO routes, and neither can raise
       `click` or `selected`: their keystrokes go through `forwardKeys` (`canvas/src/forwardKeys.ts`),
       which forwards `actionForKey`'s results, and no key binds either kind; and their BUTTONS send
       `action` directly (`canvas/src/keypadUi.ts`'s `sendAction(key.action)`, `keyboardUi.ts`'s
-      `sendAction(action)` and its shifted `type`), and no button's action is either kind -- the
+      `sendAction(action)` and its shifted `type`), and no button's action is either kind (nor
+      `lightpen`, which no key or button binds, and which the renderer does not raise yet) -- the
       tables are `frontend/src/keypad.ts`'s `KEYPAD_BLOCKS` and `keyboard3279.ts`'s caps. The only
       producers are `renderer.ts`'s mouse handlers (its `sendAction({ kind: 'click', ... })` and
       `sendAction({ kind: 'selected', rect })`), and only the main window runs that renderer.

@@ -601,8 +601,8 @@ describe('the keypad-era actions', () => {
 
   it('REFUSES lightpen: the front end owns the mouse', () => {
     // The ELEVENTH, 2026-12-23 (15d piece B). A Session can act on it (`lightpenSelect`), but the
-    // cell must be re-checked against the current screen and the outcome logged, and the void,
-    // swallowing `try` would discard the outcome: `click`'s third reason.
+    // front end logs the outcome and repaints by it, and the void, swallowing `try` would discard
+    // the outcome: `click`'s third reason.
     const { session } = newSession();
     expect(() => applyAction(session, { kind: 'lightpen', row: 0, col: 0 }))
       .toThrow(/does not handle lightpen/);
@@ -938,9 +938,10 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     // together satisfies both sets while quietly shrinking what is pinned, and the count makes that
     // a decision someone has to write down. 37 members now, 26 switch cases plus the 11 guards --
     // `lightpen` (15d piece B) the eleventh guard; before it 36, `backSpaceLeft` (Task 10 of
-    // keyboard-semantics, but invisible to the scan until 2026-12-23) and `cursorSelect` (15d piece B, the light pen) the 25th and 26th; before them 34, `click`
-    // and `selected` the ninth and tenth guards, added 2026-12-22 with 15d piece A (the mouse);
-    // before those two there were 32, 24 switch cases plus 8 guards. `insert` is the 24th
+    // keyboard-semantics, but invisible to the scan until 2026-12-23) and `cursorSelect` (15d
+    // piece B, the light pen) the 25th and 26th; before them 34, `click` and `selected` the ninth
+    // and tenth guards, added 2026-12-22 with 15d piece A (the mouse); before those two there
+    // were 32, 24 switch cases plus 8 guards. `insert` is the 24th
     // switch case, added keyboard-semantics Task 9 (2026-11-18) for the keypad's Ins button, which
     // used to share `toggleInsert`'s case; before it there were 31: 23 switch cases plus the 8
     // guards, `geometryMenu` the eighth of those, added 2026-11-04 with model switching;

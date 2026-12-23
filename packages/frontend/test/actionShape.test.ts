@@ -46,6 +46,7 @@ describe('checkMouseAction: lightpen', () => {
     [{ col: 0 }, 'lightpen row must be a non-negative integer'],
     [{ row: 0, col: -1 }, 'lightpen col must be a non-negative integer'],
     [{ row: 0, col: 1.5 }, 'lightpen col must be a non-negative integer'],
+    [{ row: 0, col: '3' }, 'lightpen col must be a non-negative integer'],
     [{ row: 0 }, 'lightpen col must be a non-negative integer'],
   ])('refuses a malformed lightpen %j', (fields, msg) => {
     expect(() => { checkMouseAction({ kind: 'lightpen', ...fields }); }).toThrow(msg);

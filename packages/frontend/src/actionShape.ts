@@ -50,8 +50,7 @@ export function checkRect(rect: unknown, what: string): {
 
 /**
  * Throw if `action` is a `click`, `selected` or `lightpen` with a malformed field; any other kind
- * passes
- * untouched (its own checks live with its own consumer).
+ * passes untouched (its own checks live with its own consumer).
  */
 export function checkMouseAction(action: { readonly kind: string }): void {
   if (action.kind === 'click') {

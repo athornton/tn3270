@@ -1,21 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { Screen, Keyboard, Oia, cp037 } from '@tn3270/core';
-import { DEFAULT_CHAR_CLASS, newClickState, parseCharClass, type ClickSession } from '@tn3270/frontend';
+import { Screen, Keyboard, Oia, cp037, type LightpenOutcome } from '@tn3270/core';
+import {
+  DEFAULT_CHAR_CLASS, newClickState, parseCharClass, type ClickSession, type LightpenSession,
+} from '@tn3270/frontend';
 import { handleMouseAction, type MouseDeps } from '../src/mouseActions.js';
 
-/** 24x80, "OPTION ===>" at 1..11 on row 0, the cursor at 500, 3270 mode switchable. */
-function stub(): ClickSession & { screen: Screen; mode: { in3270: boolean } } {
+/**
+ * 24x80, "OPTION ===>" at 1..11 on row 0, the cursor at 500, 3270 mode switchable. Its
+ * `lightpenSelect` records each address and returns `pen.outcome`: the rules behind it are core's
+ * and tested there, so what this file pins is only what the arm does with each outcome.
+ */
+type Stub = ClickSession & LightpenSession & {
+  screen: Screen;
+  mode: { in3270: boolean };
+  pen: { lightpens: number[]; outcome: LightpenOutcome };
+};
+function stub(): Stub {
   const screen = new Screen({ rows: 24, cols: 80 });
   screen.setFieldAttribute(0, 0x00);
   [...cp037.encode('OPTION ===>')].forEach((b, i) => { screen.setChar(1 + i, b); });
   screen.cursor = 500;
   const keyboard = new Keyboard(screen, new Oia());
   const mode = { in3270: true };
-  return { screen, keyboard, mode, is3270Mode: () => mode.in3270 };
+  const pen: Stub['pen'] = { lightpens: [], outcome: { kind: 'sent', aid: 'select' } };
+  return {
+    screen, keyboard, mode, pen, is3270Mode: () => mode.in3270,
+    lightpenSelect: (addr) => { pen.lightpens.push(addr); return pen.outcome; },
+  };
 }
 
 /** Deps that record every call, IN ORDER, in one list: the order is half of what is asserted. */
-function deps(over: Partial<MouseDeps> = {}): MouseDeps & { calls: string[]; session: ReturnType<typeof stub> } {
+function deps(over: Partial<MouseDeps> = {}): MouseDeps & { calls: string[]; session: Stub } {
   const calls: string[] = [];
   const session = stub();
   return {
@@ -28,7 +43,7 @@ function deps(over: Partial<MouseDeps> = {}): MouseDeps & { calls: string[]; ses
     report: (l) => { calls.push(`log ${l}`); },
     calls,
     ...over,
-  } as MouseDeps & { calls: string[]; session: ReturnType<typeof stub> };
+  } as MouseDeps & { calls: string[]; session: Stub };
 }
 
 const click = (row: number, col: number, clicks: 1 | 2 | 3, gen = 7) => ({ kind: 'click', row, col, clicks, gen });
@@ -108,6 +123,43 @@ describe('handleMouseAction', () => {
     expect(handleMouseAction({ kind: 'click', ...fields }, d)).toBe(true);
     expect(d.calls).toEqual([`log action dropped: click: ${msg}`]);
     expect(d.session.screen.cursor).toBe(500);
+  });
+
+  it('lightpen selects the cell\'s address, logs the outcome, and repaints', () => {
+    const d = deps();
+    expect(handleMouseAction({ kind: 'lightpen', row: 2, col: 1 } as never, d)).toBe(true);
+    expect(d.session.pen.lightpens).toEqual([161]);
+    expect(d.calls).toEqual(['log lightpen at (2,1): sent select', 'send']);
+  });
+
+  it('a toggled lightpen repaints: the designator changed, and core emits no screen event', () => {
+    const d = deps();
+    d.session.pen.outcome = { kind: 'toggled', designator: '?' };
+    handleMouseAction({ kind: 'lightpen', row: 0, col: 5 } as never, d);
+    expect(d.calls).toEqual(['log lightpen at (0,5): toggled to ?', 'send']);
+  });
+
+  it('a refused lightpen only logs, with no repaint', () => {
+    const d = deps();
+    d.session.pen.outcome = { kind: 'refused', reason: 'keyboard locked' };
+    handleMouseAction({ kind: 'lightpen', row: 0, col: 5 } as never, d);
+    expect(d.session.pen.lightpens).toEqual([5]);
+    expect(d.calls).toEqual(['log lightpen at (0,5): refused, keyboard locked']);
+  });
+
+  it('an off-screen lightpen is dropped with the screen size, unselected, unrepainted', () => {
+    const d = deps();
+    handleMouseAction({ kind: 'lightpen', row: 24, col: 0 } as never, d);
+    expect(d.session.pen.lightpens).toEqual([]);
+    expect(d.calls).toEqual(['log lightpen at (24,0): dropped, off the screen (24x80)']);
+  });
+
+  it('DROPS a malformed lightpen with a line, and never selects', () => {
+    const d = deps();
+    expect(handleMouseAction({ kind: 'lightpen', row: -1, col: 0 } as never, d)).toBe(true);
+    expect(d.session.pen.lightpens).toEqual([]);
+    expect(d.calls)
+      .toEqual(['log action dropped: lightpen: lightpen row must be a non-negative integer']);
   });
 
   it('selected writes PRIMARY with the rect\'s text and logs only the length', () => {

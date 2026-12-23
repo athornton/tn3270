@@ -7,7 +7,8 @@ import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@t
 import { resolve } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, resolveScheme, resolveTls, startTransfer,
-  DEFAULT_CHAR_CLASS, describeClick, newClickState, parseCharClass, resolveClick, type ClickState,
+  DEFAULT_CHAR_CLASS, describeClick, describeLightpen, newClickState, parseCharClass, resolveClick,
+  resolveLightpen, type ClickState,
 } from '@tn3270/frontend';
 import { isMain } from '@tn3270/node-files';
 import {
@@ -726,6 +727,27 @@ export function buildServer(args: WebArgs) {
         if (outcome.kind === 'selected') {
           conn.sendBinary(encodeServerMessage({ kind: 'select', rect: outcome.rect, gen: msg.action.gen }));
         }
+        return;
+      }
+      /*
+        `lightpen` (15d piece B): a Ctrl-Shift-click, x3270's `MouseSelect` (x3270/xkybd.c:106).
+        The rules are `lightpenSelect`'s behind `resolveLightpen`'s off-screen drop, the line is
+        `describeLightpen`'s (shared with the GUI), UNGATED on stdout for `describeClick`'s reason:
+        it prints no screen text. NOT OPTIONAL: `applyAction` throws on the kind, outside any try.
+
+        A REPAINT ON `sent`, `toggled` AND `bell`, as `click` repaints on all but `dropped`: a
+        toggle rewrote the designator, and a local edit emits no session event. `dropped` and
+        `refused` send NOTHING, `click`'s drop rule, and never an `error`. Under `--replay` EVERY
+        lightpen is refused (`not connected`: a replayed `Session` has no telnet layer), which is
+        why `integration.test.ts` lists the kind in `SWALLOWED`.
+
+        THE FIELDS ARE ALREADY VALIDATED by `decodeClientMessage` (`checkMouseAction`).
+      */
+      if (msg.action.kind === 'lightpen') {
+        const outcome = resolveLightpen(session, msg.action);
+        const size = { rows: session.screen.rows, cols: session.screen.cols };
+        process.stdout.write(`${describeLightpen(msg.action, outcome, size)}\n`);
+        if (outcome.kind !== 'dropped' && outcome.kind !== 'refused') repaint?.();
         return;
       }
       /*
