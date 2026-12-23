@@ -17,8 +17,14 @@ import type { Screen } from './screen.js';
  *
  * GA23-0059-07: a short read transfers "only an AID byte". x3270 confirms:
  * ctlr_read_modified writes the AID and jumps to rm_done for PA1-3 and Clear
- * when `all` is false. Read Modified All suppresses the short read, and
- * Selector Pen sends the cursor but no field data.
+ * when `all` is false. Read Modified All suppresses the short read.
+ *
+ * Selector Pen (`AID.SELECT`) without `all` is a third shape: AID, cursor, and an SBA plus
+ * address for every modified field, but none of the fields' DATA. x3270's `case AID_SELECT`
+ * clears `send_data` (Common/ctlr.c:788-792) and falls into the ordinary heading; the field
+ * scan then writes the SBA before it ever tests `send_data` (ctlr.c:822-831). The host learns
+ * WHICH fields the pen selected (their MDTs), which is the point of a selector-pen read. An
+ * unformatted screen still sends its data -- see `modifiedData`.
  *
  * `AID.SYSREQ` is the fourth case and the strange one: it produces a TEST REQUEST READ,
  * which carries the SOH `%` `/` STX heading INSTEAD OF the AID and cursor address. See the
@@ -61,11 +67,14 @@ export function buildReadModified(screen: Screen, aid: number, all: boolean): Ui
 
   out.push(...encodeAddress(screen.cursor, screen.size));
 
-  // Selector Pen reports position only.
+  // SELECTOR PEN WITHHOLDS THE DATA, NOT THE FIELDS. x3270 clears `send_data` for AID_SELECT
+  // unless `all` (ctlr.c:788-792), and the field scan still writes SBA + address for each
+  // modified field (ctlr.c:822-829) and skips only the characters (`if (send_data &&
+  // ea_buf[baddr].ec)`, ctlr.c:831). This used to return after the cursor, "position only",
+  // which was half the rule: the modified-field addresses are what tells the host which
+  // detectable fields the pen chose.
   const sendData = all || aid !== AID.SELECT;
-  if (!sendData) return Uint8Array.from(out);
-
-  out.push(...modifiedData(screen, all));
+  out.push(...modifiedData(screen, all, sendData));
 
   return Uint8Array.from(out);
 }
@@ -77,8 +86,12 @@ export function buildReadModified(screen: Screen, aid: number, all: boolean): Ui
  * both arms of the `aid_byte` switch fall through to the same field scan
  * (`Common/ctlr.c:810-960`). Extracted verbatim from `buildReadModified`; the comments are
  * the original ones and the behavior is unchanged for every existing caller.
+ *
+ * `sendData` false (Selector Pen without `all`) keeps each modified field's SBA and drops its
+ * characters, as x3270's `send_data` does. It defaults to true, so the test request read passes
+ * nothing: x3270's `case AID_SYSREQ` never touches `send_data`.
  */
-function modifiedData(screen: Screen, all: boolean): number[] {
+function modifiedData(screen: Screen, all: boolean, sendData = true): number[] {
   const out: number[] = [];
 
   // UNFORMATTED SCREEN: there are no fields to iterate, so walk the whole buffer
@@ -90,6 +103,11 @@ function modifiedData(screen: Screen, all: boolean): number[] {
   // against a live VM/CE 1.2 host, which sends its logo with zero field
   // attributes — so without this branch everything the operator types before the
   // first formatted panel is silently dropped and LOGON never reaches CP.
+  //
+  // THIS BRANCH DELIBERATELY IGNORES `sendData`. x3270's unformatted loop (ctlr.c:910-931)
+  // writes every nonzero `ea_buf[baddr].ec` with no `send_data` test at all, so a Selector Pen
+  // read of an unformatted screen carries the buffer just like Enter. Only the formatted field
+  // scan honors it.
   if (!screen.isFormatted()) {
     for (let a = 0; a < screen.size; a++) {
       const cell = screen.cellAt(a);
@@ -119,7 +137,10 @@ function modifiedData(screen: Screen, all: boolean): number[] {
       // A GE character goes back behind its GE order (ctlr.c:844-849, the
       // `(cs & CS_GE)` arm; the other two arms need a character-set attribute,
       // which this codebase drops). A GE NULL is suppressed like any null.
-      if (ebcdic !== 0x00) data.push(...(cell.ge === true ? [Order.GE] : []), ebcdic);
+      //
+      // `sendData` false (Selector Pen) drops every character here but not the SBA below: the
+      // same `send_data &&` in that ctlr.c:831 test.
+      if (sendData && ebcdic !== 0x00) data.push(...(cell.ge === true ? [Order.GE] : []), ebcdic);
       a = screen.inc(a);
     }
 

@@ -687,7 +687,8 @@ export const VALID_AIDS: ReadonlySet<number> = new Set(Object.values(AID));
  * rm_done immediately after writing the AID for these four.
  *
  * Read Modified All suppresses this (see inbound.ts), and SELECT is NOT a
- * short read — it sends cursor but no field data.
+ * short read — it sends the cursor and an SBA + address for each modified field,
+ * withholding only the field data (x3270 ctlr.c:788-831; see `buildReadModified`).
  */
 export function isShortReadAID(aid: number): boolean {
   return aid === AID.CLEAR || aid === AID.PA1 || aid === AID.PA2 || aid === AID.PA3;
