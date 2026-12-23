@@ -23,8 +23,8 @@ export type { DrawList, DrawListOptions } from './drawlist.js';
 export type { AtlasGeometry, DrawCell } from './geometry.js';
 export { blit, blankColumns, bestScale, center, rgbCss, tintKey } from './blit.js';
 export type { Surface, Ctx2D, BlitOptions } from './blit.js';
-export { actionForKey } from './keys.js';
-export type { KeyLike } from './keys.js';
+export { actionForKey, isLightpenPress } from './keys.js';
+export type { KeyLike, PressLike } from './keys.js';
 // One atlas per font: `atlasFiles(name)` is the naming rule, `ALL_ATLAS_FILES` the fourteen the
 // GUI bundle copies, and `FONT_LICENSE_FILE` the notice that must travel with them. `ATLAS_FILES`
 // (the single pre-B3 pair) is gone.

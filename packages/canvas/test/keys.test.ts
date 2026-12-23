@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BINDING_INTENT } from '@tn3270/frontend';
-import { actionForKey, type KeyLike } from '../src/keys.js';
+import { actionForKey, isLightpenPress, type KeyLike } from '../src/keys.js';
 
 /** The subset of KeyboardEvent this maps on. Constructing a real one needs a DOM. */
 const ev = (init: Partial<KeyLike> & { key: string }): KeyLike =>
@@ -522,4 +522,17 @@ describe('the keys with NO chord in the GUI/web mapper', () => {
     expect([...spelled].filter((k) => !reached.has(k)), 'kinds the corpus never reached')
       .toEqual([]);
   });
+});
+
+describe('isLightpenPress (x3270/fb-x3270:289)', () => {
+  const press = (over = {}) =>
+    ({ button: 0, ctrlKey: true, shiftKey: true, altKey: false, metaKey: false, ...over });
+  it('is a primary press with Ctrl and Shift only', () => {
+    expect(isLightpenPress(press())).toBe(true);
+  });
+  it.each([
+    ['plain', { ctrlKey: false, shiftKey: false }], ['Shift only', { ctrlKey: false }],
+    ['Ctrl only', { shiftKey: false }], ['with Alt', { altKey: true }], ['with Meta', { metaKey: true }],
+    ['right button', { button: 2 }], ['middle button', { button: 1 }],
+  ])('not %s', (_, over) => { expect(isLightpenPress(press(over))).toBe(false); });
 });

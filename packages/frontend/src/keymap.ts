@@ -173,12 +173,12 @@ export type Action =
   | { kind: 'selected'; rect: { top: number; left: number; bottom: number; right: number } }
   /**
    * A light-pen selection at a screen cell (15d piece B), x3270's `MouseSelect` on a Ctrl-Shift
-   * primary press (x3270/fb-x3270:289, `:Ctrl Shift<Btn1Down>: MouseSelect()`). To be raised by
-   * `canvas/src/renderer.ts` at the press, and resolved by `resolveLightpen`
-   * (`frontend/src/lightpen.ts`) in the GUI's main and the gateway, which re-check the cell
-   * against the current screen. The renderer does not raise it yet, so today only a hand-built
-   * frame or IPC message carries it. The TUI never will: c3270 has no light-pen gesture, and its
-   * keypad's Cursor Select is the `cursorSelect` key action instead. `applyAction` refuses it.
+   * primary press (x3270/fb-x3270:289, `:Ctrl Shift<Btn1Down>: MouseSelect()`). Raised by
+   * `canvas/src/renderer.ts`'s `mousedown` at the press (`isLightpenPress`, `canvas/src/keys.ts`),
+   * and resolved by `resolveLightpen` (`frontend/src/lightpen.ts`) in the GUI's main and the
+   * gateway, which re-check the cell against the current screen. The TUI never raises it: c3270
+   * has no light-pen gesture, and its keypad's Cursor Select is the `cursorSelect` key action
+   * instead. `applyAction` refuses it.
    */
   | { kind: 'lightpen'; row: number; col: number }
   /**

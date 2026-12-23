@@ -2773,10 +2773,11 @@ async function startSession(
       which forwards `actionForKey`'s results, and no key binds either kind; and their BUTTONS send
       `action` directly (`canvas/src/keypadUi.ts`'s `sendAction(key.action)`, `keyboardUi.ts`'s
       `sendAction(action)` and its shifted `type`), and no button's action is either kind (nor
-      `lightpen`, which no key or button binds, and which the renderer does not raise yet) -- the
-      tables are `frontend/src/keypad.ts`'s `KEYPAD_BLOCKS` and `keyboard3279.ts`'s caps. The only
-      producers are `renderer.ts`'s mouse handlers (its `sendAction({ kind: 'click', ... })` and
-      `sendAction({ kind: 'selected', rect })`), and only the main window runs that renderer.
+      `lightpen`, which no key or button binds) -- the tables are `frontend/src/keypad.ts`'s
+      `KEYPAD_BLOCKS` and `keyboard3279.ts`'s caps. The only producers are `renderer.ts`'s mouse
+      handlers (its `sendAction({ kind: 'click', ... })`, `sendAction({ kind: 'selected', rect })`
+      and, on a Ctrl-Shift press, `sendAction({ kind: 'lightpen', ... })`), and only the main
+      window runs that renderer.
 
       `select` IS UNGUARDED, LIKE EVERY REPAINT IN THIS LISTENER: it runs only after `send()`, and
       `send()` touches `win` unguarded (`fit`'s `setContentSize`, then `win.webContents.send`).

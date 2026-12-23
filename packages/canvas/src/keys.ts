@@ -307,3 +307,32 @@ export function actionForKey(e: KeyLike): Action | null {
   if ([...e.key].length === 1) return { kind: 'type', text: e.key };
   return null;
 }
+
+/** The button and modifier fields of a `MouseEvent`, so vitest can drive this without a DOM. */
+export interface PressLike {
+  readonly button: number;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+  readonly metaKey: boolean;
+}
+
+/**
+ * Is this mouse press the LIGHT PEN? x3270's gesture, `:Ctrl Shift<Btn1Down>: MouseSelect()`
+ * (x3270/fb-x3270:289): the primary button with Ctrl and Shift held. On every OS, chosen
+ * 2026-12-23 over wc3270's Alt-click.
+ *
+ * NO ALT OR META, BECAUSE OF THE LEADING `:`. The Xt spec (Intrinsics, Appendix B, "Translation
+ * Table Syntax") says a colon makes "the nonstandard modifiers in the event ... match the modifier
+ * list" exactly; the standard ones are Shift and Lock. So Alt, Meta and AltGr (all nonstandard
+ * Mod1-5 under X) refuse it, and Caps Lock does not -- nor does it here, which never reads Lock.
+ *
+ * `!altKey` ALSO EXCLUDES WINDOWS AltGr, which Windows reports as ctrlKey+altKey (see
+ * `layoutCharacter` above), matching X, where AltGr is a nonstandard modifier the `:` refuses.
+ *
+ * macOS IS UNMEASURED: Ctrl-click there is a secondary click. Whether this press still arrives as
+ * button 0 is checked by hand later, and the gesture changes if it does not.
+ */
+export function isLightpenPress(e: PressLike): boolean {
+  return e.button === 0 && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
+}

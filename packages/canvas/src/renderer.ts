@@ -1,7 +1,7 @@
 import type { Rgb } from '@tn3270/core';
 import type { AtlasGeometry } from './geometry.js';
 import type { DrawList } from './drawlist.js';
-import { actionForKey } from './keys.js';
+import { actionForKey, isLightpenPress } from './keys.js';
 import { forwardCopy, forwardPaste, isEditableTarget } from './forwardKeys.js';
 import { blit, bestScale, center, tintKey, type Ctx2D } from './blit.js';
 // FROM THE MODULE AND NOT FROM THE BARREL (`./index.js`), which would be the natural reach and
@@ -762,6 +762,28 @@ canvas.addEventListener('mousedown', (e) => {
   // 2026-10-06. Nothing to send, so nothing to do.
   const cell = cellAt(e.offsetX, e.offsetY, list);
   if (cell === null) return;
+  // THE LIGHT PEN TAKES THE PRESS WHOLE (15d piece B), sent on the PRESS as x3270's `<Btn1Down>`
+  // binding is (x3270/fb-x3270:289). After the refusals above, so a real error refuses it like any
+  // press. A press on the OIA (`cell === null`) is nothing here, where x3270 CLAMPS it to the last
+  // row (`mouse_baddr`'s `BOUNDED_COL_ROW`, x3270/select.c:1033): the OIA is not host data, and a
+  // click or a selection started there is nothing too.
+  //
+  // NO CLICK COUNT, NO SELECTION, NO RELEASE CLICK. `MouseSelect` is a separate action from
+  // `SelectDown`, so x3270's count never sees this press, and its release does not reach
+  // `SelectUp` either: that is bound `~Shift<Btn1Up>` (x3270/fb-x3270:207), and Shift is held.
+  // Here `press` is already null (above), so the `mouseup` listener returns before
+  // `clicks.release` and sends no click, and `mousemove` starts no drag; `clicks.press` is never
+  // called, so a plain click soon after counts against the press BEFORE the light pen, as
+  // x3270's `down_time` does. The selection is left alone, as `MouseSelect` leaves it.
+  //
+  // A COPY NOTICE IS LIFTED, as any press on the screen lifts it: the operator must see the field
+  // they are selecting, and a dropped or refused light pen sends back no frame to repaint it.
+  if (isLightpenPress(e)) {
+    e.preventDefault();
+    if (errored) { errored = false; noticeOnly = false; paint(list); }
+    window.tn3270.sendAction({ kind: 'lightpen', row: cell.row, col: cell.col });
+    return;
+  }
   // THE CLICK COUNT'S PRESS LEG, after the `cell === null` return because x3270's `SelectDown`
   // ignores a press off the screen widget too. `pressCleared` is read from the selection BEFORE
   // the lines below replace it, and only for a press that starts a new sequence -- x3270 unselects
@@ -791,6 +813,11 @@ canvas.addEventListener('mousedown', (e) => {
   noticeOnly = false;
   paint(list);
 });
+
+// macOS: Ctrl-click is a secondary click, and Chromium fires `contextmenu` for it, so a Ctrl-Shift
+// press would open a menu over the light pen's selection. Suppressed for Ctrl-Shift alone; every
+// other context menu is untouched. The only `contextmenu` listener in the renderer and the GUI.
+canvas.addEventListener('contextmenu', (e) => { if (e.ctrlKey && e.shiftKey) e.preventDefault(); });
 
 /**
  * End a drag, and the press with it.
