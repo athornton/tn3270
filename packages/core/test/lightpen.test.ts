@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { Session, TYPEAHEAD_DRAIN_MS, type Connection, type SessionOptions } from '../src/session.js';
+import {
+  Session, TYPEAHEAD_DRAIN_MS, type Connection, type SessionOptions,
+} from '../src/session.js';
 import {
   TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, SnaCmd, Order, AID, FA,
 } from '../src/constants.js';
@@ -260,7 +262,17 @@ describe("run({ kind: 'cursorSelect' }): x3270's CursorSelect", () => {
     expect(alarms).toEqual([]);
   });
 
-  it('is queued while locked, and runs when the host unlocks it', async () => {
+  it('rings the bell at a cursor in a non-selectable field, sending nothing', async () => {
+    // The unprotected field at 10 is not detectable: the bell, and nothing sent. The field at 0
+    // IS, so a select made at the wrong address would send Select instead.
+    const { session, conn, alarms } = await withField(SEL, 0x40);
+    session.keyboard.moveCursor(12);
+    expect(session.run({ kind: 'cursorSelect' })).toBe('done');
+    expect(alarms).toEqual([1]);
+    expect(conn.sent).toEqual([]);
+  });
+
+  it('is queued while locked, and runs at the cursor the host leaves', async () => {
     vi.useFakeTimers();
     const { session, conn } = await withField(SEL, 0x6f);
     session.keyboard.moveCursor(1);
@@ -269,12 +281,22 @@ describe("run({ kind: 'cursorSelect' }): x3270's CursorSelect", () => {
     expect(session.run({ kind: 'cursorSelect' })).toBe('queued');
     expect(session.screen.cellAt(1).ebcdic).toBe(0x6f);
 
-    conn.host(SnaCmd.W, 0x02, T.IAC, T.EOR); // bare Write, WCC keyboard-restore, MDT kept
+    // The unlocking Write adds a second selectable field at 20, `?` at 21, and moves the cursor
+    // to 22 with IC. x3270 queues the action's NAME and reads `cursor_addr` only when it runs, so
+    // the select lands in the new field and the first is untouched.
+    conn.host(
+      SnaCmd.W, 0x02, // WCC keyboard-restore, MDT kept
+      Order.SBA, ...at(session, 20), Order.SF, SEL, 0x6f, Order.IC,
+      T.IAC, T.EOR,
+    );
+    expect(session.screen.cursor).toBe(22);
     vi.advanceTimersByTime(TYPEAHEAD_DRAIN_MS); // typeahead.test.ts says why the drain waits
 
     expect(session.oia.typeahead).toBe(false);
-    expect(session.screen.cellAt(1).ebcdic).toBe(0x6e);
-    expect(session.screen.fieldAt(1)!.modified).toBe(true);
+    expect(session.screen.cellAt(21).ebcdic).toBe(0x6e);
+    expect(session.screen.fieldAt(21)!.modified).toBe(true);
+    expect(session.screen.cellAt(1).ebcdic).toBe(0x6f);
+    expect(session.screen.fieldAt(1)!.modified).toBe(false);
     expect(conn.sent).toEqual([]);
   });
 
@@ -307,8 +329,12 @@ describe("run({ kind: 'cursorSelect' }): x3270's CursorSelect", () => {
   it('outside 3270 mode it is dropped', async () => {
     const { session, conn } = newSession();
     await session.connect('localhost', 3270);
-    // No conn.negotiate(): x3270's TELNET_PENDING, where enq_xta's first test drops it.
+    // No conn.negotiate(): x3270's TELNET_PENDING, where enq_xta's first test drops it, and
+    // SILENTLY -- that test rings no bell (kybd.c:275-278).
+    const alarms: number[] = [];
+    session.on('alarm', () => { alarms.push(1); });
     expect(session.run({ kind: 'cursorSelect' })).toBe('dropped');
+    expect(alarms).toEqual([]);
     expect(conn.sent).toEqual([]);
   });
 });

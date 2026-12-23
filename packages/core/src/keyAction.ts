@@ -27,14 +27,14 @@ export type KeyAction =
   // task's own instruction asked to be checked rather than assumed: `Left_action` (kybd.c:2140)
   // wraps its body in `OERR_CLEAR_OR_ENQ`, which under a PURE operator-error lock clears it
   // and then moves the cursor; `BackSpace_action` instead does
-  // `if (kybdlock) { enq_ta(...); return true; }` unconditionally, and `enq_ta` -> `enq_xta` (kybd.c:270-291) DROPS an
-  // operator error with the bell rather than clearing it (its "operator error" test runs
-  // before its "queue" one, and there is no clear anywhere in that path). So a `BackSpace()`
-  // against `X Protected` must drop-and-alarm, not clear-and-move, which is exactly the
-  // "every other action" bucket `Session.run` already has -- hence NOT added to `OERR_CLEARS`
-  // below. Under a host lock (no OERR) both land in the same typeahead queue either way
-  // (`enq_xta`'s queueing branch and `OERR_CLEAR_OR_ENQ`'s `enq_ta` call are the same
-  // function), so the only observable difference is the OERR case.
+  // `if (kybdlock) { enq_ta(...); return true; }` unconditionally, and `enq_ta` -> `enq_xta`
+  // (kybd.c:270-291) DROPS an operator error with the bell rather than clearing it (its
+  // "operator error" test runs before its "queue" one, and there is no clear anywhere in that
+  // path). So a `BackSpace()` against `X Protected` must drop-and-alarm, not clear-and-move,
+  // which is exactly the "every other action" bucket `Session.run` already has -- hence NOT
+  // added to `OERR_CLEARS` below. Under a host lock (no OERR) both land in the same typeahead
+  // queue either way (`enq_xta`'s queueing branch and `OERR_CLEAR_OR_ENQ`'s `enq_ta` call are
+  // the same function), so the only observable difference is the OERR case.
   | { kind: 'backSpaceLeft' }
   // The light pen simulator's keyboard key, x3270's `CursorSelect_action` (Common/kybd.c:
   // 2988-3003): a select at the cursor. Under any lock it calls plain `enq_ta`, which is

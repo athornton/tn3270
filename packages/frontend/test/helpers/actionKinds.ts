@@ -6,11 +6,12 @@
  * Both users of this need the list as a RUNTIME value -- one iterates it over a live WebSocket,
  * the other checks a dispatch table against it -- and there is no such value to import: `Action`
  * is a type-only union, `applyAction`'s `satisfies never` proves exhaustiveness inside the
- * `switch` and nowhere else, and NO TEST FILE IN THIS REPO IS TYPECHECKED (every `tsconfig.json`
- * includes only `src/**\/*.ts`, and vitest strips types rather than checking them), so a
- * type-level trick in a test would compile to nothing and enforce nothing. Hand-listing the kinds
- * would rot the moment someone adds a member -- which is the exact failure both callers exist to
- * prevent -- so the declaration is parsed instead. `web/src/main.ts`'s `tokenMatches` case and
+ * `switch` and nowhere else, and WHEN THIS WAS WRITTEN no test file was typechecked, so a
+ * type-level trick in a test would have enforced nothing and a hand-listed array would have rotted
+ * the moment someone added a member -- the exact failure both callers exist to prevent -- so the
+ * declaration is parsed instead. (`npm run typecheck:tests` now checks tests too, through each
+ * package's `tsconfig.test.json`, so a hand list held exhaustive by a type would work today; the
+ * scan predates that and still does the job.) `web/src/main.ts`'s `tokenMatches` case and
  * `web/test/renderer-imports.test.ts` already read source for properties no assertion can
  * otherwise see.
  *
@@ -47,13 +48,17 @@ import { readFileSync } from 'node:fs';
 function kindsOfUnion(declarationName: string, pattern: RegExp, source: string): readonly string[] {
   const union = pattern.exec(source);
   if (union === null) throw new Error(`cannot find the \`${declarationName}\` union`);
-  // THE BOUND MUST LAND ON A MEMBER'S CLOSING BRACE. A comment line inside the union ending in
-  // `;` matches the bound first and silently drops every member below it -- it hid
-  // `backSpaceLeft` from both callers until 2026-12-23, and both sides of the dispatch table's
-  // set equality lacked it alike, so nothing failed.
-  if (!/\}\s*$/.test(union[1]!)) {
+  // THE BOUND MUST LAND AT THE END OF A MEMBER: the last line it took must start with `|`. A `;`
+  // ending a comment line inside the union, or ending any line of a member spread over several,
+  // matches the bound first and silently drops everything below it -- a comment did, hiding
+  // `backSpaceLeft` from both callers until 2026-12-23, and nothing failed because both sides of
+  // the dispatch table's set equality lacked it alike.
+  const lastLine = union[1]!.trimEnd().split('\n').at(-1)!;
+  if (!/^\s*\|/.test(lastLine)) {
     throw new Error(
-      `the \`${declarationName}\` scan stopped inside a comment: no comment line in the union may end with ';'`,
+      `the \`${declarationName}\` scan stopped early, at "${lastLine.trim()}": no line inside ` +
+        "the union may end with ';' unless it ends the union -- not a comment, not part of a " +
+        'multi-line member',
     );
   }
   return [...union[1]!.matchAll(/\|\s*\{\s*kind:\s*'([A-Za-z]+)'/g)].map((m) => m[1]!);
