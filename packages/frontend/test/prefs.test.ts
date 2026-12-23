@@ -13,6 +13,12 @@ describe('prefsToArgv', () => {
   it('visualbell false emits nothing', () => {
     expect(prefsToArgv({ visualbell: false }, GUI_PREF_KEYS).argv).toEqual([]);
   });
+  it('nomouse is a TUI bare key, and the GUI does not know it', () => {
+    expect(prefsToArgv({ nomouse: true }, TUI_PREF_KEYS).argv).toEqual(['-nomouse']);
+    expect(prefsToArgv({ nomouse: false }, TUI_PREF_KEYS).argv).toEqual([]);
+    expect(argvToPrefs(['-nomouse', 'vm'], TUI_PREF_KEYS)).toEqual({ nomouse: true });
+    expect(prefsToArgv({ nomouse: true }, GUI_PREF_KEYS).warnings).toEqual(['ignoring unknown key "nomouse"']);
+  });
   it('an unknown key is a warning and skipped', () => {
     const r = prefsToArgv({ color: 'red', model: '3278-2' }, GUI_PREF_KEYS);
     expect(r.argv).toEqual(['-model', '3278-2']);

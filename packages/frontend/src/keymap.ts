@@ -156,7 +156,9 @@ export type Action =
    * (`web/src/main.ts`) resolves `click` and answers a word or line with `select`, and swallows
    * `selected`. The GUI's main (`gui/src/mouseActions.ts`) resolves `click` the same way and
    * writes PRIMARY from `selected` on Linux.
-   * The TUI does not raise `click` yet, and the change that makes it do so deletes that sentence.
+   * The TUI (`tui/src/app.ts`'s `onMouse`) builds a `click` from an xterm SGR mouse report
+   * since 2026-12-23 and hands it straight to `resolveClick` -- always click 1 and `gen` 0, since
+   * c3270 has no word or line select -- so it never sends `selected`.
    *
    * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/
    * actionKinds.ts` reads this union up to the first semicolon-newline, so one here would cut

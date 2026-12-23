@@ -10,7 +10,7 @@
  * -- which arms a timer that PROMOTES it to a PA prefix on expiry -- and for
  * `\x1b[` -- which is a live prefix of every CSI key in the table (arrows, Home,
  * `kdch1`, PF5-12, the `;2` shifted-PF rows). If this recognizer also called a
- * 1- or 2-byte input "partial", Task 10's wiring would have to decide whose
+ * 1- or 2-byte input "partial", `app.ts`'s wiring would have to decide whose
  * partial wins and whose timer fires, second-guessing a decision `pump()`
  * already makes correctly. So this module stays out of it entirely: it returns
  * `null` -- "not a report, not my bytes" -- for anything shorter than the full

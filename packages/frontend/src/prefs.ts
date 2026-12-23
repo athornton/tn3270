@@ -43,8 +43,9 @@ const COMMON: readonly PrefKey[] = [
 // `efont` likewise (B3): a terminal draws in its own font. A plain string HERE, checked by the
 // GUI's parser (`parseFontName`): this package must not import `@tn3270/canvas`, which depends on it.
 // `noother` likewise (15b, spec item 14): x3270's noOther hides menu items, and c3270 has no menu.
-// `cc` (15d piece A, Task 8): x3270's charClass, the double-click word classes; the GUI's alone
-// until the TUI takes clicks. Checked by the GUI's parser (`parseCharClass`).
+// `cc` (15d piece A, Task 8): x3270's charClass, the double-click word classes; the GUI's alone.
+// The TUI takes clicks, but only click 1, as c3270 does, so it has no word to classify.
+// Checked by the GUI's parser (`parseCharClass`).
 export const GUI_PREF_KEYS: readonly PrefKey[] = [
   ...COMMON,
   { key: 'cursorcolor', flag: '-cursorcolor', type: 'bare' },
@@ -54,7 +55,13 @@ export const GUI_PREF_KEYS: readonly PrefKey[] = [
   { key: 'noother', flag: '-noother', type: 'onoff' },
   { key: 'cc', flag: '-cc', type: 'string' },
 ];
-export const TUI_PREF_KEYS: readonly PrefKey[] = [...COMMON, { key: 'colors', flag: '--colors', type: 'number' }];
+// `nomouse` is the TUI's alone (c3270's `-nomouse`): a canvas front end has no terminal whose own
+// mouse selection a report would take over.
+export const TUI_PREF_KEYS: readonly PrefKey[] = [
+  ...COMMON,
+  { key: 'colors', flag: '--colors', type: 'number' },
+  { key: 'nomouse', flag: '-nomouse', type: 'bare' },
+];
 
 /** Keys refused with a reason rather than merely unknown (spec section 2). */
 const REFUSED = new Map<string, string>([

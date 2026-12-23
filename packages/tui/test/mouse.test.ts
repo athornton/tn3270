@@ -46,7 +46,7 @@ describe('matchMouseReport, SGR (1006) reports', () => {
   it('treats an empty field as malformed, consumed whole', () => {
     expect(matchMouseReport(b('\x1b[<0;;3m'))).toEqual({ length: 8, report: undefined });
   });
-  it('passes a button/modifier value through as a plain number, for Task 10 to interpret', () => {
+  it('passes a button/modifier value through as a plain number, for app.ts onMouse to interpret', () => {
     expect(reportOf(matchMouseReport(b('\x1b[<16;1;1m')))).toEqual({ button: 16, x: 1, y: 1, release: true });
   });
   it('caps an unterminated run at MAX_REPORT (32 total bytes), consumed whole as malformed', () => {

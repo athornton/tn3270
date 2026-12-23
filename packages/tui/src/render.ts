@@ -292,6 +292,14 @@ export class TerminalRenderer {
    * behind as litter wherever the block used to be. A no-op change deliberately
    * does neither, or every spurious SIGWINCH would cost a full clear and repaint.
    */
+  /**
+   * The placement the screen was last painted with (`setLayout`'s, or the constructor's). The
+   * App's mouse click reads THIS, not a fresh `layout(terminal(), ...)`: a click addresses the
+   * cells the user can see, and a resize the App has not yet acted on would otherwise shift every
+   * click by the difference.
+   */
+  get currentLayout(): Layout { return this.place; }
+
   setLayout(next: Layout): void {
     if (sameLayout(next, this.place)) return;
     this.place = next;
