@@ -3319,7 +3319,11 @@ async function maybeSendKeys(
     target.webContents.sendInputEvent({ type: 'keyUp', ...chord });
     await new Promise((r) => setTimeout(r, 150));
   }
-  process.stdout.write(`keys: sent ${SEAM.keys}\n`);
+  // A COUNT, NEVER THE SPEC. The spec is what was TYPED, and a logon types the password: the line
+  // used to be `keys: sent ${SEAM.keys}`, which printed it as `Shift+` chords on every live run
+  // (VM/370 and TK5, 2026-12-23). A harness that wants to know every step went out compares this
+  // count with its own spec's, split on `,` as `steps` is above (`font-ladder.mjs`, `browser-shot.mjs`).
+  process.stdout.write(`keys: sent ${steps.length} steps\n`);
 }
 
 /**

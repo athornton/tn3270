@@ -355,7 +355,7 @@ function check(kase, r) {
   for (const l of lines.filter((x) => x.startsWith('renderer[3]'))) problems.push(`the renderer threw: ${l}`);
   // `view-refused:` and `prefs:` too, so a refusal or a save no case expects fails it.
   const got = lines.filter((l) => /^(view|view-refused|keys|prefs): /.test(l));
-  const mismatch = firstMismatch([...kase.transcript, `keys: sent ${kase.keys}`], got);
+  const mismatch = firstMismatch([...kase.transcript, `keys: sent ${kase.keys.split(',').length} steps`], got);
   if (mismatch !== undefined) problems.push(mismatch);
   for (const re of kase.stdout ?? []) {
     if (!re.test(r.stdout)) problems.push(`no stdout line matches ${re}`);

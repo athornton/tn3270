@@ -212,8 +212,10 @@ async function runCase(kase, url, gateway) {
   // A case that asks for keys and gets none would compare a capture without that state against a
   // golden with it -- a real failure, but reported as "pixels differ", which sends the reader to
   // the renderer instead of to the seam. `browser-keys.mjs` guards its own run the same way.
-  if (kase.keys !== '' && !result.stdout.includes(`keys: sent ${kase.keys}`)) {
-    fail(kase, `the keys seam never reported sending ${kase.keys}`, result.stdout);
+  // The seam prints a step COUNT, not the spec, so a password typed at a logon never reaches stdout.
+  const sent = `keys: sent ${kase.keys.split(',').length} steps`;
+  if (kase.keys !== '' && !result.stdout.includes(sent)) {
+    fail(kase, `the keys seam never reported sending ${kase.keys} (wanted "${sent}")`, result.stdout);
     return;
   }
 
