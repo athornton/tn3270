@@ -949,7 +949,7 @@ const PROBE_SOURCE = `
 (() => {
   const H = {
     sent: [], hold: false, holdSelection: false, stashSelection: false, stashed: [], sock: null,
-    warns: [], keys: [], texts: [], drawsSinceText: 0,
+    warns: [], keys: [], texts: [], drawsSinceText: 0, lastDrawAt: 0,
   };
   window.__tn3270Probe = H;
   /*
@@ -958,13 +958,16 @@ const PROBE_SOURCE = `
     (the 3270 screen is atlas glyphs, \`drawImage\` per cell through \`blit\`), so \`texts\` is exactly
     the messages painted, and \`drawsSinceText > 0\` means \`paint\` -- which clears the whole canvas
     first -- has run since the last one: the message is GONE. Counted on the prototype, so the
-    real drawing still happens.
+    real drawing still happens. \`lastDrawAt\` is the wall-clock time of the latest draw, for
+    \`webClickMovesCursor\`'s readiness wait: the fake host runs in THIS machine's clock too.
   */
   const P2D = CanvasRenderingContext2D.prototype;
   const realFillText = P2D.fillText;
   P2D.fillText = function (...a) { H.texts.push(String(a[0])); H.drawsSinceText = 0; return realFillText.apply(this, a); };
   const realDrawImage = P2D.drawImage;
-  P2D.drawImage = function (...a) { H.drawsSinceText += 1; return realDrawImage.apply(this, a); };
+  P2D.drawImage = function (...a) {
+    H.drawsSinceText += 1; H.lastDrawAt = Date.now(); return realDrawImage.apply(this, a);
+  };
   /*
     EVERY KEYDOWN AS IT ARRIVES, WHICH IS A DIAGNOSTIC AND DELIBERATELY NOT AN ASSERTION TARGET.
 
@@ -1241,9 +1244,9 @@ async function runTransferPhase(url) {
      * `Input.dispatchMouseEvent` without a `timestamp` stamps each event with the time Chromium
      * receives it, so the gaps are this process's CDP round trips -- a few ms each on this box.
      * `clickCount` is set as a real browser would (1, 2, 3) though the renderer ignores it.
-     * FLAKE RISK, STATED: a stall of more than 300 ms (a loaded machine) between two of these round trips would
-     * split the sequence, and the gateway's `click N` line -- asserted below -- would then name
-     * the wrong N, so it fails loudly rather than passing on the wrong count.
+     * FLAKE RISK, STATED: a stall of more than 300 ms (a loaded machine) between two of these
+     * round trips would split the sequence, and the gateway's `click N` line -- asserted below --
+     * would then name the wrong N, so it fails loudly rather than passing on the wrong count.
      *
      * Returns '' or why it could not click, with `coveredBy`'s rule: a cell under an overlay
      * would be pressed on the OVERLAY.
@@ -4159,23 +4162,35 @@ async function runTransferPhase(url) {
     // Its own host and gateway, both torn down in the `finally` here whatever happens.
     {
       const me = check('webClickMovesCursor');
-      const host = await startHost();
-      const gw = spawn(process.execPath,
-        [webMain, '-insecure', '--listen', '0', `127.0.0.1:${host.port}`], { encoding: 'utf8' });
+      let host;
+      let gw;
       let gwOut = '';
-      gw.stdout.setEncoding('utf8');
-      gw.stderr.setEncoding('utf8');
-      gw.stdout.on('data', (d) => { gwOut += d; });
-      gw.stderr.on('data', (d) => { gwOut += d; });
+      let gwError;
       const hex = (rec) => (rec === undefined ? '(none)'
         : [...rec].map((b) => b.toString(16).padStart(2, '0')).join(' '));
+      // INSIDE THE `try`, both of them, so a throw from either still reaches the `finally` that
+      // closes the host and kills the gateway.
       try {
+        host = await startHost();
+        gw = spawn(process.execPath,
+          [webMain, '-insecure', '--listen', '0', `127.0.0.1:${host.port}`], { encoding: 'utf8' });
+        // A SPAWN FAILURE EMITS `error` AND MAYBE NEVER `exit`; without a listener it is thrown as
+        // an uncaught exception and takes the whole harness down. Recorded and reported instead.
+        gw.on('error', (e) => { gwError = e; });
+        gw.stdout.setEncoding('utf8');
+        gw.stderr.setEncoding('utf8');
+        gw.stdout.on('data', (d) => { gwOut += d; });
+        gw.stderr.on('data', (d) => { gwOut += d; });
         let gwUrl;
-        for (let waited = 0; waited < 20000 && gwUrl === undefined; waited += 100) {
+        for (let waited = 0; waited < 20000 && gwUrl === undefined && gwError === undefined;
+          waited += 100) {
           gwUrl = /(https?:\/\/\S+)/.exec(gwOut)?.[1];
           if (gwUrl === undefined) await new Promise((r) => { setTimeout(r, 100); });
         }
-        if (gwUrl === undefined) throw new Error(`the host gateway printed no URL:\n${gwOut}`);
+        if (gwUrl === undefined) {
+          throw new Error(`the host gateway printed no URL${gwError === undefined ? ''
+            : ` (spawn failed: ${gwError.message})`}:\n${gwOut}`);
+        }
         await cdp.cmd('Page.navigate', { url: gwUrl });
         let loaded = false;
         for (let waited = 0; waited < 20000 && !loaded; waited += 200) {
@@ -4183,19 +4198,29 @@ async function runTransferPhase(url) {
             + '&& window.__tn3270Probe?.sock?.readyState === 1').catch(() => false) === true;
           if (!loaded) await new Promise((r) => { setTimeout(r, 200); });
         }
-        // THE HOST'S OWN WITNESS that the session reached it: the client's TERMINAL-TYPE IS, after
-        // which `startHost` sends its screen 300 ms later. Then a settle for that screen to cross
-        // the gateway and paint: a screen arriving AFTER the click would reset the cursor to its
-        // IC (161) and the record below would read 7d c2 e1 -- a FAIL, never a false pass.
-        const IS = Buffer.from([0xff, 0xfa, 0x18, 0x00]);
-        let negotiated = false;
-        for (let waited = 0; waited < 10000 && !negotiated; waited += 100) {
-          negotiated = host.seen.bytes.includes(IS);
-          if (!negotiated) await new Promise((r) => { setTimeout(r, 100); });
+        // READY MEANS THE HOST'S SCREEN HAS PAINTED, waited on rather than slept for. The host's
+        // witness is `screenSentAt()`, when its Erase/Write went to the socket; the page's is the
+        // probe's `lastDrawAt`, its latest canvas draw. Both are `Date.now()` on this one machine,
+        // so a draw LATER than the send is a paint of that screen's frame or a later one, however
+        // late this loop looks -- which a draw COUNT could not say: measured, the screen had often
+        // painted before the count was first read, and it then never rose. A short margin covers a
+        // second frame from the same write. If a stray repaint (a resize, a blink tick) between the
+        // send and the screen's own frame satisfied this early, the screen would land after the
+        // click and reset the cursor to its IC, 161, and the record below would read 7d c2 61 --
+        // a FAIL, never a false pass.
+        let sentAt;
+        let drewAt = 0;
+        let painted = false;
+        for (let waited = 0; waited < 10000 && loaded && !painted; waited += 50) {
+          sentAt = host.screenSentAt();
+          drewAt = await cdp.eval('window.__tn3270Probe.lastDrawAt');
+          painted = sentAt !== undefined && drewAt > sentAt;
+          if (!painted) await new Promise((r) => { setTimeout(r, 50); });
         }
-        await new Promise((r) => { setTimeout(r, 1500); });
+        const negotiated = sentAt !== undefined;
+        if (painted) await new Promise((r) => { setTimeout(r, 200); });
         const gwMark = gwOut.length;
-        const clicked = loaded && negotiated ? await clickCell(2, 20, 1) : 'NOT CLICKED';
+        const clicked = loaded && negotiated && painted ? await clickCell(2, 20, 1) : 'NOT CLICKED';
         const CLICK_LINE = 'click 1 at (2,20): moved cursor=180';
         for (let waited = 0; waited < 4000 && !gwOut.slice(gwMark).split('\n').includes(CLICK_LINE);
           waited += 100) {
@@ -4210,7 +4235,10 @@ async function runTransferPhase(url) {
         const lastRec = hex(host.records().at(-1));
         const why = [
           loaded ? '' : 'the page never loaded from the host gateway with an open socket',
-          negotiated ? '' : 'the fake host never saw TERMINAL-TYPE IS, so the gateway never reached it',
+          negotiated ? '' : 'the fake host never sent its screen, so the gateway never negotiated',
+          !negotiated || !loaded || painted ? ''
+            : `the page painted nothing after the host sent its screen (sent at ${sentAt}, last `
+              + `draw at ${drewAt}), so nothing was clicked`,
           clicked === '' || clicked === 'NOT CLICKED' ? '' : clicked,
           gwLines.includes(CLICK_LINE) ? ''
             : `the gateway did not log ${JSON.stringify(CLICK_LINE)} -- check resolveClick's click-1 `
@@ -4227,11 +4255,13 @@ async function runTransferPhase(url) {
             + `${host.records().length} record(s), last ${lastRec}`);
         }
       } finally {
-        gw.kill('SIGKILL');
-        if (gw.exitCode === null && gw.signalCode === null) {
-          await new Promise((r) => { gw.once('close', r); setTimeout(r, 5000); });
+        if (gw !== undefined) {
+          gw.kill('SIGKILL');
+          if (gw.exitCode === null && gw.signalCode === null) {
+            await new Promise((r) => { gw.once('close', r); setTimeout(r, 5000); });
+          }
         }
-        await host.close();
+        await host?.close();
       }
     }
 
