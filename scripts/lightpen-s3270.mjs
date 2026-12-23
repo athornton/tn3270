@@ -42,6 +42,12 @@ const CASES = [
     name: 'toggle (? designator), then Enter',
     steps: ['MoveCursor(4,1)', 'CursorSelect()', 'Enter()'],
   },
+  // The GUI's light pen selects where the mouse is and leaves the cursor at the IC (6,1) = 481,
+  // so its toggle-then-Enter AID carries 481, not 321. Moving back to the IC reproduces that.
+  {
+    name: 'toggle (? designator), cursor back at the IC, then Enter',
+    steps: ['MoveCursor(4,1)', 'CursorSelect()', 'MoveCursor(6,1)', 'Enter()'],
+  },
 ];
 
 const CLIENTS = [

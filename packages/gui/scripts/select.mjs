@@ -32,13 +32,14 @@
  *
  * THE CLICK CASES (15d piece A) follow the drags: double and triple clicks through
  * `TN3270_GUI_CLICK`, a hidden field's click (`synthetic-hidden-field.trace`), a frame mid-press,
- * and one case against a LOCAL fake host (`startHost`, 127.0.0.1, port 0), the only way to see
- * click 1 move the cursor. Their own comment, below, says what each asserts and why.
+ * and cases against a LOCAL fake host (`startHost`, 127.0.0.1, port 0), the only way to see
+ * click 1 move the cursor or the light pen (15d piece B, a Ctrl-Shift press) send an AID. Their
+ * own comments, below, say what each asserts and why.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startHost } from '../../../scripts/smoke-lib.mjs';
+import { LIGHTPEN_SCREEN, startHost } from '../../../scripts/smoke-lib.mjs';
 import { electron, ensureDisplay, guiEnv, guiMain, guiMainLabel, staleness } from './xvfb.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -287,24 +288,100 @@ for (const kase of CLICK_CASES) {
 }
 
 /**
- * ## CLICK 1 MOVES THE CURSOR, AGAINST A HOST
+ * ## AGAINST A HOST: CLICK 1 MOVES THE CURSOR, AND THE LIGHT PEN
  *
- * A replay is never in 3270 mode, so click 1 there is always dropped; only a host can show it
- * move the cursor. `startHost()` (`scripts/smoke-lib.mjs`, connect.mjs's fake host, ported from
- * `pty-smoke.py`) reaches 3270 mode on 127.0.0.1 port 0 -- no network -- and paints `HELLO TN3270`
- * with an unprotected field from row 2 (address 160, cursor 161). The keys seam's `wait:` holds the
- * click until that screen is up; the click seam then clicks (2,20) once and types Enter. The host's
- * last record must be EXACTLY `7d c2 f4`: AID Enter, then address 180 (2*80+20) in 12-bit form --
- * 180>>6 = 2 is `c2`, 180&63 = 52 is `f4` (`pty-smoke.py`'s `addr12`) -- and no field data, since
- * nothing was typed. Validated against real s3270 (MoveCursor(2,20), Enter()) when this was
- * written: the same three bytes.
+ * A replay is never in 3270 mode, so click 1 there is always dropped and the light pen refused;
+ * only a host can show either act. `startHost()` (`scripts/smoke-lib.mjs`, connect.mjs's fake
+ * host, ported from `pty-smoke.py`) reaches 3270 mode on 127.0.0.1 port 0 -- no network -- and
+ * paints its `screen`. The keys seam's `wait:` holds the click until `HELLO TN3270` is up, and
+ * every case checks the `keys: saw` line, so a case expecting NO record cannot pass on a client
+ * that never painted. The case's `click` is the click seam's spec.
+ *
+ * EACH CASE ASSERTS: a clean exit; the painted screen; the `click N at`/`lightpen at` log lines,
+ * EXACTLY and in order, so a light-pen press that also counted as a click fails; and the host's
+ * records after the screen -- either the whole list (`records`, empty meaning "sent nothing") or,
+ * for the first case as written in 15d piece A, the last one (`last`).
  *
  * ASYNC `spawn`, NOT `spawnSync`: the host lives in THIS process, and a blocked event loop could
  * not answer the client's negotiation. Killed by PID if it overruns.
+ *
+ * THE LIGHT-PEN BYTES ARE s3270's SHAPE WITH THE GUI's CURSOR. `scripts/lightpen-s3270.mjs`
+ * checks the AIDs against s3270, but there the cursor is wherever MoveCursor put it, and s3270 has
+ * no mouse. A light pen leaves the cursor alone (x3270's `MouseSelect`, xkybd.c:106-124, calls
+ * `lightpen_select` at the MOUSE address and moves nothing), so here it stays at LIGHTPEN_SCREEN's
+ * IC, 481 (6*80+1): 481>>6 = 7 is `c7`, 481&63 = 33 is `61`. The AID's cursor bytes are therefore
+ * `c7 61` in every light-pen case, NOT the `c2 61`/`c3 f1` of the s3270 runs; the field after the
+ * SBA is unchanged. The toggle case's bytes are s3270's own: its "cursor back at the IC" case
+ * moves to (6,1) before Enter and gets `7d c7 61 11 c5 c1 6e e3 d6 c7 c7 d3 c5` (measured,
+ * 2026-12-23, ours SAME).
  */
-async function hostCase() {
-  const label = 'click 1 against a host moves the cursor, and Enter sends it';
-  const host = await startHost();
+const HOST_CASES = [
+  /*
+    The host paints `HELLO TN3270` with an unprotected field from row 2 (address 160, cursor 161);
+    the click seam clicks (2,20) once and types Enter. The host's last record must be EXACTLY
+    `7d c2 f4`: AID Enter, then address 180 (2*80+20) in 12-bit form -- 180>>6 = 2 is `c2`,
+    180&63 = 52 is `f4` (`pty-smoke.py`'s `addr12`) -- and no field data, since nothing was typed.
+    Validated against real s3270 (MoveCursor(2,20), Enter()) when this was written: the same
+    three bytes.
+  */
+  {
+    label: 'click 1 against a host moves the cursor, and Enter sends it',
+    screen: undefined, click: '2,20,1,enter',
+    log: ['click 1 at (2,20): moved cursor=180'], last: '7d c2 f4',
+  },
+  /*
+    Ctrl-Shift-click on the SPACE designator: Select AID `7e`, the cursor at the IC, then SBA to
+    the field's first cell (161, `c2 61`) and NO data: a Read Modified after a Select AID sends
+    the modified fields' addresses only (Common/ctlr.c:788-790, `send_data = false`). s3270's
+    bytes were `7e c2 61 11 c2 61`; only the cursor differs.
+
+    MUTATIONS, MEASURED 2026-12-23, each failing all three light-pen cases while the control and
+    the piece-A host case stay green: (a) renderer.ts's light-pen branch returning before
+    `sendAction` -- no `lightpen at` line, no record (the toggle case: only Enter's `7d c7 61`, no
+    field, so no toggle happened); (b) the branch removed, so Ctrl-Shift is an ordinary click --
+    `click 1 at (2,1): moved cursor=161` (and 241, 321 for the others), no record, and the toggle
+    case's Enter sends `7d c5 c1`, the cursor the click moved and no field.
+  */
+  {
+    label: 'lightpen: Ctrl-Shift-click on a space designator sends Select',
+    screen: LIGHTPEN_SCREEN, click: '2,1,1,lightpen',
+    log: ['lightpen at (2,1): sent select'], records: ['7e c7 61 11 c2 61'],
+  },
+  /*
+    Ctrl-Shift-click on `&`: Enter AID `7d`, the cursor at the IC, then the field with its MDT
+    now set -- SBA 241 (`c3 f1`) and `&ENTER` (`50 c5 d5 e3 c5 d9`). The mutations above fail it
+    the same way.
+  */
+  {
+    label: 'lightpen: Ctrl-Shift-click on & sends Enter with the field',
+    screen: LIGHTPEN_SCREEN, click: '3,1,1,lightpen',
+    log: ['lightpen at (3,1): sent enter'], records: ['7d c7 61 11 c3 f1 50 c5 d5 e3 c5 d9'],
+  },
+  /*
+    Ctrl-Shift-click on `?` toggles it to `>` and sets the MDT, sending nothing; the Enter after
+    it sends the field as `>TOGGLE`. One record, so the toggle itself put nothing on the wire.
+  */
+  {
+    label: 'lightpen: ? toggles to >, then Enter sends the field',
+    screen: LIGHTPEN_SCREEN, click: '4,1,1,lightpen+enter',
+    log: ['lightpen at (4,1): toggled to >'],
+    records: ['7d c7 61 11 c5 c1 6e e3 d6 c7 c7 d3 c5'],
+  },
+  /*
+    THE CONTROL: the same cell without the chord is an ordinary click, which moves the cursor
+    locally and sends the host nothing. The seam types nothing without `enter`, and the screen
+    check above every case keeps "nothing" from being a client that never connected. Green under
+    both mutations above, as it should be: neither touches a press without the chord.
+  */
+  {
+    label: 'control: a plain click on the space designator sends nothing',
+    screen: LIGHTPEN_SCREEN, click: '2,1,1',
+    log: ['click 1 at (2,1): moved cursor=161'], records: [],
+  },
+];
+
+async function hostCase(kase) {
+  const host = await startHost({ screen: kase.screen });
   try {
     const child = spawn(electron, [main, ...ARGV, `127.0.0.1:${host.port}`], {
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -312,7 +389,7 @@ async function hostCase() {
         TN3270_GUI_REPLAY: '', TN3270_GUI_SELECT: '', TN3270_GUI_SHOT: '', TN3270_GUI_CLICKS: '',
         TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
         TN3270_GUI_KEYS: 'wait:HELLO TN3270', TN3270_GUI_WAIT_MS: '10000',
-        TN3270_GUI_CLICK: '2,20,1,enter',
+        TN3270_GUI_CLICK: kase.click,
       }),
     });
     let out = '';
@@ -325,26 +402,39 @@ async function hostCase() {
       // `finally` below still closes it.
       child.on('error', (e) => { clearTimeout(timer); resolve({ code: null, signal: `spawn error: ${e.message}` }); });
     });
-    const recs = host.records();
-    const last = recs.at(-1);
-    const hex = last === undefined ? '(none)' : [...last].map((b) => b.toString(16).padStart(2, '0')).join(' ');
+    const recs = host.records()
+      .map((r) => [...r].map((b) => b.toString(16).padStart(2, '0')).join(' '));
     const problems = [];
     if (exit.signal !== null) problems.push(`died on ${exit.signal}`);
     else if (exit.code !== 0) problems.push(`exited ${exit.code}`);
     if (!out.includes('keys: saw "HELLO TN3270"')) problems.push('the host screen never painted (no keys: saw "HELLO TN3270")');
-    if (!out.split('\n').includes('click 1 at (2,20): moved cursor=180')) {
-      problems.push(`no "click 1 at (2,20): moved cursor=180"; got ${JSON.stringify(out.split('\n').filter((l) => l.startsWith('click')))}`);
+    if (!out.includes('click: copied=')) {
+      problems.push('no click: line (the seam never ran, or refused the spec)');
     }
-    if (hex !== '7d c2 f4') problems.push(`host's last record: want 7d c2 f4, got ${hex} (${recs.length} records)`);
-    console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${label}`);
+    const gotLog = out.split('\n').filter((l) => /^(click \d|lightpen) at /.test(l));
+    if (JSON.stringify(gotLog) !== JSON.stringify(kase.log)) {
+      problems.push(`want log: ${JSON.stringify(kase.log)}`, `got log:  ${JSON.stringify(gotLog)}`);
+    }
+    if (kase.last !== undefined) {
+      const hex = recs.at(-1) ?? '(none)';
+      if (hex !== kase.last) {
+        problems.push(`host's last record: want ${kase.last}, got ${hex} (${recs.length} records)`);
+      }
+    } else if (JSON.stringify(recs) !== JSON.stringify(kase.records)) {
+      problems.push(`host's records: want ${JSON.stringify(kase.records)}`,
+        `got ${JSON.stringify(recs)}`);
+    }
+    console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${kase.label}`);
     for (const p of problems) console.log(`       ${p}`);
     return problems.length === 0;
   } finally {
     await host.close();
   }
 }
-if (!(await hostCase())) clickFailures++;
+for (const kase of HOST_CASES) {
+  if (!(await hostCase(kase))) clickFailures++;
+}
 
-const clickTotal = CLICK_CASES.length + 1;
+const clickTotal = CLICK_CASES.length + HOST_CASES.length;
 console.log(`${clickTotal - clickFailures}/${clickTotal} click cases passed`);
 process.exit(failures === 0 && clickFailures === 0 ? 0 : 1);

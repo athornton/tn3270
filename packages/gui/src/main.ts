@@ -185,8 +185,10 @@ const SEAM = Object.freeze({
   /**
    * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n'` clicks a CELL `n` times (1-3) and copies.
    * NOT `TN3270_GUI_CLICKS` above, which clicks keypad buttons by label; this one is the terminal's
-   * own mouse (15d piece A). An optional fourth field: `frame` repaints between the last press and
-   * its release, `enter` types Enter after the clicks. See `maybeClick` for the mechanism.
+   * own mouse (15d piece A). An optional fourth field, one or more of `frame`, `enter` and
+   * `lightpen` joined by `+`: `frame` repaints between the last press and its release, `enter`
+   * types Enter after the clicks, `lightpen` holds Ctrl+Shift on every press and release (15d
+   * piece B). See `maybeClick` for the mechanism.
    */
   click: process.env['TN3270_GUI_CLICK'] ?? '',
   /**
@@ -3575,8 +3577,8 @@ const CLICK_SENTINEL = 'tn3270-click-sentinel';
 const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
 
 /**
- * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n'` presses and releases on one cell `n`
- * times (1-3), then copies. 15d piece A, Task 11.
+ * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n[,extras]'` presses and releases on one
+ * cell `n` times (1-3), then copies. 15d piece A, Task 11; `lightpen` is 15d piece B's.
  *
  * ## THE RENDERER COUNTS, NOT THIS
  *
@@ -3591,11 +3593,18 @@ const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
  *
  * ## THE OPTIONAL FOURTH FIELD
  *
+ * One or more of these tokens, joined by `+` (`lightpen+enter`), each at most once:
+ *
  * `frame`: `send()` -- a repaint, standing in for a host frame -- 50 ms after the LAST press and
  * 50 ms before its release. The renderer's `onFrame` clears the selection; its `press` record must
  * survive that or the click is lost (`renderer.ts`, `press`). `enter`: after the clicks, a
  * `keyDown`/`keyUp` of Return, so a harness against a host sees where click 1 put the cursor in
- * the AID record.
+ * the AID record. `lightpen`: every press and release carries `modifiers: ['control', 'shift']`,
+ * the chord the renderer's `isLightpenPress` reads off the real `MouseEvent`, so the light pen is
+ * driven through the same `mousedown` a person's Ctrl-Shift-click reaches. Modifiers on the event
+ * and NOT a held key: a `keyDown` of Control would go to the renderer's keyboard mapper first.
+ * `lightpen+enter` is the `?` designator's case: the press toggles it locally and sends nothing,
+ * so only the Enter after it shows the toggle on the wire.
  *
  * ## WHAT IT PRINTS
  *
@@ -3620,10 +3629,13 @@ async function maybeClick(win: BrowserWindow, send: () => void): Promise<void> {
   await new Promise((r) => setTimeout(r, SEAM.keysMs));
   const fields = SEAM.click.split(',');
   const [row, col, n] = fields.slice(0, 3).map((f) => Number(f)) as [number, number, number];
-  const extra = fields[3];
+  const extras = fields[3] === undefined ? [] : fields[3].split('+');
+  const known = ['frame', 'enter', 'lightpen'];
   if ((fields.length !== 3 && fields.length !== 4)
     || ![row, col, n].every((v) => Number.isInteger(v)) || n < 1 || n > 3
-    || (extra !== undefined && extra !== 'frame' && extra !== 'enter')) {
+    // A typo'd or doubled token is refused rather than ignored: a `lightpn` that ran as a plain
+    // click would make a light-pen case judge the click path and could pass for the wrong reason.
+    || !extras.every((x, i) => known.includes(x) && extras.indexOf(x) === i)) {
     process.stdout.write(`click: BAD SPEC ${SEAM.click}\n`);
     return;
   }
@@ -3647,20 +3659,23 @@ async function maybeClick(win: BrowserWindow, send: () => void): Promise<void> {
     return;
   }
   const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+  const modifiers: Array<'control' | 'shift'> =
+    extras.includes('lightpen') ? ['control', 'shift'] : [];
+  const mouse = { x: at.x, y: at.y, button: 'left', modifiers } as const;
   for (let i = 1; i <= n; i++) {
     if (i > 1) await pause(50);
-    win.webContents.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button: 'left', clickCount: i });
-    if (i === n && extra === 'frame') {
+    win.webContents.sendInputEvent({ ...mouse, type: 'mouseDown', clickCount: i });
+    if (i === n && extras.includes('frame')) {
       await pause(50);
       send();
       await pause(50);
     }
-    win.webContents.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button: 'left', clickCount: i });
+    win.webContents.sendInputEvent({ ...mouse, type: 'mouseUp', clickCount: i });
   }
   // The last click's IPC round trip -- `click` to main, `frame` and `select` back, `selected` to
   // main again -- must land before the copy reads the renderer's selection.
   await pause(300);
-  if (extra === 'enter') {
+  if (extras.includes('enter')) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
     await pause(300);
