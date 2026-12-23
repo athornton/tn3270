@@ -557,10 +557,15 @@
   area: keyboard
   title: Cursor Select (light-pen selection from the keyboard)
   covers: [action:CursorSelect]
-  x3270: "keypad Cursor Select button (x3270/keypad.c:168); the 3270 CursorSelect keysym; CursorSelect() action"
-  gui: none
-  status: missing
-  browser: "none"
+  x3270: "keypad Cursor Select button (x3270/keypad.c:168); the 3270 CursorSelect keysym; CursorSelect() action, lightpen_select at the cursor (Common/kybd.c:2988-3003, :2906-2982), queued under a keyboard lock and dropped with the bell under an operator error (enq_xta, :2994-2996); no default keymap binding in x3270 or c3270"
+  gui: "keypad: the CrSel button (`Cursor Select`, in the send block beside Enter and Xfer), and the 3279 keyboard's Cur Sel cap, both the `cursorSelect` key action (frontend/src/keypad.ts, frontend/src/keyboard3279.ts); no chord, as x3270 and c3270 have none. Core's `Session.run` treats it as x3270's CursorSelect: queued while the keyboard is locked and run at the cursor the host leaves, dropped with the bell under an operator error or during a transfer, then lightpen_select at the cursor without its DBCS branch (core/src/session.ts `lightpenAt`; a non-selectable field rings the bell and sends nothing). The Select AID's Read Modified carries an SBA and address for each modified field and none of their data, as x3270's (Common/ctlr.c:788-831; core/src/inbound.ts buildReadModified), where before it sent the cursor alone. No live witness. Harness: none in the GUI (select.mjs drives the mouse's light pen, `mouse-light-pen`); the bytes match s3270's (scripts/lightpen-s3270.mjs, by hand)"
+  status: ours
+  evidence:
+    code: [packages/core/src/session.ts:2275, packages/core/src/keyAction.ts:44, packages/core/src/inbound.ts, packages/frontend/src/keypad.ts:121, packages/frontend/src/keyboard3279.ts:340, packages/cli/src/runner.ts:432]
+    tests: [packages/core/test/lightpen.test.ts, packages/core/test/inbound.test.ts, packages/frontend/test/keypad.test.ts, packages/frontend/test/keyboard3279.test.ts, packages/canvas/test/keypadUi.test.ts, packages/tui/test/keypadOverlay.test.ts, packages/cli/test/runner.test.ts]
+    live: unwitnessed
+  browser: "the same CrSel button in the keypad overlay and Cur Sel cap in the keyboard overlay. Harness: browser-clicks's webCursorSelectKeypad (a click puts the cursor on a detectable field, then the overlay's CrSel, clicked by label, sends the fake host exactly s3270's record, 7e c2 61 11 c2 61); no live witness"
+  others: {tui: "Cursor Select in the Ctrl-K keypad list, with no chord, as c3270 has none (Common/c3270/keypad.labels:6-7)", cli: "CursorSelect(), s3270's action, answering ok whatever lightpen_select did, as s3270's does; its bytes equal s3270's for four cases (scripts/lightpen-s3270.mjs, run by hand)"}
 - id: move-cursor
   area: keyboard
   title: Move the cursor to a given position, or to a clicked cell
@@ -608,12 +613,12 @@
   x3270: "Options → Toggles → Keypad (or the toolbar keypad button)"
   gui: "menu: View → Keypad; keys: Ctrl-K, Alt-K"
   status: partial
-  gap: "no Cursor Select or Compose button (x3270/keypad.c:168, :170), because neither action exists here; every other x3270 keypad key has a button"
+  gap: "no Compose button (x3270/keypad.c:170), because the action does not exist here (`compose`); every other x3270 keypad key has a button, Cursor Select's since 15d piece B (`cursor-select`)"
   evidence:
-    code: [packages/gui/src/menu.ts:399, packages/frontend/src/keypad.ts:92, packages/canvas/src/keys.ts:130]
+    code: [packages/gui/src/menu.ts:796, packages/frontend/src/keypad.ts:93, packages/canvas/src/keys.ts:135]
     tests: [packages/gui/test/menu.test.ts, packages/canvas/test/keypadUi.test.ts, packages/frontend/test/keypad.test.ts]
     live: unwitnessed
-  browser: "Ctrl-K opens an overlay with the same 48 buttons"
+  browser: "Ctrl-K opens an overlay with the same 49 buttons"
   others: {tui: "Ctrl-K opens a navigable list of the same keys"}
 - id: keypad-at-startup
   area: keyboard
@@ -1064,10 +1069,15 @@
   area: display
   title: Light-pen select with the mouse
   covers: [xaction:MouseSelect]
-  x3270: "Ctrl-Shift-Button1 runs MouseSelect, a light-pen selection at the pointer (x3270/fb-x3270:289, x3270/xkybd.c:106)"
-  gui: "none: no light pen (README What is not implemented; Staging item 15d)"
-  status: missing
-  browser: "none"
+  x3270: "Ctrl-Shift-Button1 runs MouseSelect, a light-pen selection at the pointer (x3270/fb-x3270:289, x3270/xkybd.c:106-124): refused while the keyboard is locked or in NVT mode, then lightpen_select at the pointer's cell (Common/kybd.c:2906-2982)"
+  gui: "mouse: a primary-button press with Ctrl and Shift held runs the light pen ON THE PRESS, at the pressed cell, in 3270 mode: the renderer sends a `lightpen` action instead of starting a selection or a click (canvas/src/keys.ts isLightpenPress, canvas/src/renderer.ts), and main resolves it (frontend/src/lightpen.ts resolveLightpen, gui/src/mouseActions.ts) into core's `Session.lightpenSelect`, x3270's MouseSelect plus lightpen_select without its DBCS branch: a `>` designator toggles to `?` and clears the MDT, `?` toggles to `>` and sets it, a space or null sends Select and `&` sends Enter, with the field's MDT set; anything else, or a non-selectable field, rings the bell. Each press logs `lightpen at (r,c): ...` (describeLightpen). On macOS the renderer suppresses the context menu a Ctrl-Shift click would open. Deliberate differences: REFUSED while the keyboard is locked or a transfer runs, as MouseSelect refuses, where the keyboard's Cursor Select queues (`cursor-select`); refused when not connected or not in 3270 mode; Alt or Meta held is not the light pen, where x3270's `:Ctrl Shift<Btn1Down>` accepts them, so a Windows AltGr (Ctrl+Alt) chord cannot fire it; a cell off the CURRENT screen is dropped, where x3270's mouse_baddr clamps (x3270/select.c:1033); releasing Shift before the button runs no click afterwards, where x3270's `~Shift<Btn1Up>` runs SelectUp; no DBCS. Harness: select.mjs's four light-pen cases against a fake host: 'lightpen: Ctrl-Shift-click on a space designator sends Select', 'lightpen: Ctrl-Shift-click on & sends Enter with the field', 'lightpen: ? toggles to >, then Enter sends the field', and the control 'control: a plain click on the space designator sends nothing'. No live witness; the macOS context-menu suppression is unchecked by hand"
+  status: ours
+  evidence:
+    code: [packages/core/src/session.ts:2411, packages/frontend/src/lightpen.ts:28, packages/canvas/src/keys.ts:336, packages/canvas/src/renderer.ts:791, packages/canvas/src/renderer.ts:831, packages/gui/src/mouseActions.ts:82, packages/web/src/main.ts:747, packages/frontend/src/actionShape.ts:71]
+    tests: [packages/core/test/lightpen.test.ts, packages/frontend/test/lightpen.test.ts, packages/canvas/test/keys.test.ts, packages/gui/test/mouseActions.test.ts, packages/web/test/protocol.test.ts, packages/web/test/integration.test.ts]
+    live: unwitnessed
+  browser: "the same Ctrl-Shift press, resolved by the gateway (packages/web/src/main.ts), which shape-checks the frame's row and col first (frontend/src/actionShape.ts checkMouseAction) and logs the same line on stdout. Harness: browser-clicks's webLightpen (a Ctrl-Shift press on a space designator logs `lightpen at (2,1): sent select` and no click, and the fake host receives exactly 7e c7 61 11 c2 61); no live witness"
+  others: {tui: "none: c3270 has no mouse light pen; the TUI's mouse only moves the cursor. Its Cursor Select is the keypad list's (`cursor-select`)", cli: "n/a: no mouse; CursorSelect() is the keyboard's (`cursor-select`)"}
 - id: redraw
   area: display
   title: Redraw the window

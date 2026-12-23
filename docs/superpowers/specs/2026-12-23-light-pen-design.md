@@ -93,7 +93,8 @@ its address with no data. We currently stop after the cursor address (`core/src/
 ### GUI main and web gateway
 
 - Both route `lightpen` to `lightpenSelect`, re-checking the row/column against the CURRENT screen
-  (dropped if off it), as `resolveClick` does. Not in 3270 mode: dropped (x3270's 3270-only keymap).
+  (dropped if off it), as `resolveClick` does. Not in 3270 mode: refused (`refused, not in 3270
+  mode`, `lightpenSelect`'s own gate; x3270 gets there by binding it only in its 3270-mode keymap).
 - The gateway shape-checks the message (integer `row`, `col`) before use; a malformed frame is
   dropped, never fatal.
 
@@ -102,7 +103,7 @@ its address with no data. We currently stop after the cursor address (`core/src/
 - **Keypad** (`frontend/src/keypad.ts`): Cursor Select is added, reversing the "dropped by
   decision" note; the count becomes 49 (`Xfer` already made it 48). It shows in the GUI keypad window, the browser overlay and
   the TUI keypad list. Placement is settled in the plan.
-- **3279 keyboard** (`frontend/src/keyboard3279.ts`): `Cursr Sel` becomes a live key.
+- **3279 keyboard** (`frontend/src/keyboard3279.ts`): `Cur Sel` becomes a live key.
 - **CLI**: s3270's `CursorSelect()` action.
 
 ### Docs and parity
