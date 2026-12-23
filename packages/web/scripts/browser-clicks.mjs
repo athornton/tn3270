@@ -124,6 +124,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { electron, guiEnv } from '../../gui/scripts/xvfb.mjs';
 import { KNOWN_MODELS, TERMINAL_TYPE } from '../../core/dist/index.js';
+import { startHost } from '../../../scripts/smoke-lib.mjs';
 
 /*
   THE PICKER'S EXPECTED RADIOS, DERIVED FROM CORE RATHER THAN WRITTEN DOWN. These were the literals
@@ -676,6 +677,42 @@ const TRANSFER_CHECKS = [
     mutant: 'selection.ts  DRAG_THRESHOLD_PX = 0  OR  renderer.ts  selectedRect() without its '
       + '`!moved` term (either way the click selects "M" and the chord copies it)',
   },
+  /*
+    DOUBLE AND TRIPLE CLICKS, 2026-12-23 (15d). The renderer COUNTS the clicks itself, from its own
+    event timestamps against x3270's 300 ms (`canvas/src/clickCounter.ts`), and ignores the
+    browser's `detail`; it sends `{kind:'click', clicks: n}` and the gateway resolves it with
+    `frontend/src/click.ts`'s `resolveClick`, answering a click 2 or 3 with a REPAINT FIRST and a
+    `select` SECOND (`web/src/main.ts`'s click arm). The page then treats that `select` as a
+    finished drag: highlight, prefetch, and the real chord copies it. The expected texts are the
+    ones `gui/scripts/select.mjs` measured on the same replay.
+  */
+  {
+    name: 'webDoubleClickWord',
+    kind: 'live',
+    what: 'two press/release pairs on cell (1,3), well inside 300 ms, make the gateway log '
+      + '"click 2 at (1,3): selected 1,1-1,6" and answer with a select; the page prefetches it and '
+      + 'the real Ctrl+Shift+C puts exactly "OPTION" on the REAL OS clipboard over a sentinel, '
+      + 'from the cache',
+    mutant: 'EACH MEASURED 2026-12-23, build 0, baseline 28/28: click.ts  `clicks === 2` answered '
+      + 'with lineAt as clicks 3 is (27/28, this check only: the gateway logs 1,0-1,79 and the '
+      + 'clipboard gets the line)  OR  web/src/main.ts  the click arm sending its `select` BEFORE '
+      + 'the repaint (26/28, this and webTripleClickLine: the frame clears the selection and the '
+      + 'clipboard keeps its sentinel, though the gateway logged the select and the prefetch)  OR  '
+      + 'renderer.ts  the mouseup click branch returning before sendAction (25/28, this, '
+      + 'webTripleClickLine and webClickMovesCursor: no click line is logged at all)',
+  },
+  {
+    name: 'webTripleClickLine',
+    kind: 'live',
+    what: 'three press/release pairs on cell (1,3) make the gateway log "click 3 at (1,3): '
+      + 'selected 1,0-1,79", and the real chord puts exactly " OPTION ===>" (the whole row, '
+      + 'trailing blanks trimmed) on the REAL OS clipboard over a sentinel, from the cache',
+    mutant: 'MEASURED 2026-12-23: web/src/main.ts  the click arm\'s select sent before its repaint '
+      + '(26/28, with webDoubleClickWord)  OR  renderer.ts  the mouseup click branch returning '
+      + 'before sendAction (25/28, with webDoubleClickWord and webClickMovesCursor).  NOT CAUGHT '
+      + 'HERE, MEASURED: click.ts  lineAt for clicks 2 (27/28, webDoubleClickWord only) -- a click '
+      + '2 answered with the line is overwritten by click 3\'s line anyway',
+  },
   {
     name: 'webNativeCopy',
     kind: 'injected',
@@ -724,6 +761,27 @@ const TRANSFER_CHECKS = [
       + 'and every radio is disabled',
     mutant: 'bridge.ts  onGatewayClosed: () => {} (the picker keeps its last line, empty here, '
       + 'and its radios enabled)',
+  },
+  /*
+    CLICK 1 MOVES THE CURSOR, AGAINST A HOST, 2026-12-23 -- AFTER pickerClosed, AND IT DOES NOT
+    BREAK THAT CHECK'S "LAST" RULE: it drives no socket of THIS gateway. A replay is never in 3270
+    mode (this phase's header), so every click 1 there is dropped; only a host can show one move the
+    cursor. So this check starts `scripts/smoke-lib.mjs`'s `startHost()` (127.0.0.1, port 0: a fake
+    host that reaches 3270 mode and paints HELLO TN3270 with an unprotected field from address 160),
+    a SECOND gateway on it with `-insecure` and no `--replay`, and NAVIGATES this same browser to
+    that gateway's URL. The host's own record is the witness, as in select.mjs's host case.
+  */
+  {
+    name: 'webClickMovesCursor',
+    kind: 'live',
+    what: 'against a fake host in 3270 mode, one press/release on cell (2,20) makes the gateway log '
+      + '"click 1 at (2,20): moved cursor=180", and a real Enter then sends the host a last record '
+      + 'of EXACTLY 7d c2 f4 (AID Enter, then address 180 = 2*80+20 in 12-bit form, no field data)',
+    mutant: 'EACH MEASURED 2026-12-23, build 0: click.ts  resolveClick returning `moved` before '
+      + 'moveCursor (27/28, this check only: the gateway still logs moved cursor=180, and the record '
+      + 'is 7d c2 61 -- the IC address 161, which also proves the screen had painted before the '
+      + 'click)  OR  renderer.ts  the mouseup click branch returning before sendAction (25/28, with '
+      + 'webDoubleClickWord and webTripleClickLine)',
   },
 ];
 
@@ -1173,6 +1231,40 @@ async function runTransferPhase(url) {
           windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode,
         });
       }
+    };
+
+    /**
+     * N REAL CLICKS ON ONE CELL: press/release pairs at its center with NO move between, so the
+     * renderer's 4 px threshold is never crossed and each release is a click, not a drag.
+     *
+     * BACK TO BACK, NO SLEEPS. The renderer counts from `e.timeStamp` against 300 ms, and CDP's
+     * `Input.dispatchMouseEvent` without a `timestamp` stamps each event with the time Chromium
+     * receives it, so the gaps are this process's CDP round trips -- a few ms each on this box.
+     * `clickCount` is set as a real browser would (1, 2, 3) though the renderer ignores it.
+     * FLAKE RISK, STATED: a stall of more than 300 ms (a loaded machine) between two of these round trips would
+     * split the sequence, and the gateway's `click N` line -- asserted below -- would then name
+     * the wrong N, so it fails loudly rather than passing on the wrong count.
+     *
+     * Returns '' or why it could not click, with `coveredBy`'s rule: a cell under an overlay
+     * would be pressed on the OVERLAY.
+     */
+    const clickCell = async (row, col, n) => {
+      const a = JSON.parse(await cdp.eval(
+        `JSON.stringify(window.__tn3270CellCenter(${row}, ${col}))`));
+      if (a === null) return `NO SUCH CELL (${row},${col})`;
+      const hit = await cdp.eval(`(() => {
+        const h = document.elementFromPoint(${a.x}, ${a.y});
+        return h === null ? 'OUTSIDE THE VIEWPORT'
+          : (h.id !== '' ? '#' + h.id : h.tagName.toLowerCase());
+      })()`);
+      if (hit !== '#screen') return `THE SCREEN IS COVERED AT (${row},${col}): ${hit}`;
+      for (let i = 1; i <= n; i += 1) {
+        await cdp.cmd('Input.dispatchMouseEvent',
+          { type: 'mousePressed', x: a.x, y: a.y, button: 'left', clickCount: i, buttons: 1 });
+        await cdp.cmd('Input.dispatchMouseEvent',
+          { type: 'mouseReleased', x: a.x, y: a.y, button: 'left', clickCount: i, buttons: 0 });
+      }
+      return '';
     };
 
     /*
@@ -3722,6 +3814,90 @@ async function runTransferPhase(url) {
               + `${extent}`);
       }
 
+      /**
+       * Click N times, wait for the gateway's answer and the page's prefetch, then copy by the real
+       * chord over a fresh sentinel. NOT RETRIED: a replay sends no unsolicited frame, so the only
+       * frames are the gateway's own answers to these clicks -- and a frame that cleared the
+       * selection is exactly the ordering defect `webDoubleClickWord` exists to catch, so a retry
+       * would hide it.
+       *
+       * THE 300 MS BEAT AFTER THE PREFETCH is for that ordering: the gateway writes its repaint and
+       * its `select` back to back on one socket, so if they were swapped the clearing frame is
+       * already in flight when `selection:` is logged; the beat lets it land before the chord.
+       */
+      const multiClickCopy = async (row, col, n, sentinel) => {
+        const mark = serverOut.length;
+        const problem = await clickCell(row, col, n);
+        if (problem !== '') return { problem, logs: logsSince(mark) };
+        await waitForLog(mark, (l) => l.startsWith('selection: '), 3000);
+        await new Promise((r) => { setTimeout(r, 300); });
+        const run = await chordCopy(sentinel);
+        return { problem: '', ...run, sentinel, logs: logsSince(mark) };
+      };
+      /** Why a multi-click copy failed, named clause by clause. */
+      const multiWhy = (run, clickLine, prefetchLine, want) => (run.problem !== '' ? [run.problem] : [
+        run.written === '' ? ''
+          : `the HARNESS could not put its sentinel on the clipboard: ${String(run.written)}`,
+        run.logs.includes(clickLine) ? ''
+          : `the gateway did not log ${JSON.stringify(clickLine)} -- check the renderer's click count `
+            + '(clickCounter.ts, renderer.ts mouseup) and resolveClick in frontend/src/click.ts',
+        run.logs.includes(prefetchLine) ? ''
+          : `the gateway did not log ${JSON.stringify(prefetchLine)}, so the page prefetched no `
+            + 'selection of that length (a different rect, or none -- then check renderer.ts onSelect)',
+        run.clip === want ? ''
+          : `the clipboard does NOT hold ${JSON.stringify(want)}`
+            + (run.clip === run.sentinel ? ' (it kept the sentinel: nothing was selected when the chord '
+              + 'was pressed -- a frame after the select clears it; check the click arm\'s order in '
+              + 'web/src/main.ts)' : ''),
+        run.viaFallback !== true ? ''
+          : 'the copy took the ASYNC FALLBACK, so the prefetched text was not used',
+      ].filter((w) => w !== ''));
+
+      // ===== webDoubleClickWord ================================================================
+      //
+      // AFTER webClickNoCopy, WHOSE PRESS LEFT NO SELECTION: a first press over a selection would
+      // set `pressCleared` and send no click 1 -- harmless here, since a replay drops click 1 anyway,
+      // but this keeps the sequence the plain one. Cell (1,3) is the "T" of " OPTION ===>"; the
+      // word is columns 1-6.
+      const DOUBLE_WANT = 'OPTION';
+      const doubleRun = await multiClickCopy(1, 3, 2, `${SENTINEL}-double`);
+      const doubleWhy = multiWhy(doubleRun, 'click 2 at (1,3): selected 1,1-1,6',
+        `selection: sent ${DOUBLE_WANT.length} chars to the browser`, DOUBLE_WANT);
+      if (doubleWhy.length === 0) {
+        ok(check('webDoubleClickWord'), 'two clicks on cell (1,3) were resolved by the gateway as '
+          + '"click 2 at (1,3): selected 1,1-1,6", and the real chord put '
+          + `${JSON.stringify(doubleRun.clip)} on the REAL OS clipboard over `
+          + `${JSON.stringify(doubleRun.sentinel)}, from the prefetch`);
+      } else {
+        no(check('webDoubleClickWord'), `a double-click does not select its word: ${doubleWhy.join('; ')}`,
+          `the clipboard reads ${JSON.stringify(doubleRun.clip)}, the page sent `
+          + `${JSON.stringify(doubleRun.frames)}, the gateway logged ${JSON.stringify(doubleRun.logs)}; `
+          + `${extent}`);
+      }
+
+      // ===== webTripleClickLine ================================================================
+      //
+      // Seconds after the double-click, so its first press starts a FRESH sequence (more than
+      // 300 ms since the last press). If that press finds the word still selected it sends no
+      // click 1 (`pressCleared`), and if not, a replay drops click 1 anyway -- either way clicks 2
+      // and 3 still count, and click 3's answer is the whole row. Click 2's own `select` carries an
+      // older `gen` than press 3 and is dropped by the page. (Not asserted: whether click 1 went.)
+      const TRIPLE_WANT = ' OPTION ===>';
+      const tripleRun = await multiClickCopy(1, 3, 3, `${SENTINEL}-triple`);
+      const tripleWhy = multiWhy(tripleRun, 'click 3 at (1,3): selected 1,0-1,79',
+        `selection: sent ${TRIPLE_WANT.length} chars to the browser`, TRIPLE_WANT);
+      if (tripleWhy.length === 0) {
+        ok(check('webTripleClickLine'), 'three clicks on cell (1,3) were resolved by the gateway as '
+          + '"click 3 at (1,3): selected 1,0-1,79", and the real chord put '
+          + `${JSON.stringify(tripleRun.clip)} on the REAL OS clipboard over `
+          + `${JSON.stringify(tripleRun.sentinel)}, from the prefetch`);
+      } else {
+        no(check('webTripleClickLine'), `a triple-click does not select its line: ${tripleWhy.join('; ')}`,
+          `the clipboard reads ${JSON.stringify(tripleRun.clip)}, the page sent `
+          + `${JSON.stringify(tripleRun.frames)}, the gateway logged ${JSON.stringify(tripleRun.logs)}; `
+          + `${extent}`);
+      }
+
       // ===== webNativeCopy =====================================================================
       //
       // ITS OWN FRESH DRAG OF webCopy's RECTANGLE, since 2026-11-03. It used to run against the
@@ -3974,6 +4150,88 @@ async function runTransferPhase(url) {
           + `${JSON.stringify(lineBefore)}, line after: ${JSON.stringify(line)} (want `
           + `${JSON.stringify(want)}), radios: ${radios} (want ${PICKER_RADIOS}), disabled: ${disabled} (want ${PICKER_RADIOS}), `
           + `Disconnect disabled: ${btnDisabled} (want true)`);
+      }
+    }
+
+    // ===== webClickMovesCursor: a SECOND gateway, on a fake host in 3270 mode ==================
+    //
+    // AFTER pickerClosed, because this navigates the page away from the replay gateway for good.
+    // Its own host and gateway, both torn down in the `finally` here whatever happens.
+    {
+      const me = check('webClickMovesCursor');
+      const host = await startHost();
+      const gw = spawn(process.execPath,
+        [webMain, '-insecure', '--listen', '0', `127.0.0.1:${host.port}`], { encoding: 'utf8' });
+      let gwOut = '';
+      gw.stdout.setEncoding('utf8');
+      gw.stderr.setEncoding('utf8');
+      gw.stdout.on('data', (d) => { gwOut += d; });
+      gw.stderr.on('data', (d) => { gwOut += d; });
+      const hex = (rec) => (rec === undefined ? '(none)'
+        : [...rec].map((b) => b.toString(16).padStart(2, '0')).join(' '));
+      try {
+        let gwUrl;
+        for (let waited = 0; waited < 20000 && gwUrl === undefined; waited += 100) {
+          gwUrl = /(https?:\/\/\S+)/.exec(gwOut)?.[1];
+          if (gwUrl === undefined) await new Promise((r) => { setTimeout(r, 100); });
+        }
+        if (gwUrl === undefined) throw new Error(`the host gateway printed no URL:\n${gwOut}`);
+        await cdp.cmd('Page.navigate', { url: gwUrl });
+        let loaded = false;
+        for (let waited = 0; waited < 20000 && !loaded; waited += 200) {
+          loaded = await cdp.eval("typeof window.tn3270 === 'object' "
+            + '&& window.__tn3270Probe?.sock?.readyState === 1').catch(() => false) === true;
+          if (!loaded) await new Promise((r) => { setTimeout(r, 200); });
+        }
+        // THE HOST'S OWN WITNESS that the session reached it: the client's TERMINAL-TYPE IS, after
+        // which `startHost` sends its screen 300 ms later. Then a settle for that screen to cross
+        // the gateway and paint: a screen arriving AFTER the click would reset the cursor to its
+        // IC (161) and the record below would read 7d c2 e1 -- a FAIL, never a false pass.
+        const IS = Buffer.from([0xff, 0xfa, 0x18, 0x00]);
+        let negotiated = false;
+        for (let waited = 0; waited < 10000 && !negotiated; waited += 100) {
+          negotiated = host.seen.bytes.includes(IS);
+          if (!negotiated) await new Promise((r) => { setTimeout(r, 100); });
+        }
+        await new Promise((r) => { setTimeout(r, 1500); });
+        const gwMark = gwOut.length;
+        const clicked = loaded && negotiated ? await clickCell(2, 20, 1) : 'NOT CLICKED';
+        const CLICK_LINE = 'click 1 at (2,20): moved cursor=180';
+        for (let waited = 0; waited < 4000 && !gwOut.slice(gwMark).split('\n').includes(CLICK_LINE);
+          waited += 100) {
+          await new Promise((r) => { setTimeout(r, 100); });
+        }
+        const recsBefore = host.records().length;
+        if (clicked === '') await press('Enter', 'Enter', 13);
+        for (let waited = 0; waited < 4000 && host.records().length <= recsBefore; waited += 100) {
+          await new Promise((r) => { setTimeout(r, 100); });
+        }
+        const gwLines = gwOut.slice(gwMark).split('\n').filter((l) => l !== '');
+        const lastRec = hex(host.records().at(-1));
+        const why = [
+          loaded ? '' : 'the page never loaded from the host gateway with an open socket',
+          negotiated ? '' : 'the fake host never saw TERMINAL-TYPE IS, so the gateway never reached it',
+          clicked === '' || clicked === 'NOT CLICKED' ? '' : clicked,
+          gwLines.includes(CLICK_LINE) ? ''
+            : `the gateway did not log ${JSON.stringify(CLICK_LINE)} -- check resolveClick's click-1 `
+              + 'branch in frontend/src/click.ts and the renderer\'s mouseup',
+          lastRec === '7d c2 f4' ? ''
+            : `the host's last record is ${lastRec}, want 7d c2 f4 (AID Enter at address 180)`,
+        ].filter((w) => w !== '');
+        if (why.length === 0) {
+          ok(me, `against a fake host, a click on (2,20) logged ${JSON.stringify(CLICK_LINE)} and a `
+            + `real Enter sent the host a last record of EXACTLY ${lastRec}`);
+        } else {
+          no(me, `a click does not move the cursor: ${why.join('; ')}`,
+            `the host gateway logged ${JSON.stringify(gwLines)}; the host holds `
+            + `${host.records().length} record(s), last ${lastRec}`);
+        }
+      } finally {
+        gw.kill('SIGKILL');
+        if (gw.exitCode === null && gw.signalCode === null) {
+          await new Promise((r) => { gw.once('close', r); setTimeout(r, 5000); });
+        }
+        await host.close();
       }
     }
 
