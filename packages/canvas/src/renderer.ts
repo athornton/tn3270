@@ -776,10 +776,19 @@ canvas.addEventListener('mousedown', (e) => {
   // called, so a plain click soon after counts against the press BEFORE the light pen, as
   // x3270's `down_time` does. The selection is left alone, as `MouseSelect` leaves it.
   //
+  // ONE DELIBERATE DIFFERENCE: release Shift before the button and x3270's `~Shift<Btn1Up>` DOES
+  // run `SelectUp` -- a click, and a cursor move -- after the light pen. Ours sends nothing on that
+  // release, whatever is held by then: one gesture, one action.
+  //
+  // NO `preventDefault`, so focus moves exactly as an ordinary press moves it. The canvas has no
+  // `tabindex`, so a press on it blurs whatever was focused (a web transfer-form input, say) and
+  // later keys reach the terminal; preventing the default kept the input focused. Nothing else
+  // needed it: an ordinary press does not prevent it either, and the macOS menu is the
+  // `contextmenu` listener's.
+  //
   // A COPY NOTICE IS LIFTED, as any press on the screen lifts it: the operator must see the field
   // they are selecting, and a dropped or refused light pen sends back no frame to repaint it.
   if (isLightpenPress(e)) {
-    e.preventDefault();
     if (errored) { errored = false; noticeOnly = false; paint(list); }
     window.tn3270.sendAction({ kind: 'lightpen', row: cell.row, col: cell.col });
     return;
@@ -815,8 +824,10 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 // macOS: Ctrl-click is a secondary click, and Chromium fires `contextmenu` for it, so a Ctrl-Shift
-// press would open a menu over the light pen's selection. Suppressed for Ctrl-Shift alone; every
-// other context menu is untouched. The only `contextmenu` listener in the renderer and the GUI.
+// press would open a menu over the light pen's selection. This suppresses ANY Ctrl+Shift context
+// menu on the canvas, from any button (a Ctrl-Shift right-click too); one without both modifiers is
+// untouched. Firefox may still show its menu on a Shift-right-click whatever the page does -- to
+// check by hand later. The only `contextmenu` listener in the renderer and the GUI.
 canvas.addEventListener('contextmenu', (e) => { if (e.ctrlKey && e.shiftKey) e.preventDefault(); });
 
 /**

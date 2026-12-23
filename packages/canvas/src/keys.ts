@@ -322,13 +322,13 @@ export interface PressLike {
  * (x3270/fb-x3270:289): the primary button with Ctrl and Shift held. On every OS, chosen
  * 2026-12-23 over wc3270's Alt-click.
  *
- * NO ALT OR META, BECAUSE OF THE LEADING `:`. The Xt spec (Intrinsics, Appendix B, "Translation
- * Table Syntax") says a colon makes "the nonstandard modifiers in the event ... match the modifier
- * list" exactly; the standard ones are Shift and Lock. So Alt, Meta and AltGr (all nonstandard
- * Mod1-5 under X) refuse it, and Caps Lock does not -- nor does it here, which never reads Lock.
- *
- * `!altKey` ALSO EXCLUDES WINDOWS AltGr, which Windows reports as ctrlKey+altKey (see
- * `layoutCharacter` above), matching X, where AltGr is a nonstandard modifier the `:` refuses.
+ * REFUSING ALT AND META IS A DIVERGENCE FROM x3270, which accepts them. The leading `:` does not
+ * make the binding exclusive -- that is `!` (`!:` together). In libXt a `<Btn1Down>` entry keeps
+ * the default matcher, `_XtRegularMatch` (libXt src/TMparse.c `nullEvent`, src/TMstate.c), which
+ * compares only the modifiers the entry lists, so real x3270 fires `MouseSelect` on
+ * Ctrl+Shift+Alt+Btn1 too. Refused here for two reasons: Windows reports AltGr as
+ * ctrlKey+altKey (see `layoutCharacter` above), so an AltGr-Shift-click would otherwise be a light
+ * pen; and Cmd/Alt chords stay free for the OS and the window.
  *
  * macOS IS UNMEASURED: Ctrl-click there is a secondary click. Whether this press still arrives as
  * button 0 is checked by hand later, and the gesture changes if it does not.
