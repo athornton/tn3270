@@ -100,7 +100,7 @@ its address with no data. We currently stop after the cursor address (`core/src/
 ### Keys
 
 - **Keypad** (`frontend/src/keypad.ts`): Cursor Select is added, reversing the "dropped by
-  decision" note; the count becomes 48. It shows in the GUI keypad window, the browser overlay and
+  decision" note; the count becomes 49 (`Xfer` already made it 48). It shows in the GUI keypad window, the browser overlay and
   the TUI keypad list. Placement is settled in the plan.
 - **3279 keyboard** (`frontend/src/keyboard3279.ts`): `Cursr Sel` becomes a live key.
 - **CLI**: s3270's `CursorSelect()` action.
