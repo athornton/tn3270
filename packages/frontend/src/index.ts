@@ -209,6 +209,11 @@ export { wordAt, lineAt } from './wordSelect.js';
 // `describeClick` is the one log line the gateway and the GUI share for it; the TUI logs nothing.
 export { newClickState, resolveClick, describeClick } from './click.js';
 export type { ClickSession, ClickState, ClickOutcome } from './click.js';
-// The `click`/`selected` field checks and the rect check, one copy for the gateway's
+// Resolving a raised `lightpen` action (15d piece B): x3270's `MouseSelect`, the cell re-checked
+// against the current screen and handed to `Session.lightpenSelect`; `describeLightpen` is the
+// gateway's and the GUI's shared log line for it. `applyAction` refuses the action itself.
+export { resolveLightpen, describeLightpen } from './lightpen.js';
+export type { LightpenSession, LightpenResult } from './lightpen.js';
+// The `click`/`selected`/`lightpen` field checks and the rect check, one copy for the gateway's
 // `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
 export { checkMouseAction, checkRect } from './actionShape.js';
