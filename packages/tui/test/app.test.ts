@@ -2184,9 +2184,45 @@ describe('the mouse', () => {
 
   it('a release at x=21, y=3 on a 24x80 screen in 25x80 moves the cursor to 2*80+20', async () => {
     const h = await clicky();
+    const before = h.stdout.all.length;
     h.app.onInput(enc('\x1b[<0;21;3m'));
     expect(h.session.screen.cursor).toBe(180);
     expect(row0(h.session)).toBe(BLANK);
+    // AND REPAINTED: the renderer's last write puts the terminal's cursor on the clicked cell
+    // (1-based row 3, column 21), so the user sees the move rather than at the next keystroke.
+    expect(h.stdout.all.slice(before).endsWith('\x1b[3;21H')).toBe(true);
+  });
+
+  it('while suspended (terminal shrunk below the screen) a click moves nothing', async () => {
+    const h = await clicky();
+    h.stdout.resize(20, 80);
+    h.host.fire('SIGWINCH');
+    expect(h.stdout.all).toContain('terminal too small');
+    h.app.onInput(enc('\x1b[<0;21;3m'));
+    expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('an X10 click (ESC [ M, a terminal without 1006) moves the cursor and types nothing', async () => {
+    const h = await clicky();
+    const x10 = (cb: number, x: number, y: number) => Uint8Array.from([0x1b, 0x5b, 0x4d, 32 + cb, 32 + x, 32 + y]);
+    h.app.onInput(x10(0, 21, 3));                    // button 1 down
+    h.app.onInput(x10(3, 21, 3));                    // a release, button unnamed
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(x10(1, 5, 1));                     // button 2 down...
+    h.app.onInput(x10(3, 5, 1));                     // ...and up: not button 1, nothing moves
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(x10(3, 5, 1));                     // a release with no press before it
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(x10(64, 5, 1));                    // the wheel, which xterm never releases...
+    h.app.onInput(x10(3, 5, 1));                     // ...so a release after it is not button 1's
+    expect(h.session.screen.cursor).toBe(180);
+    // Split across reads, as a slow link might: held, not typed.
+    h.app.onInput(Uint8Array.from([0x1b, 0x5b, 0x4d, 32]));
+    h.app.onInput(Uint8Array.from([32 + 1, 32 + 1]));
+    h.app.onInput(x10(3, 1, 1));
+    expect(h.session.screen.cursor).toBe(0);
+    expect(row0(h.session)).toBe(BLANK);
+    expect(cellText(h.session, 180)).toBe(' ');
   });
 
   it('in 30x90 (rowOffset 3, colOffset 5) the click lands on the cell it was drawn at', async () => {
@@ -2258,6 +2294,18 @@ describe('the mouse', () => {
     expect(h.app.transferValues.localFile).toBe('ab');
     expect(before).not.toContain('ab');
     expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('with the transfer form open, a PARTIAL report is dropped with everything after it', async () => {
+    const h = await clicky();
+    h.app.onInput(Uint8Array.from([0x14]));          // Ctrl-T
+    h.app.onInput(Uint8Array.from([0x09, 0x09]));    // Tab, Tab: Direction -> Host -> Local file
+    h.app.onInput(enc('x\x1b[<0;2'));
+    expect(h.app.transferValues.localFile).toBe('x');
+    // Longer than 7 bytes too, so a scan that skipped by the STRING 'partial's length (7) rather
+    // than stopping would leave `;3` behind to type.
+    h.app.onInput(enc('y\x1b[<0;21;3'));
+    expect(h.app.transferValues.localFile).toBe('xy');
   });
 
   it('a report split across two reads inside the timeout still moves the cursor', async () => {

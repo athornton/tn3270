@@ -238,6 +238,8 @@ export class App {
    * and one field costs less than a second code path that skips it.
    */
   private readonly clickState: ClickState = newClickState();
+  /** The button (0-2) of the last mouse press, for an X10 release, which names none. See `onMouse`. */
+  private lastPress: number | undefined;
   private buffer: number[] = [];
   private escTimer: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -928,9 +930,22 @@ export class App {
    *
    * NOT LOGGED: the GUI and the web print `describeClick` to stdout, but here stdout IS the
    * terminal, and this package has no trace file to put it in.
+   *
+   * AN X10 RELEASE (`anyButton`, from a terminal without mode 1006) names no button, so it is
+   * taken as the release of the LAST PRESS seen, as ncurses does -- c3270 under such a terminal
+   * still gets its BUTTON1_RELEASED. The wheel sends no release, so a wheel "press" is not
+   * remembered; a release with no press before it (the press went to an open overlay, which
+   * strips reports) does nothing. Its modifier bits still count, so a Shift-release is ignored.
    */
   private onMouse(r: MouseReport): void {
-    if (!r.release || r.button !== 0) return;
+    if (!r.release) {
+      if (r.button < 64) this.lastPress = r.button & 3;
+      return;
+    }
+    const pressed = this.lastPress;
+    this.lastPress = undefined;
+    const button = r.anyButton === true ? (pressed === undefined ? undefined : r.button | pressed) : r.button;
+    if (button !== 0) return;
     if (this.suspended || this.quitting || this.restored) return;
     const place = this.renderer.currentLayout;
     const action: Extract<Action, { kind: 'click' }> = {
