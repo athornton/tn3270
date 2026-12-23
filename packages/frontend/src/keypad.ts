@@ -23,17 +23,19 @@
  * the whole of it. The arithmetic read `44 - 3 + 5 = 46` while Newline was dropped too, and
  * `44 - 2 + 5 = 47` while *Cursor Select* was, until the light pen (15d piece B) gave it a meaning:
  * `CrSel` is the `cursorSelect` key action, a selector-pen detect at the cursor
- * (`Session.run`). Like Newline it has NO CHORD -- here because c3270 and x3270 bind none: it is
- * on both keypads (`x3270/keypad.c:168`, `Common/c3270/keypad.labels:6-7`) and in neither keymap.
- * So the button and the TUI overlay are its only interactive routes; its overlay chord is blank.
+ * (`Session.run`). Like Newline it has NO CHORD -- here because neither c3270 nor x3270 has a
+ * default keymap binding for it: it is on both keypads (`x3270/keypad.c:168`,
+ * `Common/c3270/keypad.labels:6-7`), and the one key route x3270 has is the `XK_3270_CursorSelect`
+ * keysym on a keyboard that sends one (`x3270/xkybd.c:444`), which a PC keyboard does not. So the
+ * button and the TUI overlay are its only interactive routes; its overlay chord is blank.
  *
  * **Newline is HERE, and it was the branch's one open question.** It is on c3270's keypad,
  * `Keyboard.newline()` has existed in core (`core/src/keyboard.ts:348`) and the CLI could already
  * call it as `Newline()` (the `Newline` case in `cli/src/runner.ts`) -- but no interactive front end could reach it,
  * and this table inherited its absence from a spec that dropped it without noticing. That is the
  * same shape as `Session.sysreq()` before this branch: a capability with no interactive route,
- * which is precisely what this feature exists to fix, so its absence was never a decision like the
- * two above. Raised with the user 2026-09-16 and decided by them: add it. Row 4 ended at column 36
+ * which is precisely what this feature exists to fix, so its absence was never a decision like
+ * Compose's. Raised with the user 2026-09-16 and decided by them: add it. Row 4 ended at column 36
  * with `BkSp`, so it takes column 42 for a right edge of 48, well inside 72 and needing no new row
  * -- which is why the Electron window does not resize and only the keypad golden moved.
  *

@@ -90,14 +90,15 @@ const SHOW_KEYPAD = 'Ctrl+K';
  * `NewLn` is outside all three: it is alone at column 42 on the bottom row, which is the middle
  * block's gutter on the two rows above it.
  *
- * EVERY BUTTON WHOSE ACTION IS NEW ON THIS BRANCH IS HERE -- `Dup`, `FldMk`, `SysRq` and now
- * `NewLn`: those are the capabilities this feature exists to make reachable, each of them a method
+ * EVERY BUTTON WHOSE ACTION WAS NEW ON THE KEYPAD BRANCH IS HERE -- `Dup`, `FldMk`, `SysRq` and
+ * `NewLn`: those are the capabilities that feature existed to make reachable, each of them a method
  * that sat in core with no interactive route, so a run that proved the plumbing while leaving them
- * out would prove it for the keys nobody was worried about. `NewLn` earns its place twice over: it
- * is the NEWEST button, the only one on its row past `BkSp`, and the only one whose column was
- * asserted EMPTY until it arrived.
+ * out would prove it for the keys nobody was worried about. `NewLn` earned its place twice over: it
+ * was then the NEWEST button, the only one on its row past `BkSp`, and the only one whose column
+ * was asserted EMPTY until it arrived. (`Xfer` and then `CrSel`, 15d piece B, have come since;
+ * `CrSel`'s button route is left to the light-pen harness work, not this run.)
  *
- * THE OTHER 39 KEYS ARE NOT CLICKED, and that is a deliberate limit rather than an oversight. What
+ * THE OTHER 40 KEYS ARE NOT CLICKED, and that is a deliberate limit rather than an oversight. What
  * this run costs is real -- 1.2s of settle plus 120ms a click -- and what a 10th click would add is
  * one more instance of a path the first nine already exercised end to end. Their label-to-action
  * pairing is checked as DATA, for all 49, by `frontend/test/keypad.test.ts` and again by

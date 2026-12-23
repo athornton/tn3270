@@ -189,10 +189,11 @@ const SHOW_KEYPAD = 'Ctrl+K';
  * LABELS AS DRAWN, from `frontend/src/keypad.ts` -- `FldMk` and `BkSp`, not `FieldMark`.
  *
  * ONE FROM EVERY BLOCK of `KEYPAD_BLOCKS`, so no block can go dead unseen: both PF rows, the
- * attention cluster, the cursor cluster, the editing cluster and the send pair. `SysRq` and
- * `NewLn` are here because they have NO KEYBOARD CHORD in any front end -- verified by
- * enumerating all 49 actions against `canvas/src/keys.ts` -- so for those two the button is the
- * only route that exists, and a dead button is a lost capability rather than an inconvenience.
+ * attention cluster, the cursor cluster, the editing cluster and the send trio. `SysRq` and
+ * `NewLn` are here because they have NO KEYBOARD CHORD in any front end --
+ * `canvas/test/keys.test.ts` sweeps the mapper for that, and `CrSel` is chordless the same way --
+ * so for those keys the button is the only route that exists, and a dead button is a lost
+ * capability rather than an inconvenience.
  *
  * `Xfer` IS DELIBERATELY ABSENT, AND THE REASON CHANGED UNDER IT -- corrected 2026-10-07.
  *

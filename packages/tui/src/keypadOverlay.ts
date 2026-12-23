@@ -44,8 +44,10 @@
  * it is Enter's second row and Newline's action is not `enter`.)
  *
  * CURSOR SELECT'S BLANK IS SYS REQ'S REASON AGAIN: it is on c3270's keypad
- * (`Common/c3270/keypad.labels:6-7`) and x3270's (`x3270/keypad.c:168`), and neither binds it to a
- * key, so this project binds none (15d piece B) and the overlay is its TUI route.
+ * (`Common/c3270/keypad.labels:6-7`) and x3270's (`x3270/keypad.c:168`), and neither has a default
+ * keymap binding for it -- x3270 reaches it from a key only through the 3270 keysym
+ * (`x3270/xkybd.c:444`) -- so this project binds none (15d piece B) and the overlay is its TUI
+ * route.
  */
 
 import { KEYPAD_KEYS, TERMINAL_BINDINGS, type Action } from '@tn3270/frontend';

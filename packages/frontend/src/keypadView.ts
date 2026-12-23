@@ -84,11 +84,12 @@ export interface KeypadBlock {
  * is worse than cosmetic: those three have NO chord in ANY front end -- `keymap.ts` records "Sys
  * Req gets NO chord: c3270 defines none in either keymap", and `keypad.ts` records the same for
  * Newline, whose c3270 chord Ctrl-J is already `enter` in the terminal keymap, and for Cursor
- * Select, which neither c3270 nor x3270 binds to a key -- so the keypad button and the TUI overlay
- * are their only interactive route at all.
+ * Select, which has no default keymap binding in c3270 or x3270 -- so the keypad button and the
+ * TUI overlay are their only interactive route at all. `canvas/test/keys.test.ts` sweeps the
+ * GUI/web mapper to pin that none of the three has a chord there either.
  *
- * `Dup` and `FldMk` are often listed with those two (the spec's "four otherwise-unreachable
- * keys"), but they are not in the same position TODAY: both have Ctrl-D/Ctrl-F in the terminal
+ * `Dup` and `FldMk` are often listed with `SysRq` and `NewLn` (the spec's "four
+ * otherwise-unreachable keys"), but they are not in the same position TODAY: both have Ctrl-D/Ctrl-F in the terminal
  * keymap (`keymap.ts:190-191`, from `Common/fb-c3270:186-187`) and in the GUI/web key mapper
  * (`canvas/src/keys.ts:77-78`). Losing their button would cost them the mouse, not the keyboard.
  */

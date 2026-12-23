@@ -105,10 +105,10 @@ describe('overlayLines', () => {
     // line, blanks and all, exactly as Sys Req's is.
     expect(lineFor('Newline')).toBe(row('Newline', ''));
 
-    // CURSOR SELECT'S BLANK IS A THIRD CAUSE: neither x3270 nor c3270 binds a default key to
-    // CursorSelect (it is on both keypads, `x3270/keypad.c:168` and
-    // `Common/c3270/keypad.labels:6-7`, and in neither keymap), so this project binds none
-    // either. The overlay is its TUI route, and the line says so with a blank.
+    // CURSOR SELECT'S BLANK IS A THIRD CAUSE: neither x3270 nor c3270 has a default keymap
+    // binding for CursorSelect (it is on both keypads, `x3270/keypad.c:168` and
+    // `Common/c3270/keypad.labels:6-7`; x3270's only key route is the 3270 keysym,
+    // `x3270/xkybd.c:444`), so this project binds none either. The overlay is its TUI route, and the line says so with a blank.
     expect(OVERLAY_KEYS).toContainEqual(
       expect.objectContaining({ name: 'Cursor Select', action: { kind: 'cursorSelect' } }),
     );
@@ -244,7 +244,7 @@ describe('the chord column against the TUI keymap', () => {
     // produces -- unlike the Insert KEY, which still toggles and still has its own chord. Before
     // this task `Ins` shared `toggleInsert` with the Insert key and showed that chord.
     //
-    // `Cursor Select` joined in 15d piece B: neither c3270 nor x3270 binds it to a key.
+    // `Cursor Select` joined in 15d piece B: no default keymap binding in c3270 or x3270.
     const blank = KEYPAD_KEYS.filter((_, i) => shown()[i] === '').map((k) => k.name);
     expect(blank.sort()).toEqual(['Cursor Select', 'Insert mode', 'Newline', 'System Request']);
   });

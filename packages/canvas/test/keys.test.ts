@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { BINDING_INTENT } from '@tn3270/frontend';
 import { actionForKey, type KeyLike } from '../src/keys.js';
 
@@ -458,5 +459,67 @@ describe('the model/oversize chooser, Alt-M', () => {
   it('does not shadow the Alt keys already bound', () => {
     expect(actionForKey(ev({ key: 'k', code: 'KeyK', altKey: true }))).toEqual({ kind: 'toggleKeypad' });
     expect(actionForKey(ev({ key: '1', code: 'Digit1', altKey: true }))).toEqual({ kind: 'pa', n: 1 });
+  });
+});
+
+describe('the keys with NO chord in the GUI/web mapper', () => {
+  /*
+    Cursor Select, Sys Req and Newline have no chord in ANY front end, and the keypad comments
+    say so (`frontend/src/keypad.ts`, `keypadView.ts`). The TUI side is pinned by
+    `tui/test/keypadOverlay.test.ts`; this is the other side, the mapper the GUI and the gateway
+    share. Neither x3270 nor c3270 has a DEFAULT keymap binding for any of the three in a
+    window -- c3270's Ctrl-J Newline is a terminal byte, and x3270/xkybd.c:444 maps Cursor
+    Select only from the 3270 keysym on a keyboard that has one.
+
+    The tables are private, so this is a black-box sweep: every key name and physical code the
+    mapper distinguishes, under every modifier combination, with and without AltGraph. The sweep
+    is only as good as its corpus, so the second half checks the corpus REACHES every action
+    kind the source spells -- an entry added under a key name the corpus lacks then fails there,
+    even though the sweep itself never visits it.
+  */
+  const NAMES = [
+    'Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp',
+    'PageDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Select', 'Execute',
+    'ContextMenu', 'Pause', 'PrintScreen', 'Clear', 'Help', 'Attn', 'CrSel', 'ExSel',
+    'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'NumLock', 'ScrollLock', 'Dead', '',
+    ...Array.from({ length: 24 }, (_, i) => `F${i + 1}`),
+    ...Array.from({ length: 95 }, (_, i) => String.fromCharCode(0x20 + i)),
+  ];
+  const CODES = [
+    '',
+    ...Array.from({ length: 26 }, (_, i) => `Key${String.fromCharCode(0x41 + i)}`),
+    ...Array.from({ length: 10 }, (_, i) => `Digit${i}`),
+  ];
+  const events = function* (): Generator<KeyLike> {
+    for (const key of NAMES) {
+      for (const code of CODES) {
+        for (let m = 0; m < 32; m += 1) {
+          yield {
+            key, code,
+            ctrlKey: (m & 1) !== 0, altKey: (m & 2) !== 0,
+            metaKey: (m & 4) !== 0, shiftKey: (m & 8) !== 0,
+            getModifierState: (s: string) => s === 'AltGraph' && (m & 16) !== 0,
+          };
+        }
+      }
+    }
+  };
+
+  it('never maps any key event to cursorSelect, sysreq or newline', () => {
+    const reached = new Set<string>();
+    for (const e of events()) {
+      const a = actionForKey(e);
+      if (a === null) continue;
+      reached.add(a.kind);
+      expect(['cursorSelect', 'sysreq', 'newline'], JSON.stringify(e)).not.toContain(a.kind);
+    }
+
+    // THE CORPUS CHECK. Every `kind: '...'` literal in the mapper's source must be reached, or
+    // the sweep above has a blind spot and its silence proves nothing.
+    const source = readFileSync(new URL('../src/keys.ts', import.meta.url), 'utf8');
+    const spelled = new Set([...source.matchAll(/kind: '([A-Za-z]+)'/g)].map((m) => m[1]!));
+    expect(spelled.size, 'the source scan found nothing').toBeGreaterThan(10);
+    expect([...spelled].filter((k) => !reached.has(k)), 'kinds the corpus never reached')
+      .toEqual([]);
   });
 });
