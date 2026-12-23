@@ -41,6 +41,7 @@ in the raw capture under /tmp; redact before committing any of it.
 Usage:
   TN3270_PASSWORD=<password> python3 packages/tui/scripts/live-drive.py tk5
   TN3270_PASSWORD=CMSUSER python3 packages/tui/scripts/live-drive.py vm
+  TN3270_PASSWORD=CMSUSER python3 packages/tui/scripts/live-drive.py vmclick   # mouse click 1
 """
 
 import os
@@ -255,6 +256,75 @@ def flow_vm(pw, user):
     ]
 
 
+def find_typed(screen, text):
+    """(row, col) of `text` on the reconstructed grid, 0-based; None if absent or not unique."""
+    hits = [(r, line.index(text)) for r, line in enumerate(screen.text().split("\n"))
+            if text in line]
+    return hits[0] if len(hits) == 1 else None
+
+
+def flow_vm_click(pw, user):
+    """
+    CLICK 1 MOVES THE CURSOR, PROVED BY CMS (Task 14 of the mouse-clicks plan, 2026-12-23).
+
+    Type `QXERY DISK A` WITHOUT Enter, click the `X`, type `U`, Enter. If the click put the cursor
+    on the `X`, the `U` overtypes it and CMS runs `QUERY DISK A`, answering with its disk table
+    (`... A   R/W ...`). If the click did nothing, the `U` lands after the `A` and CMS is asked
+    `QXERY DISK AU`, which it refuses as an unknown command. THE SAME KEYSTROKES WITHOUT THE CLICK
+    are run first as the control, so the two replies are seen to differ on this host on this day
+    rather than assumed to.
+
+    ## THE CLICK'S COORDINATES ARE READ OFF THE SCREEN, NOT ASSUMED
+
+    `click_x` finds `QXERY DISK A` in the grid this harness reconstructs from what the TUI DREW, and
+    clicks the cell after its `Q`. Grid row/column are terminal row/column, so the SGR report is
+    `\x1b[<0;col+1;row+1M` then `...m` -- a press and its release, as a real terminal sends them
+    (the TUI acts on the release; the press only records its button). This is independent of where
+    the TUI placed the 3270 screen inside the terminal: the grid IS the terminal.
+
+    ## EVERY JUDGED STEP WAITS FOR A NEW OCCURRENCE
+
+    `new: True` matches a needle only when it occurs MORE often than it did just before the
+    previous step's keystrokes went out, so a reply left from an earlier command cannot satisfy a
+    later one. And the needles are host replies only: `R/W` and `nknown` are in nothing this flow
+    types, so the TUI's own echo of the command line cannot fire a step.
+
+    The logon is `flow_vm`'s, for its reasons, except that `RECONNECTED` is accepted (a held
+    CMSUSER reconnects) and the run REPORTS which one it saw. `QUERY DISK A` is then sent once,
+    plainly, as `flow_vm`'s proof that CMS rather than CP is reading; `?CP` voids the run.
+    """
+    def click_x(screen):
+        at = find_typed(screen, "QXERY DISK A")
+        if at is None:
+            return None                       # reported by the caller as a failed check
+        row, col = at[0], at[1] + 1           # the X
+        x, y = col + 1, row + 1
+        return f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode()
+
+    replies = ["R/W", "R/O", "nknown", "NKNOWN", "?CP", "NOT LOGGED"]
+    return [
+        ("connect banner", ["VM/370", "ONLINE", "370"], CR),
+        ("dismiss banner", ["VM/370", "ONLINE", "370"], CR),
+        ("at CP READ", ["CP READ", "VM/370"], f"LOGON {user}".encode() + CR),
+        ("password prompt", ["PASSWORD", "password", "ENTER"], pw.encode() + CR),
+        ("logged on", ["LOGON AT", "RECONNECTED", "LOGMSG"], CR, {"report": True}),
+        ("CMS logon complete (MORE...)", ["MORE...", "Ready;"], CTRL_C),
+        ("cleared, at a prompt", None, b"QUERY DISK A" + CR),
+        ("QUERY answered by CMS", replies, CTRL_C, {"expect": "R/W", "new": True}),
+        # ---- THE CONTROL: the same keys, no click ----
+        ("cleared for the control", None, b"QXERY DISK A"),
+        ("control typed", None, b"U" + CR),
+        ("control answered", replies, CTRL_C, {"expect": "nknown", "new": True, "ci": True}),
+        # ---- THE CLICK ----
+        ("cleared for the click", None, b"QXERY DISK A"),
+        ("typed, now click the X", None, click_x, {"click": True}),
+        ("clicked, now overtype", None, b"U" + CR),
+        ("clicked command answered", replies, CTRL_C, {"expect": "R/W", "new": True}),
+        ("cleared for logoff", None, b"LOGOFF" + CR),
+        ("logged off", ["LOGOFF AT", "CONNECT="], None),
+    ]
+
+
 # The transfer form's own keystrokes. Written as named constants because a bare
 # b"\x14" in a flow reads as noise, and because the ARROW form matters: the form
 # accepts CSI and SS3 alike, and this harness deliberately sends CSI (what a real
@@ -456,6 +526,7 @@ def flow_tso_transfer(pw, user):
 
 FLOWS = {"tk5": ("127.0.0.1:3271", flow_tk5, "HERC01"),
          "vm": ("127.0.0.1:3270", flow_vm, "CMSUSER"),
+         "vmclick": ("127.0.0.1:3270", flow_vm_click, "CMSUSER"),
          "vmxfer": ("127.0.0.1:3270", flow_vm_transfer, "CMSUSER"),
          "tsoxfer": ("127.0.0.1:3271", flow_tso_transfer, "HERC01")}
 
@@ -499,6 +570,24 @@ def main():
     step_started = time.time()
     STEP_TIMEOUT = 40
     panels = []
+    # Judged steps (`expect`): (label, wanted, hit). And the screen as it was just before the last
+    # keystrokes went out, which a `new` step counts its needles against.
+    checks = []
+    before_send = ""
+
+    def send_keys(label, send, opts):
+        """Write a step's keys; a callable computes them from the screen (the click)."""
+        nonlocal before_send
+        if callable(send):
+            send = send(screen)
+            if send is None:
+                checks.append((label, "the typed text found once on the grid", None))
+                return False
+        before_send = screen.text()
+        os.write(main_fd, send)
+        if opts.get("click"):
+            transcript.append(f"    sent {send!r}")
+        return True
 
     def drain(seconds):
         """Read for a while, keeping the screen model current."""
@@ -517,7 +606,8 @@ def main():
             screen.feed(c)
 
     while step < len(steps):
-        label, wait_for, send = steps[step]
+        label, wait_for, send = steps[step][:3]
+        opts = steps[step][3] if len(steps[step]) > 3 else {}
 
         # Loop Enter until TSO stops showing a more-output prompt.
         if wait_for == "DRAIN***":
@@ -538,8 +628,14 @@ def main():
             drain(3.5)
             transcript.append(f"  step {step + 1}/{len(steps)}: {label} -- settled")
             panels.append((label, screen.text(), screen.colors()))
-            if send is not None:
-                os.write(main_fd, send)
+            if send is not None and not send_keys(label, send, opts):
+                transcript.append(f"  step {step + 1}/{len(steps)}: {label} -- COULD NOT COMPUTE KEYS")
+                break
+            if opts.get("click"):
+                # What the TUI drew after the click: its last cursor-position escape is where it
+                # put the terminal cursor, i.e. where it shows the 3270 cursor.
+                drain(2.0)
+                transcript.append(f"    terminal cursor after the click: row {screen.row + 1}, col {screen.col + 1} (1-based)")
             step += 1
             step_started = time.time()
             time.sleep(1.5)
@@ -557,12 +653,20 @@ def main():
             screen.feed(chunk)
 
         txt = screen.text()
-        if any(w in txt for w in wait_for):
-            hit = next(w for w in wait_for if w in txt)
+        fold = (lambda t: t.lower()) if opts.get("ci") else (lambda t: t)
+
+        def seen(w):
+            if opts.get("new"):
+                return fold(txt).count(fold(w)) > fold(before_send).count(fold(w))
+            return fold(w) in fold(txt)
+        if any(seen(w) for w in wait_for):
+            hit = next(w for w in wait_for if seen(w))
             transcript.append(f"  step {step + 1}/{len(steps)}: {label} -- MATCHED on {hit!r}")
             panels.append((label, txt, screen.colors()))
+            if "expect" in opts:
+                checks.append((label, opts["expect"], hit))
             if send is not None:
-                os.write(main_fd, send)
+                send_keys(label, send, opts)
             step += 1
             step_started = time.time()
             time.sleep(1.5)
@@ -649,9 +753,15 @@ def main():
     print(f"left the alternate buffer: {b'\x1b[?1049l' in bytes(everything)}")
     print(f"ECHO restored after exit:  {bool(after[3] & termios.ECHO)}")
     print(f"logoff confirmed: {logged_off}")
+    # A step that MATCHED is not a step that passed: the needle lists hold the failure replies too,
+    # so a refusal is reported rather than timed out on. This is where the reply is JUDGED.
+    failed = [c for c in checks if c[2] is None or c[1].lower() != c[2].lower()]
+    for label, want, hit in checks:
+        ok = hit is not None and want.lower() == hit.lower()
+        print(f"{'PASS' if ok else 'FAIL'} {label}: wanted {want!r}, host answered {hit!r}")
     print(f"raw: /tmp/live-{which}-raw.bin ({len(everything)}B), panels: /tmp/live-{which}-panels.txt"
           f" -- BOTH MAY CONTAIN THE PASSWORD")
-    return 0 if step == len(steps) else 1
+    return 0 if step == len(steps) and not failed else 1
 
 
 if __name__ == "__main__":
