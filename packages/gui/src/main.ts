@@ -2759,11 +2759,21 @@ async function startSession(
       synchronous: it builds the list and calls `win.webContents.send('frame', ...)` before it
       returns, so the `select` posted after it reaches the renderer second.
 
-      ONLY THE MAIN WINDOW RAISES EITHER. The keypad and keyboard windows reach this listener
-      through `forwardKeys` (`canvas/src/forwardKeys.ts`), which forwards `actionForKey`'s results,
-      and no key binds `click` or `selected`: only `renderer.ts`'s mouse handlers raise them, and
-      only the main window runs that renderer. So the `select` answer goes to `win`, never the
-      sender.
+      ONLY THE MAIN WINDOW RAISES EITHER, so the `select` answer goes to `win`, never the sender.
+      The keypad and keyboard windows reach this listener by TWO routes, and neither can raise
+      `click` or `selected`: their keystrokes go through `forwardKeys` (`canvas/src/forwardKeys.ts`),
+      which forwards `actionForKey`'s results, and no key binds either kind; and their BUTTONS send
+      `action` directly (`canvas/src/keypadUi.ts`'s `sendAction(key.action)`, `keyboardUi.ts`'s
+      `sendAction(action)` and its shifted `type`), and no button's action is either kind -- the
+      tables are `frontend/src/keypad.ts`'s `KEYPAD_BLOCKS` and `keyboard3279.ts`'s caps. The only
+      producers are `renderer.ts`'s mouse handlers (its `sendAction({ kind: 'click', ... })` and
+      `sendAction({ kind: 'selected', rect })`), and only the main window runs that renderer.
+
+      `select` IS UNGUARDED, LIKE EVERY REPAINT IN THIS LISTENER: it runs only after `send()`, and
+      `send()` touches `win` unguarded (`fit`'s `setContentSize`, then `win.webContents.send`).
+      Measured 2026-12-22 under Xvfb: on a destroyed `BrowserWindow` both throw "Object has been
+      destroyed", so a guard placed after `send()` could never be reached. The window's own
+      renderer is the sender of every `click`, and closing that window quits the app.
 
       PRIMARY IS LINUX'S ALONE (`process.platform === 'linux'`): X's selection, which x3270 owns
       on every finished selection. macOS and Windows have no PRIMARY: Electron 44's
@@ -2775,7 +2785,7 @@ async function startSession(
     */
     if (handleMouseAction(action, {
       session, clickState, charClasses, send,
-      select: (rect, gen) => { if (!win.isDestroyed()) win.webContents.send('select', rect, gen); },
+      select: (rect, gen) => { win.webContents.send('select', rect, gen); },
       primary: process.platform === 'linux'
         ? (text) => {
           clipboard.selection.writeText(text).catch((err: unknown) => {

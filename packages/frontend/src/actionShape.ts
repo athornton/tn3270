@@ -1,10 +1,11 @@
 /**
  * THE MOUSE ACTIONS' FIELD CHECKS, ONE COPY FOR EVERY FRONT END THAT RECEIVES THEM FROM A RENDERER
  * (15d piece A, Task 8). The web gateway calls this from `decodeClientMessage`
- * (`web/src/protocol.ts`), where a throw refuses the message; the GUI calls it in its
- * `ipcMain.on('action')` listener (`gui/src/main.ts`) through `applyGuarded`, where a throw is
- * caught and reported as `action dropped: KIND: message`, because an uncaught throw there freezes
- * Electron's main process. Both front ends then trust the fields, so the rules cannot drift apart.
+ * (`web/src/protocol.ts`), where a throw refuses the message; the GUI calls it from
+ * `handleMouseAction` (`gui/src/mouseActions.ts`), which the `ipcMain.on('action')` listener in
+ * `gui/src/main.ts` calls, through `applyGuarded`, where a throw is caught and reported as
+ * `action dropped: KIND: message`, because an uncaught throw there freezes Electron's main
+ * process. Both front ends then trust the fields, so the rules cannot drift apart.
  *
  * WHY EACH FIELD IS CHECKED. `resolveClick` does arithmetic on `row`/`col` (`row * cols + col`,
  * handed to `moveCursor`) and `wordAt` indexes the resolved grid with them, so a string or a

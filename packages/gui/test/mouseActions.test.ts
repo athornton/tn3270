@@ -72,6 +72,14 @@ describe('handleMouseAction', () => {
     expect(d.session.screen.cursor).toBe(500);
   });
 
+  it('words an off-screen drop with the CURRENT screen size, not a 24x80 assumption', () => {
+    const session = stub();
+    const big = new Screen({ rows: 32, cols: 80 });
+    const d = deps({ session: { ...session, screen: big, keyboard: new Keyboard(big, new Oia()) } });
+    handleMouseAction(click(32, 0, 1), d);
+    expect(d.calls).toEqual(['log click 1 at (32,0): dropped, off the screen (32x80)']);
+  });
+
   it('uses the charClasses it is given (-cc)', () => {
     // `===>` at 8..11: by default `===` is a word and `>` is not; `-cc 61-62:48` joins them.
     const plain = deps();
@@ -111,6 +119,15 @@ describe('handleMouseAction', () => {
   it('selected over blanks leaves PRIMARY alone and logs 0', () => {
     const d = deps();
     handleMouseAction({ kind: 'selected', rect: { top: 3, left: 0, bottom: 3, right: 0 } } as never, d);
+    expect(d.calls).toEqual(['log primary: 0 chars']);
+  });
+
+  it('PRIMARY NEVER CARRIES HIDDEN TEXT: a whole row over a password field writes nothing', () => {
+    const d = deps();
+    // 0x0C: a non-display (hidden) field attribute at 0, "SECRET" typed into it from 1.
+    d.session.screen.setFieldAttribute(0, 0x0c);
+    [...cp037.encode('SECRET')].forEach((b, i) => { d.session.screen.setChar(1 + i, b); });
+    handleMouseAction({ kind: 'selected', rect: { top: 0, left: 0, bottom: 0, right: 79 } } as never, d);
     expect(d.calls).toEqual(['log primary: 0 chars']);
   });
 
