@@ -653,6 +653,66 @@ describe('Dup, FieldMark and SysReq', () => {
   });
 });
 
+/**
+ * `CursorSelect()` -- CONFORMANCE, as `SysReq()` is: s3270 has it under this name
+ * (`{ AnCursorSelect, CursorSelect_action, ACTION_KE }`, Common/kybd.c:218; include/names.h:54).
+ *
+ * The bytes are asserted literally rather than through a spy on the session, so the test fails if
+ * the verb reached the wrong KeyAction: Enter at the same cursor sends AID 0x7d and the field's
+ * data, not 0x7e and its address alone (x3270 ctlr.c:788-829 withholds Select's data).
+ */
+describe('CursorSelect', () => {
+  /** A connected runner with the cursor on the space designator of one selectable field. */
+  async function onSelectable() {
+    const built = newRunner();
+    await built.runner.run('Connect(localhost:3270)');
+    built.conn.negotiate();
+    built.conn.host(
+      SnaCmd.EW, 0xc3, Order.SF, FA.PROTECT | FA.INT_NORM_SEL, 0x40, 0xc1, 0xc2, T.IAC, T.EOR,
+    );
+    await built.runner.run('MoveCursor(0,1)');
+    built.conn.sent = [];
+    return built;
+  }
+
+  it('sends AID Select, the cursor, and the field data address', async () => {
+    const { runner, conn } = await onSelectable();
+    const reply = await runner.run('CursorSelect()');
+    expect(reply.split('\n').pop()).toBe('ok');
+    expect(conn.sent).toEqual([
+      AID.SELECT, 0x40, 0xc1, // AID 0x7e, cursor at address 1
+      Order.SBA, 0x40, 0xc1, // the field's data address, 1 -- no data, it is Select
+      T.IAC, T.EOR,
+    ]);
+  });
+
+  it('accepts the lowercase spelling, as every verb does', async () => {
+    const { runner, conn } = await onSelectable();
+    expect((await runner.run('cursorselect()')).split('\n').pop()).toBe('ok');
+    expect(conn.sent[0]).toBe(AID.SELECT);
+  });
+
+  it('takes no arguments', async () => {
+    const { runner, conn } = await onSelectable();
+    const reply = await runner.run('CursorSelect(1)');
+    expect(reply.split('\n').pop()).toBe('error');
+    expect(reply).toContain('data: CursorSelect() requires 0 arguments');
+    expect(conn.sent).toEqual([]);
+  });
+
+  it('reports ok under a host lock and queues (kybd.c:2994-2996)', async () => {
+    const { runner, session, conn } = await onSelectable();
+    await runner.run('CursorSelect()'); // the AID locks the keyboard awaiting the host
+    expect(session.oia.isInhibited()).toBe(true);
+    conn.sent = [];
+
+    const reply = await runner.run('CursorSelect()');
+    expect(reply.split('\n').pop()).toBe('ok');
+    expect(conn.sent).toEqual([]);
+    expect(session.oia.typeahead).toBe(true);
+  });
+});
+
 describe('Wait', () => {
   it('Wait(3270Mode) returns once negotiation completes', async () => {
     const { runner, conn } = newRunner();

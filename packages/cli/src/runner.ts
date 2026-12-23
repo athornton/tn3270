@@ -422,6 +422,18 @@ export class Runner {
         s.run({ kind: 'sysreq' });
         return;
 
+      // s3270's CursorSelect (kybd.c:2988-3003): the light pen at the cursor. No arguments, and NO
+      // REFUSAL IS EVER REPORTED, for SysReq's reason: `CursorSelect_action` returns true under any
+      // `kybdlock` (it queues or drops via `enq_ta`, :2994-2996), and lightpen_select's bell on a
+      // non-selectable field is not a failure either (:2915-2918). Its one `return false` past
+      // check_argc is `IN_NVT` (:2998), a state this client never enters -- it has no NVT mode,
+      // and our 'dropped' outside 3270 mode is s3270's KL_NOT_CONNECTED/KL_AWAITING_FIRST
+      // `kybdlock` branch, which answers ok.
+      case 'CursorSelect':
+        if (args.length !== 0) throw new Error('CursorSelect() requires 0 arguments');
+        s.run({ kind: 'cursorSelect' });
+        return;
+
       case 'Tab': s.run({ kind: 'tab' }); return;
       case 'BackTab': s.run({ kind: 'backTab' }); return;
       case 'Home': s.run({ kind: 'home' }); return;
