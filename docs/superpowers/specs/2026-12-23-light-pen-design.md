@@ -60,9 +60,13 @@ its address with no data. We currently stop after the cursor address (`core/src/
 
 - **`Session.lightpenSelect(addr): LightpenOutcome`** ports `lightpen_select`. Refused (outcome,
   no bell) when not connected, not in 3270 mode, or the keyboard is locked (the mouse path; the
-  `cursorSelect` action reaches it only after `run`'s lock handling has queued or released it). On an unformatted
-  screen, a non-selectable field, or an unrecognized designator it rings the bell. A field whose
-  designator cell is itself the next attribute (zero-length field) rings the bell.
+  `cursorSelect` action reaches it only after `run`'s lock handling has queued or released
+  it). On an unformatted screen, a non-selectable field, or an unrecognized designator it rings
+  the bell. An unformatted screen rings it because x3270's `find_field_attribute` returns -1 and
+  `ea_buf[-1]` is a dummy non-selectable attribute (ctlr.c:219). A zero-length field (its
+  designator cell is the next attribute) is NOT special: x3270 reads that cell's `ec`, which
+  `ctlr_add_fa` sets to null (ctlr.c:2806), so it sets MDT and sends Select. Ours reads
+  `cellAt(...).ebcdic`, which `setFieldAttribute` also sets to 0x00, so the plain port matches.
   - The designator rewrite goes through the screen's normal cell write, so the next frame shows
     `>`/`?` with no extra plumbing, and MDT is set/cleared on the governing attribute.
   - AIDs go through `sendAID`, this codebase's `key_AID`, which locks the keyboard as usual.
@@ -110,7 +114,7 @@ its address with no data. We currently stop after the cursor address (`core/src/
 ## Testing
 
 - **Core unit tests:** every designator arm (`?`, `>`, space, null, `&`, other), non-selectable
-  field, unformatted screen, zero-length field, NVT, not connected; mouse refused while locked,
+  field, unformatted screen, zero-length field (sends Select, as x3270), NVT, not connected; mouse refused while locked,
   `cursorSelect` queued while locked and run on unlock; `alarm` fires exactly on the bell arms; MDT state after each arm.
 - **Read Modified:** AID Select with two modified fields and one unmodified gives AID, cursor,
   SBA+addr, SBA+addr, no data; Read Modified All unchanged.
