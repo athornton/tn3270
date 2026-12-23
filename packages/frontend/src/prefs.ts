@@ -55,7 +55,7 @@ export const GUI_PREF_KEYS: readonly PrefKey[] = [
   { key: 'noother', flag: '-noother', type: 'onoff' },
   { key: 'cc', flag: '-cc', type: 'string' },
 ];
-// `nomouse` is the TUI's alone (c3270's `-nomouse`): a canvas front end has no terminal whose own
+// `nomouse` is the TUI's alone (our flag for c3270's `mouse` resource): a canvas front end has no terminal whose own
 // mouse selection a report would take over.
 export const TUI_PREF_KEYS: readonly PrefKey[] = [
   ...COMMON,

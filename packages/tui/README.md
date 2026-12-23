@@ -16,6 +16,8 @@ turned off; against a modern host leave it off. `Ctrl-]` or `Ctrl-Q` quits (`Ctr
 root README's *Using the TUI* section (https://github.com/athornton/tn3270#readme) for
 every flag and chord. A host list in x3270's `ibm_hosts` format lets you type a name for a host,
 on the command line or at the `Host:` prompt (`-hostsfile PATH`; the root README's *Host list*).
+A click on the screen moves the cursor, so your terminal's own drag-to-select needs Shift held in
+most terminal emulators (Option in iTerm2); `-nomouse` leaves the mouse to the terminal.
 
 ### Starting with no host
 

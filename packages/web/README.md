@@ -46,10 +46,14 @@ deliberately outlives its socket so a reload reattaches, and the next attacher m
 window, possibly a different person; a keypad state kept with the session would hand one operator's
 preference to whoever attaches next. So a reattaching client always starts with it hidden.
 
-**The mouse.** On the 3270 screen a primary-button drag selects a rectangle of text for copying (the
-root README's *Copy and paste*); a press off the screen region, and the right and middle buttons, do
-nothing, so a right-click cannot send an AID to a live host while the context menu opens. There is
-no click-to-place-cursor and no light pen. The keypad, the keyboard, the transfer form and the
+**The mouse.** On the 3270 screen a primary-button click moves the cursor (in 3270 mode, as x3270's
+does), a double click selects a word and a triple click the row, and a drag selects a rectangle of
+text for copying (the root README's *Copy and paste*). The gateway resolves each click against its
+own copy of the screen and answers a double or triple click with a `select` message; `-cc SPEC`
+sets the word classes for every session it serves. A browser page cannot write the X PRIMARY
+selection, so unlike the Linux GUI the page never sets it. A press off the screen region, and the
+right and middle buttons, do nothing, so a right-click cannot send an AID to a live host while the
+context menu opens. There is no light pen. The keypad, the keyboard, the transfer form and the
 `Alt-M` picker are HTML controls, so the mouse works on them as on any page.
 
 ## READ THIS BEFORE EXPOSING IT TO A NETWORK
@@ -240,7 +244,8 @@ imported only relative modules. Those four are still the bridge's REQUIRED width
 it has a fifth, OPTIONAL member, `fetchSelection`, which prefetches a selection's text when a drag
 ends so the browser's copy can write it synchronously; it is optional precisely because Electron's
 `preload.cts` does not implement it, and `renderer.ts` tests for it before calling it, so the one
-renderer stays shared. Its runtime imports are all relative (`blit.js`, `keys.js`, `selection.js`,
+renderer stays shared. `onSelect` (2026-12-22) is optional the same way, though both bridges
+implement it: it carries a double or triple click's word or line back to the renderer. Its runtime imports are all relative (`blit.js`, `keys.js`, `selection.js`,
 `forwardKeys.js`, `copyCache.js`, `blinker.js`, `tintCache.js`, `clickCounter.js`), and each is served from
 `BROWSER_MODULES` in
 `canvas/src/assets.ts`, for exactly that reason: a runtime import of a workspace package here
@@ -282,11 +287,11 @@ Not in `npm test` — they need Xvfb and a real browser. Run them like `packages
 ```bash
 node packages/web/scripts/browser-keys.mjs       # 14 chords, 10 actions in order, 4 absences (Ctrl+K, Alt+M, Ctrl+Z, F13)
 node packages/web/scripts/browser-shot.mjs       # 2 cases of served pixels vs the GUI's own goldens
-node packages/web/scripts/browser-clicks.mjs     # keypad clicks, then 20 checks incl. the Alt-M picker
+node packages/web/scripts/browser-clicks.mjs     # keypad clicks, then 28 checks incl. the Alt-M picker and clicks
 node packages/web/scripts/browser-lan-copy.mjs   # 2 copy checks at a plain-http LAN address
 ```
 
-(Counts measured 2026-11-05 at `eabe45b`; `browser-shot.mjs`'s on 2026-12-01.) `browser-shot.mjs`
+(Counts measured 2026-11-05 at `eabe45b`; `browser-shot.mjs`'s on 2026-12-01, `browser-clicks.mjs`'s on 2026-12-23.) `browser-shot.mjs`
 runs **two** cases, each against a gateway of its own: the plain screen, and the same screen from a
 gateway started with `-efont 3270-20`, compared with the GUI's `synthetic-ispf-font-3270-20`
 golden. 3270-20's 10x20 cell differs from 3270's 9x14 on both axes, so a gateway that ignored the

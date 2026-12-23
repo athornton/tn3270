@@ -84,8 +84,9 @@ export interface TuiArgs {
   visualBell?: boolean;
   /**
    * `-nomouse`: `false` leaves the terminal's mouse alone (no xterm mouse reporting), so the
-   * terminal's own selection works unmodified. c3270's spelling (its `-nomouse`, resource
-   * `mouse`). Absent means on: a release of button 1 on a screen cell moves the cursor.
+   * terminal's own selection works unmodified. OUR flag: c3270 has no `-nomouse`, only its `mouse`
+   * resource (Common/c3270/c3270.c:2206, :2394), settable by `-xrm` or a profile. Absent means on:
+   * a release of button 1 on a screen cell moves the cursor.
    */
   mouse?: boolean;
   /**
@@ -244,7 +245,7 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
       case '-visualbell':
         args.visualBell = true;
         break;
-      // Bare, as c3270's own `-nomouse` is. There is no flag to turn the mouse back on: it is
+      // Bare (ours; c3270 has only the `mouse` resource). There is no flag to turn the mouse back on: it is
       // the default, so only a `nomouse` in tui.json needs undoing, by editing the file.
       case '-nomouse':
         args.mouse = false;
