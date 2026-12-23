@@ -3582,8 +3582,9 @@ const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
  * ## WHAT IT PRINTS
  *
  * `click: copied=B clipboard="..." primary="..."`, both read back through Electron, seeded with
- * `CLICK_SENTINEL` and `PRIMARY_SENTINEL` first. `primary=(none)` off Linux, which has no PRIMARY
- * (`clipboard.selection` is undefined there; see the `primary` dep in the action listener).
+ * `CLICK_SENTINEL` and `PRIMARY_SENTINEL` first. `primary=(none)` on platforms other than Linux,
+ * which have no PRIMARY (`clipboard.selection` is undefined there; see the `primary` dep in the
+ * action listener).
  *
  * PRIMARY IS READ BEFORE THE COPY, AND IT MUST BE. On Linux, Electron 44's `clipboard.writeText`
  * writes PRIMARY as well as CLIPBOARD -- MEASURED under Xvfb: after `selection.writeText('P0')`,

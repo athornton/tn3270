@@ -132,12 +132,15 @@ for (const kase of CASES) {
     TN3270_GUI_CLICK: '',
   });
   const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'],
-    { env, encoding: 'utf8', timeout: 90_000 });
+    // SIGKILL ON TIMEOUT: a frozen Electron main never runs its SIGTERM handler, so the default
+    // signal would hang this harness instead of failing the case (measured, keys.mjs).
+    { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
   // THREE ORDERED BAILS -- error, then signal, then status -- because a SIGSEGV gives
   // `status=null, signal='SIGSEGV'` with stdout INTACT, and a bare `status !== 0` check let a
   // crashed client score a pass in this repo before.
   if (r.error) { console.log(`FAIL ${kase.label}: ${r.error.message}`); failures++; continue; }
   if (r.signal) { console.log(`FAIL ${kase.label}: died on ${r.signal}`); failures++; continue; }
+  if (r.status !== 0) { console.log(`FAIL ${kase.label}: exited ${r.status}`); failures++; continue; }
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   const line = out.split('\n').find((l) => l.startsWith('select:'));
   if (line === undefined) {
@@ -253,10 +256,12 @@ function judgeClick(out, kase) {
 let clickFailures = 0;
 for (const kase of CLICK_CASES) {
   const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '' });
-  const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'], { env, encoding: 'utf8', timeout: 90_000 });
-  // `CASES`'s three ordered bails, for their reason.
+  const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'],
+    { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
+  // `CASES`'s SIGKILL and three ordered bails, for their reasons.
   if (r.error) { console.log(`FAIL ${kase.label}: ${r.error.message}`); clickFailures++; continue; }
   if (r.signal) { console.log(`FAIL ${kase.label}: died on ${r.signal}`); clickFailures++; continue; }
+  if (r.status !== 0) { console.log(`FAIL ${kase.label}: exited ${r.status}`); clickFailures++; continue; }
   const problems = judgeClick(`${r.stdout ?? ''}${r.stderr ?? ''}`, kase);
   console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${kase.label}`);
   for (const p of problems) console.log(`       ${p}`);
@@ -298,12 +303,16 @@ async function hostCase() {
     const exit = await new Promise((resolve) => {
       const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ code: null, signal: 'timeout' }); }, 60_000);
       child.on('exit', (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+      // A spawn failure emits `error` and maybe never `exit`: resolve as a failure, so the host's
+      // `finally` below still closes it.
+      child.on('error', (e) => { clearTimeout(timer); resolve({ code: null, signal: `spawn error: ${e.message}` }); });
     });
     const recs = host.records();
     const last = recs.at(-1);
     const hex = last === undefined ? '(none)' : [...last].map((b) => b.toString(16).padStart(2, '0')).join(' ');
     const problems = [];
     if (exit.signal !== null) problems.push(`died on ${exit.signal}`);
+    else if (exit.code !== 0) problems.push(`exited ${exit.code}`);
     if (!out.includes('keys: saw "HELLO TN3270"')) problems.push('the host screen never painted (no keys: saw "HELLO TN3270")');
     if (!out.split('\n').includes('click 1 at (2,20): moved cursor=180')) {
       problems.push(`no "click 1 at (2,20): moved cursor=180"; got ${JSON.stringify(out.split('\n').filter((l) => l.startsWith('click')))}`);
