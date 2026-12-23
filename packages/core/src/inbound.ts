@@ -22,8 +22,9 @@ import type { Screen } from './screen.js';
  * Selector Pen (`AID.SELECT`) without `all` is a third shape: AID, cursor, and an SBA plus
  * address for every modified field, but none of the fields' DATA. x3270's `case AID_SELECT`
  * clears `send_data` (Common/ctlr.c:788-792) and falls into the ordinary heading; the field
- * scan then writes the SBA before it ever tests `send_data` (ctlr.c:822-831). The host learns
- * WHICH fields the pen selected (their MDTs), which is the point of a selector-pen read. An
+ * scan then writes the SBA before it ever tests `send_data` (ctlr.c:822-831). The host gets
+ * the address of every field whose MDT is on -- the ones the pen set AND any the operator
+ * typed into or the host wrote with MDT on, with no way to tell them apart in this read. An
  * unformatted screen still sends its data -- see `modifiedData`.
  *
  * `AID.SYSREQ` is the fourth case and the strange one: it produces a TEST REQUEST READ,
@@ -71,8 +72,8 @@ export function buildReadModified(screen: Screen, aid: number, all: boolean): Ui
   // unless `all` (ctlr.c:788-792), and the field scan still writes SBA + address for each
   // modified field (ctlr.c:822-829) and skips only the characters (`if (send_data &&
   // ea_buf[baddr].ec)`, ctlr.c:831). This used to return after the cursor, "position only",
-  // which was half the rule: the modified-field addresses are what tells the host which
-  // detectable fields the pen chose.
+  // which was half the rule: the host gets the address of every MDT-on field, which
+  // includes (but is not limited to) the detectable fields the pen selected.
   const sendData = all || aid !== AID.SELECT;
   out.push(...modifiedData(screen, all, sendData));
 
@@ -96,7 +97,7 @@ function modifiedData(screen: Screen, all: boolean, sendData = true): number[] {
 
   // UNFORMATTED SCREEN: there are no fields to iterate, so walk the whole buffer
   // and send every non-null character, with no SBA orders at all. x3270 does
-  // exactly this in ctlr_read_modified's `else` branch (ctlr.c:997-1057): it
+  // exactly this in ctlr_read_modified's `else` branch (ctlr.c:898-962): it
   // loops from address 0 emitting `ea_buf[baddr].ec` wherever that is nonzero.
   //
   // This is not a corner case. VM/370's logon screen is unformatted — verified

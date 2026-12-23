@@ -31,7 +31,6 @@ describe('short reads', () => {
     // AID, cursor(2), SBA, addr(2), data(2)
     expect(Array.from(out.subarray(0, 3))).toEqual([AID.PA1, 0x40, 0xc3]);
   });
-
 });
 
 describe('Selector Pen (AID Select)', () => {
@@ -56,10 +55,14 @@ describe('Selector Pen (AID Select)', () => {
   });
 
   it('Read Modified All still sends every field with its data', () => {
-    // ctlr.c:788-792: send_data is cleared only `if (!all)`.
-    const out = Array.from(buildReadModified(threeFields(), AID.SELECT, true));
-    expect(out).toEqual(Array.from(buildReadModified(threeFields(), AID.ENTER, true))
-      .map((b, i) => (i === 0 ? AID.SELECT : b)));
+    // ctlr.c:788-792: send_data is cleared only `if (!all)`. Literal bytes, not a comparison
+    // with Enter, so a change that lost the data for both AIDs would still fail here.
+    expect(Array.from(buildReadModified(threeFields(), AID.SELECT, true))).toEqual([
+      AID.SELECT, 0x40, 0xc3,
+      Order.SBA, 0x40, 0xc1, 0xc1, 0xc2,   // field 1: address 1, "AB"
+      Order.SBA, 0x40, 0x4b, 0xc3, 0xc4,   // field 2: address 11, "CD"
+      Order.SBA, 0x40, 0xd5, 0xc5,         // field 3, unmodified but sent for `all`: address 21, "E"
+    ]);
   });
 
   it('an unformatted screen sends its data even for Select, as x3270 ctlr.c:910-931', () => {
