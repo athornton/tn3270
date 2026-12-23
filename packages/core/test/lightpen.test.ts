@@ -156,6 +156,8 @@ describe('lightpenSelect: selectability', () => {
       expect(session.lightpenSelect(2)).toEqual({ kind: 'bell', reason: 'not selectable' });
       expect(alarms).toEqual([1]);
       expect(conn.sent).toEqual([]);
+      expect(session.screen.cellAt(1).ebcdic).toBe(0x40);
+      expect(session.screen.fieldAt(1)!.modified).toBe(false);
     });
   }
 
@@ -169,6 +171,45 @@ describe('lightpenSelect: selectability', () => {
     session.on('alarm', () => { alarms.push(1); });
     expect(session.lightpenSelect(0)).toEqual({ kind: 'bell', reason: 'not selectable' });
     expect(alarms).toEqual([1]);
+    expect(conn.sent).toEqual([]);
+    expect(session.screen.cellAt(0).ebcdic).toBe(0xc1);
+    expect(session.screen.isFormatted()).toBe(false);
+  });
+});
+
+describe('lightpenSelect: the address picks the field', () => {
+  it('an address inside a later non-selectable field rings the bell', async () => {
+    const { session, conn, alarms } = await withField(SEL, 0x40);
+    expect(session.lightpenSelect(11)).toEqual({ kind: 'bell', reason: 'not selectable' });
+    expect(alarms).toEqual([1]);
+    expect(conn.sent).toEqual([]);
+    expect(session.screen.fieldAt(1)!.modified).toBe(false);
+  });
+
+  it('an address inside a second selectable field selects that field', async () => {
+    const { session, conn } = newSession();
+    await session.connect('localhost', 3270);
+    conn.negotiate();
+    conn.host(
+      SnaCmd.EW, 0xc3,
+      Order.SF, SEL, 0x40, 0xc1,
+      Order.SBA, ...at(session, 10), Order.SF, 0x00,
+      Order.SBA, ...at(session, 20), Order.SF, SEL, 0x40, 0xc2,
+      Order.SBA, ...at(session, 30), Order.SF, 0x00,
+      T.IAC, T.EOR,
+    );
+    conn.sent = [];
+    const cursor = session.screen.cursor;
+    expect(session.lightpenSelect(22)).toEqual({ kind: 'sent', aid: 'select' });
+    expect(record(conn)).toEqual([AID.SELECT, ...at(session, cursor), Order.SBA, ...at(session, 21)]);
+    expect(session.screen.fieldAt(1)!.modified).toBe(false);
+  });
+
+  it('the attribute byte itself belongs to its own field', async () => {
+    const { session, conn } = await withField(SEL, 0x6f);
+    expect(session.lightpenSelect(0)).toEqual({ kind: 'toggled', designator: '>' });
+    expect(session.screen.cellAt(1).ebcdic).toBe(0x6e);
+    expect(session.screen.isFieldAttribute(0)).toBe(true);
     expect(conn.sent).toEqual([]);
   });
 });

@@ -231,7 +231,8 @@ export type SessionEvent =
 
 /**
  * What a light-pen selection did (`Session.lightpenSelect`). Never carries screen text, so a
- * front end can trace or report it without leaking what was on the screen.
+ * front end can trace or report it without leaking what was on the screen. `toggled.designator`
+ * is the NEW character, the one the cell holds after the selection.
  */
 export type LightpenOutcome =
   | { kind: 'sent'; aid: 'select' | 'enter' }
