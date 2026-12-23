@@ -125,6 +125,8 @@ const CASES = [
 ensureDisplay();
 
 let failures = 0;
+/** PRIMARY exists on Linux alone; the drag and click cases both gate on this. */
+const linux = process.platform === 'linux';
 for (const kase of CASES) {
   const env = guiEnv({
     TN3270_GUI_REPLAY: trace,
@@ -153,8 +155,13 @@ for (const kase of CASES) {
     continue;
   }
   // The client prints the clipboard JSON-encoded, so the comparison is against the same encoding
-  // rather than against a parse of its own output.
-  const wantLine = `select: copied=true clipboard=${JSON.stringify(kase.want)}`;
+  // rather than against a parse of its own output. PRIMARY, on Linux only, is the drag's own write
+  // (`renderer.ts`'s mouseup calls `announceSelected`, main's `selected` arm writes it), read by
+  // main BEFORE the copy and seeded with a sentinel before the drag -- `maybeSelect` says why both
+  // matter. A drag writes the same `extractText` as the copy, so it is the same `want`. Elsewhere
+  // there is no PRIMARY and the client prints `(none)`, as `judgeClick` expects for the clicks.
+  const wantPrimary = linux ? JSON.stringify(kase.want) : '(none)';
+  const wantLine = `select: copied=true clipboard=${JSON.stringify(kase.want)} primary=${wantPrimary}`;
   const ok = line.trim() === wantLine;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${kase.label}`);
   if (!ok) {
@@ -201,13 +208,18 @@ console.log(`\n${selectPassed}/${CASES.length} selection cases passed`);
  *  - Click 1 is always `dropped, not in 3270 mode` on a replay: a replayed Session is never in 3270
  *    mode. The fake-host case below is the one where click 1 moves the cursor.
  *
+ *  - `-cc 61-62:48` (the case's own `argv`, appended to `ARGV`) puts `=` and `>` in class 48, the
+ *    alphanumerics', so a double click at `(1,9)` takes `===>`, `1,8-1,11`. Without the flag `=`
+ *    and `>` are classes of their own and the word is `===`, `1,8-1,10`. This is the only witness
+ *    that main parses `-cc` at all: with main's parse replaced by `DEFAULT_CHAR_CLASS`, every other
+ *    check stays green (measured).
+ *
  * `frame` REPAINTS BETWEEN THE LAST PRESS AND ITS RELEASE, standing in for a host frame: the
  * renderer's `onFrame` clears the selection, and the press record must survive it or the double
  * click is lost (`renderer.ts`'s `press`). Same expectations as the plain double click.
  */
 const SENTINEL = 'tn3270-click-sentinel';
 const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
-const linux = process.platform === 'linux';
 const CLICK_CASES = [
   {
     label: 'double-click copies the word',
@@ -233,6 +245,12 @@ const CLICK_CASES = [
     log: ['click 1 at (1,3): dropped, not in 3270 mode', 'click 2 at (1,3): selected 1,1-1,6',
       'primary: 6 chars'],
   },
+  {
+    label: '-cc 61-62:48 makes ===> one word',
+    trace, click: '1,9,2', argv: ['-cc', '61-62:48'], want: '===>', primary: '===>',
+    log: ['click 1 at (1,9): dropped, not in 3270 mode', 'click 2 at (1,9): selected 1,8-1,11',
+      'primary: 4 chars'],
+  },
 ];
 
 /** Compares one run's output with a click case; returns the failure lines, empty for a pass. */
@@ -256,7 +274,7 @@ function judgeClick(out, kase) {
 let clickFailures = 0;
 for (const kase of CLICK_CASES) {
   const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '' });
-  const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'],
+  const r = spawnSync(electron, [main, ...ARGV, ...(kase.argv ?? []), '127.0.0.1:1'],
     { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
   // `CASES`'s SIGKILL and three ordered bails, for their reasons.
   if (r.error) { console.log(`FAIL ${kase.label}: ${r.error.message}`); clickFailures++; continue; }

@@ -3489,7 +3489,9 @@ async function maybeSendClicks(
  * `mouseMove` carries `button: 'left'` because a move with no button held is not a drag either.
  *
  * REPORTS THE CLIPBOARD ITSELF, read back through Electron, which is the only honest end of this
- * path: everything short of it could pass while the text never reached the OS.
+ * path: everything short of it could pass while the text never reached the OS. And, on Linux,
+ * PRIMARY, which a finished drag writes (`renderer.ts`'s `announceSelected`, then `selected` in
+ * `mouseActions.ts`): `select: copied=B clipboard="..." primary="..."`, `primary=(none)` elsewhere.
  */
 async function maybeSelect(win: BrowserWindow): Promise<void> {
   if (SEAM.select === '') return;
@@ -3532,6 +3534,12 @@ async function maybeSelect(win: BrowserWindow): Promise<void> {
     process.stdout.write(`select: NO CELL ${SEAM.select}\n`);
     return;
   }
+  // PRIMARY IS SEEDED BEFORE THE DRAG AND READ BEFORE THE COPY, for `maybeClick`'s reasons: the
+  // sentinel makes "the drag never wrote PRIMARY" a visible value, and on Linux Electron 44's
+  // `clipboard.writeText` writes PRIMARY too, so a read after `__tn3270Copy()` would hold the
+  // copied text whether or not the renderer's mouseup ever sent `selected` (`announceSelected`).
+  const linux = process.platform === 'linux';
+  if (linux) await clipboard.selection.writeText(PRIMARY_SENTINEL);
   win.webContents.sendInputEvent(
     { type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
   win.webContents.sendInputEvent(
@@ -3539,19 +3547,22 @@ async function maybeSelect(win: BrowserWindow): Promise<void> {
   win.webContents.sendInputEvent(
     { type: 'mouseUp', x: to.x + dx, y: to.y + dy, button: 'left', clickCount: 1 });
   await new Promise((r) => setTimeout(r, 200));
+  const primary = linux ? JSON.stringify(await clipboard.selection.readText()) : '(none)';
   const copied = await win.webContents.executeJavaScript('window.__tn3270Copy()') as boolean;
   // The copy crosses IPC to main, which extracts and writes the clipboard, so the read below must
   // not race it.
   await new Promise((r) => setTimeout(r, 300));
   const text = await clipboard.readText();
-  process.stdout.write(`select: copied=${copied} clipboard=${JSON.stringify(text)}\n`);
+  process.stdout.write(`select: copied=${copied} clipboard=${JSON.stringify(text)} primary=${primary}\n`);
 }
 
 /**
  * What `maybeClick` puts on the clipboard and, on Linux, in PRIMARY BEFORE it clicks, so a click
  * that copies nothing is told apart from one that copied: an empty or stale clipboard would
  * otherwise read the same either way, and the hidden-field case's whole claim is "nothing". Two
- * different strings, so neither read can be satisfied by the other's write.
+ * different strings, so neither read can be satisfied by the other's write. `maybeSelect` seeds
+ * PRIMARY with the same `PRIMARY_SENTINEL` before its drag, so a drag that never wrote PRIMARY
+ * prints the sentinel and not an empty string.
  */
 const CLICK_SENTINEL = 'tn3270-click-sentinel';
 const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';

@@ -135,6 +135,31 @@ describe('the selection harness', () => {
     expect(select).toContain('synthetic-hidden-field.trace');
   });
 
+  it('asserts the drag\'s PRIMARY, seeded before the drag and read before the copy', () => {
+    // A drag writes PRIMARY through `announceSelected`, and only this seam watches it. Seeded after
+    // the drag, a write that never happened would read as the previous run's; read after
+    // `__tn3270Copy()`, Electron 44's `clipboard.writeText` would already have written PRIMARY on
+    // Linux, so the check would pass with `announceSelected` deleted.
+    const seam = /async function maybeSelect[\s\S]*?\n}\n/.exec(main);
+    expect(seam, 'no maybeSelect in main.ts').not.toBeNull();
+    const body = seam![0];
+    const seedAt = body.indexOf('clipboard.selection.writeText(PRIMARY_SENTINEL)');
+    const readAt = body.indexOf('clipboard.selection.readText()');
+    expect(seedAt).toBeGreaterThan(-1);
+    expect(seedAt).toBeLessThan(body.indexOf("type: 'mouseDown'"));
+    expect(readAt).toBeGreaterThan(-1);
+    expect(readAt).toBeLessThan(body.indexOf("executeJavaScript('window.__tn3270Copy()')"));
+    expect(body).toContain('primary=${primary}');
+    expect(select).toMatch(/clipboard=\$\{JSON\.stringify\(kase\.want\)\} primary=\$\{wantPrimary\}/);
+  });
+
+  it('passes a click case\'s own argv, so -cc has a witness', () => {
+    // Without the spread, the `-cc` case would run with the default table and fail -- loudly, but
+    // pointing at the parse rather than at the harness.
+    expect(select).toMatch(/\[main, \.\.\.ARGV, \.\.\.\(kase\.argv \?\? \[\]\)/);
+    expect(select).toMatch(/argv: \['-cc', '61-62:48'\]/);
+  });
+
   it('clicks with REAL mouse events, so the renderer does the counting', () => {
     // A seam that called `handleMouseAction` (or sent a `click` action) itself would skip the
     // renderer's click counter and its `mouseup` branch, which nothing else under test reaches.
