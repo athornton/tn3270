@@ -124,7 +124,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { electron, guiEnv } from '../../gui/scripts/xvfb.mjs';
 import { KNOWN_MODELS, TERMINAL_TYPE } from '../../core/dist/index.js';
-import { startHost } from '../../../scripts/smoke-lib.mjs';
+import { LIGHTPEN_SCREEN, startHost } from '../../../scripts/smoke-lib.mjs';
 
 /*
   THE PICKER'S EXPECTED RADIOS, DERIVED FROM CORE RATHER THAN WRITTEN DOWN. These were the literals
@@ -784,6 +784,32 @@ const TRANSFER_CHECKS = [
       + 'click)  OR  renderer.ts  the mouseup click branch returning before sendAction (25/28, with '
       + 'webDoubleClickWord and webTripleClickLine)',
   },
+  /*
+    THE LIGHT PEN AND THE KEYPAD'S CURSOR SELECT, 2026-12-23 (15d piece B), each against its own
+    fake host on `LIGHTPEN_SCREEN` (smoke-lib.mjs) for the same reason as webClickMovesCursor. The
+    expected records are the ones gui/scripts/select.mjs asserts, and the Cursor Select one is
+    s3270's own (scripts/lightpen-s3270.mjs case 1).
+  */
+  {
+    name: 'webLightpen',
+    kind: 'live',
+    what: 'against a fake host, a Ctrl-Shift press/release on cell (2,1), the SPACE designator of a '
+      + 'detectable field, makes the gateway log "lightpen at (2,1): sent select" and no click '
+      + 'line, and the host receives EXACTLY one record, 7e c7 61 11 c2 61 (Select AID, cursor at '
+      + 'the IC 481, SBA to the field at 161, no data)',
+    mutant: 'MEASURED 2026-12-23, build 0, baseline 30/30: renderer.ts  the light-pen branch '
+      + 'returning before sendAction (29/30, this check only: no lightpen line, no record)',
+  },
+  {
+    name: 'webCursorSelectKeypad',
+    kind: 'live',
+    what: 'against a fresh fake host, a plain click on (2,1) logs "click 1 at (2,1): moved '
+      + 'cursor=161", and the keypad overlay\'s CrSel button, clicked by label after a real '
+      + 'Ctrl+K, sends the host EXACTLY one record, 7e c2 61 11 c2 61 (s3270\'s bytes)',
+    mutant: 'MEASURED 2026-12-23, build 0, baseline 30/30: core session.ts  perform\'s '
+      + '`cursorSelect` case doing nothing (29/30, this check only: the click still logs, the host '
+      + 'receives no record)',
+  },
 ];
 
 if (TRANSFER_CHECKS.length === 0) {
@@ -1249,10 +1275,14 @@ async function runTransferPhase(url) {
      * round trips would split the sequence, and the gateway's `click N` line -- asserted below --
      * would then name the wrong N, so it fails loudly rather than passing on the wrong count.
      *
+     * `modifiers` is CDP's bitmask (`CDP_CTRL | CDP_SHIFT` for the light pen), on the press AND
+     * the release, as a held chord is: the renderer reads ctrlKey/shiftKey off the press, and a
+     * release without them would test a gesture no operator makes.
+     *
      * Returns '' or why it could not click, with `coveredBy`'s rule: a cell under an overlay
      * would be pressed on the OVERLAY.
      */
-    const clickCell = async (row, col, n) => {
+    const clickCell = async (row, col, n, modifiers = 0) => {
       const a = JSON.parse(await cdp.eval(
         `JSON.stringify(window.__tn3270CellCenter(${row}, ${col}))`));
       if (a === null) return `NO SUCH CELL (${row},${col})`;
@@ -1264,9 +1294,11 @@ async function runTransferPhase(url) {
       if (hit !== '#screen') return `THE SCREEN IS COVERED AT (${row},${col}): ${hit}`;
       for (let i = 1; i <= n; i += 1) {
         await cdp.cmd('Input.dispatchMouseEvent',
-          { type: 'mousePressed', x: a.x, y: a.y, button: 'left', clickCount: i, buttons: 1 });
+          { type: 'mousePressed', x: a.x, y: a.y, button: 'left', clickCount: i, buttons: 1,
+            modifiers });
         await cdp.cmd('Input.dispatchMouseEvent',
-          { type: 'mouseReleased', x: a.x, y: a.y, button: 'left', clickCount: i, buttons: 0 });
+          { type: 'mouseReleased', x: a.x, y: a.y, button: 'left', clickCount: i, buttons: 0,
+            modifiers });
       }
       return '';
     };
@@ -4157,22 +4189,33 @@ async function runTransferPhase(url) {
       }
     }
 
-    // ===== webClickMovesCursor: a SECOND gateway, on a fake host in 3270 mode ==================
+    // ===== THE HOST CHECKS: each its own fake host and SECOND gateway ==========================
     //
-    // AFTER pickerClosed, because this navigates the page away from the replay gateway for good.
-    // Its own host and gateway, both torn down in the `finally` here whatever happens.
-    {
-      const me = check('webClickMovesCursor');
+    // AFTER pickerClosed, because these navigate the page away from the replay gateway for good.
+    // A replay is never in 3270 mode, so only a host can show a click 1, a light pen or a Cursor
+    // Select reach the wire.
+    const hex = (rec) => (rec === undefined ? '(none)'
+      : [...rec].map((b) => b.toString(16).padStart(2, '0')).join(' '));
+    /**
+     * Start a fake host on `screen`, a gateway on it, navigate this page there and wait for the
+     * host's screen to paint; then run `body` and tear both down, whatever `body` did.
+     *
+     * ONE HOST AND GATEWAY PER CHECK, so no check inherits another's records or keyboard state:
+     * an AID locks the keyboard, and a later keypad Cursor Select would then be QUEUED rather
+     * than sent, failing the second check for the first one's reason.
+     *
+     * `body` gets `{ host, ready, why, gwOut, gwSince }`: `ready` is whether a click can be
+     * trusted at all, `why` the setup's own failures, already worded, for `body` to report first.
+     */
+    const onHostPage = async (screen, body) => {
       let host;
       let gw;
       let gwOut = '';
       let gwError;
-      const hex = (rec) => (rec === undefined ? '(none)'
-        : [...rec].map((b) => b.toString(16).padStart(2, '0')).join(' '));
       // INSIDE THE `try`, both of them, so a throw from either still reaches the `finally` that
       // closes the host and kills the gateway.
       try {
-        host = await startHost();
+        host = await startHost(screen === undefined ? {} : { screen });
         gw = spawn(process.execPath,
           [webMain, '-insecure', '--listen', '0', `127.0.0.1:${host.port}`], { encoding: 'utf8' });
         // A SPAWN FAILURE EMITS `error` AND MAYBE NEVER `exit`; without a listener it is thrown as
@@ -4207,8 +4250,8 @@ async function runTransferPhase(url) {
         // painted before the count was first read, and it then never rose. A short margin covers a
         // second frame from the same write. If a stray repaint (a resize, a blink tick) between the
         // send and the screen's own frame satisfied this early, the screen would land after the
-        // click and reset the cursor to its IC, 161, and the record below would read 7d c2 61 --
-        // a FAIL, never a false pass.
+        // click and reset the cursor to its IC, and the record would carry the IC's address -- a
+        // FAIL in webClickMovesCursor, never a false pass.
         let sentAt;
         let drewAt = 0;
         let painted = false;
@@ -4220,41 +4263,17 @@ async function runTransferPhase(url) {
         }
         const negotiated = sentAt !== undefined;
         if (painted) await new Promise((r) => { setTimeout(r, 200); });
-        const gwMark = gwOut.length;
-        const clicked = loaded && negotiated && painted ? await clickCell(2, 20, 1) : 'NOT CLICKED';
-        const CLICK_LINE = 'click 1 at (2,20): moved cursor=180';
-        for (let waited = 0; waited < 4000 && !gwOut.slice(gwMark).split('\n').includes(CLICK_LINE);
-          waited += 100) {
-          await new Promise((r) => { setTimeout(r, 100); });
-        }
-        const recsBefore = host.records().length;
-        if (clicked === '') await press('Enter', 'Enter', 13);
-        for (let waited = 0; waited < 4000 && host.records().length <= recsBefore; waited += 100) {
-          await new Promise((r) => { setTimeout(r, 100); });
-        }
-        const gwLines = gwOut.slice(gwMark).split('\n').filter((l) => l !== '');
-        const lastRec = hex(host.records().at(-1));
         const why = [
           loaded ? '' : 'the page never loaded from the host gateway with an open socket',
           negotiated ? '' : 'the fake host never sent its screen, so the gateway never negotiated',
           !negotiated || !loaded || painted ? ''
             : `the page painted nothing after the host sent its screen (sent at ${sentAt}, last `
               + `draw at ${drewAt}), so nothing was clicked`,
-          clicked === '' || clicked === 'NOT CLICKED' ? '' : clicked,
-          gwLines.includes(CLICK_LINE) ? ''
-            : `the gateway did not log ${JSON.stringify(CLICK_LINE)} -- check resolveClick's click-1 `
-              + 'branch in frontend/src/click.ts and the renderer\'s mouseup',
-          lastRec === '7d c2 f4' ? ''
-            : `the host's last record is ${lastRec}, want 7d c2 f4 (AID Enter at address 180)`,
         ].filter((w) => w !== '');
-        if (why.length === 0) {
-          ok(me, `against a fake host, a click on (2,20) logged ${JSON.stringify(CLICK_LINE)} and a `
-            + `real Enter sent the host a last record of EXACTLY ${lastRec}`);
-        } else {
-          no(me, `a click does not move the cursor: ${why.join('; ')}`,
-            `the host gateway logged ${JSON.stringify(gwLines)}; the host holds `
-            + `${host.records().length} record(s), last ${lastRec}`);
-        }
+        const gwSince = (mark) => gwOut.slice(mark).split('\n').filter((l) => l !== '');
+        await body({
+          host, ready: loaded && negotiated && painted, why, gwOut: () => gwOut, gwSince,
+        });
       } finally {
         if (gw !== undefined) {
           gw.kill('SIGKILL');
@@ -4264,7 +4283,154 @@ async function runTransferPhase(url) {
         }
         await host?.close();
       }
-    }
+    };
+    /** Wait, bounded, for `line` in the gateway's output after `mark`. */
+    const waitGwLine = async (page, mark, line) => {
+      for (let waited = 0; waited < 4000 && !page.gwSince(mark).includes(line); waited += 100) {
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+    };
+    /**
+     * Wait, bounded, for the host to hold more than `before` records, then a SETTLE of 500 ms so a
+     * second, unwanted record would land too: these checks assert the records EXACTLY, and an
+     * extra one sent a moment after the first is a defect they exist to see.
+     */
+    const waitRecords = async (host, before) => {
+      for (let waited = 0; waited < 4000 && host.records().length <= before; waited += 100) {
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+      await new Promise((r) => { setTimeout(r, 500); });
+    };
+
+    // ===== webClickMovesCursor ==================================================================
+    await onHostPage(undefined, async (page) => {
+      const me = check('webClickMovesCursor');
+      const { host } = page;
+      const gwMark = page.gwOut().length;
+      const clicked = page.ready ? await clickCell(2, 20, 1) : 'NOT CLICKED';
+      const CLICK_LINE = 'click 1 at (2,20): moved cursor=180';
+      await waitGwLine(page, gwMark, CLICK_LINE);
+      const recsBefore = host.records().length;
+      if (clicked === '') await press('Enter', 'Enter', 13);
+      for (let waited = 0; waited < 4000 && host.records().length <= recsBefore; waited += 100) {
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+      const gwLines = page.gwSince(gwMark);
+      const lastRec = hex(host.records().at(-1));
+      const why = [
+        ...page.why,
+        clicked === '' || clicked === 'NOT CLICKED' ? '' : clicked,
+        gwLines.includes(CLICK_LINE) ? ''
+          : `the gateway did not log ${JSON.stringify(CLICK_LINE)} -- check resolveClick's click-1 `
+            + 'branch in frontend/src/click.ts and the renderer\'s mouseup',
+        lastRec === '7d c2 f4' ? ''
+          : `the host's last record is ${lastRec}, want 7d c2 f4 (AID Enter at address 180)`,
+      ].filter((w) => w !== '');
+      if (why.length === 0) {
+        ok(me, `against a fake host, a click on (2,20) logged ${JSON.stringify(CLICK_LINE)} and a `
+          + `real Enter sent the host a last record of EXACTLY ${lastRec}`);
+      } else {
+        no(me, `a click does not move the cursor: ${why.join('; ')}`,
+          `the host gateway logged ${JSON.stringify(gwLines)}; the host holds `
+          + `${host.records().length} record(s), last ${lastRec}`);
+      }
+    });
+
+    // ===== webLightpen: Ctrl-Shift-click on a SPACE designator sends Select ====================
+    //
+    // The renderer's own modifier test (`isLightpenPress`) sees the press's ctrlKey and shiftKey,
+    // which CDP sets from `modifiers`. The cursor stays at the IC, 481 (`c7 61`): a light pen does
+    // not move it, which is also why this record differs from select.mjs's s3270 one only there.
+    await onHostPage(LIGHTPEN_SCREEN, async (page) => {
+      const me = check('webLightpen');
+      const { host } = page;
+      const gwMark = page.gwOut().length;
+      const recsBefore = host.records().length;
+      const clicked = page.ready ? await clickCell(2, 1, 1, CDP_CTRL | CDP_SHIFT) : 'NOT CLICKED';
+      const PEN_LINE = 'lightpen at (2,1): sent select';
+      const WANT = ['7e c7 61 11 c2 61'];
+      if (clicked === '') {
+        await waitGwLine(page, gwMark, PEN_LINE);
+        await waitRecords(host, recsBefore);
+      }
+      const gwLines = page.gwSince(gwMark);
+      const recs = host.records().map(hex);
+      const clickLines = gwLines.filter((l) => l.startsWith('click '));
+      const why = [
+        ...page.why,
+        clicked === '' || clicked === 'NOT CLICKED' ? '' : clicked,
+        gwLines.includes(PEN_LINE) ? ''
+          : `the gateway did not log ${JSON.stringify(PEN_LINE)} -- check the renderer's `
+            + 'light-pen branch (canvas/src/renderer.ts isLightpenPress) and resolveLightpen',
+        JSON.stringify(recs) === JSON.stringify(WANT) ? ''
+          : `the host's records are ${JSON.stringify(recs)}, want EXACTLY ${JSON.stringify(WANT)} `
+            + '(Select AID, cursor at the IC 481, SBA to the field at 161, no data)',
+        clickLines.length === 0 ? ''
+          : `the gateway ALSO logged ${JSON.stringify(clickLines)}, so the light pen's press or `
+            + 'release was taken as an ordinary click as well',
+      ].filter((w) => w !== '');
+      if (why.length === 0) {
+        ok(me, `a Ctrl-Shift-click on (2,1) logged ${JSON.stringify(PEN_LINE)}, no click line, and `
+          + `the host received EXACTLY ${JSON.stringify(recs)}`);
+      } else {
+        no(me, `the light pen did not select: ${why.join('; ')}`,
+          `the host gateway logged ${JSON.stringify(gwLines)}; the host holds `
+          + `${JSON.stringify(recs)}`);
+      }
+    });
+
+    // ===== webCursorSelectKeypad: the keypad's CrSel at a cursor a click put there =============
+    //
+    // A FRESH host and gateway rather than webLightpen's: its Select AID left the keyboard locked,
+    // and a locked keyboard QUEUES a Cursor Select instead of sending it. The plain click first,
+    // while the keypad is still hidden -- the overlay could otherwise cover the cell.
+    await onHostPage(LIGHTPEN_SCREEN, async (page) => {
+      const me = check('webCursorSelectKeypad');
+      const { host } = page;
+      const gwMark = page.gwOut().length;
+      const recsBefore = host.records().length;
+      const clicked = page.ready ? await clickCell(2, 1, 1) : 'NOT CLICKED';
+      const CLICK_LINE = 'click 1 at (2,1): moved cursor=161';
+      const CRSEL = 'CrSel';
+      const WANT = ['7e c2 61 11 c2 61'];
+      let crselVisible = false;
+      if (clicked === '') {
+        await waitGwLine(page, gwMark, CLICK_LINE);
+        await press('k', 'KeyK', 75, CDP_CTRL);
+        await new Promise((r) => { setTimeout(r, 600); });
+        crselVisible = await cdp.eval(`(() => {
+          const b = document.querySelector(${JSON.stringify(`button[data-label="${CRSEL}"]`)});
+          return b !== null && b.offsetParent !== null;
+        })()`);
+        if (crselVisible) {
+          await clickCenter(`button[data-label="${CRSEL}"]`);
+          await waitRecords(host, recsBefore);
+        }
+      }
+      const gwLines = page.gwSince(gwMark);
+      const recs = host.records().map(hex);
+      const why = [
+        ...page.why,
+        clicked === '' || clicked === 'NOT CLICKED' ? '' : clicked,
+        gwLines.includes(CLICK_LINE) ? ''
+          : `the gateway did not log ${JSON.stringify(CLICK_LINE)}, so the cursor was not put on `
+            + 'the field first',
+        clicked !== '' || crselVisible ? ''
+          : `Ctrl+K did not show a clickable ${CRSEL} button on the keypad`,
+        JSON.stringify(recs) === JSON.stringify(WANT) ? ''
+          : `the host's records are ${JSON.stringify(recs)}, want EXACTLY ${JSON.stringify(WANT)} `
+            + '(Select AID, cursor 161, SBA to the field at 161, no data) -- check core '
+            + 'session.ts perform\'s cursorSelect case',
+      ].filter((w) => w !== '');
+      if (why.length === 0) {
+        ok(me, `a click on (2,1) logged ${JSON.stringify(CLICK_LINE)}, and the keypad's ${CRSEL} `
+          + `sent the host EXACTLY ${JSON.stringify(recs)}`);
+      } else {
+        no(me, `the keypad's Cursor Select did not select: ${why.join('; ')}`,
+          `the host gateway logged ${JSON.stringify(gwLines)}; the host holds `
+          + `${JSON.stringify(recs)}`);
+      }
+    });
 
     /**
      * A RENDERER EXCEPTION IS A FAILURE EVEN IF EVERY CHECK ABOVE PASSED.
