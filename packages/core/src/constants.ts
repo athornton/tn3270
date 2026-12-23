@@ -344,6 +344,16 @@ export const EBCDIC_SLASH = 0x61;
 export const EBCDIC_STX = 0x02;
 
 /**
+ * The light pen's designator characters, the byte after a selectable field's attribute that
+ * says what selecting it does (x3270 include/3270ds.h:367-378, cp037): `?` and `>` toggle,
+ * space (or null) sends AID Select, `&` sends Enter.
+ */
+export const EBCDIC_SPACE = 0x40;
+export const EBCDIC_AMPERSAND = 0x50;
+export const EBCDIC_GREATER = 0x6e;
+export const EBCDIC_QUESTION = 0x6f;
+
+/**
  * Structured field identifiers (SFID), GA23-0059 p. 5-51 and chapter 6.
  *
  * 0x81 is BOTH the Query Reply SFID (inbound — i.e. sent by us; chapter 6 is

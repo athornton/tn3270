@@ -49,6 +49,7 @@ describe('geometry', () => {
     expect(() => s.isFieldAttribute(1920)).toThrow(RangeError);
     expect(() => s.fieldAt(1920)).toThrow(RangeError);
     expect(() => s.setMDT(1920)).toThrow(RangeError);
+    expect(() => s.clearMDT(1920)).toThrow(RangeError);
     expect(() => s.rowText(0)).toThrow(RangeError);
     expect(() => s.rowText(25)).toThrow(RangeError);
   });
@@ -666,5 +667,26 @@ describe('Screen.setSizes — BIND and UNBIND rewrite both sizes', () => {
     expect([s.rows, s.cols]).toEqual([24, 80]);
     s.setSizes({ rows: 24, cols: 80 }, { rows: 43, cols: 80 });
     expect([s.rows, s.cols]).toEqual([24, 80]);
+  });
+});
+
+describe('clearMDT', () => {
+  it('clears MDT on that attribute only', () => {
+    const s = new Screen();
+    s.setFieldAttribute(0, 0x00);
+    s.setMDT(0);
+    s.setFieldAttribute(10, 0x00);
+    s.setMDT(10);
+    s.clearMDT(0);
+    expect(s.fieldAt(1)?.modified).toBe(false);
+    expect(s.fieldAt(11)?.modified).toBe(true);
+  });
+
+  it('is a no-op on a non-attribute address, like setMDT', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    s.clearMDT(5);
+    expect(s.cellAt(5).ebcdic).toBe(0xc1);
+    expect(s.isFieldAttribute(5)).toBe(false);
   });
 });
