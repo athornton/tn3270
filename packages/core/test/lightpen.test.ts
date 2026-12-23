@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { Session, type Connection, type SessionOptions } from '../src/session.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { Session, TYPEAHEAD_DRAIN_MS, type Connection, type SessionOptions } from '../src/session.js';
 import {
   TelnetCmd as T, TelnetOpt as O, TelnetSubopt as S, SnaCmd, Order, AID, FA,
 } from '../src/constants.js';
 import { encodeAddress } from '../src/address.js';
+import { KeyboardState } from '../src/oia.js';
 
 /**
  * `Session.lightpenSelect`: x3270's `MouseSelect` and `lightpen_select`.
@@ -243,6 +244,71 @@ describe('lightpenSelect: refusals', () => {
     await session.connect('localhost', 3270);
     // No conn.negotiate(): x3270's TELNET_PENDING.
     expect(session.lightpenSelect(0)).toEqual({ kind: 'refused', reason: 'not in 3270 mode' });
+    expect(conn.sent).toEqual([]);
+  });
+});
+
+describe("run({ kind: 'cursorSelect' }): x3270's CursorSelect", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('selects at the cursor', async () => {
+    const { session, conn, alarms } = await withField(SEL, 0x40);
+    session.keyboard.moveCursor(2);
+    expect(session.run({ kind: 'cursorSelect' })).toBe('done');
+    // Read Modified for Select: the AID, the cursor, then an SBA per modified field, no data.
+    expect(record(conn)).toEqual([AID.SELECT, ...at(session, 2), Order.SBA, ...at(session, 1)]);
+    expect(alarms).toEqual([]);
+  });
+
+  it('is queued while locked, and runs when the host unlocks it', async () => {
+    vi.useFakeTimers();
+    const { session, conn } = await withField(SEL, 0x6f);
+    session.keyboard.moveCursor(1);
+    session.sendAID(AID.ENTER);
+    conn.sent = [];
+    expect(session.run({ kind: 'cursorSelect' })).toBe('queued');
+    expect(session.screen.cellAt(1).ebcdic).toBe(0x6f);
+
+    conn.host(SnaCmd.W, 0x02, T.IAC, T.EOR); // bare Write, WCC keyboard-restore, MDT kept
+    vi.advanceTimersByTime(TYPEAHEAD_DRAIN_MS); // typeahead.test.ts says why the drain waits
+
+    expect(session.oia.typeahead).toBe(false);
+    expect(session.screen.cellAt(1).ebcdic).toBe(0x6e);
+    expect(session.screen.fieldAt(1)!.modified).toBe(true);
+    expect(conn.sent).toEqual([]);
+  });
+
+  it('is dropped with the bell under an operator error, as enq_xta', async () => {
+    const { session, conn, alarms } = await withField(SEL, 0x6f);
+    session.keyboard.moveCursor(1);
+    // Typing into the protected field raises X Protected.
+    expect(session.run({ kind: 'type', text: 'A' })).toBe('refused');
+    expect(session.oia.keyboard).toBe(KeyboardState.ProtectedField);
+    alarms.length = 0;
+    conn.sent = [];
+
+    expect(session.run({ kind: 'cursorSelect' })).toBe('dropped');
+    expect(alarms).toEqual([1]);
+    expect(session.oia.keyboard).toBe(KeyboardState.ProtectedField);
+    expect(session.screen.cellAt(1).ebcdic).toBe(0x6f);
+    expect(session.oia.typeahead).toBe(false);
+    expect(conn.sent).toEqual([]);
+  });
+
+  it('is dropped during a transfer, with the bell', async () => {
+    const { session, conn, alarms } = await withField(SEL, 0x40);
+    session.keyboard.moveCursor(2);
+    session.transferring = true;
+    expect(session.run({ kind: 'cursorSelect' })).toBe('dropped');
+    expect(alarms).toEqual([1]);
+    expect(conn.sent).toEqual([]);
+  });
+
+  it('outside 3270 mode it is dropped', async () => {
+    const { session, conn } = newSession();
+    await session.connect('localhost', 3270);
+    // No conn.negotiate(): x3270's TELNET_PENDING, where enq_xta's first test drops it.
+    expect(session.run({ kind: 'cursorSelect' })).toBe('dropped');
     expect(conn.sent).toEqual([]);
   });
 });

@@ -2270,6 +2270,9 @@ export class Session {
       // why it is not simply `{ kind: 'left' }`. The physical motion is identical to Left's
       // (`k.left()`); only the lock classification in `run` differs, via `OERR_CLEARS`.
       case 'backSpaceLeft': k.left(); return 'done';
+      // x3270's `CursorSelect_action` (kybd.c:2988-3003) once `run` has dealt with the lock.
+      // Its outcome is discarded: CursorSelect returns true whatever lightpen_select did.
+      case 'cursorSelect': this.lightpenAt(this.screen.cursor); return 'done';
       default: return action satisfies never;
     }
   }

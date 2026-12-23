@@ -7,6 +7,9 @@
  * `frontend/src/keymap.ts`'s `Action` exactly, so that union can be built as
  * `KeyAction | <front-end-only kinds>` without renaming anything (Task 9).
  */
+// NO COMMENT LINE IN THIS UNION MAY END WITH A SEMICOLON: `frontend/test/helpers/actionKinds.ts`
+// reads the kinds out of this declaration, bounded by the first `;` at a line end, and one in a
+// comment silently hid every kind below it from the dispatch table and the gateway tests.
 export type KeyAction =
   | { kind: 'type'; text: string }
   | { kind: 'enter' } | { kind: 'clear' }
@@ -23,8 +26,8 @@ export type KeyAction =
   // `{ kind: 'left' }` because the two do NOT behave alike under every lock state, which the
   // task's own instruction asked to be checked rather than assumed: `Left_action` (kybd.c:2140)
   // wraps its body in `OERR_CLEAR_OR_ENQ`, which under a PURE operator-error lock clears it
-  // and then moves the cursor; `BackSpace_action` instead does `if (kybdlock) { enq_ta(...);
-  // return true; }` unconditionally, and `enq_ta` -> `enq_xta` (kybd.c:270-291) DROPS an
+  // and then moves the cursor; `BackSpace_action` instead does
+  // `if (kybdlock) { enq_ta(...); return true; }` unconditionally, and `enq_ta` -> `enq_xta` (kybd.c:270-291) DROPS an
   // operator error with the bell rather than clearing it (its "operator error" test runs
   // before its "queue" one, and there is no clear anywhere in that path). So a `BackSpace()`
   // against `X Protected` must drop-and-alarm, not clear-and-move, which is exactly the
@@ -32,7 +35,13 @@ export type KeyAction =
   // below. Under a host lock (no OERR) both land in the same typeahead queue either way
   // (`enq_xta`'s queueing branch and `OERR_CLEAR_OR_ENQ`'s `enq_ta` call are the same
   // function), so the only observable difference is the OERR case.
-  | { kind: 'backSpaceLeft' };
+  | { kind: 'backSpaceLeft' }
+  // The light pen simulator's keyboard key, x3270's `CursorSelect_action` (Common/kybd.c:
+  // 2988-3003): a select at the cursor. Under any lock it calls plain `enq_ta`, which is
+  // `enq_xta` (kybd.c:333-336), so it queues behind a host lock but is DROPPED with the bell
+  // under an operator error (kybd.c:280-285) or a transfer (kybd.c:294-299) -- deliberately NOT
+  // in `OERR_CLEARS`, exactly as `backSpaceLeft` above.
+  | { kind: 'cursorSelect' };
 
 /**
  * What `run` did with an action.

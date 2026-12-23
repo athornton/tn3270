@@ -208,11 +208,14 @@ export function applyAction(session: Session, action: Action): void {
       // `backSpaceLeft` ADDED (Task 10): the CLI's `BackSpace()` only -- no key or keypad
       // button produces it (see `keyAction.ts`'s comment on the kind) -- but `KeyAction` is
       // shared, so this switch must stay exhaustive over it like every other member.
+      // `cursorSelect` ADDED (15d piece B): the light pen's keyboard key, which x3270 queues
+      // and drops by the same lock rules as every kind here (`CursorSelect_action`,
+      // Common/kybd.c:2988-3003), so it takes the same route.
       case 'type': case 'pf': case 'pa': case 'reset':
       case 'up': case 'down': case 'left': case 'right': case 'home': case 'tab': case 'backTab':
       case 'newline': case 'backspace': case 'delete': case 'eraseEOF': case 'eraseInput':
       case 'dup': case 'fieldMark': case 'insert': case 'toggleInsert': case 'attn': case 'sysreq':
-      case 'backSpaceLeft':
+      case 'backSpaceLeft': case 'cursorSelect':
         session.run(action);
         break;
       // EXHAUSTIVENESS, WITH NO RUNTIME FOOTPRINT. `satisfies never` is a type-level assertion

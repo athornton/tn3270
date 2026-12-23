@@ -47,6 +47,15 @@ import { readFileSync } from 'node:fs';
 function kindsOfUnion(declarationName: string, pattern: RegExp, source: string): readonly string[] {
   const union = pattern.exec(source);
   if (union === null) throw new Error(`cannot find the \`${declarationName}\` union`);
+  // THE BOUND MUST LAND ON A MEMBER'S CLOSING BRACE. A comment line inside the union ending in
+  // `;` matches the bound first and silently drops every member below it -- it hid
+  // `backSpaceLeft` from both callers until 2026-12-23, and both sides of the dispatch table's
+  // set equality lacked it alike, so nothing failed.
+  if (!/\}\s*$/.test(union[1]!)) {
+    throw new Error(
+      `the \`${declarationName}\` scan stopped inside a comment: no comment line in the union may end with ';'`,
+    );
+  }
   return [...union[1]!.matchAll(/\|\s*\{\s*kind:\s*'([A-Za-z]+)'/g)].map((m) => m[1]!);
 }
 
