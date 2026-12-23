@@ -42,6 +42,7 @@ Usage:
   TN3270_PASSWORD=<password> python3 packages/tui/scripts/live-drive.py tk5
   TN3270_PASSWORD=CMSUSER python3 packages/tui/scripts/live-drive.py vm
   TN3270_PASSWORD=CMSUSER python3 packages/tui/scripts/live-drive.py vmclick   # mouse click 1
+  TN3270_PASSWORD=<password> python3 packages/tui/scripts/live-drive.py tk5click   # mouse click 1, ISPF
 """
 
 import os
@@ -325,6 +326,81 @@ def flow_vm_click(pw, user):
     ]
 
 
+END = b"\x1b[4~"            # the TUI's EraseEOF (vt220 Select/End)
+HOME = b"\x1b[H"            # Home: the first unprotected field, ISPF's Command ===>
+# Erase all three of RFE DSLIST's input fields (Command, prefix, volume, in Tab order), then Home.
+CLEAN = HOME + END + b"\t" + END + b"\t" + END + HOME
+
+
+def flow_tk5_click(pw, user):
+    """
+    CLICK 1 MOVES THE CURSOR, PROVED BY ISPF ON MVS 3.8j (TK5, 2026-12-23).
+
+    ISPF option 3.4 on TK5 is RFE's DSLIST panel. It has two input fields that matter here: the
+    `Command ===>` line (row 1 from 0) and `Data set name prefix ==>` (row 8), and ISPF puts the
+    cursor in the PREFIX field when the panel opens -- measured, not assumed: terminal row 9,
+    column 32 (1-based). A click there would prove nothing, so every attempt first sends `CLEAN`:
+    EraseEOF in all three input fields (Command, prefix, volume) and then Home, which leaves the
+    cursor in the Command field (row 2, column 15, logged by the `cursor` option). The erasing is
+    needed: ISPF keeps the last prefix AND volume in the profile, and a leftover volume answers
+    `Volume cannot be accessed` instead of a list (measured, after a mistyped scratch run).
+
+    Then `HERC01`, Enter. With NO click it lands on the Command line, and RFE answers
+    `Invalid command` in the panel's title bar. With a click on the prefix field's first cell it
+    lands in the prefix field, and RFE lists HERC01's data sets (`HERC01.` names). The control
+    runs first, the same keys without the click, so the two replies are seen to differ on this
+    host on this day.
+
+    `click_prefix` reads the prefix field's position off the grid the harness rebuilt from what
+    the TUI drew: the cell after `==>` is the field's attribute byte, so the first input cell is
+    one further on. `HERC01.` is in nothing this flow types, and `new` counts only fresh
+    occurrences.
+
+    The header's warning stands: treat the raw capture and panel dump as holding the password,
+    although on 2026-12-23 neither did (checked). `IKJ56425I ... IN USE` (a held HERC01) ABORTS
+    the run (the `abort` option) rather than typing on: only an operator can clear it.
+    """
+    def click_prefix(screen):
+        label = "Data set name prefix ==>"
+        at = find_typed(screen, label)
+        if at is None:
+            return None
+        row, col = at[0], at[1] + len(label) + 1     # past the attribute byte
+        x, y = col + 1, row + 1
+        return f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode()
+
+    replies = ["HERC01.", "Invalid command", "nvalid", "cannot", "not found", "No data"]
+    return [
+        ("Hercules banner or VTAM panel", ["TK5", "Logon", "Terminal"], CTRL_R + CTRL_C),
+        ("VTAM USS logon panel", ["Logon"], user.encode() + CR),
+        ("password prompt", ["PASSWORD", "password"], pw.encode() + CR),
+        ("logon banner", ["LOGON IN PROGRESS", "Welcome", "***", "IN USE"], CR,
+         {"abort": ["IN USE"]}),
+        ("dismiss more-output prompts", "DRAIN***", None),
+        ("ISPF primary option menu", ["USERID", "BROWSE", "Primary Option"], b"3.4" + CR),
+        ("RFE DSLIST panel", ["DSLIST", "Data set name prefix"], CLEAN, {"cursor": True}),
+        # ---- THE CONTROL: the same keys, no click ----
+        ("fields erased, cursor at Command", None, None, {"cursor": True}),
+        ("typing at Command", None, b"HERC01" + CR),
+        ("control answered", replies, PF3, {"expect": "Invalid command", "new": True}),
+        # Reopen the panel, so the click starts from the same fresh panel as the control and the
+        # control's `Invalid command` is not still on screen for the click's reply to be judged by.
+        ("back at the utility menu for the click", ["Utility selection"], b"4" + CR),
+        # ---- THE CLICK ----
+        ("RFE DSLIST panel again", ["Data set name prefix"], CLEAN, {"cursor": True}),
+        ("fields erased again, cursor at Command", None, None, {"cursor": True}),
+        ("now click the prefix field", None, click_prefix, {"click": True}),
+        ("clicked, now type", None, b"HERC01" + CR),
+        ("clicked list answered", replies, PF3, {"expect": "HERC01.", "new": True}),
+        # ---- OUT: the list, 3.4, the utility menu, then X from the primary menu ----
+        ("back at 3.4", ["Data set name prefix"], PF3),
+        ("back at the utility menu", ["Utility selection"], PF3),
+        ("back at the primary menu", ["Primary option", "primary option"], b"X" + CR),
+        ("TSO READY", ["READY", "CLST"], b"LOGOFF" + CR),
+        ("logged off", ["LOGGED OFF", "Logon", "RUNNING"], None),
+    ]
+
+
 # The transfer form's own keystrokes. Written as named constants because a bare
 # b"\x14" in a flow reads as noise, and because the ARROW form matters: the form
 # accepts CSI and SS3 alike, and this harness deliberately sends CSI (what a real
@@ -528,7 +604,8 @@ FLOWS = {"tk5": ("127.0.0.1:3271", flow_tk5, "HERC01"),
          "vm": ("127.0.0.1:3270", flow_vm, "CMSUSER"),
          "vmclick": ("127.0.0.1:3270", flow_vm_click, "CMSUSER"),
          "vmxfer": ("127.0.0.1:3270", flow_vm_transfer, "CMSUSER"),
-         "tsoxfer": ("127.0.0.1:3271", flow_tso_transfer, "HERC01")}
+         "tsoxfer": ("127.0.0.1:3271", flow_tso_transfer, "HERC01"),
+         "tk5click": ("127.0.0.1:3271", flow_tk5_click, "HERC01")}
 
 
 def main():
@@ -631,6 +708,10 @@ def main():
             if send is not None and not send_keys(label, send, opts):
                 transcript.append(f"  step {step + 1}/{len(steps)}: {label} -- COULD NOT COMPUTE KEYS")
                 break
+            if opts.get("cursor"):
+                # Where the TUI put the terminal cursor once these keys were handled.
+                drain(2.0)
+                transcript.append(f"    terminal cursor after these keys: row {screen.row + 1}, col {screen.col + 1} (1-based)")
             if opts.get("click"):
                 # What the TUI drew after the click: its last cursor-position escape is where it
                 # put the terminal cursor, i.e. where it shows the 3270 cursor.
@@ -661,8 +742,15 @@ def main():
             return fold(w) in fold(txt)
         if any(seen(w) for w in wait_for):
             hit = next(w for w in wait_for if seen(w))
+            if hit in opts.get("abort", ()):
+                transcript.append(f"  step {step + 1}/{len(steps)}: {label} -- ABORTED on {hit!r}")
+                panels.append((label + " (ABORTED)", txt, screen.colors()))
+                checks.append((label, "no " + hit, None))
+                break
             transcript.append(f"  step {step + 1}/{len(steps)}: {label} -- MATCHED on {hit!r}")
             panels.append((label, txt, screen.colors()))
+            if opts.get("cursor"):
+                transcript.append(f"    terminal cursor when matched: row {screen.row + 1}, col {screen.col + 1} (1-based)")
             if "expect" in opts:
                 checks.append((label, opts["expect"], hit))
             if send is not None:
@@ -703,11 +791,16 @@ def main():
         logged_off = True
         transcript.append("  teardown: not needed, the flow logged off itself")
     elif step >= 3:                          # got as far as sending a password
+        torn_from = len(everything)
         for keys in (PF3, PF3, CR, CTRL_C, b"LOGOFF" + CR, CR):
             os.write(main_fd, keys)
             drain(2.5)
         txt = screen.text()
-        logged_off = any(s in txt for s in ("LOGGED OFF", "LOGOFF AT", "Logon", "RUNNING", "VM/370"))
+        # The STREAM as well as the final screen: on TK5 the last Enter reaches VTAM's USS screen
+        # after `HERC01 LOGGED OFF`, which answers `INPUT NOT RECOGNIZED` and paints over the
+        # logoff message, so a screen-only check reported a real logoff as NOT confirmed.
+        logged_off = (any(s in txt for s in ("LOGGED OFF", "LOGOFF AT", "Logon", "RUNNING", "VM/370"))
+                      or b"LOGGED OFF" in bytes(everything[torn_from:]))
         transcript.append(f"  teardown: logoff {'CONFIRMED' if logged_off else 'NOT confirmed'}")
         panels.append(("after teardown", txt, screen.colors()))
 
