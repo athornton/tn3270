@@ -139,6 +139,13 @@ describe('handleMouseAction', () => {
     expect(d.calls).toEqual(['log lightpen at (0,5): toggled to ?', 'send']);
   });
 
+  it('a bell lightpen repaints too: it reached the screen, as sent and toggled did', () => {
+    const d = deps();
+    d.session.pen.outcome = { kind: 'bell', reason: 'not selectable' };
+    handleMouseAction({ kind: 'lightpen', row: 0, col: 5 } as never, d);
+    expect(d.calls).toEqual(['log lightpen at (0,5): bell, not selectable', 'send']);
+  });
+
   it('a refused lightpen only logs, with no repaint', () => {
     const d = deps();
     d.session.pen.outcome = { kind: 'refused', reason: 'keyboard locked' };

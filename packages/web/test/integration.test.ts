@@ -1420,9 +1420,11 @@ describe('mouse clicks', () => {
       });
     });
 
-    it('REPAINTS a toggled lightpen, selecting the address of the pressed cell', async () => {
-      const pen = vi.spyOn(Session.prototype, 'lightpenSelect')
-        .mockReturnValue({ kind: 'toggled', designator: '>' });
+    it.each([
+      [{ kind: 'toggled', designator: '>' } as const, 'toggled to >'],
+      [{ kind: 'bell', reason: 'not selectable' } as const, 'bell, not selectable'],
+    ])('REPAINTS a %j lightpen, selecting the address of the pressed cell', async (out, said) => {
+      const pen = vi.spyOn(Session.prototype, 'lightpenSelect').mockReturnValue(out);
       try {
         await withStdout(async (written) => {
           const { ws, after } = await attached();
@@ -1432,7 +1434,7 @@ describe('mouse clicks', () => {
           ws.close();
           expect(after.map((m) => m['kind'])).toEqual(['frame']);
           expect(pen.mock.calls).toEqual([[161]]);
-          expect(written.join('')).toContain('lightpen at (2,1): toggled to >\n');
+          expect(written.join('')).toContain(`lightpen at (2,1): ${said}\n`);
         });
       } finally {
         pen.mockRestore();

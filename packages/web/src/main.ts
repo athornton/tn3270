@@ -737,9 +737,10 @@ export function buildServer(args: WebArgs) {
 
         A REPAINT ON `sent`, `toggled` AND `bell`, as `click` repaints on all but `dropped`: a
         toggle rewrote the designator, and a local edit emits no session event. `dropped` and
-        `refused` send NOTHING, `click`'s drop rule, and never an `error`. Under `--replay` EVERY
-        lightpen is refused (`not connected`: a replayed `Session` has no telnet layer), which is
-        why `integration.test.ts` lists the kind in `SWALLOWED`.
+        `refused` send NOTHING, `click`'s drop rule, and never an `error`. Under `--replay` every
+        on-screen lightpen is refused (`not connected`: a replayed `Session` has no telnet layer)
+        and an off-screen one is dropped before that, so neither repaints, which is why
+        `integration.test.ts` lists the kind in `SWALLOWED`.
 
         THE FIELDS ARE ALREADY VALIDATED by `decodeClientMessage` (`checkMouseAction`).
       */
