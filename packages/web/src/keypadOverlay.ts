@@ -14,7 +14,7 @@
  * `ui.css` sets `background: Canvas` on `#keypad-overlay`. That is not a default: the TUI's own
  * keypad overlay once had host text leak through into its chord column, and opacity was the
  * hard-won fix. An overlay that lets the screen show through is a legibility bug waiting to be
- * re-found, and a 3270 screen behind 48 buttons is a dense background to read over.
+ * re-found, and a 3270 screen behind 49 buttons is a dense background to read over.
  *
  * ## IT FLOATS OVER THE CANVAS AND NEVER DISPLACES IT
  *
@@ -61,7 +61,7 @@ export function createKeypadOverlay(deps: OverlayDeps): KeypadOverlay {
   /**
    * BUILT LAZILY AND EXACTLY ONCE.
    *
-   * Lazily because most sessions never open the keypad and 48 buttons at page load would cost
+   * Lazily because most sessions never open the keypad and 49 buttons at page load would cost
    * every session for the few that do -- the GUI's window is lazy for the same reason. Once
    * because rebuilding per toggle is invisible work that ALSO discards focus: tab to a button,
    * hide, show, and the caret is gone.

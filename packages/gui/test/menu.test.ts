@@ -111,7 +111,7 @@ describe('the Edit menu accelerators are PLATFORM-SPLIT', () => {
 
   it('offers the keypad on a View menu, on every platform', () => {
     /**
-     * `Ctrl-K` ALONE IS UNDISCOVERABLE -- nothing on screen says 48 keys exist behind it -- so the
+     * `Ctrl-K` ALONE IS UNDISCOVERABLE -- nothing on screen says 49 keys exist behind it -- so the
      * menu item is what makes the keypad findable. x3270 uses a keyboard icon in its own toolbar
      * for the same purpose; a menu item is the Electron-native spelling.
      *

@@ -32,7 +32,7 @@
  *
  * IT IS NOT THE ONLY COVER FOR THAT PAIRING, and the plan for this task said it was. The SAME swap
  * also reddens `frontend/test/keypad.test.ts`'s independently-written label-to-action map and
- * `tui/test/keypadOverlay.test.ts` -- two unit failures, in the fast gate, for all 48 keys rather
+ * `tui/test/keypadOverlay.test.ts` -- two unit failures, in the fast gate, for all 49 keys rather
  * than these 9. What is true is the narrower claim: the pixel goldens cannot see it (the glyphs are
  * identical either way), and this is the only place the pairing is checked THROUGH a real button --
  * the DOM element `createKeypadUi` built, the `.click()` the browser dispatched, the IPC hop --
@@ -100,7 +100,7 @@ const SHOW_KEYPAD = 'Ctrl+K';
  * THE OTHER 39 KEYS ARE NOT CLICKED, and that is a deliberate limit rather than an oversight. What
  * this run costs is real -- 1.2s of settle plus 120ms a click -- and what a 10th click would add is
  * one more instance of a path the first nine already exercised end to end. Their label-to-action
- * pairing is checked as DATA, for all 48, by `frontend/test/keypad.test.ts` and again by
+ * pairing is checked as DATA, for all 49, by `frontend/test/keypad.test.ts` and again by
  * `canvas/test/keypadUi.test.ts` against a fake DOM; their pixels by the goldens. If a whole block
  * ever falls out of that list above, add a case for it here rather than trusting the neighbor.
  */

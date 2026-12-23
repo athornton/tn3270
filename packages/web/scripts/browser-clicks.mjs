@@ -191,7 +191,7 @@ const SHOW_KEYPAD = 'Ctrl+K';
  * ONE FROM EVERY BLOCK of `KEYPAD_BLOCKS`, so no block can go dead unseen: both PF rows, the
  * attention cluster, the cursor cluster, the editing cluster and the send pair. `SysRq` and
  * `NewLn` are here because they have NO KEYBOARD CHORD in any front end -- verified by
- * enumerating all 48 actions against `canvas/src/keys.ts` -- so for those two the button is the
+ * enumerating all 49 actions against `canvas/src/keys.ts` -- so for those two the button is the
  * only route that exists, and a dead button is a lost capability rather than an inconvenience.
  *
  * `Xfer` IS DELIBERATELY ABSENT, AND THE REASON CHANGED UNDER IT -- corrected 2026-10-07.

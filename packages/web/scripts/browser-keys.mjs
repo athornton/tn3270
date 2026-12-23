@@ -96,7 +96,7 @@ const ELECTRON_ARGV = ['--no-sandbox', '--disable-gpu', '--no-proxy-server'];
  * WHAT IS NO LONGER COVERED HERE, STATED RATHER THAN LEFT IMPLICIT: that the chord actually opens
  * the overlay. This harness can only see what crosses the socket, and the answer is now "nothing".
  * `bridgecore.test.ts` pins the interception and `keypadOverlay.test.ts` pins the toggle, but
- * neither loads a browser -- so the gap between "the handler fires" and "48 buttons appear over
+ * neither loads a browser -- so the gap between "the handler fires" and "49 buttons appear over
  * the canvas" is covered by `browser-clicks.mjs`. Alt+K, the second spelling, is in `keys.test.ts`.
  */
 const CASES = [

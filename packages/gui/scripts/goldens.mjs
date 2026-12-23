@@ -101,7 +101,7 @@ export const CASES = [
 
   WHAT REPLACED ITS COVERAGE, stated so the loss is not mistaken for a gap: `clicks.mjs` proves
   all nine sampled buttons reach the right action through real DOM clicks, and
-  `canvas/test/keypadUi.test.ts` pins all 48 label/action pairs. Neither is a pixel test. The
+  `canvas/test/keypadUi.test.ts` pins all 49 label/action pairs. Neither is a pixel test. The
   keypad's APPEARANCE is now unverified by machine, which is accepted: it is HTML, and the user's
   objection to the old one was precisely that it did not look like HTML.
 */

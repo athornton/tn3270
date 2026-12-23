@@ -5,7 +5,7 @@ import type { Action } from './keymap.js';
  *
  * ## WHY A SECOND TABLE RATHER THAN AN EXTENSION OF `KEYPAD_KEYS`
  *
- * The two answer different questions. `KEYPAD_KEYS` is "which keys are hard to type" -- 48 entries,
+ * The two answer different questions. `KEYPAD_KEYS` is "which keys are hard to type" -- 49 entries,
  * consumed by all three front ends, and the TUI renders it as a name-and-chord LIST in a
  * 29-column overlay. This is "what does a 3279 keyboard look like" -- ~122 entries with real
  * geometry, consumed only by the two DOM front ends, because the TUI cannot draw a keyboard:
@@ -289,10 +289,9 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
   /*
     THE LEFT SPECIAL BAR: two columns, five rows.
 
-    `Attn` and `Clear` are real 3270 keys and work. `Cursr Sel` is a real 3270 key that does NOT:
-    `AID.SELECT` exists in core, but `keypad.ts` records the key as dropped by decision because it
-    "needs the field-intensity parse and belongs with the light-pen work". It is drawn inert, and
-    its tooltip is the place that says it is deferred rather than impossible.
+    `Attn`, `Clear` and `Cursr Sel` are real 3270 keys and work. `Cursr Sel` was drawn inert
+    until the light pen (15d piece B) gave it the `cursorSelect` key action, a selector-pen detect
+    at the cursor; it is the compact keypad's `CrSel` (see `keypad.ts`).
 
     `Esc`, `Print Screen`, `Scroll Lock` and `Pause` are PC keys present on this 122-key unit and
     are not 3270 functions. They get no action because they SHOULD not have one.
@@ -337,7 +336,8 @@ export const KEYBOARD_3279: readonly KeyCap[] = Object.freeze([
   */
   key('Attn', { kind: 'attn' }, 'special-left', 0, 0, 1, 'Attention'),
   key('Clr', { kind: 'clear' }, 'special-left', 0, 1, 1, 'Clear'),
-  dead('Cur\nSel', 'special-left', 1, 0, 1, 'Cursor Select (not implemented: light-pen work)'),
+  // LIVE since the light pen (15d piece B): the compact keypad's `CrSel`, the same key action.
+  key('Cur\nSel', { kind: 'cursorSelect' }, 'special-left', 1, 0, 1, 'Cursor Select'),
   dead('', 'special-left', 1, 1, 1, 'blank, right of Cursor Select'),
   dead('Ex\nSel', 'special-left', 2, 0, 1, 'Ex Sel (not implemented: ambiguous function)'),
   // A REAL 3270 FUNCTION WE IMPLEMENT -- the compact keypad has carried it as `ErEOF` all along.

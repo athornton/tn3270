@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
  * gate is exempt from every change until somebody remembers it, and `pty-smoke.py` sat at 1 of 12 for
  * two days proving it. This reads `clicks.mjs` as TEXT and pins the things whose absence would
  * disable it SILENTLY -- and silence is the specific hazard, because `clicks.mjs` is the only cover
- * anywhere for the keypad's click path and for the label/action pairing of 9 of its 48 keys.
+ * anywhere for the keypad's click path and for the label/action pairing of 9 of its 49 keys.
  */
 const guiDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const clicks = readFileSync(join(guiDir, 'scripts', 'clicks.mjs'), 'utf8');

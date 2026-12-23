@@ -68,7 +68,7 @@ describe('overlayLines', () => {
   it('lists every key in the table, one line each, in table order', () => {
     // `KEYPAD_KEYS` is non-empty, which the module's `Math.max(...names)` relies on: an empty
     // table would make the name width -Infinity and `padEnd` throw. Asserted rather than guarded,
-    // because a guard for a frozen 48-entry table would be unreachable code.
+    // because a guard for a frozen 49-entry table would be unreachable code.
     expect(KEYPAD_KEYS.length).toBeGreaterThan(0);
 
     const lines = overlayLines(0);
@@ -76,7 +76,7 @@ describe('overlayLines', () => {
     expect(lines).toHaveLength(OVERLAY_KEYS.length);
     expect(OVERLAY_KEYS).toHaveLength(KEYPAD_KEYS.length + 1);
     // Position, not `toContain` over the joined text: `toContain('PF1')` is satisfied by the PF13
-    // line, and by a single line holding all 48 names, and by any order at all.
+    // line, and by a single line holding all 49 names, and by any order at all.
     KEYPAD_KEYS.forEach((k, i) => {
       expect(lines[i]!.slice(2, 2 + k.name.length)).toBe(k.name);
     });
@@ -105,6 +105,15 @@ describe('overlayLines', () => {
     // line, blanks and all, exactly as Sys Req's is.
     expect(lineFor('Newline')).toBe(row('Newline', ''));
 
+    // CURSOR SELECT'S BLANK IS A THIRD CAUSE: neither x3270 nor c3270 binds a default key to
+    // CursorSelect (it is on both keypads, `x3270/keypad.c:168` and
+    // `Common/c3270/keypad.labels:6-7`, and in neither keymap), so this project binds none
+    // either. The overlay is its TUI route, and the line says so with a blank.
+    expect(OVERLAY_KEYS).toContainEqual(
+      expect.objectContaining({ name: 'Cursor Select', action: { kind: 'cursorSelect' } }),
+    );
+    expect(lineFor('Cursor Select')).toBe(row('Cursor Select', ''));
+
     expect(lineFor('Reset')).toBe(row('Reset', 'Ctrl-R'));
     // `Shift-Tab` is a widest chord, so this line is the one that reaches `LINE_WIDTH` with content
     // rather than with padding -- it is what the padding above is padding TO.
@@ -128,7 +137,7 @@ describe('overlayLines', () => {
 
   it('derives the chord column from the terminal keymap rather than a second list', () => {
     // The point of reading TERMINAL_BINDINGS: on-screen help that cannot drift from the bindings.
-    // This sweeps all 48 keys, so a lookup that matched on `kind` alone -- and therefore gave
+    // This sweeps all 49 keys, so a lookup that matched on `kind` alone -- and therefore gave
     // every PF key F1's chord -- reddens here even though the Reset line above still passes.
     const lines = overlayLines(-1);
     let withChord = 0;
@@ -212,6 +221,9 @@ describe('the chord column against the TUI keymap', () => {
     // decodes to that kind -- the Insert KEY (`\x1b[2~`) still decodes to `toggleInsert`, which
     // `Ins` no longer carries. So `Ins` drops out of `reachable` along with Sys Req and Newline,
     // which is the one-key move from 46 to 45 the test below's renamed blank set spells out.
+    //
+    // STILL 45 AT 49 KEYS: `CrSel` (15d piece B) added a key and no chord, so it is unreachable
+    // from the decoder and lands in the blank set below instead of here.
     const reachable = TERMINAL_BINDINGS.map((b) =>
       lookup(Uint8Array.from([...b.sequence].map((c) => c.charCodeAt(0)))))
       .filter((a): a is Action => a !== null && a !== PARTIAL);
@@ -224,21 +236,23 @@ describe('the chord column against the TUI keymap', () => {
     expect(bound).toBe(45);
   });
 
-  it('leaves EXACTLY Sys Req, Newline and Insert mode blank', () => {
+  it('leaves EXACTLY Sys Req, Newline, Insert mode and Cursor Select blank', () => {
     // Named, not counted: a count of 3 would pass with the wrong three keys blank.
     //
     // `Insert mode` JOINED THE SET IN keyboard-semantics Task 9, for the reason the test above
     // gives: the keypad's `Ins` button carries `{ kind: 'insert' }`, which no terminal sequence
     // produces -- unlike the Insert KEY, which still toggles and still has its own chord. Before
     // this task `Ins` shared `toggleInsert` with the Insert key and showed that chord.
+    //
+    // `Cursor Select` joined in 15d piece B: neither c3270 nor x3270 binds it to a key.
     const blank = KEYPAD_KEYS.filter((_, i) => shown()[i] === '').map((k) => k.name);
-    expect(blank.sort()).toEqual(['Insert mode', 'Newline', 'System Request']);
+    expect(blank.sort()).toEqual(['Cursor Select', 'Insert mode', 'Newline', 'System Request']);
   });
 });
 
 describe('moveSelection', () => {
   it('moves by one and CLAMPS rather than wrapping', () => {
-    // Clamped, not wrapped: a wrap at 48 entries means holding an arrow silently cycles past the
+    // Clamped, not wrapped: a wrap at 50 entries means holding an arrow silently cycles past the
     // key you were aiming at, which is worse than stopping.
     expect(moveSelection(0, -1)).toBe(0);
     expect(moveSelection(0, 1)).toBe(1);

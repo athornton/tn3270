@@ -45,7 +45,7 @@ const bridge = (window as unknown as {
 }).tn3270keypad;
 if (bridge === undefined) {
   // A MISSING BRIDGE IS A LOUD FAILURE AND NOT A DEAD KEYPAD. The preload is a `.cjs` loaded by
-  // absolute path from main; if it failed to load, every one of the 48 buttons would silently do
+  // absolute path from main; if it failed to load, every one of the 49 buttons would silently do
   // nothing -- which looks like a protocol problem and is not one.
   throw new Error('keypad window: the tn3270keypad bridge is absent (preload failed to load?)');
 }

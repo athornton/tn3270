@@ -142,15 +142,19 @@ describe('KEYBOARD_3279', () => {
     });
   });
 
-  describe('the keys that cannot work', () => {
-    it('draws Cursor Select INERT, deferred rather than forgotten', () => {
-      // AID.SELECT exists in core, but keypad.ts records the key as dropped by decision: it needs
-      // the field-intensity parse and belongs with the light-pen work.
-      const sel = KEYBOARD_3279.find((k) => k.name.toLowerCase().startsWith('cursor select'));
-      expect(sel, 'Cursor Select must be DRAWN, not omitted').toBeDefined();
-      expect(sel?.action).toBeUndefined();
+  describe('the light pen', () => {
+    it('makes Cursor Select LIVE, as the light pen at the cursor', () => {
+      // It was drawn inert until the light pen landed (15d piece B); it is now the same
+      // `cursorSelect` key action as the compact keypad's `CrSel`. Counted, not `find`-ed, so a
+      // duplicate cap fails here rather than hiding behind the first match.
+      const sel = KEYBOARD_3279.filter((k) => k.label === 'Cur\nSel');
+      expect(sel, 'exactly one Cursor Select cap').toHaveLength(1);
+      expect(sel[0]!.name).toBe('Cursor Select');
+      expect(sel[0]!.action).toEqual({ kind: 'cursorSelect' });
     });
+  });
 
+  describe('the keys that cannot work', () => {
     it('no longer claims the left bar is full of PC keys, because it is not', () => {
       /*
         I HAD `Esc`, `Print Screen`, `Scroll Lock` AND `Pause` ON THE LEFT BAR AND ALL FOUR WERE

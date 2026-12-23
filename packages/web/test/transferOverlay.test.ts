@@ -31,7 +31,7 @@ describe('createTransferOverlay', () => {
   });
 
   it('does NOT build until the first show', () => {
-    // LAZY, for the same reason the keypad's 48 buttons are: most sessions never open the
+    // LAZY, for the same reason the keypad's 49 buttons are: most sessions never open the
     // transfer form, and building its fields at page load would cost every session for the few
     // that do.
     let built = 0;

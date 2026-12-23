@@ -754,7 +754,7 @@ export function buildMenuTemplate(
    * The keypad's MENU route, which is what makes it discoverable.
    *
    * `Ctrl-K` alone is undiscoverable: nothing on screen says the keypad exists, and an operator
-   * who has not read the README has no way to find 48 keys behind an unannounced chord. x3270
+   * who has not read the README has no way to find 49 keys behind an unannounced chord. x3270
    * solves this with a keyboard ICON in its own toolbar (`x3270/keypad.bm`, placed by
    * `menubar.c:604`, shipped at three sizes beside a TLS padlock); a menu item is the
    * Electron-native spelling of the same affordance, and this app now has a menu bar to put it in
@@ -774,7 +774,7 @@ export function buildMenuTemplate(
    */
   /*
     THE FULL KEYBOARD IS THE SECOND VIEW ITEM, 2026-10-23, and everything the note above says
-    about discoverability applies to it MORE strongly: the keypad is 48 keys an operator might
+    about discoverability applies to it MORE strongly: the keypad is 49 keys an operator might
     guess at, and this is the entire 122-key 3279 layout behind a chord nothing announces.
 
     `Ctrl+B` IS NOT PLATFORM-SPLIT, for the reason given above: the Copy/Paste split exists ONLY

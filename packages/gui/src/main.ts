@@ -1376,7 +1376,7 @@ async function startSession(
         contextIsolation: true,
         nodeIntegration: false,
         // `.cjs`, compiled from keypadPreload.cts: an ESM preload cannot load, and when it fails
-        // the bridge silently never appears -- a window whose 48 buttons all do nothing.
+        // the bridge silently never appears -- a window whose 49 buttons all do nothing.
         preload: layout.preload('keypadPreload.cjs'),
       },
     });
@@ -1408,7 +1408,7 @@ async function startSession(
      * document itself and nothing deeper.
      *
      * So this counts the buttons in the DOM and prints the number. `clicks.mjs` reads the line to
-     * bail early with a diagnosis instead of reporting 48 mysterious `NO BUTTON`s, and it is also
+     * bail early with a diagnosis instead of reporting 49 mysterious `NO BUTTON`s, and it is also
      * how this window was first proved to work at all.
      *
      * UNGATED, deliberately. It carries a COUNT and no screen content, so unlike the action log
@@ -3370,7 +3370,7 @@ async function maybeSendClicks(
    * In the BROWSER (`TN3270_GUI_URL` mode) the keypad is an OVERLAY inside the page `win` already
    * shows, so the default -- `win` itself -- is right. In ELECTRON it is a SEPARATE
    * `BrowserWindow` opened by `Ctrl+K`, and querying `win`'s document would find no buttons and
-   * report 48 `NO BUTTON` lines while the real keypad sat beside it, fully working.
+   * report 49 `NO BUTTON` lines while the real keypad sat beside it, fully working.
    *
    * A GETTER AND NOT A WINDOW, because the keypad window does not exist when this function is
    * called: it is created by the `Ctrl+K` that `maybeSendKeys` delivers moments earlier, and a

@@ -81,12 +81,12 @@ export {
 export type { Action, TerminalBinding } from './keymap.js';
 
 // The virtual keypad's key set, as data. Here rather than in `canvas` because the TUI's
-// overlay offers the same keys and `tui` cannot import `canvas` -- two lists of 48 keys
+// overlay offers the same keys and `tui` cannot import `canvas` -- two lists of 49 keys
 // would drift silently. Pure data: no pixels, no cells-to-pixels arithmetic.
 export { KEYPAD_KEYS } from './keypad.js';
 export type { KeypadKey } from './keypad.js';
 
-// The DOM-facing view of the same 48 keys: semantic blocks and tooltip text. SEPARATE from
+// The DOM-facing view of the same 49 keys: semantic blocks and tooltip text. SEPARATE from
 // `KEYPAD_KEYS` rather than folded into it, because `row`/`col` there are cell coordinates for a
 // blitter -- six cells per key, sized to fit an 80-column screen -- and a DOM layout uses none of
 // that. `tooltipFor` is the first thing in this project to show `BINDING_INTENT`'s prose to a user.

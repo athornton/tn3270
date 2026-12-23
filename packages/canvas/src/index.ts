@@ -48,7 +48,7 @@ export type { FontName } from './fonts.js';
 // the WEB keypad an HTML overlay too, so it ended up with NONE -- and code with no consumer
 // whose tests still pass is the shape the recorded deleting-a-gate finding warns about.
 //
-// The 48 keys themselves never moved: they are `KEYPAD_KEYS` in `@tn3270/frontend`, grouped for
+// The 49 keys themselves never moved: they are `KEYPAD_KEYS` in `@tn3270/frontend`, grouped for
 // a DOM layout by `keypadView.ts` and built into buttons by `keypadUi.ts` below.
 // Rectangular selection. `extractText` runs in MAIN and not in the renderer, for the reason
 // `selection.ts` gives at length: a `DrawCell` carries a CG-order atlas glyph and no character, so

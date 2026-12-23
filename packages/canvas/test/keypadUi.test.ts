@@ -17,7 +17,7 @@ import { KEYPAD_KEYS } from '@tn3270/frontend';
  *
  * Injecting the primitives instead moves the element building into THIS testable module and
  * leaves the boot file as a handful of one-line adapters. The tradeoff is a wider deps interface;
- * the gain is that "48 buttons exist, each labeled and wired to its own action" is asserted by a
+ * the gain is that "49 buttons exist, each labeled and wired to its own action" is asserted by a
  * unit test rather than by a human looking at a window.
  */
 interface FakeEl {
@@ -60,7 +60,7 @@ function press(root: FakeEl, label: string): void {
 }
 
 describe('createKeypadUi', () => {
-  it('builds a button for EVERY one of the 48 keys', () => {
+  it('builds a button for EVERY one of the 49 keys', () => {
     const { deps, root } = fakeDom();
     createKeypadUi(deps);
     expect(buttons(root)).toHaveLength(KEYPAD_KEYS.length);
@@ -73,7 +73,7 @@ describe('createKeypadUi', () => {
     expect(labels).toEqual([...KEYPAD_KEYS].map((k) => k.label).sort());
   });
 
-  it('SENDS THE RIGHT ACTION for each key, all 48 of them', () => {
+  it('SENDS THE RIGHT ACTION for each key, all 49 of them', () => {
     /**
      * THE TABLE-WIDE VERSION, not a spot check, and it is the assertion this file exists for: a
      * label/action transposition is invisible on screen -- the button is drawn, it is labeled
@@ -91,10 +91,13 @@ describe('createKeypadUi', () => {
 
   it('wires the keys nothing else can reach', () => {
     /**
-     * `SysRq` and `NewLn` have NO keyboard chord in any front end -- verified by enumerating all
-     * 48 actions against `canvas/src/keys.ts`, where `sysreq` and `newline` are the only two
-     * absent. So for those two the button is the ONLY route, and losing it makes a core
-     * capability unreachable rather than merely inconvenient.
+     * `SysRq`, `NewLn` and `CrSel` have NO keyboard chord in any front end. RE-MEASURED
+     * 2026-12-23 by enumerating the 49 actions against `canvas/src/keys.ts`: `sysreq`,
+     * `newline`, `cursorSelect` and `insert` are absent -- and `insert` only because the keypad's
+     * `Ins` sets the mode where the Insert key's `toggleInsert` flips it, so insert mode itself
+     * is still reachable. (This read "the only two absent" at 48 keys, which `Ins` had already
+     * made false.) For the three the button is the ONLY interactive route in a canvas front
+     * end, and losing it makes a core capability unreachable rather than merely inconvenient.
      *
      * `Dup` and `FldMk` are included because they are the usual suspects in this project's notes,
      * but they DO have chords (Ctrl-D/Ctrl-F, `canvas/src/keys.ts:77-78`): losing their buttons
@@ -105,10 +108,12 @@ describe('createKeypadUi', () => {
     createKeypadUi(deps);
     press(root, 'SysRq');
     press(root, 'NewLn');
+    press(root, 'CrSel');
     press(root, 'Dup');
     press(root, 'FldMk');
     expect(sent).toEqual([
-      { kind: 'sysreq' }, { kind: 'newline' }, { kind: 'dup' }, { kind: 'fieldMark' },
+      { kind: 'sysreq' }, { kind: 'newline' }, { kind: 'cursorSelect' },
+      { kind: 'dup' }, { kind: 'fieldMark' },
     ]);
   });
 

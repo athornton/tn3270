@@ -36,7 +36,7 @@ import { KEYPAD_BLOCKS, tooltipFor, type Action } from '@tn3270/frontend';
  * a comment. The ratio is the argument; the integers were never the argument.)
  *
  * Injecting `create`/`append`/`setText`/`setAttr`/`onClick` instead moves the element building
- * into this file, where `keypadUi.test.ts` asserts all 48 buttons and all 48 actions against a
+ * into this file, where `keypadUi.test.ts` asserts all 49 buttons and all 49 actions against a
  * fake DOM, and leaves `keypadBoot.ts` as a handful of one-line adapters. The tradeoff is a wider
  * deps interface; the gain is that the one thing that must not be wrong -- which action each
  * button sends -- is pinned by a test rather than by a human looking at a window.
@@ -74,7 +74,7 @@ export interface KeypadDeps {
  * disappears from both front ends at once.
  *
  * NOT IDEMPOTENT, and it does not need to be: both callers build once. The GUI window builds at
- * load; the web overlay builds lazily on its first toggle and then never again (rebuilding 48
+ * load; the web overlay builds lazily on its first toggle and then never again (rebuilding 49
  * buttons per keystroke would be invisible work that also discards focus).
  */
 export function createKeypadUi(deps: KeypadDeps): void {
@@ -104,13 +104,13 @@ export function createKeypadUi(deps: KeypadDeps): void {
       // cannot break the query.
       deps.setAttr(button, 'data-label', key.label);
       deps.setText(button, key.label);
-      // `name` always, plus `BINDING_INTENT`'s note where one exists -- see `tooltipFor`. 22 of
-      // the 48 keys have no entry and 15 more have an entry with no note, so a tooltip that
+      // `name` always, plus `BINDING_INTENT`'s note where one exists -- see `tooltipFor`. 24 of
+      // the 49 keys have no entry and 15 more have an entry with no note, so a tooltip that
       // demanded prose would leave most of the window bare.
       deps.setTitle(button, tooltipFor(key));
       // THE CLOSURE CAPTURES `key`, which is the whole correctness question in this file: a loop
-      // that hoisted the handler would wire all 48 buttons to the last key. `for...of` gives a
-      // fresh binding per iteration, and `keypadUi.test.ts` presses all 48 and compares the whole
+      // that hoisted the handler would wire all 49 buttons to the last key. `for...of` gives a
+      // fresh binding per iteration, and `keypadUi.test.ts` presses all 49 and compares the whole
       // action sequence rather than spot-checking.
       deps.onClick(button, () => { deps.sendAction(key.action); });
       deps.append(keys, button);

@@ -1,5 +1,5 @@
 /**
- * The 48 keys of `KEYPAD_KEYS` grouped for a DOM layout.
+ * The 49 keys of `KEYPAD_KEYS` grouped for a DOM layout.
  *
  * ## WHY A SECOND GROUPING RATHER THAN `KeypadKey.row`/`col`
  *
@@ -50,7 +50,7 @@
  * holding two keys with nothing in common but their column -- and `Xfer` at row 4 column 48,
  * placed there because, in its own note's words, `NewLn` "ended at 48, so this takes 48 ... still
  * inside 72 and still NO NEW ROW". That is a column budget talking, not a grouping. Here `Reset`
- * joins the modal keys whose state it clears, and `Enter`/`Xfer` get a block of their own.
+ * joins the modal keys whose state it clears, and `Enter`/`CrSel`/`Xfer` get a block of their own.
  *
  * ## NO DOM, NO ELECTRON
  *
@@ -80,11 +80,12 @@ export interface KeypadBlock {
  *
  * THROWS RATHER THAN SKIPS. A typo'd label here would otherwise silently drop a button from the
  * window, and the test's "exactly once" case would report it as a count mismatch somewhere in a
- * flattened list of 48 rather than at the typo. For `SysRq` and `NewLn` a dropped button is worse
- * than cosmetic: those two have NO chord in ANY front end -- `keymap.ts` records "Sys Req gets NO
- * chord: c3270 defines none in either keymap", and `keypad.ts` records the same for Newline, whose
- * c3270 chord Ctrl-J is already `enter` in the terminal keymap -- so the keypad button and the
- * TUI overlay are their only interactive route at all.
+ * flattened list of 49 rather than at the typo. For `SysRq`, `NewLn` and `CrSel` a dropped button
+ * is worse than cosmetic: those three have NO chord in ANY front end -- `keymap.ts` records "Sys
+ * Req gets NO chord: c3270 defines none in either keymap", and `keypad.ts` records the same for
+ * Newline, whose c3270 chord Ctrl-J is already `enter` in the terminal keymap, and for Cursor
+ * Select, which neither c3270 nor x3270 binds to a key -- so the keypad button and the TUI overlay
+ * are their only interactive route at all.
  *
  * `Dup` and `FldMk` are often listed with those two (the spec's "four otherwise-unreachable
  * keys"), but they are not in the same position TODAY: both have Ctrl-D/Ctrl-F in the terminal
@@ -186,9 +187,12 @@ export const KEYPAD_BLOCKS: readonly KeypadBlock[] = Object.freeze([
     keys: ['Ins', 'Del', 'BkSp', 'ErEOF', 'ErInp', 'Dup', 'FldMk'].map(byLabel),
   },
   {
-    // The two keys that SUBMIT OR START SOMETHING: `Enter` transmits the modified fields, `Xfer`
-    // starts a file transfer. Both reach the host, neither is an interrupt, which is what keeps
-    // them out of the `attention` block.
+    // The three keys that SUBMIT OR START SOMETHING: `Enter` transmits the modified fields,
+    // `CrSel` is a selector-pen detect at the cursor -- which on an attention field (designator
+    // space, null or `&`) sends an AID, as x3270's `lightpen_select` does (`Common/kybd.c:2906`)
+    // -- and `Xfer` starts a file transfer. All three reach the host, none is an interrupt, which
+    // is what keeps them out of the `attention` block. (`CrSel` on a `?`/`>` field only toggles
+    // the designator and sends nothing; it is here for the case that sends, beside `Enter`.)
     //
     // `Xfer` IS THE ONE KEY IN THIS TABLE WHOSE ACTION `applyAction` REFUSES -- `actions.ts:57`,
     // "applyAction does not handle transferForm: the front end owns its own dialog" -- so a
@@ -202,7 +206,7 @@ export const KEYPAD_BLOCKS: readonly KeypadBlock[] = Object.freeze([
     // button -- the rejection is the feedback, and `protocol.ts` says so in as many words.
     id: 'send',
     title: 'Send',
-    keys: ['Enter', 'Xfer'].map(byLabel),
+    keys: ['Enter', 'CrSel', 'Xfer'].map(byLabel),
   },
 ]);
 
@@ -211,10 +215,12 @@ export const KEYPAD_BLOCKS: readonly KeypadBlock[] = Object.freeze([
  *
  * ## THE DATA IS UNEVEN IN TWO DIFFERENT WAYS, AND BOTH HAVE TO BE HANDLED
  *
- * MEASURED 2026-10-06:
+ * MEASURED 2026-10-06, RE-MEASURED 2026-12-23 when `CrSel` made it 49 keys:
  *
- *  - `BINDING_INTENT` has NO ENTRY AT ALL for 22 of the 48 keys -- PF14-24, PF2-11, `SysRq`
- *    and `NewLn`.
+ *  - `BINDING_INTENT` has NO ENTRY AT ALL for 24 of the 49 keys -- PF14-24, PF2, PF4-11, `Ins`,
+ *    `SysRq`, `CrSel` and `NewLn`. (The 2026-10-06 count read 22 and "PF2-11", which was already
+ *    one off -- PF3 has an entry -- and `Ins` joined when its action became `insert`, which no
+ *    binding carries: the Insert KEY is `toggleInsert`.)
  *  - It has an entry with NO `note` for a further 15 -- PF1, PF3, PA2, PA3, `Home`, all four
  *    arrows, `Reset`, `ErInp`, `Tab`, `BkTab`, `Del`, `BkSp`. `note` is OPTIONAL on `Binding`
  *    (`bindings.ts:32`).
@@ -226,7 +232,7 @@ export const KEYPAD_BLOCKS: readonly KeypadBlock[] = Object.freeze([
  * matters, and it subsumes the missing-entry case through the optional chain below.
  *
  * `name` IS THEREFORE THE FLOOR AND THE NOTE IS THE BONUS. Nothing is ever blank, and no prose
- * has to be invented to fill a table -- which matters because the 22 with no entry are mostly PF
+ * has to be invented to fill a table -- which matters because the 24 with no entry are mostly PF
  * keys, whose meaning is HOST-DEPENDENT and cannot honestly be described beyond their number.
  *
  * ## MATCHED ON THE ACTION, NOT THE LABEL
