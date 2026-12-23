@@ -26,14 +26,15 @@ import {
 } from '@tn3270/core';
 import { detectDepth, type Depth } from './colors.js';
 import { moveSelection, overlayFits, overlayLines, selectedAction } from './keypadOverlay.js';
+import { matchMouseReport, MOUSE_OFF, MOUSE_ON, type MouseReport } from './mouse.js';
 import { layout, measureTerminal, TerminalRenderer, tooSmall } from './render.js';
 import { transferFits, transferLines, type TransferPhase } from './transferOverlay.js';
 import { startTransfer, type TransferRun } from '@tn3270/frontend';
 import {
   applyAction, lookup, MAX_SEQUENCE_LENGTH, PARTIAL, printableRun, resolveScheme,
   cycleField, formKeywords, moveField, newTransferForm, setFieldText, transferCommand,
-  TRANSFER_FIELDS,
-  type Action, type Scheme, type TransferFiles, type TransferFormState, type TransferRequest,
+  TRANSFER_FIELDS, DEFAULT_CHAR_CLASS, newClickState, resolveClick,
+  type Action, type ClickState, type Scheme, type TransferFiles, type TransferFormState, type TransferRequest,
   type TransferValues,
 } from '@tn3270/frontend';
 
@@ -212,6 +213,12 @@ export interface AppOptions {
    * the default, which is BEL. See `args.ts`'s `TuiArgs.visualBell`.
    */
   visualBell?: boolean;
+  /**
+   * `-nomouse`'s inverse: whether to turn on xterm mouse reporting (`MOUSE_ON`) so a click moves
+   * the cursor, as c3270's `mouse` resource does (on by default there too). Absent means on.
+   * Off, the terminal keeps the mouse for its own selection. See `args.ts`'s `TuiArgs.mouse`.
+   */
+  mouse?: boolean;
 }
 
 export class App {
@@ -224,6 +231,15 @@ export class App {
   private readonly mode3279: boolean | undefined;
   private readonly highlightBold: boolean;
   private readonly visualBell: boolean;
+  private readonly mouse: boolean;
+  /**
+   * `resolveClick`'s per-session state. The TUI only ever sends click 1, which clears `saved`
+   * rather than reading it, so this never restores anything -- but it is the function's contract,
+   * and one field costs less than a second code path that skips it.
+   */
+  private readonly clickState: ClickState = newClickState();
+  /** The button (0-2) of the last mouse press, for an X10 release, which names none. See `onMouse`. */
+  private lastPress: number | undefined;
   private buffer: number[] = [];
   private escTimer: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -358,6 +374,7 @@ export class App {
     this.mode3279 = opts.mode3279;
     this.highlightBold = opts.highlightBold === true;
     this.visualBell = opts.visualBell ?? false;
+    this.mouse = opts.mouse ?? true;
     const screen = { rows: this.session.screen.rows, cols: this.session.screen.cols };
     this.renderer = new TerminalRenderer({
       ...screen,
@@ -390,6 +407,10 @@ export class App {
     this.stdin.setRawMode?.(true);
     this.stdin.resume();
     this.stdout.write('\x1b[?1049h\x1b[2J');   // alternate screen buffer, cleared
+    // AFTER the buffer switch, so `restore()` can turn it off before switching back: every exit
+    // path that leaves the alternate buffer goes through `restore()`, so none can leave a shell
+    // whose every click types `ESC [ <` garbage.
+    if (this.mouse) this.stdout.write(MOUSE_ON);
     this.stdout.write(CURSOR_ON);
 
     // EVERY exit path. `restore` is idempotent.
@@ -487,6 +508,9 @@ export class App {
       this.stdout.write('\x1b[?5l');
     }
     this.stdout.write(CURSOR_OFF);
+    // Mouse reporting OFF before the buffer switch, the reverse of `start()`. A terminal left
+    // reporting would hand the user's shell an `ESC [ < 0 ; x ; y m` for every click.
+    if (this.mouse) this.stdout.write(MOUSE_OFF);
     this.stdout.write('\x1b[?1049l');          // leave the alternate buffer
     this.stdin.setRawMode?.(false);
     this.stdin.pause();
@@ -653,6 +677,14 @@ export class App {
 
   /** Feed terminal bytes in. Public so a test needs no real TTY. */
   onInput(bytes: Uint8Array): void {
+    // MOUSE REPORTS FIRST, BEFORE EITHER INTERCEPTION: an open list or form never sees one. Both
+    // swallow an `ESC [` + byte as an unknown function key, but the transfer form would then type
+    // the report's digits, `;` and `m` into its text field. A click while either is open does
+    // nothing at all -- it is not a way to pick a line or a field.
+    if (this.overlayShown || this.transferShown) {
+      bytes = this.dropMouseReports(bytes);
+      if (bytes.length === 0) return;
+    }
     // WHILE THE OVERLAY IS OPEN IT OWNS THE KEYBOARD. Falling through to `pump` would type letters
     // into the field behind it, silently corrupting whatever was half-entered -- and it would send
     // AIDs to the host from a list the operator was only reading.
@@ -684,6 +716,8 @@ export class App {
    *
    * So the front of the buffer is matched instead, preferring the LONGEST action:
    *
+   * - An SGR mouse report (`mouse.ts`) is consumed whole and acted on by
+   *   `onMouse`; an unfinished one waits like an unfinished key.
    * - A leading printable run is consumed whole, in one `typeString`. Scanning
    *   prefix by prefix would be O(n^2) on a paste, and one call per run also
    *   keeps insert-mode shifting to a single pass.
@@ -729,15 +763,40 @@ export class App {
       // `\x1b[A` etc. as a genuine arrow/Home match two blocks down, silently
       // moving the cursor and landing the rest of the paste in the WRONG
       // field. Narrowing to PA-only means that paste is typed literally.
+      //
+      // A MOUSE REPORT WHOSE ESC WAS PROMOTED: a terminal that split a report as `ESC` and then
+      // `[<...` more than ESC_TIMEOUT_MS later. The PA path would drop the ESC and the printable
+      // run below would TYPE `[<0;21;3m` into the field, so instead the held ESC is given back
+      // to the report and the recognizer below has the whole thing -- acted on if complete, held
+      // if not. The cost: an Esc keypress followed, seconds later, by a paste beginning `[<`
+      // loses that paste's front up to its first byte that is not a digit or `;` (consumed as a
+      // malformed report). That is a far rarer input than a click, and it types nothing wrong.
+      // A report split twice (`ESC`, then `[`, then `<...`, each past the timeout) still types
+      // its tail: nothing at `[` says a report is coming. Terminals write a report in one go.
       if (this.escHeld) {
         this.escHeld = false;
-        const pa = lookup(bytes.subarray(0, 2));
-        if (pa !== null && pa !== PARTIAL) {
-          this.buffer.splice(0, 2);
-          this.apply(pa);
+        if (matchMouseReport(bytes) === null) {
+          const pa = lookup(bytes.subarray(0, 2));
+          if (pa !== null && pa !== PARTIAL) {
+            this.buffer.splice(0, 2);
+            this.apply(pa);
+            continue;
+          }
+          this.buffer.splice(0, 1);
           continue;
         }
-        this.buffer.splice(0, 1);
+      }
+
+      // AN SGR MOUSE REPORT, matched AHEAD OF THE KEY TABLE (variable length, like a printable
+      // run). `'partial'` means `ESC [ <` and no final byte yet: WAIT, with the truncated
+      // -sequence timer. It cannot fall through to the scan below, because `lookup` returns null
+      // for `ESC [ <` -- no key starts with it -- and the scan would discard those three bytes at
+      // once and type the rest of the report when it arrived.
+      const mouse = matchMouseReport(bytes);
+      if (mouse === 'partial') { this.holdTruncated(); return; }
+      if (mouse !== null) {
+        this.buffer.splice(0, mouse.length);
+        if (mouse.report !== undefined) this.onMouse(mouse.report);
         continue;
       }
 
@@ -799,23 +858,105 @@ export class App {
         this.escTimer = setTimeout(() => {
           this.escTimer = undefined;
           // PROMOTED, not discarded -- the one difference from the truncated
-          // -sequence branch below. The ESC stays in `buffer`; the `escHeld`
+          // -sequence timer below (`holdTruncated`). The ESC stays in `buffer`; the `escHeld`
           // branch above resolves it on the NEXT pump() call.
           this.escHeld = true;
         }, ESC_TIMEOUT_MS);
         return;
       }
 
-      this.escTimer = setTimeout(() => {
-        this.escTimer = undefined;
-        // A TRUNCATED sequence is DISCARDED, not typed and not promoted: an
-        // unfinished `\x1b[?` is not text the user asked to send, and leaving
-        // `[` behind would type a bracket into the field. Only the lone-ESC
-        // case above survives its timer.
-        this.buffer = [];
-      }, ESC_TIMEOUT_MS);
+      this.holdTruncated();
       return;
     }
+  }
+
+  /**
+   * Wait ESC_TIMEOUT_MS for the rest of a TRUNCATED sequence -- a key's or a mouse report's --
+   * and discard it if nothing arrives. One body for both, because they mean the same thing on
+   * expiry; the lone ESC's timer in `pump()` is the different one (it promotes).
+   */
+  private holdTruncated(): void {
+    this.escTimer = setTimeout(() => {
+      this.escTimer = undefined;
+      // A TRUNCATED sequence is DISCARDED, not typed and not promoted: an
+      // unfinished `\x1b[?` is not text the user asked to send, and leaving
+      // `[` behind would type a bracket into the field. Only the lone-ESC
+      // case in `pump()` survives its timer.
+      this.buffer = [];
+    }, ESC_TIMEOUT_MS);
+  }
+
+  /**
+   * `bytes` without its mouse reports, for an open overlay (see `onInput`). Every other byte is
+   * kept, in order. A PARTIAL report (`ESC [ <` and no final byte in this read) is dropped with
+   * everything after it: the overlays' own prefix holding knows nothing of reports, and the
+   * report's tail, arriving in the next read, then reaches the overlay as ordinary bytes -- the
+   * transfer form would type it. Terminals write a report in one go, so that is an edge, not a
+   * path.
+   */
+  private dropMouseReports(bytes: Uint8Array): Uint8Array {
+    const kept: number[] = [];
+    for (let i = 0; i < bytes.length;) {
+      if (bytes[i] === ESC) {
+        const m = matchMouseReport(bytes.subarray(i));
+        if (m === 'partial') break;
+        if (m !== null) { i += m.length; continue; }
+      }
+      kept.push(bytes[i]!);
+      i++;
+    }
+    return kept.length === bytes.length ? bytes : Uint8Array.from(kept);
+  }
+
+  /**
+   * c3270's `BUTTON1_RELEASED` (c3270/screen.c:1757): a button-1 release on a screen cell moves
+   * the cursor there. Nothing else does anything -- a press, the wheel (64 and up), buttons 2
+   * and 3, and any MODIFIED button (SGR adds 4 for Shift, 8 for Meta, 16 for Ctrl) are ignored;
+   * most terminals keep Shift-click for their own selection and never send it at all.
+   *
+   * ALWAYS CLICK 1. c3270 has no word or line select -- it acts only on the release, with
+   * `cursor_move` -- so this sends `clicks: 1` and never counts clicks; `gen` is 0 because there
+   * is no `onSelect` to answer (see `Action`'s `click`), and the char classes are never read for
+   * click 1.
+   *
+   * A DELIBERATE DEPARTURE FROM c3270, from the spec: c3270 moves the cursor in ANY mode, and this
+   * follows x3270's `SelectUp_xaction` instead, which moves it only in 3270 mode -- `resolveClick`
+   * is shared with the GUI and the web, and refuses a click 1 outside 3270 mode for all three.
+   *
+   * THE LAYOUT IS THE ONE THE SCREEN WAS PAINTED WITH (`renderer.currentLayout`), not one
+   * computed from the terminal's size now: the user clicked what was drawn. A click on the
+   * border, the OIA or the hint row lands outside the screen and `resolveClick`'s bounds check
+   * drops it. While suspended nothing is drawn, so nothing is clicked.
+   *
+   * NOT LOGGED: the GUI and the web print `describeClick` to stdout, but here stdout IS the
+   * terminal, and this package has no trace file to put it in.
+   *
+   * AN X10 RELEASE (`anyButton`, from a terminal without mode 1006) names no button, so it is
+   * taken as the release of the LAST PRESS seen, as ncurses does -- c3270 under such a terminal
+   * still gets its BUTTON1_RELEASED. The wheel sends no release, so a wheel "press" is not
+   * remembered; a release with no press before it (the press went to an open overlay, which
+   * strips reports) does nothing. Its modifier bits still count, so a Shift-release is ignored.
+   */
+  private onMouse(r: MouseReport): void {
+    if (!r.release) {
+      if (r.button < 64) this.lastPress = r.button & 3;
+      return;
+    }
+    const pressed = this.lastPress;
+    this.lastPress = undefined;
+    const button = r.anyButton === true ? (pressed === undefined ? undefined : r.button | pressed) : r.button;
+    if (button !== 0) return;
+    if (this.suspended || this.quitting || this.restored) return;
+    const place = this.renderer.currentLayout;
+    const action: Extract<Action, { kind: 'click' }> = {
+      kind: 'click',
+      row: r.y - 1 - place.rowOffset,
+      col: r.x - 1 - place.colOffset,
+      clicks: 1,
+      gen: 0,
+    };
+    const outcome = resolveClick(this.session, this.clickState, action, DEFAULT_CHAR_CLASS);
+    if (outcome.kind === 'moved') this.draw();
   }
 
   /**

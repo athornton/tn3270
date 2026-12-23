@@ -5,7 +5,7 @@ import {
   type CodePage, type GeometrySetting, type Oversize, type Session, type Size,
 } from '@tn3270/core';
 import {
-  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, defaultSession, resolveHostSpec, takeTlsFlag, takeOversizeFlag,
+  codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, defaultSession, parseCharClass, resolveHostSpec, takeTlsFlag, takeOversizeFlag,
   resolveTls, resolveScheme, canonicalSchemeName, SCHEME_NAMES,
   OVERSIZE_USAGE, TLS_USAGE, type TlsFlags, type TlsOptions, type Scheme,
 } from '@tn3270/frontend';
@@ -121,6 +121,14 @@ export interface GuiArgs {
    */
   visualBell?: boolean;
   /**
+   * `-cc SPEC`: x3270's `charClass` resource, the character classes a double-click's word is made
+   * of (`frontend/src/charClass.ts`). Absent means `DEFAULT_CHAR_CLASS`. Saved as `cc`. KEPT AS THE
+   * RAW STRING, already proven to parse here, so a bad value is a usage error at startup naming
+   * `-cc`; `startSession` parses it once more into the table, as the gateway's `buildServer` does.
+   * STRICT, NO TRIMMING, like x3270's own command-line `-cc`.
+   */
+  charClass?: string;
+  /**
    * `-hostsfile PATH`: the `ibm_hosts` file to read instead of the default beside
    * `preferences.json` (15b, spec item 3). AS TYPED: `~` and `$NAME` are expanded when the file is
    * loaded (`hostsFilePath`), not here, and a relative path is made absolute only when saved (spec
@@ -138,7 +146,7 @@ export interface GuiArgs {
 export const USAGE =
   `usage: tn3270-gui [-model M] [--terminal-type T] [-scheme S] [-tn3270e on|off] `
   + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] `
-  + `[-sbcscgcsgid N] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] `
+  + `[-sbcscgcsgid N] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-cc SPEC] `
   + `[-scale N] [-efont NAME] [-appearance system|light|dark] [-hostsfile PATH] [-noother on|off] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
@@ -275,6 +283,18 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
         break;
       case '-visualbell':
         args.visualBell = true;
+        break;
+      case '-cc':
+        if (value === undefined) throw new UsageError('-cc needs a value, e.g. -cc 33-47:48');
+        // `parseCharClass` throws a plain Error naming `-cc`; rethrown as a UsageError for
+        // `-efont`'s reason above.
+        try {
+          parseCharClass(value);
+        } catch (err) {
+          throw new UsageError(err instanceof Error ? err.message : String(err));
+        }
+        args.charClass = value;
+        i++;
         break;
       case '-hostsfile':
         // Empty is refused, not taken as "the default": `-hostsfile ''` (or `"hostsfile": ""` in the

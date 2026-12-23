@@ -1312,6 +1312,108 @@ through it. The Xvfb harnesses drive the GUI's and the browser's transfer forms,
 Remap characters toggle: `packages/gui/scripts/transfer.mjs` and
 `packages/web/scripts/browser-clicks.mjs`. No live GUI or browser pass is claimed for part 4.
 
+## 15d piece A: mouse clicks against VM/370, from the TUI and the GUI — 2026-12-23
+
+**Run 2026-12-23 by Claude, at the user's request,** on `mouse-clicks`: the product code was
+`0de2ca8` (built with `npm run build`), and the TUI harness was the `live-drive.py` that `a96672d`
+then committed with this section (its `vmclick` flow; no product source changed between the two). VM/370 CE on `127.0.0.1:3270` (plaintext, `-insecure`), CMSUSER. **The plan named
+TK5, and TK5 was down** (connection refused on `:3271`, not ours to start), so the checks were moved
+to VM/370 and the TK5 half is owed (below). VM/370 has no ISPF and no XEDIT. The field clicked into
+is CMS's command line, the unprotected input area at the bottom of the screen (3270 row 22, from 0).
+Every run ended at `LOGOFF AT`, so CMSUSER was left logged off. CMSUSER was not held at the start:
+every logon saw `LOGON AT`, never `RECONNECTED`.
+
+**The test.** Type `QXERY DISK A` without Enter, click the `X`, type `U`, press Enter. If the click
+moved the cursor, the `U` overtypes the `X`, and CMS runs `QUERY DISK A` and answers with its disk
+table. If the click did nothing, the `U` goes after the `A`, and CMS is asked `QXERY DISK AU`, which
+it refuses. The same keys with no click were run as the control, on the same day.
+
+**1. TUI** (`live-drive.py vmclick`, new). The harness finds `QXERY DISK A` on the screen it rebuilds
+from what the TUI drew, and clicks the cell after the `Q`. That cell was terminal row 23, column 2
+(1-based), i.e. 3270 (22,1). It sent an SGR press and release, `\x1b[<0;2;23M\x1b[<0;2;23m`. After
+the click the TUI put the terminal cursor at row 23, column 2. The run was 17 of 17 steps, and three
+replies were judged:
+
+```
+TN3270_PASSWORD=CMSUSER python3 packages/tui/scripts/live-drive.py vmclick
+PASS QUERY answered by CMS: wanted 'R/W', host answered 'R/W'
+PASS control answered: wanted 'nknown', host answered 'nknown'
+PASS clicked command answered: wanted 'R/W', host answered 'R/W'
+```
+
+The host's screens, from `/tmp/live-vmclick-panels.txt`:
+
+| | screen after Enter |
+|---|---|
+| control, no click | `QXERY DISK AU`, then `Unknown CP/CMS command` |
+| clicked on the `X` | `QUERY DISK A`, the `Label  CUU M  Stat ...` header, `CMS191 191 A   R/W  115 3350  800  19  139-00  65392  65531`, `Ready; T=0.01/0.01 01:45:58` |
+
+A step that matched is not a step that passed. Each step's needle list holds the host's failure
+replies too, so a refusal is reported instead of timing out. The new `expect` option then judges
+which reply came back, and a wrong one fails the run (exit 1). The new `new` option counts a needle
+only when it occurs more often than just before the step's keys went out, so an old reply on the
+screen cannot satisfy the step. **Mutation:** with the click replaced by nothing (a copy of the
+script, run live), the same run reported `FAIL clicked command answered: wanted 'R/W', host answered
+'nknown'` and exited 1, and it still logged off. The transcript and raw capture are
+`/tmp/live-vmclick-panels.txt` and `/tmp/live-vmclick-raw.bin`. Both may contain the password.
+
+**2. GUI, under Xvfb** (`:99`, already running). Electron `packages/gui/dist/main.js --no-sandbox
+--disable-gpu -insecure -model 3278-2-E 127.0.0.1:3270`. The logon is `live-transfer.py`'s
+`vm_logon` keys (`TN3270_GUI_KEYS`, with `wait:` steps, `TN3270_GUI_KEYS_MS=3000`,
+`TN3270_GUI_WAIT_MS=45000`). The click is `TN3270_GUI_CLICK`. The command after the click, and the
+logoff, are `TN3270_GUI_TRANSFER` `host:` steps, because those run after the click seam and the keys
+seam runs before it. The driver was a scratch script, `/tmp/t14/gui-click.py`, not committed. Logs
+are `/tmp/t14/gui-{one,control,dbl}.log`.
+
+| run | keys, then click, then `host:` steps | result |
+|---|---|---|
+| click 1 | logon, `qxery disk a`; `TN3270_GUI_CLICK=22,1,1`; `host:U\|R/W\|nknown\|NKNOWN`, `host:#cp logoff\|LOGOFF AT\|CONNECT=` | `click 1 at (22,1): moved cursor=1761`, then `host U -> saw "R/W"`: CMS ran `QUERY DISK A` |
+| control | the same, with no click | `host U -> saw "nknown"`: CMS refused `QXERY DISK AU` |
+| double click | logon, `query disk a` and `wait:R/W`, Clear, the same again; `TN3270_GUI_CLICK=2,2,2`; `host:\|Ready;` (an empty Enter, see below), then the logoff | `click 1 at (2,2): moved cursor=162`, `click 2 at (2,2): selected 2,0-2,5`, `primary: 6 chars`, `click: copied=true clipboard="CMS191" primary="CMS191"` |
+
+So the double click copied exactly `CMS191`, the disk label in the host's `QUERY DISK A` output, and
+nothing around it. 1761 is 22×80+1 and 162 is 2×80+2.
+
+**My first double click aimed at the wrong row, and the result was still correct.** That run did
+one `QUERY DISK A` after the logon's Clear and clicked (3,2), copying the TUI run's layout. The
+logon had ended at `Ready;` instead of `MORE...`, so row 3 held `Ready;` and not `CMS191`. The seam
+reported `selected 3,0-3,4` and `clipboard="Ready"`: the word, without its `;`, which is x3270's
+character-class rule working on a live screen. The final run does a Clear at `Ready;` before the
+query. That puts the echo on row 0 whichever way the logon ended, so `CMS191` is on row 2.
+
+**Why the double-click run sends an empty Enter before logging off.** As a precaution, and this run
+does not show that it was needed. The driver was written on the belief that the double click left
+the cursor at 162, in CMS's protected output, where a `host:` step's typed `#cp logoff` would land.
+That belief was wrong: click 1 moved the cursor to 162, but click 2 puts back the cursor click 1
+moved from (`resolveClick`'s `state.saved` restore, `frontend/src/click.ts`, and the GUI keeps one
+`ClickState` for the session). So after the double click the cursor was wherever it had been before
+it. The log does not record that position. The last keys before the clicks were `query disk a`,
+Enter, and a wait for `R/W`. No run of this flow logged off without the empty Enter, so nothing was
+ever refused. What the log does show: `host:|Ready;` sent Enter alone and reported `saw "Ready;"`,
+and the `#cp logoff` after it reached `LOGOFF AT`.
+
+**`TN3270_GUI_CLICK` was used against a live host, against its own comment.** `maybeClick`'s comment
+says it prints whatever the clipboard holds, so it "belongs on a replay or a fake host only -- never a
+live one". It was acceptable here: the only text the clicks could reach was CMS output from a demo
+account, and VM's password field is non-display (the GUI redacts hidden cells on copy). Only
+`CMS191` and `Ready` were printed. Do not point it at a live screen that can show anything private.
+
+### Owed: TK5
+
+- **TUI, ISPF 3.4 Dsname Level.** Log on to TSO, open ISPF option 3.4, click into the Dsname Level
+  field with a synthetic SGR report, type a prefix, Enter. The dataset list for that prefix would
+  show that the host saw the cursor and the data where the click put them. `live-drive.py` has no
+  TK5 click flow yet. `vmclick`'s `click_x` and `expect`/`new` options are the pieces to reuse.
+- **GUI, double-click on a dataset name.** The same, by `TN3270_GUI_CLICK`, and a double click on a
+  name in the 3.4 list must copy exactly that name. **That expectation is wrong as the plan states
+  it.** The default word table (`frontend/src/charClass.ts`, x3270's, ported value for value) gives
+  `.` its own class (46), as it does `$`, `#` and `@`. So a double click on `HERC01.TEST.CNTL`
+  selects one qualifier, `HERC01` or `TEST` or `CNTL`, exactly as x3270 does. A whole name is
+  copied only when it has one qualifier, or with a `-cc` that puts `.` in class 48. Check x3270 on
+  the same panel before writing the expected value.
+
+Both wait for TK5 to be up again on `127.0.0.1:3271`.
+
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
 **Run 2026-12-03 by Claude, at the user's request,** on `host-list` at `73a10d6` (built at HEAD), on

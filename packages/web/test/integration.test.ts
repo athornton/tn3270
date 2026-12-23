@@ -1,4 +1,4 @@
-import { KNOWN_MODELS } from '@tn3270/core';
+import { KNOWN_MODELS, Session } from '@tn3270/core';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { inflateSync } from 'node:zlib';
 import { connect, createServer, type Socket } from 'node:net';
@@ -62,7 +62,9 @@ let stop: (() => void) | undefined;
 afterEach(() => { stop?.(); stop = undefined; });
 
 /** Start on an ephemeral port and return its URL and token. */
-async function start(extra: string[] = []): Promise<{ url: string; token: string; port: number }> {
+async function start(extra: string[] = []): Promise<{
+  url: string; token: string; port: number; registry: ReturnType<typeof buildServer>['registry'];
+}> {
   // `--auth on` EXPLICITLY, because the default is now OFF and these tests are about the
   // authenticated path. Relying on the default would have made every one of them silently stop
   // exercising the token the moment that default changed -- which is exactly what happened: the
@@ -74,7 +76,7 @@ async function start(extra: string[] = []): Promise<{ url: string; token: string
   await new Promise<void>((r) => { server.listen(0, '127.0.0.1', r); });
   const port = (server.address() as { port: number }).port;
   stop = () => { registry.closeAll(); server.close(); };
-  return { url: `ws://127.0.0.1:${port}/ws?t=${args.token}`, token: args.token, port };
+  return { url: `ws://127.0.0.1:${port}/ws?t=${args.token}`, token: args.token, port, registry };
 }
 
 /**
@@ -106,6 +108,12 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   type: { text: 'a' },
   copy: { rect: { top: 0, left: 0, bottom: 1, right: 9 } },
   paste: { text: 'AB' },
+  // A DOUBLE-CLICK, NOT A SINGLE ONE: under `--replay` a click 1 is always dropped (a replayed
+  // `Session` is never in 3270 mode) and answered with silence, so it would exercise only the drop.
+  // A click 2 on row 0 runs `resolveClick`'s word path for real and owes a frame, then a `select`;
+  // the loop reads the frame and `settle` discards the `select`, which `mouse clicks` below asserts.
+  click: { row: 0, col: 2, clicks: 2, gen: 1 },
+  selected: { rect: { top: 0, left: 0, bottom: 0, right: 4 } },
 };
 
 /**
@@ -117,7 +125,8 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * business, like `toggleKeypad`, belongs in `main.ts` as an interception and must be answered here,
  * not added to this list.
  *
- * TWO MEMBERS NOW, `requestCopy` having joined on 2026-10-27. The full size history is tabulated
+ * TWO MEMBERS AGAIN, `click` and `selected` having joined on 2026-12-22 as a stop-gap and left the
+ * same day (see the foot of this note), and `requestCopy` on 2026-10-27. The full size history is tabulated
  * at the foot of this note rather than narrated here, which is what keeps it checkable; the one
  * episode worth calling out in prose is that the docblock which stood here predicted the 2026-10-23
  * drop to a single member in those words ("when it lands, this list should be back to one member").
@@ -185,6 +194,15 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-23 `a7995a4`  3  `paste` joins with the kind itself
  *   2026-10-23 `3eb562b`  1  `copy` and `paste` both leave -- SAME DAY as the line above
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
+ *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
+ *   2026-12-22 `929d2d1`  2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
+ *
+ * `click` AND `selected` WERE HERE FOR ONE DAY, as `transferForm`, `copy` and `paste` were for
+ * longer: `applyAction` throws on both and the gateway had no mouse handling, so `protocol.ts`
+ * rejected them at decode until `main.ts` could intercept them. MEASURED on the way in: with the
+ * kinds in the union and neither branch, this case reported `no reply to the click action` over an
+ * uncaught `applyAction does not handle click`. `click` now owes a frame (its `ACTION_FIELDS`
+ * entry is a double-click); `selected` is answered with silence.
  */
 const REFUSED: readonly string[] = ['quit', 'requestCopy'];
 
@@ -230,8 +248,10 @@ const REFUSED: readonly string[] = ['quit', 'requestCopy'];
  */
 // `geometryMenu` JOINED 2026-11-04, by the `toggleKeyboard` rule: the picker is the browser's own
 // overlay, the choice travels later as its own message, and `main.ts` returns before `applyAction`.
+// `selected` JOINED 2026-12-22, out of `REFUSED`: a finished selection is PRIMARY to the Linux GUI
+// and nothing to a browser, so `main.ts` returns before `applyAction` and sends nothing.
 const SWALLOWED: readonly string[] =
-  ['toggleKeypad', 'transferForm', 'toggleKeyboard', 'geometryMenu'];
+  ['toggleKeypad', 'transferForm', 'toggleKeyboard', 'geometryMenu', 'selected'];
 
 /**
  * Kinds whose correct reply is a SERVER MESSAGE OTHER THAN A FRAME. Anything absent owes a frame.
@@ -1203,6 +1223,166 @@ describe('the selection prefetch', () => {
     ws.close();
     expect(after.map((m) => m['kind'])).toEqual(['error', 'frame']);
     expect(String(after[0]!['message'])).toMatch(/selection needs a rect/);
+  });
+});
+
+describe('mouse clicks', () => {
+  /*
+    THE GATEWAY HALF OF 15d PIECE A, 2026-12-22. `main.ts` resolves a `click` with `resolveClick`
+    against the socket's own session and answers by outcome: `dropped` with NOTHING (never an
+    `error`, which the page would paint over the screen), `moved` with a frame, `selected` with a
+    frame and THEN a `select` carrying the click's `gen` -- in that order, because the renderer's
+    `onFrame` clears the selection a `select` paints.
+
+    `moved` IS NOT REACHABLE HERE: a `--replay` session is never in 3270 mode (`Session.replay`
+    never assigns a telnet layer), so every click 1 is dropped. That drop is asserted instead, as
+    the property the browser harness depends on: silence, not an error.
+  */
+  async function attached(): Promise<{ ws: WebSocket; after: Array<Record<string, unknown>> }> {
+    const { url } = await start();
+    const ws = new WebSocket(url);
+    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+    const first = collect(ws, 4);
+    ws.send(JSON.stringify({ kind: 'hello' }));
+    await first;
+    const after: Array<Record<string, unknown>> = [];
+    ws.addEventListener('message', (e) => {
+      after.push(JSON.parse(inflateSync(Buffer.from(e.data as ArrayBuffer)).toString()) as Record<string, unknown>);
+    });
+    return { ws, after };
+  }
+  /** Run `body` with stdout captured (and still written), so the click log line is checkable. */
+  async function withStdout(body: (written: string[]) => Promise<void>): Promise<void> {
+    const written: string[] = [];
+    const through = process.stdout.write.bind(process.stdout);
+    const spy = vi.spyOn(process.stdout, 'write')
+      .mockImplementation(((chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+        written.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString());
+        return (through as (...a: unknown[]) => boolean)(chunk, ...rest);
+      }) as typeof process.stdout.write);
+    try { await body(written); } finally { spy.mockRestore(); }
+  }
+  const quiet = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+
+  it('answers a double-click with a frame and THEN a select carrying its gen, and logs no text', async () => {
+    await withStdout(async (written) => {
+      const { ws, after } = await attached();
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 0, col: 2, clicks: 2, gen: 41 } }));
+      for (let waited = 0; waited < 40 && after.length < 2; waited += 1) await quiet(25);
+      await quiet(100);
+      ws.close();
+      expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
+      // Row 0 of the fixture is ` MENU ...`: the word under column 2 is columns 1-4.
+      expect(after[1]).toEqual({ kind: 'select', rect: { top: 0, left: 1, bottom: 0, right: 4 }, gen: 41 });
+      // THE WHOLE LINE, EXACTLY: a format string that grew a second interpolation (the word's
+      // text, say) would still `toContain` the right prefix, and fails this.
+      const clickLines = written.join('').split('\n').filter((l) => l.startsWith('click '));
+      expect(clickLines).toEqual(['click 2 at (0,2): selected 0,1-0,4']);
+    });
+  });
+
+  it('click 1 moves the cursor and click 2 puts it back: the SESSION keeps the saved address', async () => {
+    /*
+      THE ONLY CASE THAT REACHES `ClickState`. Under `--replay` a click 1 always drops, so without
+      this a fresh state per click, or no state at all, would pass every other case here. 3270
+      mode is FORCED on the prototype for this case alone and restored in `finally`; the session
+      is fetched through the registry's observe-only `peek`, by the id `hello` returned.
+    */
+    const mode = vi.spyOn(Session.prototype, 'is3270Mode').mockReturnValue(true);
+    try {
+      await withStdout(async (written) => {
+        const { url, registry } = await start();
+        const ws = new WebSocket(url);
+        await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+        const first = collect(ws, 4);
+        ws.send(JSON.stringify({ kind: 'hello' }));
+        const id = String((await first)[0]!['id']);
+        const session = registry.peek(id)!;
+        const c0 = session.screen.cursor;
+        expect(c0, 'the fixture cursor must differ from the click target').not.toBe(180);
+        const after: Array<Record<string, unknown>> = [];
+        ws.addEventListener('message', (e) => {
+          after.push(JSON.parse(inflateSync(Buffer.from(e.data as ArrayBuffer)).toString()) as Record<string, unknown>);
+        });
+
+        ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 2, col: 20, clicks: 1, gen: 1 } }));
+        for (let waited = 0; waited < 40 && after.length < 1; waited += 1) await quiet(25);
+        await quiet(100);
+        expect(after.map((m) => m['kind'])).toEqual(['frame']);
+        expect(written.join('')).toContain('click 1 at (2,20): moved cursor=180\n');
+        expect(session.screen.cursor).toBe(180);
+
+        after.length = 0;
+        ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 2, col: 20, clicks: 2, gen: 2 } }));
+        for (let waited = 0; waited < 40 && after.length < 2; waited += 1) await quiet(25);
+        await quiet(100);
+        ws.close();
+        expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
+        expect(session.screen.cursor, 'click 2 must restore the cursor click 1 moved from').toBe(c0);
+      });
+    } finally {
+      mode.mockRestore();
+    }
+  });
+
+  it('answers a triple-click with the whole line, frame first', async () => {
+    const { ws, after } = await attached();
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 3, col: 9, clicks: 3, gen: 2 } }));
+    for (let waited = 0; waited < 40 && after.length < 2; waited += 1) await quiet(25);
+    await quiet(100);
+    ws.close();
+    expect(after.map((m) => m['kind'])).toEqual(['frame', 'select']);
+    expect(after[1]).toEqual({ kind: 'select', rect: { top: 3, left: 0, bottom: 3, right: 79 }, gen: 2 });
+  });
+
+  it('-cc reaches the word a double-click finds', async () => {
+    /*
+      Row 1 of the fixture is ` OPTION ===>`. By default `=` and `>` are different classes, so the
+      word under column 9 is the `===` run alone (8-10); `-cc 61-62:48` puts both in the
+      alphanumeric class, and the word grows to take the `>` (8-11). The gateway reading
+      `DEFAULT_CHAR_CLASS` instead of `-cc`'s table would answer 8-10 both times.
+    */
+    const wordAt9 = async (extra: string[]): Promise<unknown> => {
+      const { url } = await start(extra);
+      const ws = new WebSocket(url);
+      await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+      const first = collect(ws, 4);
+      ws.send(JSON.stringify({ kind: 'hello' }));
+      await first;
+      const answer = collect(ws, 2);
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row: 1, col: 9, clicks: 2, gen: 3 } }));
+      const got = await answer;
+      ws.close();
+      stop?.(); stop = undefined;
+      return got[1]!['rect'];
+    };
+    expect(await wordAt9([])).toEqual({ top: 1, left: 8, bottom: 1, right: 10 });
+    expect(await wordAt9(['-cc', '61-62:48'])).toEqual({ top: 1, left: 8, bottom: 1, right: 11 });
+  });
+
+  it.each([
+    [{ row: 0, col: 2, clicks: 1 }, 'click 1 at (0,2): dropped, not in 3270 mode\n'],
+    [{ row: 24, col: 0, clicks: 2 }, 'click 2 at (24,0): dropped, off the screen (24x80)\n'],
+  ])('DROPS %j SILENTLY -- no error, no frame -- logs it, and keeps serving', async (click, line) => {
+    await withStdout(async (written) => {
+      const { ws, after } = await attached();
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', ...click, gen: 5 } }));
+      await quiet(250);
+      expect(after).toEqual([]);
+      expect(written.join('')).toContain(line);
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'tab' } }));
+      for (let waited = 0; waited < 40 && after.length === 0; waited += 1) await quiet(25);
+      ws.close();
+      expect(after.map((m) => m['kind'])).toEqual(['frame']);
+    });
+  });
+
+  it('SWALLOWS selected: nothing is sent back', async () => {
+    const { ws, after } = await attached();
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'selected', rect: { top: 0, left: 0, bottom: 1, right: 9 } } }));
+    await quiet(250);
+    ws.close();
+    expect(after).toEqual([]);
   });
 });
 

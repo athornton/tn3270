@@ -7,6 +7,7 @@ import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@t
 import { resolve } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, resolveScheme, resolveTls, startTransfer,
+  DEFAULT_CHAR_CLASS, describeClick, newClickState, parseCharClass, resolveClick, type ClickState,
 } from '@tn3270/frontend';
 import { isMain } from '@tn3270/node-files';
 import {
@@ -58,6 +59,28 @@ export function buildServer(args: WebArgs) {
   // `-cafile`), and inside the factory that throw would land on the first browser's `hello` as a
   // failed session rather than on the operator's terminal as a usage error at startup.
   const hostTls = resolveTls(args.hostTls, (m) => new UsageError(m));
+  // `-cc`'s table, parsed ONCE for the process like `-visualbell` is read once: every session's
+  // double-click finds its word with the same classes. `parseWebArgs` already proved it parses.
+  const charClasses = args.charClass !== undefined ? parseCharClass(args.charClass) : DEFAULT_CHAR_CLASS;
+  /*
+    ONE `ClickState` PER SESSION. `saved` is x3270's `saved_cursor_addr`: the cursor a click 1
+    moved FROM, which a click 2 or 3 puts back. Per session because that matches the GUI's single
+    per-window state (Task 8), one cursor and one saved address beside it, and because its
+    lifetime is then exactly the `Session`'s. Per socket would BEHAVE THE SAME: a reloaded page's
+    first release is always a click 1, which overwrites `saved` before anything could restore it,
+    so no state carried across a reattach is ever read. Nothing in it is anybody's input -- it is
+    one cursor address -- so handing it to the next attacher leaks nothing either way.
+
+    A `WeakMap` KEYED ON THE `Session`, created on a session's first click, rather than a field on
+    the registry's handle: the state then lives exactly as long as the session object and needs
+    no change to `sessions.ts`, whose handle is about lifecycle, not about what front ends keep.
+  */
+  const clickStates = new WeakMap<Session, ClickState>();
+  const clickStateFor = (s: Session): ClickState => {
+    let state = clickStates.get(s);
+    if (state === undefined) { state = newClickState(); clickStates.set(s, state); }
+    return state;
+  };
 
   const registry = new SessionRegistry({
     graceMs: args.graceMs,
@@ -657,6 +680,61 @@ export function buildServer(args: WebArgs) {
         process.stdout.write(`copy: sent ${text.length} chars to the browser\n`);
         return;
       }
+      /*
+        `click` IS RESOLVED HERE, 2026-12-22 (15d piece A), AND THIS ARM IS NOT OPTIONAL: it is
+        the interception branch of `protocol.ts`'s two-branch rule for a kind `applyAction` throws
+        on ("the front end owns the mouse"), landing in the commit that deleted that file's
+        stop-gap rejection. `resolveClick` (`frontend/src/click.ts`) is x3270's `SelectUp`: click 1
+        moves the cursor in 3270 mode, clicks 2 and 3 put a moved cursor back and select a word or
+        a line, all checked against the CURRENT screen.
+
+        THREE OUTCOMES, THREE ANSWERS, AND NONE OF THEM IS AN `error`:
+          - `dropped` (not in 3270 mode, off the screen) SENDS NOTHING. An `error` would be wrong
+            twice: the page's `onError` clears the selection and paints over the screen, and a
+            dropped click is normal -- under `--replay` EVERY click 1 is one, since a replayed
+            `Session` never has a telnet layer and so is never in 3270 mode. Logged, only.
+          - `moved` REPAINTS, because a cursor move is a local action that emits no session event
+            (the unconditional repaint's note at the foot of this handler).
+          - `selected` REPAINTS FIRST AND ANSWERS SECOND, and the order is the point. A click 2
+            or 3 may have restored the cursor, which needs a frame -- and the renderer's `onFrame`
+            calls `clearSelection()`, so a frame handled AFTER the `select` would wipe the very
+            selection it paints. `repaint` is this socket's `send`, which calls `conn.sendBinary`
+            synchronously, and `sendBinary` is a synchronous `socket.write`; both writes are on
+            THIS socket, so they reach the browser in this order, and `bridgecore.ts` handles
+            messages on one chain in arrival order. A host frame after the `select` would clear
+            the selection too, which is right: the word may no longer be there.
+        The `select` goes to THIS connection only, with THIS click's `gen`: another tab on another
+        session never sees it, and the renderer drops an answer whose `gen` is not its latest.
+
+        The size is the session's current screen, the one `resolveClick` judged the click against,
+        not a value stored from some earlier frame.
+
+        UNGATED ON STDOUT, like `copy`'s line above: `describeClick` prints coordinates, a count
+        and a rectangle, NEVER SCREEN TEXT, and `--log-actions` exists only for actions that carry
+        typed text. Nor can the logged rectangle reveal a hidden field's EXTENT: `wordAt` reads a
+        hidden cell as a space (`frontend/src/wordSelect.ts`), so a double-click on a password
+        returns the blank run around it, never the length of what was typed.
+
+        THE FIELDS ARE ALREADY VALIDATED by `decodeClientMessage`, for `copy`'s measured reason.
+      */
+      if (msg.action.kind === 'click') {
+        const outcome = resolveClick(session, clickStateFor(session), msg.action, charClasses);
+        const size = { rows: session.screen.rows, cols: session.screen.cols };
+        process.stdout.write(`${describeClick(msg.action, outcome, size)}\n`);
+        if (outcome.kind === 'dropped') return;
+        repaint?.();
+        if (outcome.kind === 'selected') {
+          conn.sendBinary(encodeServerMessage({ kind: 'select', rect: outcome.rect, gen: msg.action.gen }));
+        }
+        return;
+      }
+      /*
+        `selected` IS SWALLOWED: a finished selection means PRIMARY to the Linux GUI and nothing to
+        anyone else, and a browser has no PRIMARY this side could write. A bare `return` and not an
+        answer, so `SWALLOWED` in `integration.test.ts` is where it is asserted; NOT OPTIONAL, for
+        the reason every `return` above is not -- `applyAction` throws on the kind.
+      */
+      if (msg.action.kind === 'selected') return;
       /*
         `paste` IS INTERCEPTED HERE, AND THIS RETURN IS NOT OPTIONAL EITHER -- same commit, same
         rule, same measured consequence. `applyAction` THROWS on `paste` for the reason it throws

@@ -261,12 +261,13 @@ export async function startServer({ silent = false } = {}) {
  * a reply split across TCP chunks is still seen and a repeated one is not answered twice.
  *
  * `records()` is the ORACLE: the most recent connection's inbound 3270 records after its screen
- * went out (see `inboundRecords`). One client per host is the intended use.
+ * went out (see `inboundRecords`). `screenSentAt()` says when that screen was written, so a harness
+ * can wait on it rather than sleep past the 300 ms. One client per host is the intended use.
  */
 export async function startHost() {
   let last;
   const srv = await listen((sock) => {
-    const conn = { bytes: Buffer.alloc(0), ttypeSent: false, screenAt: -1 };
+    const conn = { bytes: Buffer.alloc(0), ttypeSent: false, screenAt: -1, screenSentAt: undefined };
     last = conn;
     sock.write(Buffer.from([IAC, DO, TTYPE]));
     return (b) => {
@@ -280,12 +281,20 @@ export async function startHost() {
         sock.write(Buffer.from([
           IAC, DO, OPT_EOR, IAC, WILL, OPT_EOR, IAC, DO, BINARY, IAC, WILL, BINARY,
         ]));
-        setTimeout(() => { if (!sock.destroyed) sock.write(HOST_SCREEN); }, 300);
+        setTimeout(() => {
+          if (!sock.destroyed) { sock.write(HOST_SCREEN); conn.screenSentAt = Date.now(); }
+        }, 300);
       }
     };
   });
   return {
     ...srv,
+    /**
+     * When the most recent connection's screen was WRITTEN to its socket, in `Date.now()` ms, or
+     * undefined before then. A time and not a flag, so a harness on the same machine can compare it
+     * with a client-side clock: "painted after this" holds however late the harness looked.
+     */
+    screenSentAt: () => last?.screenSentAt,
     records: () => (last === undefined || last.screenAt < 0
       ? []
       : inboundRecords(last.bytes.subarray(last.screenAt))),

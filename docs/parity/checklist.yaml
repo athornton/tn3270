@@ -565,11 +565,15 @@
   area: keyboard
   title: Move the cursor to a given position, or to a clicked cell
   covers: [action:MoveCursor, action:MoveCursor1, xaction:MoveCursor, xaction:MoveCursor1]
-  x3270: "Shift-click moves the cursor (x3270/fb-x3270:290); MoveCursor(row,col) and MoveCursor1 in keymaps and scripts"
-  gui: none
-  status: missing
-  browser: "none: a click selects text"
-  others: {cli: "MoveCursor(row,col); no MoveCursor1"}
+  x3270: "a click moves the cursor: SelectUp's click 1 with no motion, in 3270 mode only, keyboard lock or not (x3270/select.c:963-977); Shift-click runs MoveCursor() at the press, refused while locked or in NVT mode (x3270/fb-x3270:290, x3270/xkybd.c:131-162); MoveCursor(row,col) and MoveCursor1 in keymaps and scripts"
+  gui: "mouse: a primary-button click (press and release without a drag) moves the cursor to the clicked cell, in 3270 mode only and whether or not the keyboard is locked, x3270's click-1 rule; the renderer counts the click (canvas/src/clickCounter.ts, x3270's 300 ms) and main resolves it (frontend/src/click.ts resolveClick, gui/src/mouseActions.ts). The renderer ignores modifiers, so a Shift-click is the same click, moving on the release even while locked, where x3270's Shift-click MoveCursor() moves on the press and is refused while locked. MoveCursor()/MoveCursor1() by name need a keymap (`keymaps`) or a script (`script-port`), which the GUI does not have. Harness: select.mjs 'click 1 against a host moves the cursor, and Enter sends it' (a fake host reads the cursor address from the Read Modified after Enter, not from pixels). Live: VM/370, 2026-12-23 (a click on CMS's command line turned QXERY into QUERY; the no-click control was refused); the TK5 pass is owed"
+  status: ours
+  evidence:
+    code: [packages/frontend/src/click.ts:32, packages/canvas/src/clickCounter.ts:58, packages/canvas/src/renderer.ts:882, packages/gui/src/mouseActions.ts:55, packages/gui/src/main.ts:2793, packages/web/src/main.ts:720, packages/tui/src/app.ts:958, packages/tui/src/mouse.ts:72]
+    tests: [packages/frontend/test/click.test.ts, packages/canvas/test/clickCounter.test.ts, packages/gui/test/mouseActions.test.ts, packages/web/test/integration.test.ts, packages/tui/test/app.test.ts, packages/tui/test/mouse.test.ts]
+    live: "15d piece A: mouse clicks against VM/370, from the TUI and the GUI — 2026-12-23"
+  browser: "the same click, resolved by the gateway (packages/web/src/main.ts). Harness: browser-clicks's webClickMovesCursor, against a fake host; no live witness"
+  others: {tui: "a button-1 release on a screen cell moves the cursor, as c3270's does (c3270/screen.c:1745-1779, on when its `mouse` resource is, the default: Common/c3270/c3270.c:2206, :2394), through xterm mouse reporting (SGR 1006, and X10 reports); unlike c3270, only in 3270 mode, the rule every front end shares. `-nomouse` (saved as `nomouse`) leaves reporting off; it is ours, since c3270 has no such option, only the resource, settable by -xrm or a profile. Harness: pty-smoke.py's click and mouse-teardown checks and its -nomouse sub-run. Live: VM/370, 2026-12-23 (live-drive.py vmclick); TK5 owed", cli: "MoveCursor(row,col); no MoveCursor1"}
 - id: string-actions
   area: keyboard
   title: Keys bound to a string, a keysym, hex data or the not-sign
@@ -980,14 +984,14 @@
   title: Select screen text with the mouse and copy it
   covers: [xaction:SelectDown, xaction:SelectMotion, xaction:SelectUp, xaction:select-start, xaction:select-end, xaction:set-select]
   x3270: "Button1 drag selects (SelectDown/SelectMotion/SelectUp, x3270/fb-x3270:198-208), rectangular on a 3270 screen (x3270/select.c:524), and the release owns PRIMARY; SelectUp's single click MOVES THE CURSOR, a double click selects a word and a triple click a line (x3270/select.c:749-757); Ctrl-C runs set-select(CLIPBOARD), x3270's own copy key (x3270/fb-x3270:327); select-start/select-end are xterm-style alternatives"
-  gui: "mouse: a primary-button drag selects a rectangle, then menu: Edit → Copy (Cmd-C on macOS, Ctrl-Shift-C elsewhere). Offline witness only: select.mjs under Xvfb, clipboard read back"
-  status: partial
-  gap: "a click does not move the cursor, double and triple clicks select nothing, and a selection is copied only by Edit → Copy (no PRIMARY selection on Linux)"
+  gui: "mouse: a primary-button drag selects a rectangle, a click moves the cursor (`move-cursor`), a double click selects a word (x3270's character classes, `word-select-char-class`) and a triple click the row, after putting back a cursor the first click moved, as x3270's SelectUp does; then menu: Edit → Copy (Cmd-C on macOS, Ctrl-Shift-C elsewhere: Ctrl-C stays Clear). On Linux every finished selection, drag, word or line, is also written to PRIMARY (gui/src/main.ts, clipboard.selection), as x3270's release owns it; hidden cells copy as blanks there too. Measured: Electron 44's ordinary clipboard.writeText also writes PRIMARY on Linux, so an Edit → Copy replaces PRIMARY as well, with the same text. macOS and Windows have no PRIMARY. select-start/select-end and set-select by name need a keymap (`keymaps`). Harness: select.mjs under Xvfb, the clipboard read back: the drag cases, and 'double-click copies the word', 'triple-click copies the line, trailing blanks trimmed', 'double-click in a hidden field copies nothing and hides its extent' and 'double-click with a frame mid-press still copies the word' and '-cc 61-62:48 makes ===> one word', with PRIMARY read back before the copy, for the drags and the clicks alike, so the copy's own PRIMARY write cannot satisfy it. Live: a double click on VM/370, 2026-12-23, copied exactly CMS191 to both CLIPBOARD and PRIMARY; the drag itself has only the offline witness, and the TK5 pass is owed. Extend, Cut, select-URL and middle-click paste are piece C (`select-extend`, `cut`, `select-url`, `paste-modes`)"
+  status: ours
   evidence:
-    code: [packages/canvas/src/renderer.ts:613, packages/canvas/src/selection.ts:105, packages/gui/src/main.ts:1752, packages/gui/src/menu.ts:340]
-    tests: [packages/canvas/test/selection.test.ts, packages/gui/test/menu.test.ts]
-    live: unwitnessed
-  browser: "the same drag, with the browser's Edit → Copy, Cmd-C or Ctrl-Shift-C"
+    code: [packages/canvas/src/renderer.ts:882, packages/canvas/src/renderer.ts:903, packages/canvas/src/selection.ts:105, packages/frontend/src/wordSelect.ts:28, packages/frontend/src/click.ts:32, packages/gui/src/mouseActions.ts:55, packages/gui/src/main.ts:2793, packages/gui/src/menu.ts:737]
+    tests: [packages/canvas/test/selection.test.ts, packages/canvas/test/clickCounter.test.ts, packages/frontend/test/wordSelect.test.ts, packages/frontend/test/click.test.ts, packages/gui/test/mouseActions.test.ts, packages/gui/test/menu.test.ts]
+    live: "15d piece A: mouse clicks against VM/370, from the TUI and the GUI — 2026-12-23"
+  browser: "the same drag, double and triple click (the gateway finds the word or line and answers with a `select` message), with the browser's Edit → Copy, Cmd-C or Ctrl-Shift-C. No PRIMARY: a browser fills it only from a DOM text selection, the canvas has none, and a page has no API to write it. Harness: browser-clicks's webDoubleClickWord and webTripleClickLine; no live witness"
+  others: {tui: "the terminal's own selection; no double or triple click of ours. With mouse reporting on (the default), the terminal's drag-to-copy needs Shift in most emulators (Option in iTerm2), or `-nomouse`"}
 - id: select-extend
   area: display
   title: Extend, keyboard-select, select all and unselect
@@ -1001,9 +1005,14 @@
   title: Word boundaries for double-click selection (charClass)
   covers: [option:-cc]
   x3270: "-cc and charClass set which characters a double-click word selection spans (x3270/select.c:249)"
-  gui: "none: there is no double-click word selection"
-  status: missing
-  browser: "none"
+  gui: "flag: -cc SPEC, x3270's grammar ([low-]high:value[,...], each number at most 255), saved as `cc`; a malformed value is a usage error at startup naming -cc, in place of x3270's popup. The default table is x3270's, value for value (frontend/src/charClass.ts), so `.`, `$`, `#` and `@` are each their own class and a double click on a dataset name selects one qualifier, as in x3270. Code points of 0x100 and above are their own class, as x3270's. Live: the default table on VM/370, 2026-12-23 (a double click on `Ready;` selected `Ready`); -cc itself is exercised offline only. In the GUI, select.mjs's '-cc 61-62:48 makes ===> one word' launches the client with the flag and double-clicks under Xvfb, so main's parse of it (gui/src/main.ts:1252) has a witness: with that parse replaced by the default table the case fails, selecting `===` and not `===>` (measured)"
+  status: ours
+  evidence:
+    code: [packages/frontend/src/charClass.ts:55, packages/frontend/src/charClass.ts:18, packages/frontend/src/wordSelect.ts:28, packages/gui/src/args.ts:287, packages/gui/src/main.ts:1252, packages/web/src/args.ts:302, packages/frontend/src/prefs.ts:56]
+    tests: [packages/frontend/test/charClass.test.ts, packages/frontend/test/wordSelect.test.ts, packages/frontend/test/prefs.test.ts, packages/gui/test/args.test.ts, packages/gui/test/mouseActions.test.ts, packages/web/test/args.test.ts, packages/web/test/integration.test.ts]
+    live: "15d piece A: mouse clicks against VM/370, from the TUI and the GUI — 2026-12-23"
+  browser: "-cc on the gateway, one table for every session (a plain flag: the gateway has no preferences file); integration.test.ts's '-cc reaches the word a double-click finds' drives it through the gateway"
+  others: {tui: "n/a: the terminal does its own word selection"}
 - id: cut
   area: display
   title: Cut (copy the selection and blank its unprotected cells)

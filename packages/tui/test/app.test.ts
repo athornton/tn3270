@@ -10,6 +10,7 @@ import {
 import { App, type HostProcess, type InputStream, type OutputStream } from '../src/app.js';
 import { measureTerminal } from '../src/render.js';
 import { OVERLAY_KEYS, overlayLines } from '../src/keypadOverlay.js';
+import { MOUSE_OFF, MOUSE_ON } from '../src/mouse.js';
 
 /**
  * A real `Session`, never a mock, with a fake socket.
@@ -2120,5 +2121,227 @@ describe('highlightBold reaches resolve (B2 Part 2a)', () => {
   it('bold with it, not without', () => {
     expect(bold(paint(true))).toBe(true);
     expect(bold(paint(undefined))).toBe(false);
+  });
+});
+
+/**
+ * THE MOUSE (15d piece A, Task 10): c3270's BUTTON1_RELEASED, c3270/screen.c:1757 -- a button-1
+ * release on a screen cell moves the cursor there, in 3270 mode (x3270's rule, which `resolveClick`
+ * applies for every front end). Reports are xterm SGR (`ESC [ < b ; x ; y` then `M`/`m`), 1-based.
+ */
+describe('the mouse', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** Connected, unlocked, in 3270 mode, started: a click can move the cursor and a byte can type. */
+  async function clicky(rows = 25, cols = 80) {
+    const h = await unlockedHarness(rows, cols);
+    vi.spyOn(h.session, 'is3270Mode').mockReturnValue(true);
+    h.app.start();
+    return h;
+  }
+  /** The first screen row's text, to show nothing of a report was typed. */
+  const row0 = (s: Session): string => Array.from({ length: 80 }, (_, i) => cellText(s, i)).join('');
+  const BLANK = ' '.repeat(80);
+
+  it('start-up turns reporting on, after entering the alternate buffer', () => {
+    const h = harness();
+    h.app.start();
+    const on = h.stdout.all.indexOf(MOUSE_ON);
+    expect(on).toBeGreaterThan(h.stdout.all.indexOf(ALT_ON));
+    expect(h.stdout.all.indexOf(ALT_ON)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('with mouse: false (-nomouse) it is never turned on, and so never off', () => {
+    const stdout = new FakeStdout(25, 80);
+    const host = new FakeHost();
+    const app = new App({ session: makeSession(), stdin: new FakeStdin(), stdout, host, depth: 0, mouse: false });
+    app.start();
+    app.restore();
+    expect(stdout.all).not.toContain(MOUSE_ON);
+    expect(stdout.all).not.toContain(MOUSE_OFF);
+    expect(stdout.all).toContain(ALT_OFF);
+  });
+
+  it('quitting turns it off BEFORE leaving the alternate buffer', () => {
+    const h = harness();
+    h.app.start();
+    h.app.onInput(Uint8Array.from([0x1d]));          // Ctrl-]
+    const off = h.stdout.all.indexOf(MOUSE_OFF);
+    expect(off).toBeGreaterThan(h.stdout.all.indexOf(MOUSE_ON));
+    expect(off).toBeLessThan(h.stdout.all.indexOf(ALT_OFF));
+    expect(h.host.exits).toEqual([0]);
+  });
+
+  it.each(['uncaughtException', 'SIGTERM'])('the bail path (%s) turns it off before leaving too', (path) => {
+    const h = harness();
+    h.app.start();
+    h.host.fire(path, path === 'SIGTERM' ? undefined : new Error('boom'));
+    const off = h.stdout.all.indexOf(MOUSE_OFF);
+    expect(off, path).toBeGreaterThan(0);
+    expect(off, path).toBeLessThan(h.stdout.all.indexOf(ALT_OFF));
+  });
+
+  it('a release at x=21, y=3 on a 24x80 screen in 25x80 moves the cursor to 2*80+20', async () => {
+    const h = await clicky();
+    const before = h.stdout.all.length;
+    h.app.onInput(enc('\x1b[<0;21;3m'));
+    expect(h.session.screen.cursor).toBe(180);
+    expect(row0(h.session)).toBe(BLANK);
+    // AND REPAINTED: the renderer's last write puts the terminal's cursor on the clicked cell
+    // (1-based row 3, column 21), so the user sees the move rather than at the next keystroke.
+    expect(h.stdout.all.slice(before).endsWith('\x1b[3;21H')).toBe(true);
+  });
+
+  it('while suspended (terminal shrunk below the screen) a click moves nothing', async () => {
+    const h = await clicky();
+    h.stdout.resize(20, 80);
+    h.host.fire('SIGWINCH');
+    expect(h.stdout.all).toContain('terminal too small');
+    h.app.onInput(enc('\x1b[<0;21;3m'));
+    expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('an X10 click (ESC [ M, a terminal without 1006) moves the cursor and types nothing', async () => {
+    const h = await clicky();
+    const x10 = (cb: number, x: number, y: number) => Uint8Array.from([0x1b, 0x5b, 0x4d, 32 + cb, 32 + x, 32 + y]);
+    h.app.onInput(x10(0, 21, 3));                    // button 1 down
+    h.app.onInput(x10(3, 21, 3));                    // a release, button unnamed
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(x10(1, 5, 1));                     // button 2 down...
+    h.app.onInput(x10(3, 5, 1));                     // ...and up: not button 1, nothing moves
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(x10(3, 5, 1));                     // a release with no press before it
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(x10(64, 5, 1));                    // the wheel, which xterm never releases...
+    h.app.onInput(x10(3, 5, 1));                     // ...so a release after it is not button 1's
+    expect(h.session.screen.cursor).toBe(180);
+    // Split across reads, as a slow link might: held, not typed.
+    h.app.onInput(Uint8Array.from([0x1b, 0x5b, 0x4d, 32]));
+    h.app.onInput(Uint8Array.from([32 + 1, 32 + 1]));
+    h.app.onInput(x10(3, 1, 1));
+    expect(h.session.screen.cursor).toBe(0);
+    expect(row0(h.session)).toBe(BLANK);
+    expect(cellText(h.session, 180)).toBe(' ');
+  });
+
+  it('in 30x90 (rowOffset 3, colOffset 5) the click lands on the cell it was drawn at', async () => {
+    const h = await clicky(30, 90);
+    // Screen (2,20) is drawn at 1-based terminal row 2+1+3 and column 20+1+5.
+    h.app.onInput(enc('\x1b[<0;26;6m'));
+    expect(h.session.screen.cursor).toBe(180);
+    h.app.onInput(enc('\x1b[<0;6;4m'));            // the screen's first cell
+    expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('in 30x90 a click on the hint row, a border or the OIA moves nothing', async () => {
+    const h = await clicky(30, 90);
+    h.app.onInput(enc('\x1b[<0;26;6m'));
+    expect(h.session.screen.cursor).toBe(180);
+    // hint row 2, top border row 3, left border col 5, right border col 86, OIA row 28,
+    // bottom border row 29.
+    for (const r of ['\x1b[<0;26;2m', '\x1b[<0;26;3m', '\x1b[<0;5;6m', '\x1b[<0;86;6m',
+      '\x1b[<0;26;28m', '\x1b[<0;26;29m']) {
+      h.app.onInput(enc(r));
+      expect(h.session.screen.cursor, JSON.stringify(r)).toBe(180);
+    }
+    expect(row0(h.session)).toBe(BLANK);
+  });
+
+  it('a press, the wheel, button 2 and a shift-release move and type nothing', async () => {
+    const h = await clicky();
+    for (const r of ['\x1b[<0;21;3M', '\x1b[<64;5;5M', '\x1b[<65;5;5M', '\x1b[<1;21;3m',
+      '\x1b[<2;21;3m', '\x1b[<4;21;3m']) {
+      h.app.onInput(enc(r));
+      expect(h.session.screen.cursor, JSON.stringify(r)).toBe(0);
+    }
+    expect(row0(h.session)).toBe(BLANK);
+  });
+
+  it('a release on the OIA row (y=25 in 25x80) moves nothing', async () => {
+    const h = await clicky();
+    h.app.onInput(enc('\x1b[<0;21;25m'));
+    expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('outside 3270 mode a click moves nothing (x3270\'s rule, not c3270\'s)', async () => {
+    const h = await unlockedHarness();
+    vi.spyOn(h.session, 'is3270Mode').mockReturnValue(false);
+    h.app.start();
+    h.app.onInput(enc('\x1b[<0;21;3m'));
+    expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('with the keypad list open, a release is consumed: nothing moves and the list stays', async () => {
+    const h = await clicky();
+    dispatchToggle(h.app);
+    h.app.onInput(enc('\x1b[<0;21;3m'));
+    expect(h.app.overlayOpen).toBe(true);
+    expect(h.session.screen.cursor).toBe(0);
+    vi.advanceTimersByTime(100);
+    expect(h.app.overlayOpen).toBe(true);
+  });
+
+  it('with the transfer form open, a report types nothing into its field', async () => {
+    const h = await clicky();
+    h.app.onInput(Uint8Array.from([0x14]));          // Ctrl-T
+    h.app.onInput(Uint8Array.from([0x09, 0x09]));    // Tab, Tab: Direction -> Host -> Local file
+    expect(h.app.transferOpen).toBe(true);
+    const before = JSON.stringify(h.app.transferValues);
+    h.app.onInput(enc('\x1b[<0;21;3m'));
+    h.app.onInput(enc('a\x1b[<0;21;3mb'));           // the bytes around a report survive
+    expect(h.app.transferOpen).toBe(true);
+    expect(h.app.transferValues.localFile).toBe('ab');
+    expect(before).not.toContain('ab');
+    expect(h.session.screen.cursor).toBe(0);
+  });
+
+  it('with the transfer form open, a PARTIAL report is dropped with everything after it', async () => {
+    const h = await clicky();
+    h.app.onInput(Uint8Array.from([0x14]));          // Ctrl-T
+    h.app.onInput(Uint8Array.from([0x09, 0x09]));    // Tab, Tab: Direction -> Host -> Local file
+    h.app.onInput(enc('x\x1b[<0;2'));
+    expect(h.app.transferValues.localFile).toBe('x');
+    // Longer than 7 bytes too, so a scan that skipped by the STRING 'partial's length (7) rather
+    // than stopping would leave `;3` behind to type.
+    h.app.onInput(enc('y\x1b[<0;21;3'));
+    expect(h.app.transferValues.localFile).toBe('xy');
+  });
+
+  it('a report split across two reads inside the timeout still moves the cursor', async () => {
+    const h = await clicky();
+    h.app.onInput(enc('\x1b[<0;2'));
+    vi.advanceTimersByTime(10);
+    h.app.onInput(enc('1;3m'));
+    expect(h.session.screen.cursor).toBe(180);
+    expect(row0(h.session)).toBe(BLANK);
+  });
+
+  it('a report split PAST the timeout is discarded: its head types nothing, no `[`', async () => {
+    const h = await clicky();
+    h.app.onInput(enc('\x1b[<0;2'));
+    expect(vi.getTimerCount()).toBe(1);              // waiting, not discarded at once
+    vi.advanceTimersByTime(100);
+    h.app.onInput(enc('1;3m'));
+    // The head went with the timer; the tail, arriving alone, is ordinary text -- the same
+    // boundary ESC_TIMEOUT_MS documents for a split function key.
+    expect(row0(h.session).trimEnd()).toBe('1;3m');
+    expect(h.session.screen.cursor).not.toBe(180);
+  });
+
+  it('a report whose ESC was promoted is still a report, and types no `[`', async () => {
+    const h = await clicky();
+    h.app.onInput(Uint8Array.from([0x1b]));
+    vi.advanceTimersByTime(100);                     // past ESC_TIMEOUT_MS: now PROMOTED
+    h.app.onInput(enc('[<0;21;3m'));
+    expect(h.session.screen.cursor).toBe(180);
+    expect(row0(h.session)).toBe(BLANK);
+  });
+
+  it('a report sharing a read with typed text drops neither', async () => {
+    const h = await clicky();
+    h.app.onInput(enc('A\x1b[<0;21;3mB'));
+    expect(cellText(h.session, 0)).toBe('A');
+    expect(cellText(h.session, 180)).toBe('B');
   });
 });

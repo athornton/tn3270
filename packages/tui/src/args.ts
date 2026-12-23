@@ -83,6 +83,13 @@ export interface TuiArgs {
    */
   visualBell?: boolean;
   /**
+   * `-nomouse`: `false` leaves the terminal's mouse alone (no xterm mouse reporting), so the
+   * terminal's own selection works unmodified. OUR flag: c3270 has no `-nomouse`, only its `mouse`
+   * resource (Common/c3270/c3270.c:2206, :2394), settable by `-xrm` or a profile. Absent means on:
+   * a release of button 1 on a screen cell moves the cursor.
+   */
+  mouse?: boolean;
+  /**
    * `-hostsfile PATH`: the `ibm_hosts` file to read instead of the default beside `tui.json` (15b,
    * spec items 3 and 19). AS TYPED: `~` and `$NAME` are expanded when the file is loaded
    * (`hostsFilePath`), and a relative path is made absolute only by `-save`. Absent means the
@@ -237,6 +244,11 @@ export function parseArgs(argv: readonly string[]): TuiArgs {
       // unlike the mainframe-client flags just above.
       case '-visualbell':
         args.visualBell = true;
+        break;
+      // Bare (ours; c3270 has only the `mouse` resource). There is no flag to turn the mouse back on: it is
+      // the default, so only a `nomouse` in tui.json needs undoing, by editing the file.
+      case '-nomouse':
+        args.mouse = false;
         break;
       case '-hostsfile':
         // Empty is refused, not taken as "the default": it would resolve to the working directory.

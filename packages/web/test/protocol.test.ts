@@ -80,6 +80,12 @@ describe('encodeServerMessage', () => {
     expect(JSON.parse(inflateSync(encodeServerMessage(audible)).toString())).toEqual(audible);
   });
 
+  it('encodes a select answer as plain JSON with exactly kind, rect and gen', () => {
+    const rect = { top: 1, left: 1, bottom: 1, right: 6 };
+    const back = JSON.parse(inflateSync(encodeServerMessage({ kind: 'select', rect, gen: 7 })).toString()) as Record<string, unknown>;
+    expect(back).toEqual({ kind: 'select', rect, gen: 7 });
+  });
+
   it('compresses a realistic frame by more than 20x', () => {
     // The measured figure is 237220 -> 6760 for a 24x80 screen. This asserts the PROPERTY that
     // makes full frames acceptable over a network, without pinning an exact byte count that a
@@ -153,6 +159,48 @@ describe('decodeClientMessage', () => {
     */
     expect(() => decodeClientMessage('{"kind":"action","action":{"kind":"requestCopy"}}'))
       .toThrow(/selection/);
+  });
+
+  /*
+    `click` AND `selected` WERE REFUSED HERE FOR ONE COMMIT, 2026-12-22, as a stop-gap until the
+    gateway could resolve a click; `main.ts` now intercepts both, so this is the acceptance that
+    replaced the refusal case. The decode half only -- `integration.test.ts`'s every-kind loop and
+    its `mouse clicks` cases assert the interception -- plus the FIELD checks, which are this
+    file's half of the "necessary and not sufficient" rule.
+  */
+  it('accepts a well-formed click, its fields unchanged', () => {
+    const m = decodeClientMessage(JSON.stringify({
+      kind: 'action', action: { kind: 'click', row: 2, col: 5, clicks: 2, gen: 7 },
+    }));
+    expect(m).toEqual({ kind: 'action', action: { kind: 'click', row: 2, col: 5, clicks: 2, gen: 7 } });
+  });
+
+  it.each([
+    [{ row: 1.5, col: 0, clicks: 1, gen: 1 }, /click row/],
+    [{ row: -1, col: 0, clicks: 1, gen: 1 }, /click row/],
+    [{ col: 0, clicks: 1, gen: 1 }, /click row/],
+    [{ row: 0, col: '3', clicks: 1, gen: 1 }, /click col/],
+    [{ row: 0, clicks: 1, gen: 1 }, /click col/],
+    [{ row: 0, col: 0, clicks: 4, gen: 1 }, /click clicks/],
+    [{ row: 0, col: 0, clicks: 0, gen: 1 }, /click clicks/],
+    [{ row: 0, col: 0, clicks: '2', gen: 1 }, /click clicks/],
+    [{ row: 0, col: 0, gen: 1 }, /click clicks/],
+    [{ row: 0, col: 0, clicks: 1 }, /click gen/],
+    [{ row: 0, col: 0, clicks: 1, gen: 0.5 }, /click gen/],
+  ])('refuses a malformed click %j', (fields, msg) => {
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'click', ...fields } })))
+      .toThrow(msg);
+  });
+
+  it('accepts selected with a rect, and refuses one without or with a bad field', () => {
+    const rect = { top: 0, left: 1, bottom: 0, right: 4 };
+    expect(decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'selected', rect } })))
+      .toEqual({ kind: 'action', action: { kind: 'selected', rect } });
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'selected' } })))
+      .toThrow(/selected needs a rect/);
+    expect(() => decodeClientMessage(JSON.stringify({
+      kind: 'action', action: { kind: 'selected', rect: { ...rect, right: 4.5 } },
+    }))).toThrow(/selected rect right/);
   });
 
   it('accepts copy and paste, both of which it refused until 2026-10-23', () => {

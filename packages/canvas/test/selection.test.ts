@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   normalizeRect, movedPastThreshold, DRAG_THRESHOLD_PX, extractText, type CellRect,
 } from '../src/selection.js';
-import type { ResolvedCell } from '@tn3270/core';
+import { Screen, cp037, resolve, type ResolvedCell } from '@tn3270/core';
+import { wordAt } from '@tn3270/frontend';
 
 describe('normalizeRect', () => {
   it('orders a top-left to bottom-right drag', () => {
@@ -112,5 +113,34 @@ describe('extractText', () => {
   it('clamps a rectangle that runs off the grid rather than reading undefined', () => {
     const cells = grid(['ABCDEFGHIJ']);
     expect(extractText(cells, 10, { top: 0, left: 8, bottom: 5, right: 40 })).toBe('IJ');
+  });
+});
+
+describe('extractText via wordAt: the real double-click-to-copy path', () => {
+  /**
+   * The same row as `@tn3270/frontend`'s `wordSelect.test.ts`: unprotected LABEL (attribute 0x00
+   * at col 0, text cols 1-5), hidden SECRET (attribute 0x0c at col 7, text cols 8-13), unprotected
+   * OPEN (attribute 0x00 at col 20, text cols 21-24). Built with core's real `Screen`, not the
+   * hand-built `grid()` fixture above, so the cells carry a genuine `Screen`-derived field and
+   * `hidden` the way `resolve()` actually computes it.
+   *
+   * This pins `extractText`'s redaction over a real `wordAt` rectangle. It does NOT pin `wordAt`'s
+   * own hidden check -- that one is pinned in `frontend/test/wordSelect.test.ts` -- since
+   * `extractText` would hide this field without it.
+   */
+  function labelSecretOpen(): ResolvedCell[] {
+    const s = new Screen({ rows: 24, cols: 80 });
+    s.setFieldAttribute(0, 0x00);
+    [...cp037.encode('LABEL')].forEach((b, i) => { s.setChar(1 + i, b); });
+    s.setFieldAttribute(7, 0x0c);
+    [...cp037.encode('SECRET')].forEach((b, i) => { s.setChar(8 + i, b); });
+    s.setFieldAttribute(20, 0x00);
+    [...cp037.encode('OPEN')].forEach((b, i) => { s.setChar(21 + i, b); });
+    return resolve(s.snapshot(), {});
+  }
+
+  it('a double-click inside a hidden field copies nothing, end to end', () => {
+    const cells = labelSecretOpen();
+    expect(extractText(cells, 80, wordAt(cells, 80, 0, 10))).toBe('');
   });
 });

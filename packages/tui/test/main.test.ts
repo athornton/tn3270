@@ -187,6 +187,20 @@ describe('-visualbell', () => {
   });
 });
 
+describe('-nomouse', () => {
+  it('sets mouse false', () => {
+    expect(parseArgs(['-nomouse', 'h']).mouse).toBe(false);
+  });
+
+  it('is absent by default, which App takes as on', () => {
+    expect(parseArgs(['h']).mouse).toBeUndefined();
+  });
+
+  it('takes no value: the next token is still the host', () => {
+    expect(parseArgs(['-nomouse', 'h']).host).toBe('h');
+  });
+});
+
 /**
  * The host argument's full shape, `[prefix:][LU,LU@]host[:port]`.
  *
@@ -482,6 +496,10 @@ describe('a flag beats the preferences file, for every stored key', () => {
   }
   it('visualbell from the file (there is no flag to turn it off)', () => {
     expect(parseArgs([...prefsToArgv({ visualbell: true }, TUI_PREF_KEYS).argv, 'vm']).visualBell).toBe(true);
+  });
+  it('nomouse from the file (there is no flag to turn the mouse back on)', () => {
+    expect(parseArgs([...prefsToArgv({ nomouse: true }, TUI_PREF_KEYS).argv, 'vm']).mouse).toBe(false);
+    expect(parseArgs([...prefsToArgv({ nomouse: false }, TUI_PREF_KEYS).argv, 'vm']).mouse).toBeUndefined();
   });
 });
 

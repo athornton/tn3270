@@ -82,7 +82,7 @@ export const LAUNCH_MS = 120_000;
 export const NO_SEAMS = Object.freeze({
   TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_KEYS: '', TN3270_GUI_CLICKS: '',
   TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
-  TN3270_GUI_PROBE: '',
+  TN3270_GUI_PROBE: '', TN3270_GUI_CLICK: '',
 });
 
 /** package-smoke's staging: the repository trace, and the capture and userData in `dir`. */

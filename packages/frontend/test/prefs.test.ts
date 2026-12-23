@@ -13,6 +13,12 @@ describe('prefsToArgv', () => {
   it('visualbell false emits nothing', () => {
     expect(prefsToArgv({ visualbell: false }, GUI_PREF_KEYS).argv).toEqual([]);
   });
+  it('nomouse is a TUI bare key, and the GUI does not know it', () => {
+    expect(prefsToArgv({ nomouse: true }, TUI_PREF_KEYS).argv).toEqual(['-nomouse']);
+    expect(prefsToArgv({ nomouse: false }, TUI_PREF_KEYS).argv).toEqual([]);
+    expect(argvToPrefs(['-nomouse', 'vm'], TUI_PREF_KEYS)).toEqual({ nomouse: true });
+    expect(prefsToArgv({ nomouse: true }, GUI_PREF_KEYS).warnings).toEqual(['ignoring unknown key "nomouse"']);
+  });
   it('an unknown key is a warning and skipped', () => {
     const r = prefsToArgv({ color: 'red', model: '3278-2' }, GUI_PREF_KEYS);
     expect(r.argv).toEqual(['-model', '3278-2']);
@@ -56,6 +62,13 @@ describe('argvToPrefs, the inverse', () => {
   it('round-trips with prefsToArgv', () => {
     const prefs = { model: '3278-4-E', oversize: 'auto', codepage: 'cp037', tn3270e: true, cafile: '/c' };
     expect(argvToPrefs(prefsToArgv(prefs, GUI_PREF_KEYS).argv, GUI_PREF_KEYS)).toEqual(prefs);
+  });
+  it('round-trips cc, stored as the string -cc takes', () => {
+    expect(prefsToArgv({ cc: '46:48' }, GUI_PREF_KEYS).argv).toEqual(['-cc', '46:48']);
+    expect(argvToPrefs(['-cc', '46:48', 'vm'], GUI_PREF_KEYS)).toEqual({ cc: '46:48' });
+  });
+  it('skips -cc\'s value where cc is not stored (the TUI\'s keys)', () => {
+    expect(argvToPrefs(['-cc', '-model', 'vm'], TUI_PREF_KEYS)).toEqual({});
   });
   it('round-trips sbcscgcsgid, stored as the string the flag takes', () => {
     const prefs = { codepage: 'cp037', sbcscgcsgid: '0x02b70474' };

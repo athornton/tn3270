@@ -228,6 +228,21 @@ describe('-visualbell', () => {
   });
 });
 
+describe('-cc', () => {
+  it('keeps a well-formed class table as given, and is absent by default', () => {
+    expect(parseWebArgs(['-cc', '33-47:48', 'vm:3270']).charClass).toBe('33-47:48');
+    expect(parseWebArgs(['vm:3270']).charClass).toBeUndefined();
+  });
+
+  it('refuses a malformed one at startup as a UsageError naming -cc, with no trimming', () => {
+    for (const bad of ['33-47', ' 33:48', '300:1']) {
+      expect(() => parseWebArgs(['-cc', bad, 'vm:3270'])).toThrow(UsageError);
+      expect(() => parseWebArgs(['-cc', bad, 'vm:3270'])).toThrow(/^-cc: cannot parse/);
+    }
+    expect(() => parseWebArgs(['vm:3270', '-cc'])).toThrow(/-cc needs a value/);
+  });
+});
+
 describe('-oversize', () => {
   it('parses each form, and is absent by default', () => {
     expect(parseWebArgs(['-oversize', '160x62', 'vm:3270']).oversize)

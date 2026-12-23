@@ -140,6 +140,38 @@ export type Action =
   // Do not "tidy" this into an import.
   | { kind: 'copy'; rect: { top: number; left: number; bottom: number; right: number } }
   /**
+   * A mouse click on a screen cell (15d piece A), raised by `canvas/src/renderer.ts` and the TUI.
+   * `clicks` is the count within x3270's 300 ms (1 moves the cursor, 2 a word, 3 a line).
+   *
+   * `gen` is the renderer's press number, incremented on every press, per renderer. The answer to
+   * a word or line click travels back as a gateway `select` frame or an IPC `select` message and
+   * reaches the renderer through `onSelect`, and the renderer ignores any answer whose `gen` is
+   * not its latest. A producer with no `onSelect` (the TUI) may send any integer.
+   *
+   * Resolved by `resolveClick` (`frontend/src/click.ts`, Task 4) in each front end, and
+   * `applyAction` refuses it.
+   *
+   * RAISED BY `renderer.ts` SINCE 2026-12-22, and so is `selected`: a release that was not a drag
+   * sends `click`, and a finished drag or `onSelect` answer sends `selected`. The gateway
+   * (`web/src/main.ts`) resolves `click` and answers a word or line with `select`, and swallows
+   * `selected`. The GUI's main (`gui/src/mouseActions.ts`) resolves `click` the same way and
+   * writes PRIMARY from `selected` on Linux.
+   * The TUI (`tui/src/app.ts`'s `onMouse`) builds a `click` from an xterm SGR or X10 mouse report
+   * since 2026-12-23 and hands it straight to `resolveClick` -- always click 1 and `gen` 0, since
+   * c3270 has no word or line select -- so it never sends `selected`.
+   *
+   * NO SEMICOLONS AT THE ENDS OF LINES IN THIS COMMENT OR THE NEXT: `frontend/test/helpers/
+   * actionKinds.ts` reads this union up to the first semicolon-newline, so one here would cut
+   * the scan short.
+   */
+  | { kind: 'click'; row: number; col: number; clicks: 1 | 2 | 3; gen: number }
+  /**
+   * A selection was finished (a drag, or an `onSelect` answer). The Linux GUI writes PRIMARY from
+   * it, and everyone else ignores it. `applyAction` refuses it. The rect is spelled inline for the
+   * reason `copy`'s is: `CellRect` is `canvas`'s, and `frontend` must not import from `canvas`.
+   */
+  | { kind: 'selected'; rect: { top: number; left: number; bottom: number; right: number } }
+  /**
    * THE OPERATOR ASKED TO COPY, CARRYING NO RECT. 2026-10-27, for the web copy gesture.
    *
    * SEPARATE FROM `copy` BECAUSE A KEY MAPPER CANNOT SEE A SELECTION. The spec for this feature

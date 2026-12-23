@@ -32,18 +32,18 @@ import type { Action } from './keymap.js';
  * the `try`'s `default` arm). `frontend/test/actions.test.ts` still pins the old defects' shape;
  * they just redden a different file's test now.
  *
- * ## `quit` AND SEVEN OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
+ * ## `quit` AND NINE OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
  * BEING IGNORED
  *
  * Teardown is the front end's: the TUI restores raw mode on every exit path, the GUI closes a
  * window. Silently ignoring `quit` would leave a front end that forgot to check for it simply
  * unquittable, and that failure would show up as a hang rather than an error. `toggleKeypad`,
- * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste` and `requestCopy` are the
- * same shape for their own reasons, each explained where it guards below and on its member of
- * the `Action` union in `keymap.ts`. None of the eight is a `KeyAction`, so none of them could
- * reach `session.run` even by accident -- `KeyAction`'s type excludes them structurally, which
- * is what makes the exhaustiveness note on the switch's `default` arm below a compile-time
- * guarantee rather than a style preference.
+ * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste`, `requestCopy`, `click` and
+ * `selected` are the same shape for their own reasons, each explained where it guards below and on
+ * its member of the `Action` union in `keymap.ts`. None of the ten is a `KeyAction`, so none of
+ * them could reach `session.run` even by accident -- `KeyAction`'s type excludes them
+ * structurally, which is what makes the exhaustiveness note on the switch's `default` arm below a
+ * compile-time guarantee rather than a style preference.
  *
  * ## `enter` AND `clear` DEPEND ON THE CONNECTION STATE, WHICH NOTHING ELSE HERE DOES
  *
@@ -157,6 +157,29 @@ export function applyAction(session: Session, action: Action): void {
     throw new Error(
       'applyAction does not handle geometryMenu: the front end owns its own display',
     );
+  }
+  /*
+    THE NINTH AND TENTH OF THE SAME SHAPE, 2026-12-22 (15d piece A, the mouse), and outside the
+    `try` for the reason the eight above give: the catch-all would swallow the throw and hand back
+    the silent no-op it exists to prevent.
+
+    `click` IS THE FRONT END'S FOR THREE REASONS, and NOT because a `Session` cannot act on one:
+    a single click IS a cursor move, on `session.keyboard`. It is resolved by `resolveClick`
+    (`frontend/src/click.ts`, Task 4), which reads `session.screen`, and:
+      - each front end keeps its own click state (x3270's `saved_cursor_addr`), which this
+        stateless function has nowhere to hold;
+      - a word or line outcome must go back to the renderer that raised the click, carrying its
+        `gen`, and only the front end knows which renderer that is;
+      - and this function returns `void` inside a `try` that swallows everything, so it would
+        discard the outcome -- `paste`'s "second, concrete reason" above, not `requestCopy`'s.
+    `selected` IS THE FRONT END'S BECAUSE OF WHOSE MACHINE IT LANDS ON, `copy`'s reason: the Linux
+    GUI writes PRIMARY from it and everyone else ignores it.
+  */
+  if (action.kind === 'click') {
+    throw new Error('applyAction does not handle click: the front end owns the mouse');
+  }
+  if (action.kind === 'selected') {
+    throw new Error('applyAction does not handle selected: the front end owns PRIMARY');
   }
   try {
     switch (action.kind) {

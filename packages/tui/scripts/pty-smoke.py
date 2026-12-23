@@ -317,6 +317,53 @@ def main():
         if typed and b"XYZ" in bytes(captured):
             break
 
+    # A CLICK, THEN ENTER -- AFTER THE SAME PAINTED-SCREEN WITNESS THE TYPING ABOVE WAITED FOR,
+    # not a fixed sleep: the loop above only broke once "XYZ" was echoed back, so row 3 is
+    # genuinely on screen (and genuinely still the unprotected field it was typed into) by the
+    # time this runs.
+    #
+    # Terminal row 3, column 21 (1-based SGR coordinates). `layout()` (render.ts) gives a 25x80
+    # pty showing a 24x80 screen a `rowOffset`/`colOffset` of BOTH 0 -- one row of terminal slack
+    # is spent entirely on the OIA (`wantStatus`), zero columns of slack exist at all -- so a
+    # terminal row/col here maps straight onto the SCREEN's own 1-based row/col with no shift.
+    # Row 3 col 21 is 0-based screen address (3-1)*80 + (21-1) = 180, one cell past the "XYZ" just
+    # typed into the field that starts at address 160 (SBA row 3 col 1, the fake host's third
+    # field) and runs to the end of the screen -- there is no further SF -- so the click lands
+    # INSIDE that same unprotected field rather than on a protected cell that would refuse it.
+    clicked = False
+    if typed:
+        before_click = len(host.inbound)
+        os.write(main_fd, b"\x1b[<0;21;3M\x1b[<0;21;3m")   # SGR button-1: press, then release
+        os.write(main_fd, b"\r")                            # Enter -- AID + Read Modified
+
+        want = bytes([0x7d]) + addr12(180)   # AID Enter, cursor at the clicked cell
+        deadline_click = time.time() + 2.0
+        while time.time() < deadline_click:
+            if bytes(host.inbound)[before_click:].startswith(want):
+                clicked = True
+                break
+            r, _, _ = select.select([main_fd], [], [], 0.1)
+            if r:
+                try:
+                    d = os.read(main_fd, 65536)
+                except OSError:
+                    d = b""
+                if d:
+                    captured += d
+        else:
+            clicked = bytes(host.inbound)[before_click:].startswith(want)
+        # `before_click` slices to what arrived AFTER the click, rather than searching the whole
+        # of `host.inbound` for the substring: this click's own record is the first AID this run
+        # ever sends, so a whole-history search happens to agree with it today, but it would keep
+        # passing against the WRONG record if an earlier AID were ever added above this point.
+        #
+        # PREFIX ONLY, not an exact match: the field at address 160 still carries the "XYZ" typed
+        # into it earlier, so it is MODIFIED, and Read Modified's reply also carries THAT field's
+        # own SBA and data (`inbound.ts`'s `modifiedData`) -- in full, `7d c2 f4 11 c2 60 e7 e8 e9`
+        # (AID, cursor, SBA, field start 160, "XYZ" in EBCDIC) -- not merely the AID and cursor.
+        # The prefix is exactly what the CLICK proves (it moved the cursor to 180); the rest is
+        # `applyAction`/`Session` territory this script does not re-check here.
+
     # RESIZE, end to end. Setting the window size on the master delivers a real
     # SIGWINCH to the child's process group, which is the one part of the resize
     # feature no unit test can reach: the signal itself.
@@ -384,6 +431,10 @@ def main():
         ("drew a status line", b"\x1b[25;1H" in out),
         ("said 'too small' when shrunk below 24 rows", resize_msg),
         ("repainted in full, with the OIA back, when regrown", resize_repaint),
+        ("a click moved the cursor (Read Modified at row 3 col 21)", clicked),
+        ("enabled mouse reporting", b"\x1b[?1000h\x1b[?1006h" in out),
+        ("disabled mouse reporting before leaving the alternate screen",
+         out.rfind(b"\x1b[?1000l") != -1 and out.rfind(b"\x1b[?1000l") < out.rfind(b"\x1b[?1049l")),
     ]
 
     print(f"terminal type the host saw: {host.ttype!r}")
@@ -397,7 +448,14 @@ def main():
     if not ok:
         print("\n--- captured output (repr, first 1500 bytes) ---")
         print(repr(out[:1500]))
-    return 0 if ok else 1
+
+    # A SEPARATE sub-run, `-nomouse`: follows `prompt_mode`'s shape (its own fork, its own pty,
+    # cleanup in a `finally`) rather than bolting onto the run above, because it needs a DIFFERENT
+    # argv (`-nomouse`) from the moment the client starts -- mouse reporting is turned on (or not)
+    # in `start()`, before any screen is even drawn, so there is no way to flip it mid-session on
+    # the client above and ask the same question.
+    nomouse_ok = _nomouse_subrun()
+    return 0 if ok and nomouse_ok else 1
 
 
 def oversize_auto():
@@ -622,6 +680,68 @@ def _cleanup(main_fd, pid, code, *stoppables):
                 stop()
             except OSError:
                 pass
+
+
+def _nomouse_subrun():
+    """`-nomouse`: its own fork, its own pty, cleanup in a `finally` -- `prompt_mode`'s shape,
+    not a flag bolted onto `main()`'s client, because mouse reporting is turned on (or not) once,
+    in `start()`, before any screen is drawn; there is no way to ask the same client both
+    questions.
+
+    THE NEGATIVE CHECK (`\\x1b[?1000h` never appears) IS WORTHLESS ON ITS OWN -- it is exactly
+    what a client that crashed before `start()`, or one invoked with a typo'd flag that node
+    rejected, would also "pass". So this also proves the client actually ran: entered the
+    alternate screen (proof it got through `start()` at all, which is where the write it must NOT
+    make lives) and drew the host's screen, then exited with status 0 on an ordinary quit. A
+    client that never started cannot make any of those true either.
+    """
+    host = FakeHost()
+    host.start()
+    main_fd, child_fd = _open_pty()
+    import fcntl
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))))
+    argv = ["node", os.path.join(repo, "packages/tui/dist/main.js"),
+            "-insecure", "-nomouse", "--colors", "256", f"127.0.0.1:{host.port}"]
+    pid = os.fork()
+    if pid == 0:
+        os.setsid()
+        fcntl.ioctl(child_fd, termios.TIOCSCTTY, 0)
+        os.dup2(child_fd, 0)
+        os.dup2(child_fd, 1)
+        os.dup2(child_fd, 2)
+        os.close(main_fd)
+        os.close(child_fd)
+        env = dict(os.environ, TERM="xterm-256color", COLORTERM="")
+        os.execvpe("node", argv, env)
+        os._exit(127)
+    os.close(child_fd)
+
+    captured = bytearray()
+    checks = []
+    code = None
+    try:
+        drew = _wait_count(main_fd, captured, b"HELLO TN3270", 1, 12)
+        checks.append(("-nomouse: the client ran and drew the host's screen", drew))
+        checks.append(("-nomouse: entered the alternate screen buffer",
+                        b"\x1b[?1049h" in bytes(captured)))
+        os.write(main_fd, b"\x1d")               # Ctrl-] quits, as the default run's does
+        code = _drain_until_exit(main_fd, pid, 3, captured)
+        checks.append(("-nomouse: the client exited", code is not None))
+        checks.append(("-nomouse: exited cleanly (status 0)", code == 0))
+        checks.append(("-nomouse: never enabled mouse reporting",
+                        b"\x1b[?1000h" not in bytes(captured)))
+    finally:
+        _cleanup(main_fd, pid, code, host)
+
+    ok = True
+    for name, passed in checks:
+        print(f"  {'PASS' if passed else 'FAIL'}  {name}")
+        ok = ok and passed
+    if not ok:
+        print("\n--- -nomouse sub-run captured output (repr, first 1500 bytes) ---")
+        print(repr(bytes(captured)[:1500]))
+    return ok
 
 
 def prompt_mode():

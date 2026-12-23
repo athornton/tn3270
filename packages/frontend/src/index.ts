@@ -189,3 +189,26 @@ export type { KeyCap, KeyboardRegion } from './keyboard3279.js';
 export type {
   TransferFieldId, TransferFieldKind, TransferField, TransferValues, TransferFormState,
 } from './transferForm.js';
+
+// Word classes for double-click/triple-click selection: x3270's `char_class` table and its
+// `reclass` (`-cc`) parser, ported value for value from select.c.
+export { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
+export type { CharClasses } from './charClass.js';
+
+// Double-click (word) and triple-click (line) selection extents: x3270's `select_word_x` and
+// `select_line` (select.c:332-441). The rectangle shape is NOT exported as a type here: it would
+// be a second `CellRect`, and canvas's own `CellRect` (selection.ts) is the one callers across
+// that package boundary already use (frontend cannot import it -- see wordSelect.ts).
+export { wordAt, lineAt } from './wordSelect.js';
+
+// Resolving a raised `click` action (15d piece A, Task 4): x3270's `SelectUp_xaction` after the
+// click count -- a cursor move on click 1, a word/line selection on clicks 2 and 3. Each front
+// end owns a `ClickState` and calls this from its own `click` handler; `applyAction` refuses the
+// action itself (see `actions.ts`). `ClickOutcome`'s `selected` rect is typed `ReturnType<typeof
+// wordAt>` rather than a named `CellRect` -- see click.ts's own comment on that member for why.
+// `describeClick` is the one log line the gateway and the GUI share for it; the TUI logs nothing.
+export { newClickState, resolveClick, describeClick } from './click.js';
+export type { ClickSession, ClickState, ClickOutcome } from './click.js';
+// The `click`/`selected` field checks and the rect check, one copy for the gateway's
+// `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
+export { checkMouseAction, checkRect } from './actionShape.js';

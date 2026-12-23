@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { KNOWN_MODELS, PA_AIDS, PF_AIDS } from '@tn3270/core';
 import type { AtlasGeometry, DrawList } from '@tn3270/canvas';
-import type { Action } from '@tn3270/frontend';
+import { checkMouseAction, checkRect, type Action } from '@tn3270/frontend';
 import type { GeometryChoices, OversizeName } from './geometryOverlay.js';
 
 /**
@@ -121,7 +121,21 @@ export type ServerMessage =
   */
   | { kind: 'alarm'; visual: boolean }
   /** The window title, `frontend`'s `windowTitle`: sent on hello and on each `'connection'` event. */
-  | { kind: 'title'; text: string };
+  | { kind: 'title'; text: string }
+  /*
+    A DOUBLE- OR TRIPLE-CLICK'S WORD OR LINE, 2026-12-22 (15d piece A) -- the answer to a `click`
+    whose `resolveClick` outcome was `selected`. Only this side can find the word: like `copy`'s
+    extraction, `wordAt` needs `ResolvedCell.text`, which a `DrawCell` does not carry. `gen` echoes
+    the click's, and the renderer drops an answer for any press but its latest.
+
+    SENT TO THE CONNECTION THAT CLICKED, AFTER THE REPAINT FRAME. The renderer's `onFrame` calls
+    `clearSelection()`, so a frame handled after this would wipe the selection it paints; `main.ts`
+    sends the frame first, on the same socket, and the bridge handles messages in arrival order.
+
+    PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
+    `bridgecore.ts`, like `alarm`, and dropped there if malformed.
+  */
+  | { kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number };
 
 /** A browser viewport in CSS pixels, for `-oversize auto`. See `checkViewport`. */
 export interface Viewport { readonly width: number; readonly height: number }
@@ -204,38 +218,16 @@ export function encodeServerMessage(msg: ServerMessage): Buffer {
   return deflateSync(Buffer.from(JSON.stringify(wire)));
 }
 
-/**
- * THE FOUR RECT FIELDS, CHECKED ONCE FOR BOTH KINDS THAT CARRY ONE. `copy` and `selection` both
- * reach `extractText` in the socket handler, so both need the rule the `copy` note below records:
- * a missing rect throws there, and a FRACTIONAL one silently extracts nothing. `what` keeps each
- * kind's error naming itself, which is what `protocol.test.ts`'s `/copy (needs a rect|rect )/` and
- * `/selection (...)/` patterns need -- `integration.test.ts` never matches a rect error by kind.
- *
- * `typeof r[k] !== 'number'` is redundant both AT RUNTIME, next to `Number.isInteger`, and for
- * TYPES: TS does not narrow `r[k]` through a `for...of` loop variable, so deleting the `typeof`
- * clause still compiles -- the `as number` casts in the return below are what type it, not this
- * check. It is kept only as the clearer phrasing, same as the `copy` comment it replaces said.
- *
- * Returns a fresh object with only the four fields. `copy` discards this return and passes the
- * client's own rect object through unchanged, which stays safe because `extractText` reads only
- * the four named fields off it. `selection` returns the rebuilt object, because it is stored on
- * `ClientMessage` and compared with `toEqual` in tests, where a stray extra field would be visible.
+/*
+ * THE FOUR RECT FIELDS are checked by `checkRect`, imported from `@tn3270/frontend`
+ * (`frontend/src/actionShape.ts`) since 2026-12-22 (15d piece A, Task 8), so the GUI's action
+ * listener checks `selected`'s rect with the identical rule. Every kind here that carries a rect
+ * (`copy`, `selection`, `selected`) goes through it. `what` keeps each kind's error naming itself,
+ * which is what `protocol.test.ts`'s `/copy (needs a rect|rect )/` and `/selection (...)/`
+ * patterns need. `copy` discards the return and passes the client's own rect through, which stays
+ * safe because `extractText` reads only the four named fields; `selection` keeps the rebuilt
+ * object, because it is stored on `ClientMessage` and compared with `toEqual` in tests.
  */
-function checkRect(rect: unknown, what: string): {
-  top: number; left: number; bottom: number; right: number;
-} {
-  if (typeof rect !== 'object' || rect === null) throw new Error(`${what} needs a rect object`);
-  const r = rect as Record<string, unknown>;
-  for (const k of ['top', 'left', 'bottom', 'right']) {
-    if (typeof r[k] !== 'number' || !Number.isInteger(r[k])) {
-      throw new Error(`${what} rect ${k} must be an integer`);
-    }
-  }
-  return {
-    top: r['top'] as number, left: r['left'] as number,
-    bottom: r['bottom'] as number, right: r['right'] as number,
-  };
-}
 
 /** The largest viewport side accepted, in CSS pixels: far past any display, small enough to be sane. */
 const MAX_VIEWPORT = 100_000;
@@ -556,6 +548,21 @@ export function decodeClientMessage(text: string): ClientMessage {
         throw new Error('paste text must be a string');
       }
     }
+    /*
+      `click` AND `selected` ARE ACCEPTED, 2026-12-22 (15d piece A, the mouse). They were refused
+      here for one commit as a stop-gap (`toggleKeypad`'s `c94979f` shape): `applyAction` throws on
+      both, and `main.ts` had no mouse handling yet. It has one now -- `click` is resolved there by
+      `resolveClick` and `selected` is swallowed -- so this is the rule's other branch, landing in
+      the same commit as the interception.
+
+      BOTH CARRY FIELDS, SO BOTH ARE SHAPE-CHECKED, for the `copy` note's "necessary and not
+      sufficient" reason, by `checkMouseAction` (`frontend/src/actionShape.ts`, which says why each
+      field matters). ONE COPY, shared with the GUI's action listener since Task 8, so the two front
+      ends cannot drift apart on what a well-formed click is. `selected`'s rect is never read by the
+      gateway (it is swallowed: PRIMARY belongs to the Linux GUI), but it is checked anyway, so an
+      accepted kind never carries a field nobody vouched for.
+    */
+    checkMouseAction(action as { kind: string });
     /*
       `toggleKeyboard` IS ACCEPTED TOO, 2026-10-22, AND BY THE SAME RULE -- stated rather than left
       to the default, because "accepted because nothing refuses it" is how a kind ends up in

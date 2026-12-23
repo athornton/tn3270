@@ -284,6 +284,14 @@ export class TerminalRenderer {
   }
 
   /**
+   * The placement the screen was last painted with (`setLayout`'s, or the constructor's). The
+   * App's mouse click reads THIS, not a fresh `layout(terminal(), ...)`: a click addresses the
+   * cells the user can see, and a resize the App has not yet acted on would otherwise shift every
+   * click by the difference.
+   */
+  get currentLayout(): Layout { return this.place; }
+
+  /**
    * Re-place everything, because the terminal was resized.
    *
    * Invalidates AND clears on any change: every cursor address in `previous` was

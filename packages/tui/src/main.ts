@@ -143,7 +143,7 @@ export async function connectFirst(
 /** The TUI's usage line: every flag `parseArgs` accepts (a test checks it). */
 export const USAGE = `usage: tn3270 [-model M] [--terminal-type T] [--colors N] [-scheme S] `
   + `[-tn3270e on|off] [-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] `
-  + `[-codepage|-charset NAME] [-sbcscgcsgid N] [-mono] [-highlightbold] [-visualbell] [-hostsfile PATH] [-save] `
+  + `[-codepage|-charset NAME] [-sbcscgcsgid N] [-mono] [-highlightbold] [-visualbell] [-nomouse] [-hostsfile PATH] [-save] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 /**
@@ -353,6 +353,7 @@ export async function run(
     ...(args.scheme !== undefined ? { scheme: args.scheme } : {}),
     ...(args.highlightBold === true ? { highlightBold: true } : {}),
     ...(args.visualBell !== undefined ? { visualBell: args.visualBell } : {}),
+    ...(args.mouse !== undefined ? { mouse: args.mouse } : {}),
   });
   app.start();
   return 0;

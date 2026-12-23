@@ -1,0 +1,71 @@
+/**
+ * THE MOUSE ACTIONS' FIELD CHECKS, ONE COPY FOR EVERY FRONT END THAT RECEIVES THEM FROM A RENDERER
+ * (15d piece A, Task 8). The web gateway calls this from `decodeClientMessage`
+ * (`web/src/protocol.ts`), where a throw refuses the message; the GUI calls it from
+ * `handleMouseAction` (`gui/src/mouseActions.ts`), which the `ipcMain.on('action')` listener in
+ * `gui/src/main.ts` calls, through `applyGuarded`, where a throw is caught and reported as
+ * `action dropped: KIND: message`, because an uncaught throw there freezes Electron's main
+ * process. Both front ends then trust the fields, so the rules cannot drift apart.
+ *
+ * WHY EACH FIELD IS CHECKED. `resolveClick` does arithmetic on `row`/`col` (`row * cols + col`,
+ * handed to `moveCursor`) and `wordAt` indexes the resolved grid with them, so a string or a
+ * fraction would reach the session's cursor; `clicks` picks the branch, and anything but 1, 2 or 3
+ * would fall through to the word case; `gen` is echoed back in `select`, where the renderer
+ * compares it. RANGE IS NOT CHECKED beyond non-negative: `resolveClick` drops an off-screen click
+ * itself, against the CURRENT screen, which is the only place the size is known.
+ *
+ * THE MESSAGES ARE ASSERTED by `web/test/protocol.test.ts` (`/click row/`, `/selected needs a
+ * rect/`, ...) and by `frontend/test/actionShape.test.ts`.
+ */
+
+/**
+ * THE FOUR RECT FIELDS, CHECKED ONCE FOR EVERY KIND THAT CARRIES ONE (`copy`, `selection` and
+ * `selected` in the gateway, `selected` in the GUI). Each reaches `extractText` somewhere, and a
+ * missing rect throws there while a FRACTIONAL one silently extracts nothing (measured:
+ * `{top:0.5,left:0.5,bottom:1.5,right:3.5}` gives the empty string). `Number.isInteger` rejects
+ * NaN and the string "0" in the same stroke. `what` keeps each kind's error naming itself.
+ *
+ * `typeof r[k] !== 'number'` is redundant at runtime next to `Number.isInteger`, and for types: TS
+ * does not narrow `r[k]` through a `for...of` loop variable, so the `as number` casts below are
+ * what type the return. It is kept only as the clearer phrasing.
+ *
+ * Returns a fresh object with only the four fields, so a caller that stores it carries no stray
+ * field nobody vouched for.
+ */
+export function checkRect(rect: unknown, what: string): {
+  top: number; left: number; bottom: number; right: number;
+} {
+  if (typeof rect !== 'object' || rect === null) throw new Error(`${what} needs a rect object`);
+  const r = rect as Record<string, unknown>;
+  for (const k of ['top', 'left', 'bottom', 'right']) {
+    if (typeof r[k] !== 'number' || !Number.isInteger(r[k])) {
+      throw new Error(`${what} rect ${k} must be an integer`);
+    }
+  }
+  return {
+    top: r['top'] as number, left: r['left'] as number,
+    bottom: r['bottom'] as number, right: r['right'] as number,
+  };
+}
+
+/**
+ * Throw if `action` is a `click` or `selected` with a malformed field; any other kind passes
+ * untouched (its own checks live with its own consumer).
+ */
+export function checkMouseAction(action: { readonly kind: string }): void {
+  if (action.kind === 'click') {
+    const a = action as unknown as Record<string, unknown>;
+    for (const k of ['row', 'col', 'gen'] as const) {
+      const v = a[k];
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+        throw new Error(`click ${k} must be a non-negative integer`);
+      }
+    }
+    if (a['clicks'] !== 1 && a['clicks'] !== 2 && a['clicks'] !== 3) {
+      throw new Error('click clicks must be 1, 2 or 3');
+    }
+  }
+  if (action.kind === 'selected') {
+    checkRect((action as { rect?: unknown }).rect, 'selected');
+  }
+}
