@@ -1478,7 +1478,8 @@ protected text, `=X` would have been refused.
 3.4 list is private, and TSO's password field did not echo. **The keys seam's closing `keys: sent
 ...` line spells out the whole key list, and that includes the password as `Shift+` chords.** It
 did the same in the VM run. The logs kept, `/tmp/tk5click/gui-{one,control,dbl}.log`, have that
-run of chords replaced with `<password keys redacted>`. The unredacted logs were deleted.
+run of chords replaced with `<password keys redacted>`. The unredacted logs were deleted. **Fixed
+the same day:** the line now reads `keys: sent N steps`, a count, never the keys.
 
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 

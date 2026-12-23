@@ -416,6 +416,15 @@ if (result.status !== 0) bail(`the client exited ${result.status}`);
 // The seam must have RUN. Without this, a client that exited early would produce zero
 // action lines, zero mismatches on a zero-length comparison, and a false pass.
 if (!stdout.includes('keys: sent ')) bail('the keys seam never reported sending anything');
+// A COUNT, AND NEVER THE KEYS. A logon types its password through this seam, and the line used to
+// spell the whole spec out (`keys: sent Shift+C,...`), password included, on every live run. Every
+// step must be counted, and no spec text may follow `keys: sent`.
+if (!stdout.includes(`keys: sent ${CASES.length} steps\n`)) {
+  bail(`the keys seam did not report "keys: sent ${CASES.length} steps"`);
+}
+if (stdout.split('\n').some((l) => l.startsWith('keys: sent ') && l.includes(CASES[0].spec))) {
+  bail('the keys seam printed the keys it sent; a logon would print the password');
+}
 
 /**
  * A renderer exception produces a window that receives keys and does nothing with them.
