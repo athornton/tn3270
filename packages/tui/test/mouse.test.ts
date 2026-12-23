@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest';
+import { matchMouseReport, MOUSE_ON, MOUSE_OFF } from '../src/mouse.js';
+
+const b = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, 'latin1'));
+
+/**
+ * Narrows past the `'partial' | null` members so `.length`/`.report` typecheck
+ * -- and, for `.length`, so a wrongly-returned `'partial'` fails loudly instead
+ * of silently handing back the STRING's length (7), which `?.length` would.
+ */
+function matchOf(result: ReturnType<typeof matchMouseReport>) {
+  if (typeof result !== 'object' || result === null) throw new Error(`expected a match, got ${String(result)}`);
+  return result;
+}
+const reportOf = (result: ReturnType<typeof matchMouseReport>) => matchOf(result).report;
+
+describe('matchMouseReport, SGR (1006) reports', () => {
+  it('reads a button-1 release: ESC [ < 0 ; x ; y m, 1-based', () => {
+    expect(matchMouseReport(b('\x1b[<0;21;3m'))).toEqual({ length: 10, report: { button: 0, x: 21, y: 3, release: true } });
+  });
+  it('reads a press with the final M', () => {
+    expect(reportOf(matchMouseReport(b('\x1b[<0;1;1M')))?.release).toBe(false);
+  });
+  it('reads three-digit coordinates, past the old 223 limit', () => {
+    expect(reportOf(matchMouseReport(b('\x1b[<0;240;100m')))).toEqual({ button: 0, x: 240, y: 100, release: true });
+  });
+  it('consumes only the report, leaving typed text after it', () => {
+    expect(matchOf(matchMouseReport(b('\x1b[<0;5;5mABC'))).length).toBe(9);
+  });
+  it('says PARTIAL once the ESC [ < prefix is in and no final byte has arrived', () => {
+    expect(matchMouseReport(b('\x1b[<0;2'))).toBe('partial');
+    expect(matchMouseReport(b('\x1b[<'))).toBe('partial');
+  });
+  it('is null, not partial, for anything shorter than the full ESC [ < prefix -- the key scan owns that timing', () => {
+    expect(matchMouseReport(b('\x1b'))).toBeNull();
+    expect(matchMouseReport(b('\x1b['))).toBeNull();
+  });
+  it('is not a report for anything else, so the key scan sees it', () => {
+    expect(matchMouseReport(b('\x1b[A'))).toBeNull();
+    expect(matchMouseReport(b('A'))).toBeNull();
+    expect(matchMouseReport(b('\x1bOP'))).toBeNull();
+  });
+  it('consumes a malformed report whole, with no report, so no [ is typed', () => {
+    expect(matchMouseReport(b('\x1b[<0;x;3m'))).toEqual({ length: 6, report: undefined });
+  });
+  it('treats an empty field as malformed, consumed whole', () => {
+    expect(matchMouseReport(b('\x1b[<0;;3m'))).toEqual({ length: 8, report: undefined });
+  });
+  it('passes a button/modifier value through as a plain number, for Task 10 to interpret', () => {
+    expect(reportOf(matchMouseReport(b('\x1b[<16;1;1m')))).toEqual({ button: 16, x: 1, y: 1, release: true });
+  });
+  it('caps an unterminated run at MAX_REPORT (32 total bytes), consumed whole as malformed', () => {
+    const run = '\x1b[<' + '1'.repeat(29); // 3 + 29 = 32 bytes, no final byte
+    expect(matchMouseReport(b(run))).toEqual({ length: 32, report: undefined });
+  });
+  it('one byte short of the cap is still partial', () => {
+    const run = '\x1b[<' + '1'.repeat(28); // 3 + 28 = 31 bytes, no final byte
+    expect(matchMouseReport(b(run))).toBe('partial');
+  });
+  it('enables and disables press/release reporting and SGR encoding', () => {
+    expect(MOUSE_ON).toBe('\x1b[?1000h\x1b[?1006h');
+    expect(MOUSE_OFF).toBe('\x1b[?1006l\x1b[?1000l');
+  });
+});
