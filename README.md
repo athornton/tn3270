@@ -155,7 +155,7 @@ SYSREQ and LU selection — against real s3270, an in-repo TN3270E server and re
 These terminal harnesses come with it, because "it looked right" is not a result (the GUI and
 browser ones are listed under *Verification*):
 
-- `packages/tui/scripts/live-drive.py <tk5|vm|vmclick|vmxfer|tsoxfer>` drives the TUI against a real host over
+- `packages/tui/scripts/live-drive.py <tk5|vm|vmclick|tk5click|vmxfer|tsoxfer>` drives the TUI against a real host over
   a pty and reconstructs what was actually drawn. It counts reverse-video cells and
   solid blocks, and reports whether it confirmed its own logoff.
 - `packages/tui/scripts/pty-smoke.py` does the same host-free against a local minimal
@@ -499,8 +499,9 @@ grammar, `[low-]high:value[,...]` with each number 0-255: `-cc 46:48` puts `.` i
 class, so the same double click takes the whole name. A malformed `-cc` stops startup naming the
 flag, where x3270 pops up an error. A non-display field reads as blanks here too, so a double
 click can neither copy a password nor show where it ends. Machine-checked by GUI `select.mjs` and
-`browser-clicks`'s `webDoubleClickWord` and `webTripleClickLine`; live on VM/370 from the GUI
-(`docs/live-testing.md`, 2026-12-23).
+`browser-clicks`'s `webDoubleClickWord` and `webTripleClickLine`; live on VM/370 and TK5 from
+the GUI, where a double click on `HERC01.TEST.CNTL` copied `TEST` (`docs/live-testing.md`,
+2026-12-23).
 
 **On Linux the GUI also writes every finished selection to PRIMARY**, the X selection that a
 middle click pastes in other programs, as x3270's does: a drag, a word or a line, with hidden
@@ -1724,8 +1725,8 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      `docs/superpowers/specs/2026-12-22-mouse-click-semantics-design.md`): a click moves the cursor
      in the GUI, the browser and the TUI, a double or triple click selects a word or a line in the
      GUI and the browser, `-cc` sets the word classes, the GUI writes PRIMARY on Linux, and the TUI
-     has `-nomouse` (`move-cursor`, `select-copy`, `word-select-char-class`). Live on VM/370 from
-     the TUI and the GUI; the TK5 pass is owed. **B, the light pen** (`mouse-light-pen`,
+     has `-nomouse` (`move-cursor`, `select-copy`, `word-select-char-class`). Live on VM/370 and TK5
+     from the TUI and the GUI. **B, the light pen** (`mouse-light-pen`,
      `cursor-select`), and **C, the selection extras** (`select-extend`, `cut`, `select-url`,
      `paste-modes`, and the middle-click paste that reads PRIMARY), are still to do. See *What is
      not implemented*.

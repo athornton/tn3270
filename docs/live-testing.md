@@ -1312,13 +1312,14 @@ through it. The Xvfb harnesses drive the GUI's and the browser's transfer forms,
 Remap characters toggle: `packages/gui/scripts/transfer.mjs` and
 `packages/web/scripts/browser-clicks.mjs`. No live GUI or browser pass is claimed for part 4.
 
-## 15d piece A: mouse clicks against VM/370, from the TUI and the GUI — 2026-12-23
+## 15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23
 
 **Run 2026-12-23 by Claude, at the user's request,** on `mouse-clicks`: the product code was
 `0de2ca8` (built with `npm run build`), and the TUI harness was the `live-drive.py` that `a96672d`
 then committed with this section (its `vmclick` flow; no product source changed between the two). VM/370 CE on `127.0.0.1:3270` (plaintext, `-insecure`), CMSUSER. **The plan named
 TK5, and TK5 was down** (connection refused on `:3271`, not ours to start), so the checks were moved
-to VM/370 and the TK5 half is owed (below). VM/370 has no ISPF and no XEDIT. The field clicked into
+to VM/370. TK5 came back later the same day and its pass is the last subsection, *TK5: ISPF 3.4*.
+VM/370 has no ISPF and no XEDIT. The field clicked into
 is CMS's command line, the unprotected input area at the bottom of the screen (3270 row 22, from 0).
 Every run ended at `LOGOFF AT`, so CMSUSER was left logged off. CMSUSER was not held at the start:
 every logon saw `LOGON AT`, never `RECONNECTED`.
@@ -1398,21 +1399,86 @@ live one". It was acceptable here: the only text the clicks could reach was CMS 
 account, and VM's password field is non-display (the GUI redacts hidden cells on copy). Only
 `CMS191` and `Ready` were printed. Do not point it at a live screen that can show anything private.
 
-### Owed: TK5
+### TK5: ISPF 3.4
 
-- **TUI, ISPF 3.4 Dsname Level.** Log on to TSO, open ISPF option 3.4, click into the Dsname Level
-  field with a synthetic SGR report, type a prefix, Enter. The dataset list for that prefix would
-  show that the host saw the cursor and the data where the click put them. `live-drive.py` has no
-  TK5 click flow yet. `vmclick`'s `click_x` and `expect`/`new` options are the pieces to reuse.
-- **GUI, double-click on a dataset name.** The same, by `TN3270_GUI_CLICK`, and a double click on a
-  name in the 3.4 list must copy exactly that name. **That expectation is wrong as the plan states
-  it.** The default word table (`frontend/src/charClass.ts`, x3270's, ported value for value) gives
-  `.` its own class (46), as it does `$`, `#` and `@`. So a double click on `HERC01.TEST.CNTL`
-  selects one qualifier, `HERC01` or `TEST` or `CNTL`, exactly as x3270 does. A whole name is
-  copied only when it has one qualifier, or with a `-cc` that puts `.` in class 48. Check x3270 on
-  the same panel before writing the expected value.
+**Run 2026-12-23 by Claude, at the user's request,** on `tk5-clicks` from `main` at `0383b96`
+(built with `npm run build`; no product source changed). TK5 (MVS 3.8j) on `127.0.0.1:3271`
+(plaintext, `-insecure`), HERC01. Every logon saw `LOGON IN PROGRESS`, never `IKJ56425I ... IN
+USE`. Every run ended logged off: the TUI's at TSO's `HERC01 LOGGED OFF` and then VTAM's `Logon`
+screen, the GUI's at `host LOGOFF -> saw "Logon"`. That includes the scratch TUI runs that mapped
+the panels first, so HERC01 was left logged off. ISPF option 3.4 on TK5 is RFE's DSLIST. Its entry panel has three input fields:
+`Command ===>` (3270 row 1), `Data set name prefix ==>` (row 8) and `Volume serial number ==>`
+(row 10). **ISPF opens it with the cursor already in the prefix field** (terminal row 9, column
+32), so a click there would prove nothing.
 
-Both wait for TK5 to be up again on `127.0.0.1:3271`.
+**1. TUI** (`live-drive.py tk5click`, new). Every attempt first erases all three fields and
+sends Home, which leaves the cursor in the Command field (terminal row 2, column 15, logged). The
+erasing is needed: ISPF keeps the last prefix and volume in the profile, and a stale volume made
+a scratch run answer `Volume cannot be accessed`. Then `HERC01`, Enter. With no click it goes to
+the Command line. The click attempt reopens the panel from the utility menu (`4`), so it starts
+from the same fresh panel and the control's message is gone. The harness then finds `Data set
+name prefix ==>` on the screen it rebuilds and clicks the field's first input cell, one past the
+attribute byte. That was terminal row 9, column 32, i.e. 3270 (8,31), sent as
+`\x1b[<0;32;9M\x1b[<0;32;9m`. After the click the TUI put the terminal cursor at row 9, column 32.
+The run was 21 of 21 steps:
+
+```
+TN3270_PASSWORD=<password> python3 packages/tui/scripts/live-drive.py tk5click
+PASS control answered: wanted 'Invalid command', host answered 'Invalid command'
+PASS clicked list answered: wanted 'HERC01.', host answered 'HERC01.'
+```
+
+| | screen after Enter |
+|---|---|
+| control, no click | the panel again, titled `Invalid command`: `HERC01` had gone to the Command line |
+| clicked on the prefix field | `RFE DSLIST ... Row 1 of 10`, `S DATA-SET-NAME------- VOLUME ...`, `' HERC01.CMDPROC TSO001 ...` through `' HERC01.TEST.LOADLIB`, `**END** TOTALS: 108 TRKS ALLOC` |
+
+The steps judge replies with `vmclick`'s `expect` and `new` options. `HERC01.` is in nothing the
+flow types. Two options are new. `cursor` logs where the TUI put the terminal cursor. `abort`
+stops the run on `IN USE` rather than typing on into a held userid. **Mutation:** in a copy of the
+script with the click replaced by nothing, run live, the cursor stayed at row 2, column 15 after
+the "click". The run reported `FAIL clicked list answered: wanted 'HERC01.', host answered
+'Invalid command'` and exited 1. The copy was then deleted. Its teardown logged HERC01 off. That
+teardown also exposed a harness defect, fixed here. After `HERC01 LOGGED OFF`, VTAM answers the
+teardown's last Enter with `INPUT NOT RECOGNIZED` on a fresh screen. The check read only the final
+screen, so it reported a real logoff as `logoff NOT confirmed`. It now also accepts `LOGGED OFF` in
+what the host sent during the teardown, and the mutation run, repeated, said `CONFIRMED`. The password
+did not appear in either capture this time (checked); the files were deleted all the same.
+
+**2. GUI, under Xvfb** (`:99`, already running). Electron `packages/gui/dist/main.js --no-sandbox
+--disable-gpu -insecure -model 3278-2-E 127.0.0.1:3271`. The keys are `live-transfer.py`'s
+`tso_logon`, then four more Enters, then `3.4`, then the prefix `HERC01` with the volume erased,
+ending at `wait:DATA-SET-NAME`. The keys seam has no `drain:`, so the extra Enters stand in for
+it. The core's typeahead queues them under the host lock and replays one per unlock, so they
+dismiss TSO's variable count of `***` prompts. Any left over land on the ISPF primary menu, where
+an Enter with a blank option only redisplays it. The click is `TN3270_GUI_CLICK`. The commands
+after it, and the exit, are `TN3270_GUI_TRANSFER` `host:` steps: `=X` (ISPF's jump to its exit,
+straight to `READY`) and `LOGOFF`. The driver was a scratch script, `/tmp/tk5click/gui-click.py`,
+not committed. The list has `HERC01.TEST.CNTL` on 3270 row 11: its selection field at column 1,
+the name in columns 3-18.
+
+| run | click, then `host:` steps | result |
+|---|---|---|
+| click 1 | `TN3270_GUI_CLICK=11,1,1`; `host:I\|DATA SET NAME: HERC01.TEST.CNTL\|DATA SET INFORMATION\|Invalid command`, two empty Enters, `host:=X\|READY`, `host:LOGOFF\|LOGGED OFF\|Logon` | `click 1 at (11,1): moved cursor=881`, then `host I -> saw "DATA SET NAME: HERC01.TEST.CNTL"`: the `I` went into that row's selection field and RFE showed `RFEINFO`, the data set information, for `HERC01.TEST.CNTL` |
+| control | the same, with no click | `host I -> saw "Invalid command"`: the `I` went to the Command line |
+| double click | `TN3270_GUI_CLICK=11,11,2` (the `E` of `TEST`); `host:=X\|READY`, then the logoff | `click 1 at (11,11): moved cursor=891`, `click 2 at (11,11): selected 11,10-11,13`, `primary: 4 chars`, `click: copied=true clipboard="TEST" primary="TEST"` |
+
+881 is 11×80+1 and 891 is 11×80+11. **The double click copied one qualifier, `TEST`, and not the
+name.** That is x3270's result. In `char_class` (`x3270/select.c:176`, suite3270 4.5), `.` (0x2E)
+has its own class 46, while letters and digits share 48. So the word stops at the dots on both
+sides. `frontend/src/charClass.ts` has the same table. x3270's `select_word` (`select.c:423`) first
+tries `url_char_class`, in which `.` is 48. It keeps that wider word only when the
+`SELECT_URL` toggle is on and the text starts `http://` or `https://`. Otherwise `grab_sel`
+returns false and the word is taken again with `char_class`, so a dataset name is never treated as
+a URL. The `=X` after the double click reached `READY`. That is consistent with click 2 having put
+back the cursor click 1 moved, to the Command line where the list leaves it: typed at 891, on
+protected text, `=X` would have been refused.
+
+**What the seams printed.** The click seam printed only `TEST` and its sentinels. Nothing on the
+3.4 list is private, and TSO's password field did not echo. **The keys seam's closing `keys: sent
+...` line spells out the whole key list, and that includes the password as `Shift+` chords.** It
+did the same in the VM run. The logs kept, `/tmp/tk5click/gui-{one,control,dbl}.log`, have that
+run of chords replaced with `<password keys redacted>`. The unredacted logs were deleted.
 
 ## Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03
 
