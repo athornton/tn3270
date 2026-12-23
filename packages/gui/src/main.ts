@@ -183,6 +183,13 @@ const SEAM = Object.freeze({
    */
   select: process.env['TN3270_GUI_SELECT'] ?? '',
   /**
+   * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n'` clicks a CELL `n` times (1-3) and copies.
+   * NOT `TN3270_GUI_CLICKS` above, which clicks keypad buttons by label; this one is the terminal's
+   * own mouse (15d piece A). An optional fourth field: `frame` repaints between the last press and
+   * its release, `enter` types Enter after the clicks. See `maybeClick` for the mechanism.
+   */
+  click: process.env['TN3270_GUI_CLICK'] ?? '',
+  /**
    * A SIXTH TEST SEAM: `TN3270_GUI_TRANSFER='localFile=/tmp/f,hostFile=A.B,submit'` drives the transfer
    * window without a mouse.
    *
@@ -2971,6 +2978,8 @@ async function startSession(
     // AFTER the clicks and the keys: a selection is cleared by any claimed keystroke and by every
     // host frame, so a drag delivered before them would be wiped before it could be copied.
     await maybeSelect(win);
+    // After the drag, for the drag's reason: a frame or a claimed key would clear its selection.
+    await maybeClick(win, send);
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -2985,6 +2994,7 @@ async function startSession(
     await maybeSendKeys(win, session, () => keyboardWin);
     await maybeSendClicks(win, () => keypadWin);  // after the keys, for the reason the replay branch gives
     await maybeSelect(win);                // and after both, for the reason given there too
+    await maybeClick(win, send);           // after the drag, as in the replay branch
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3535,6 +3545,112 @@ async function maybeSelect(win: BrowserWindow): Promise<void> {
   await new Promise((r) => setTimeout(r, 300));
   const text = await clipboard.readText();
   process.stdout.write(`select: copied=${copied} clipboard=${JSON.stringify(text)}\n`);
+}
+
+/**
+ * What `maybeClick` puts on the clipboard and, on Linux, in PRIMARY BEFORE it clicks, so a click
+ * that copies nothing is told apart from one that copied: an empty or stale clipboard would
+ * otherwise read the same either way, and the hidden-field case's whole claim is "nothing". Two
+ * different strings, so neither read can be satisfied by the other's write.
+ */
+const CLICK_SENTINEL = 'tn3270-click-sentinel';
+const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
+
+/**
+ * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n'` presses and releases on one cell `n`
+ * times (1-3), then copies. 15d piece A, Task 11.
+ *
+ * ## THE RENDERER COUNTS, NOT THIS
+ *
+ * `n` real `mouseDown`/`mouseUp` pairs through `sendInputEvent`, 50 ms apart, NO MOTION, at the
+ * cell's center from `__tn3270CellCenter` (`maybeSelect`'s reasoning). The `clickCount` field
+ * rises 1..n as a real double click's would, but the renderer ignores it: `clickCounter.ts`
+ * counts from the events' own times against x3270's 300 ms, and every gap here is well inside
+ * that. So `mousedown`, the click counter, `mouseup`'s `sendAction({ kind: 'click' })`, the IPC
+ * hop, `handleMouseAction`, `resolveClick`, `send()`, the `select` answer, `onSelect`, the
+ * `selected` echo and the PRIMARY write all run. Calling `handleMouseAction` from here would skip
+ * every one of them that has never run under test.
+ *
+ * ## THE OPTIONAL FOURTH FIELD
+ *
+ * `frame`: `send()` -- a repaint, standing in for a host frame -- 50 ms after the LAST press and
+ * 50 ms before its release. The renderer's `onFrame` clears the selection; its `press` record must
+ * survive that or the click is lost (`renderer.ts`, `press`). `enter`: after the clicks, a
+ * `keyDown`/`keyUp` of Return, so a harness against a host sees where click 1 put the cursor in
+ * the AID record.
+ *
+ * ## WHAT IT PRINTS
+ *
+ * `click: copied=B clipboard="..." primary="..."`, both read back through Electron, seeded with
+ * `CLICK_SENTINEL` and `PRIMARY_SENTINEL` first. `primary=(none)` off Linux, which has no PRIMARY
+ * (`clipboard.selection` is undefined there; see the `primary` dep in the action listener).
+ *
+ * PRIMARY IS READ BEFORE THE COPY, AND IT MUST BE. On Linux, Electron 44's `clipboard.writeText`
+ * writes PRIMARY as well as CLIPBOARD -- MEASURED under Xvfb: after `selection.writeText('P0')`,
+ * `writeText('C0')` read back `C0` from both. So a PRIMARY read after `__tn3270Copy()` would hold
+ * the copied text whether or not the `selected` arm ever wrote it, and it did: with main's
+ * `primary` dep forced to `undefined`, that read still said `OPTION`. Read before the copy, it is
+ * the `selected` arm's write and nothing else's. For the same reason the clipboard is seeded
+ * FIRST and PRIMARY second, or the clipboard seed would overwrite the PRIMARY one.
+ * The text printed is whatever the clipboard holds, so this seam belongs on a replay or a fake
+ * host only -- never a live one, whose screen could put a password on stdout.
+ */
+async function maybeClick(win: BrowserWindow, send: () => void): Promise<void> {
+  if (SEAM.click === '') return;
+  // `maybeSelect`'s settle, for its reason: the renderer needs a `last` frame to measure against.
+  await new Promise((r) => setTimeout(r, SEAM.keysMs));
+  const fields = SEAM.click.split(',');
+  const [row, col, n] = fields.slice(0, 3).map((f) => Number(f)) as [number, number, number];
+  const extra = fields[3];
+  if ((fields.length !== 3 && fields.length !== 4)
+    || ![row, col, n].every((v) => Number.isInteger(v)) || n < 1 || n > 3
+    || (extra !== undefined && extra !== 'frame' && extra !== 'enter')) {
+    process.stdout.write(`click: BAD SPEC ${SEAM.click}\n`);
+    return;
+  }
+  const linux = process.platform === 'linux';
+  await clipboard.writeText(CLICK_SENTINEL);
+  if (linux) await clipboard.selection.writeText(PRIMARY_SENTINEL);
+  let at: { x: number; y: number } | null;
+  try {
+    at = await win.webContents.executeJavaScript(
+      `window.__tn3270CellCenter(${row}, ${col})`) as { x: number; y: number } | null;
+  } catch (err) {
+    // `maybeSelect`'s hang: a rejection here would leave the process sitting.
+    await new Promise<void>((r) => {
+      process.stdout.write(`click: PROBE FAILED ${explain(err)}\n`, () => { r(); });
+    });
+    app.exit(2);
+    return;
+  }
+  if (at === null) {
+    process.stdout.write(`click: NO CELL ${SEAM.click}\n`);
+    return;
+  }
+  const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+  for (let i = 1; i <= n; i++) {
+    if (i > 1) await pause(50);
+    win.webContents.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button: 'left', clickCount: i });
+    if (i === n && extra === 'frame') {
+      await pause(50);
+      send();
+      await pause(50);
+    }
+    win.webContents.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button: 'left', clickCount: i });
+  }
+  // The last click's IPC round trip -- `click` to main, `frame` and `select` back, `selected` to
+  // main again -- must land before the copy reads the renderer's selection.
+  await pause(300);
+  if (extra === 'enter') {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+    await pause(300);
+  }
+  const primary = linux ? JSON.stringify(await clipboard.selection.readText()) : '(none)';
+  const copied = await win.webContents.executeJavaScript('window.__tn3270Copy()') as boolean;
+  await pause(300);
+  const text = await clipboard.readText();
+  process.stdout.write(`click: copied=${copied} clipboard=${JSON.stringify(text)} primary=${primary}\n`);
 }
 
 /**
@@ -4190,7 +4306,9 @@ async function quitIfKeysOnly(): Promise<void> {
   // `select` COUNTS AS A DRIVEN RUN TOO. Without it a selection-only invocation drives the drag,
   // prints its line and then SITS until the harness's 90s timeout -- which reads as a hung client
   // rather than as a seam nobody taught to quit.
-  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.select === '') || SEAM.shot !== '') return;
+  // `click` too, for `select`'s reason.
+  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.click === '' && SEAM.select === '')
+    || SEAM.shot !== '') return;
   /**
    * A TRANSFER SCENARIO STILL RUNNING OUTRANKS THIS QUIT, and the measurement is at
    * `transferScenarioRunning`: a `Ctrl+t` in the keys list makes `driveTransferWindow` run inside

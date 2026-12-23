@@ -1,0 +1,13 @@
+# Synthetic screen with a NON-DISPLAY input field holding the text SECRET, for the GUI click
+# harness (packages/gui/scripts/select.mjs): a double-click inside a hidden field must neither copy
+# its text nor reveal its extent. Erase/Write, then SF 0x4C at address 0 -- the graphic encoding of
+# 0x0C: unprotected (0x20 clear), alphanumeric, intensity 0x0C (non-display) -- then SECRET in
+# cp037 at addresses 1-6, SF 0x60 (protected, normal intensity) at 7 and OPEN at 8-11.
+# Not a real host capture. EBCDIC cp037, 12-bit addresses. Written by hand.
+#
+# The negotiation lines are NOT decoration. TelnetLayer only accumulates record
+# bytes once BINARY and EOR are agreed both ways, and discards a record
+# terminated before that -- so a data-only fixture replays as a blank screen.
+0.000 < ff fd 19 ff fb 19
+0.000 < ff fd 00 ff fb 00
+0.000 < f5 c3 11 40 40 1d 4c e2 c5 c3 d9 c5 e3 1d 60 d6 d7 c5 d5 ff ef

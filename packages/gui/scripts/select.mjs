@@ -29,10 +29,16 @@
  *
  * REPLAY MODE AND NOT A LIVE HOST, for two reasons: the expected text has to be deterministic (TK5's
  * panel paints a live clock), and no password can reach the clipboard during a test.
+ *
+ * THE CLICK CASES (15d piece A) follow the drags: double and triple clicks through
+ * `TN3270_GUI_CLICK`, a hidden field's click (`synthetic-hidden-field.trace`), a frame mid-press,
+ * and one case against a LOCAL fake host (`startHost`, 127.0.0.1, port 0), the only way to see
+ * click 1 move the cursor. Their own comment, below, says what each asserts and why.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startHost } from '../../../scripts/smoke-lib.mjs';
 import { electron, ensureDisplay, guiEnv, guiMain, guiMainLabel, staleness } from './xvfb.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -54,6 +60,8 @@ console.log(`entry: ${guiMainLabel()}`);
   }
 }
 const trace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-ispf-like.trace');
+/** A non-display field holding SECRET at row 0, columns 1-6 (the trace's own header says how). */
+const hiddenTrace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-hidden-field.trace');
 
 /**
  * The client's argv, as one constant so the guard test has a single thing to pin.
@@ -121,6 +129,7 @@ for (const kase of CASES) {
   const env = guiEnv({
     TN3270_GUI_REPLAY: trace,
     TN3270_GUI_SELECT: kase.select,
+    TN3270_GUI_CLICK: '',
   });
   const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'],
     { env, encoding: 'utf8', timeout: 90_000 });
@@ -151,5 +160,164 @@ for (const kase of CASES) {
     failures++;
   }
 }
-console.log(`\n${CASES.length - failures}/${CASES.length} selection cases passed`);
-process.exit(failures === 0 ? 0 : 1);
+const selectPassed = CASES.length - failures;
+console.log(`\n${selectPassed}/${CASES.length} selection cases passed`);
+
+/**
+ * ## CLICKS: `TN3270_GUI_CLICK`, x3270's double and triple click (15d piece A)
+ *
+ * Real `mouseDown`/`mouseUp` pairs through `sendInputEvent`, so the RENDERER counts them
+ * (`clickCounter.ts`), sends `click`, and main resolves it (`mouseActions.ts`) and answers with
+ * `select`; the seam then copies and prints the clipboard and, on Linux, PRIMARY. They are seeded
+ * with `SENTINEL` and `PRIMARY_SENTINEL` first (main's `CLICK_SENTINEL`, `PRIMARY_SENTINEL`), so
+ * "nothing was copied" is an assertion and not an empty string a broken path would also produce.
+ * PRIMARY is read BEFORE the seam's copy, because on Linux Electron's `clipboard.writeText` writes
+ * PRIMARY too: read after it, PRIMARY said `OPTION` with main's PRIMARY write disabled (measured;
+ * main's `maybeClick` has the detail).
+ *
+ * EACH CASE ASSERTS THREE THINGS, all exact: the `click:` line; the `click N at ...` lines
+ * (`describeClick`'s, which carry the RECTANGLE `resolveClick` chose) in order; and the
+ * `primary: N chars` lines (Linux only: elsewhere there is no PRIMARY, `primary` is undefined in
+ * main and `selected` is ignored silently, so neither the lines nor the value exist).
+ *
+ * THE EXPECTED TEXT, worked from the fixture rather than pasted from a run:
+ *  - `(1,3)` is the T of row 1, ` OPTION ===>`: column 0 is the field attribute (a blank), OPTION
+ *    is columns 1-6, a blank at 7. x3270's word rule (`select_word_x`, `wordAt`) widens while the
+ *    character class is unchanged -- letters are one class, the blank another -- so the word is
+ *    `1,1-1,6`, `OPTION`.
+ *  - A triple click is the whole row, `1,0-1,79` (`select_line`), and `extractText` trims each
+ *    line's trailing blanks, so the copy is ` OPTION ===>` with its leading attribute blank kept.
+ *  - THE HIDDEN FIELD. `(0,3)` is inside SECRET (columns 1-6, non-display). `wordAt` reads a hidden
+ *    cell as a blank, so the word is the blank run `0,0-0,7` -- the attribute at 0, the six hidden
+ *    cells, the attribute at 7 -- and NOT `0,1-0,6`, which would show where the secret ends.
+ *    `extractText` redacts the hidden cells too, so that run extracts to `''`, and an empty result
+ *    touches neither the clipboard nor PRIMARY: both keep their sentinels, and PRIMARY logs 0 chars.
+ *    THE RECTANGLE IS THE ONLY PART THAT SEES `wordAt`'s HIDDEN RULE: with it removed the word is
+ *    `0,1-0,6`, which `extractText` still redacts to `''`, so clipboard and PRIMARY are unchanged --
+ *    measured. The `click 2` line is what fails then.
+ *  - Click 1 is always `dropped, not in 3270 mode` on a replay: a replayed Session is never in 3270
+ *    mode. The fake-host case below is the one where click 1 moves the cursor.
+ *
+ * `frame` REPAINTS BETWEEN THE LAST PRESS AND ITS RELEASE, standing in for a host frame: the
+ * renderer's `onFrame` clears the selection, and the press record must survive it or the double
+ * click is lost (`renderer.ts`'s `press`). Same expectations as the plain double click.
+ */
+const SENTINEL = 'tn3270-click-sentinel';
+const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
+const linux = process.platform === 'linux';
+const CLICK_CASES = [
+  {
+    label: 'double-click copies the word',
+    trace, click: '1,3,2', want: 'OPTION', primary: 'OPTION',
+    log: ['click 1 at (1,3): dropped, not in 3270 mode', 'click 2 at (1,3): selected 1,1-1,6',
+      'primary: 6 chars'],
+  },
+  {
+    label: 'triple-click copies the line, trailing blanks trimmed',
+    trace, click: '1,3,3', want: ' OPTION ===>', primary: ' OPTION ===>',
+    log: ['click 1 at (1,3): dropped, not in 3270 mode', 'click 2 at (1,3): selected 1,1-1,6',
+      'primary: 6 chars', 'click 3 at (1,3): selected 1,0-1,79', 'primary: 12 chars'],
+  },
+  {
+    label: 'double-click in a hidden field copies nothing and hides its extent',
+    trace: hiddenTrace, click: '0,3,2', want: SENTINEL, primary: PRIMARY_SENTINEL,
+    log: ['click 1 at (0,3): dropped, not in 3270 mode', 'click 2 at (0,3): selected 0,0-0,7',
+      'primary: 0 chars'],
+  },
+  {
+    label: 'double-click with a frame mid-press still copies the word',
+    trace, click: '1,3,2,frame', want: 'OPTION', primary: 'OPTION',
+    log: ['click 1 at (1,3): dropped, not in 3270 mode', 'click 2 at (1,3): selected 1,1-1,6',
+      'primary: 6 chars'],
+  },
+];
+
+/** Compares one run's output with a click case; returns the failure lines, empty for a pass. */
+function judgeClick(out, kase) {
+  const line = out.split('\n').find((l) => l.startsWith('click:'));
+  if (line === undefined) {
+    return ['no click: line (seam never ran)', ...out.split('\n').filter((l) => l !== '').slice(-6)];
+  }
+  const primary = linux ? JSON.stringify(kase.primary) : '(none)';
+  const wantLine = `click: copied=true clipboard=${JSON.stringify(kase.want)} primary=${primary}`;
+  const wantLog = kase.log.filter((l) => linux || !l.startsWith('primary:'));
+  const gotLog = out.split('\n').filter((l) => /^click \d at |^primary: /.test(l));
+  const problems = [];
+  if (line.trim() !== wantLine) problems.push(`want: ${wantLine}`, `got:  ${line.trim()}`);
+  if (JSON.stringify(gotLog) !== JSON.stringify(wantLog)) {
+    problems.push(`want log: ${JSON.stringify(wantLog)}`, `got log:  ${JSON.stringify(gotLog)}`);
+  }
+  return problems;
+}
+
+let clickFailures = 0;
+for (const kase of CLICK_CASES) {
+  const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '' });
+  const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'], { env, encoding: 'utf8', timeout: 90_000 });
+  // `CASES`'s three ordered bails, for their reason.
+  if (r.error) { console.log(`FAIL ${kase.label}: ${r.error.message}`); clickFailures++; continue; }
+  if (r.signal) { console.log(`FAIL ${kase.label}: died on ${r.signal}`); clickFailures++; continue; }
+  const problems = judgeClick(`${r.stdout ?? ''}${r.stderr ?? ''}`, kase);
+  console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${kase.label}`);
+  for (const p of problems) console.log(`       ${p}`);
+  if (problems.length > 0) clickFailures++;
+}
+
+/**
+ * ## CLICK 1 MOVES THE CURSOR, AGAINST A HOST
+ *
+ * A replay is never in 3270 mode, so click 1 there is always dropped; only a host can show it
+ * move the cursor. `startHost()` (`scripts/smoke-lib.mjs`, connect.mjs's fake host, ported from
+ * `pty-smoke.py`) reaches 3270 mode on 127.0.0.1 port 0 -- no network -- and paints `HELLO TN3270`
+ * with an unprotected field from row 2 (address 160, cursor 161). The keys seam's `wait:` holds the
+ * click until that screen is up; the click seam then clicks (2,20) once and types Enter. The host's
+ * last record must be EXACTLY `7d c2 f4`: AID Enter, then address 180 (2*80+20) in 12-bit form --
+ * 180>>6 = 2 is `c2`, 180&63 = 52 is `f4` (`pty-smoke.py`'s `addr12`) -- and no field data, since
+ * nothing was typed. Validated against real s3270 (MoveCursor(2,20), Enter()) when this was
+ * written: the same three bytes.
+ *
+ * ASYNC `spawn`, NOT `spawnSync`: the host lives in THIS process, and a blocked event loop could
+ * not answer the client's negotiation. Killed by PID if it overruns.
+ */
+async function hostCase() {
+  const label = 'click 1 against a host moves the cursor, and Enter sends it';
+  const host = await startHost();
+  try {
+    const child = spawn(electron, [main, ...ARGV, `127.0.0.1:${host.port}`], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: guiEnv({
+        TN3270_GUI_REPLAY: '', TN3270_GUI_SELECT: '', TN3270_GUI_SHOT: '', TN3270_GUI_CLICKS: '',
+        TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
+        TN3270_GUI_KEYS: 'wait:HELLO TN3270', TN3270_GUI_WAIT_MS: '10000',
+        TN3270_GUI_CLICK: '2,20,1,enter',
+      }),
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    const exit = await new Promise((resolve) => {
+      const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ code: null, signal: 'timeout' }); }, 60_000);
+      child.on('exit', (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    });
+    const recs = host.records();
+    const last = recs.at(-1);
+    const hex = last === undefined ? '(none)' : [...last].map((b) => b.toString(16).padStart(2, '0')).join(' ');
+    const problems = [];
+    if (exit.signal !== null) problems.push(`died on ${exit.signal}`);
+    if (!out.includes('keys: saw "HELLO TN3270"')) problems.push('the host screen never painted (no keys: saw "HELLO TN3270")');
+    if (!out.split('\n').includes('click 1 at (2,20): moved cursor=180')) {
+      problems.push(`no "click 1 at (2,20): moved cursor=180"; got ${JSON.stringify(out.split('\n').filter((l) => l.startsWith('click')))}`);
+    }
+    if (hex !== '7d c2 f4') problems.push(`host's last record: want 7d c2 f4, got ${hex} (${recs.length} records)`);
+    console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${label}`);
+    for (const p of problems) console.log(`       ${p}`);
+    return problems.length === 0;
+  } finally {
+    await host.close();
+  }
+}
+if (!(await hostCase())) clickFailures++;
+
+const clickTotal = CLICK_CASES.length + 1;
+console.log(`${clickTotal - clickFailures}/${clickTotal} click cases passed`);
+process.exit(failures === 0 && clickFailures === 0 ? 0 : 1);

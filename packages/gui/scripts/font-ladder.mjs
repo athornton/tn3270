@@ -264,7 +264,7 @@ async function launch(kase) {
       TN3270_GUI_SHOT_MS: '2500',
       // Cleared: inherited from the shell, any of these would click, drag, transfer or connect.
       TN3270_GUI_CLICKS: '', TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '',
-      TN3270_GUI_SIZE: '', TN3270_GUI_CONNECT: '',
+      TN3270_GUI_SIZE: '', TN3270_GUI_CONNECT: '', TN3270_GUI_CLICK: '',
     }),
   });
   const run = { stdout: '', stderr: '', code: null, signal: null, closed: false };

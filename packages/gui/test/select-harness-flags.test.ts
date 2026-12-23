@@ -126,4 +126,22 @@ describe('the selection harness', () => {
     // 90s timeout -- reading as a hung client rather than as a seam nobody taught to quit.
     expect(main).toMatch(/SEAM\.select === ''\)\s*\|\|\s*SEAM\.shot/);
   });
+
+  it('lets a click-only run quit too, and wires each click case to the click seam', () => {
+    // The same hang as above, for `TN3270_GUI_CLICK`; and without the wiring every click case
+    // would fail the seam-ran bail with nothing pointing at the harness.
+    expect(main).toMatch(/SEAM\.click === '' && SEAM\.select === ''\)/);
+    expect(select).toMatch(/TN3270_GUI_CLICK:\s*kase\.click/);
+    expect(select).toContain('synthetic-hidden-field.trace');
+  });
+
+  it('clicks with REAL mouse events, so the renderer does the counting', () => {
+    // A seam that called `handleMouseAction` (or sent a `click` action) itself would skip the
+    // renderer's click counter and its `mouseup` branch, which nothing else under test reaches.
+    const seam = /async function maybeClick[\s\S]*?\n}\n/.exec(main);
+    expect(seam, 'no maybeClick in main.ts').not.toBeNull();
+    expect(seam![0]).toMatch(/type: 'mouseDown'[^}]*clickCount: i/);
+    expect(seam![0]).toMatch(/type: 'mouseUp'[^}]*clickCount: i/);
+    expect(seam![0]).not.toContain('handleMouseAction');
+  });
 });
