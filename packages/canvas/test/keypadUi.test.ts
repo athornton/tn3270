@@ -101,8 +101,9 @@ describe('createKeypadUi', () => {
      *
      * `Dup` and `FldMk` are included because they are the usual suspects in this project's notes,
      * but they DO have chords (Ctrl-D/Ctrl-F, `canvas/src/keys.ts:77-78`): losing their buttons
-     * would cost the mouse route only. Kept as a group of four since that is how the spec names
-     * them, with the distinction recorded so a triage starts at the right two.
+     * would cost the mouse route only. The keypad spec named the four special keys as one group;
+     * Cursor Select joined them with the light pen, making five, with the distinction recorded so
+     * a triage starts at the right three.
      */
     const { deps, root, sent } = fakeDom();
     createKeypadUi(deps);

@@ -2312,10 +2312,13 @@ export class Session {
    * THIS IS THE ONE PLACE THAT NEEDS IT, not `run`'s own OERR branch too: that branch only
    * ever runs with the queue already empty, because the OERR state cannot arise while
    * something sits queued except by passing through here first -- `run`'s fast and queueing
-   * paths never raise an OERR while leaving items behind (the fast path requires the queue
-   * already empty to be unlocked at all; the OERR_CLEARS members it can re-raise through, like
-   * EraseEOF, only ever run with an empty queue for the same reason). So checking once, right
-   * after the action that could have raised it, covers every path -- not an Oia-level hook,
+   * paths never raise an OERR while leaving items behind. (That once rested on "the fast path
+   * requires the queue already empty to be unlocked at all", which the delayed drain made false:
+   * for `TYPEAHEAD_DRAIN_MS` after a restoring write the keyboard reads unlocked with the queue
+   * still full, and a key `run` gets in that window takes the fast path ahead of the queue --
+   * and, if it raises an OERR, the drain finds the lock and leaves the queue standing behind
+   * it. A known gap, not fixed; `lightpenSelect` refuses in that window.) So checking once,
+   * right after the action that could have raised it, covers every path -- not an Oia-level hook,
    * because the queue (`this.typeahead`) lives on Session, not Oia; `Oia.isOperatorError()` is
    * read here, not duplicated.
    */
@@ -2400,6 +2403,12 @@ export class Session {
    * our OIA can read Unlocked between two CUT frames (see `run`'s doc, step 5). Refused, not
    * queued, as `MouseSelect` refuses: a click is aimed at what the screen shows now.
    *
+   * SO DOES A NON-EMPTY TYPEAHEAD QUEUE. x3270's queue is non-empty only while `kybdlock` is set:
+   * its actions call `enq_ta` only under a lock (`CursorSelect_action`'s, Common/kybd.c:
+   * 2994-2996), and `ps_process` drains the queue as the lock lifts (Common/ctlr.c:2652-2655),
+   * so `MouseSelect`'s kybdlock test covers it. Ours drains `TYPEAHEAD_DRAIN_MS` after the unlock (see `drainTimer`), and a press in
+   * that window would otherwise send its AID ahead of keys the operator typed first.
+   *
    * The keyboard's Cursor Select does NOT come here: it goes through `run`, which queues it as
    * x3270's `CursorSelect` does.
    *
@@ -2411,7 +2420,7 @@ export class Session {
   lightpenSelect(addr: number): LightpenOutcome {
     if (!this.isConnected()) return { kind: 'refused', reason: 'not connected' };
     if (!this.isTypingAllowed()) return { kind: 'refused', reason: 'not in 3270 mode' };
-    if (this.transferring || this.oia.isInhibited()) {
+    if (this.transferring || this.oia.isInhibited() || this.typeahead.length > 0) {
       return { kind: 'refused', reason: 'keyboard locked' };
     }
     return this.lightpenAt(addr);

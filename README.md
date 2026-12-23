@@ -463,7 +463,7 @@ The TUI's mouse only places the cursor, so `Ctrl-K` there opens a **keyboard-nav
 instead — arrows move (`k`/`w` and `j`/`s` too), Enter fires, `Esc` closes — with each key's chord
 shown beside it, read from the same binding table the keymap is checked against so the on-screen
 help cannot drift. Every line is padded to one width, so the list is an opaque block rather than 50
-ragged lines with the host's screen showing through the chord column.
+ragged lines (the 49 keys and Quit) with the host's screen showing through the chord column.
 
 ### The keyboard
 
@@ -1381,9 +1381,11 @@ under TN3270E when the host agreed SYSREQ, and nothing otherwise. There is no co
 keypad toggle: a script-driven client has no renderer, which is why `-scheme` is absent here too.
 
 **`CursorSelect()`** is s3270's light pen at the cursor (`Common/kybd.c:2988-3003`): no
-arguments, and it answers `ok` whatever the selection did, as s3270's does — a bell on a field the
-pen cannot select is not a failure, and behind a locked keyboard it queues. Its bytes on the wire
-match s3270's for four cases, checked by hand with `scripts/lightpen-s3270.mjs`.
+arguments, and it never reports a failure, nor does s3270's — a bell on a field the pen cannot select is not
+a failure, and behind a locked keyboard it queues. It answers `ok` at once, as our `Enter()` does;
+where the selection sends an AID, s3270 holds its `ok` until the host unlocks the keyboard (its
+`AID_WAIT`, Common/task.c:1629-1633), so a script wanting that waits with `Wait(Unlock)`. Its
+bytes on the wire match s3270's for four cases, checked by hand with `scripts/lightpen-s3270.mjs`.
 
 **`Transfer`** is `IND$FILE`, in both directions on both hosts; the host chooses CUT or DFT
 (MVS/TSO offers DFT, VM/370's MECAFF only CUT).
@@ -1745,7 +1747,7 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      in the GUI, the browser and the TUI, a double or triple click selects a word or a line in the
      GUI and the browser, `-cc` sets the word classes, the GUI writes PRIMARY on Linux, and the TUI
      has `-nomouse` (`move-cursor`, `select-copy`, `word-select-char-class`). Live on VM/370 and TK5
-     from the TUI and the GUI. **B, the light pen: built** on branch `light-pen` (spec
+     from the TUI and the GUI. **B, the light pen: built** (2026-12-23; spec
      `docs/superpowers/specs/2026-12-23-light-pen-design.md`): a Ctrl-Shift press is the light
      pen in the GUI and the browser, Cursor Select is on the keypad, the 3279 keyboard and the
      TUI's keypad list, the CLI has `CursorSelect()`, and Read Modified for the Select AID now

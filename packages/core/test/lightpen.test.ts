@@ -236,6 +236,32 @@ describe('lightpenSelect: refusals', () => {
     expect(alarms).toEqual([]);
   });
 
+  it('refuses while typeahead waits to drain, though the keyboard reads unlocked', async () => {
+    // Our drain runs TYPEAHEAD_DRAIN_MS after the unlocking write; x3270's queue is empty
+    // whenever its keyboard is unlocked. A press in that window must not send its AID ahead of
+    // the key queued before it.
+    vi.useFakeTimers();
+    try {
+      const { session, conn, alarms } = await withField(SEL, 0x40);
+      session.keyboard.moveCursor(2);
+      session.sendAID(AID.ENTER);
+      expect(session.run({ kind: 'cursorSelect' })).toBe('queued');
+      conn.host(SnaCmd.W, 0x02, T.IAC, T.EOR); // WCC keyboard-restore
+      conn.sent = [];
+      expect(session.oia.isInhibited()).toBe(false);
+
+      expect(session.lightpenSelect(2)).toEqual({ kind: 'refused', reason: 'keyboard locked' });
+      expect(conn.sent).toEqual([]);
+      expect(alarms).toEqual([]);
+
+      vi.advanceTimersByTime(TYPEAHEAD_DRAIN_MS);
+      // The queued Cursor Select ran: Select at the cursor, the space designator's field.
+      expect(record(conn)).toEqual([AID.SELECT, ...at(session, 2), Order.SBA, ...at(session, 1)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses when not connected', () => {
     const { session } = newSession();
     expect(session.lightpenSelect(0)).toEqual({ kind: 'refused', reason: 'not connected' });
