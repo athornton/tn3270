@@ -195,7 +195,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-23 `3eb562b`  1  `copy` and `paste` both leave -- SAME DAY as the line above
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
  *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
- *   2026-12-22 (Task 7)   2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
+ *   2026-12-22 `929d2d1`  2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
  *
  * `click` AND `selected` WERE HERE FOR ONE DAY, as `transferForm`, `copy` and `paste` were for
  * longer: `applyAction` throws on both and the gateway had no mouse handling, so `protocol.ts`

@@ -1314,8 +1314,9 @@ Remap characters toggle: `packages/gui/scripts/transfer.mjs` and
 
 ## 15d piece A: mouse clicks against VM/370, from the TUI and the GUI — 2026-12-23
 
-**Run 2026-12-23 by Claude, at the user's request,** on `mouse-clicks` at `0de2ca8` (built at HEAD,
-`npm run build`). VM/370 CE on `127.0.0.1:3270` (plaintext, `-insecure`), CMSUSER. **The plan named
+**Run 2026-12-23 by Claude, at the user's request,** on `mouse-clicks`: the product code was
+`0de2ca8` (built with `npm run build`), and the TUI harness was the `live-drive.py` that `a96672d`
+then committed with this section (its `vmclick` flow; no product source changed between the two). VM/370 CE on `127.0.0.1:3270` (plaintext, `-insecure`), CMSUSER. **The plan named
 TK5, and TK5 was down** (connection refused on `:3271`, not ours to start), so the checks were moved
 to VM/370 and the TK5 half is owed (below). VM/370 has no ISPF and no XEDIT. The field clicked into
 is CMS's command line, the unprotected input area at the bottom of the screen (3270 row 22, from 0).
@@ -1380,11 +1381,16 @@ reported `selected 3,0-3,4` and `clipboard="Ready"`: the word, without its `;`, 
 character-class rule working on a live screen. The final run does a Clear at `Ready;` before the
 query. That puts the echo on row 0 whichever way the logon ended, so `CMS191` is on row 2.
 
-**Why the double-click run sends an empty Enter before logging off.** Click 1 of a double click moves
-the cursor to the clicked cell (162), which is in CMS's protected output area. A `host:` step types
-at the cursor, so `#cp logoff` typed there would be refused and CMSUSER left held. `host:|Ready;` is
-Enter alone, and an AID is accepted from any cursor position. The logoff typed after it reached
-`LOGOFF AT`, so CP's reply had put the cursor back in the input area.
+**Why the double-click run sends an empty Enter before logging off.** As a precaution, and this run
+does not show that it was needed. The driver was written on the belief that the double click left
+the cursor at 162, in CMS's protected output, where a `host:` step's typed `#cp logoff` would land.
+That belief was wrong: click 1 moved the cursor to 162, but click 2 puts back the cursor click 1
+moved from (`resolveClick`'s `state.saved` restore, `frontend/src/click.ts`, and the GUI keeps one
+`ClickState` for the session). So after the double click the cursor was wherever it had been before
+it. The log does not record that position. The last keys before the clicks were `query disk a`,
+Enter, and a wait for `R/W`. No run of this flow logged off without the empty Enter, so nothing was
+ever refused. What the log does show: `host:|Ready;` sent Enter alone and reported `saw "Ready;"`,
+and the `#cp logoff` after it reached `LOGOFF AT`.
 
 **`TN3270_GUI_CLICK` was used against a live host, against its own comment.** `maybeClick`'s comment
 says it prints whatever the clipboard holds, so it "belongs on a replay or a fake host only -- never a

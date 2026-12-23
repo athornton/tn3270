@@ -575,8 +575,8 @@ describe('the keypad-era actions', () => {
 
   it('REFUSES click: the front end owns the mouse', () => {
     // The NINTH of the same shape, 2026-12-22 (15d piece A). A click lands on a screen cell, and
-    // what it means -- move the cursor, select a word, select a line -- is to be resolved by
-    // `resolveClick` (`frontend/src/click.ts`, Task 4, not yet written) in each front end: each
+    // what it means -- move the cursor, select a word, select a line -- is resolved by
+    // `resolveClick` (`frontend/src/click.ts`) in each front end: each
     // keeps its own click state, a word or line goes back to the renderer that raised it with its
     // `gen`, and `applyAction`'s void, swallowing `try` would discard that outcome. A front end
     // that raised it and forgot the arm must fail loudly rather than click into silence.

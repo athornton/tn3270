@@ -206,7 +206,7 @@ export { wordAt, lineAt } from './wordSelect.js';
 // end owns a `ClickState` and calls this from its own `click` handler; `applyAction` refuses the
 // action itself (see `actions.ts`). `ClickOutcome`'s `selected` rect is typed `ReturnType<typeof
 // wordAt>` rather than a named `CellRect` -- see click.ts's own comment on that member for why.
-// `describeClick` is the one log line Tasks 7, 8 and 10 share for it.
+// `describeClick` is the one log line the gateway and the GUI share for it; the TUI logs nothing.
 export { newClickState, resolveClick, describeClick } from './click.js';
 export type { ClickSession, ClickState, ClickOutcome } from './click.js';
 // The `click`/`selected` field checks and the rect check, one copy for the gateway's

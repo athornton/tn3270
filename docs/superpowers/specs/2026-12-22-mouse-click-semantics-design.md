@@ -75,8 +75,10 @@ gateway (web), where `extractText` already honors `hidden`. So word boundaries a
   write (below).
 - **PRIMARY.** When a drag or a word or line selection finishes, the renderer sends
   `{kind: 'selected', rect}`. On Linux the GUI's main runs `extractText` over the current screen
-  and calls `clipboard.writeText(text, 'selection')`; it writes nothing for an empty result. Other
-  platforms, and the gateway, accept the action and ignore it.
+  and calls `clipboard.selection.writeText(text)`; it writes nothing for an empty result. Other
+  platforms, and the gateway, accept the action and ignore it. (This spec first said
+  `clipboard.writeText(text, 'selection')`, the older form; Electron 44's typings no longer have
+  it, and `clipboard.selection`, Linux-only and `undefined` elsewhere, is what the code calls.)
 - **`click` and `selected` join the kinds `applyAction` refuses** (`frontend/src/actions.ts`,
   beside `copy` and `paste`), so a front end that forgets either fails loudly.
 

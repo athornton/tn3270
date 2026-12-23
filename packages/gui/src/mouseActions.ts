@@ -41,7 +41,8 @@ export interface MouseDeps {
  *     the same `webContents` right after, and Electron delivers one sender's messages to one
  *     renderer in order. The answer is a message, never an `invoke` return value: this project
  *     measured an `invoke` reply losing the race to an event sent inside its own handler.
- * The log line is `describeClick`'s, shared with the gateway and the TUI, UNGATED because it
+ * The log line is `describeClick`'s, shared with the gateway (the TUI logs nothing: its stdout is
+ * the terminal, `tui/src/app.ts`), UNGATED because it
  * prints coordinates, a count and a rectangle, NEVER SCREEN TEXT; nor can the rectangle reveal a
  * hidden field's extent, since `wordAt` reads a hidden cell as a blank
  * (`frontend/src/wordSelect.ts`). The size is the CURRENT screen's, the one `resolveClick` judged.

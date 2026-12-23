@@ -50,7 +50,8 @@ preference to whoever attaches next. So a reattaching client always starts with 
 does), a double click selects a word and a triple click the row, and a drag selects a rectangle of
 text for copying (the root README's *Copy and paste*). The gateway resolves each click against its
 own copy of the screen and answers a double or triple click with a `select` message; `-cc SPEC`
-sets the word classes for every session it serves. A browser page cannot write the X PRIMARY
+sets the word classes for every session it serves. On Linux a browser puts a DOM text selection
+into the X PRIMARY selection, but a page has no API to write PRIMARY and the canvas has no DOM
 selection, so unlike the Linux GUI the page never sets it. A press off the screen region, and the
 right and middle buttons, do nothing, so a right-click cannot send an AID to a live host while the
 context menu opens. There is no light pen. The keypad, the keyboard, the transfer form and the

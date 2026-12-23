@@ -78,8 +78,9 @@ export function resolveClick(
 }
 
 /**
- * One log line per outcome, for Tasks 7, 8 and 10 to share rather than each inventing its own
- * wording:
+ * One log line per outcome, shared by the gateway (`web/src/main.ts`) and the GUI
+ * (`gui/src/mouseActions.ts`) rather than each inventing its own wording. The TUI logs nothing,
+ * since its stdout is the terminal it draws on (`tui/src/app.ts`):
  *
  *   click 1 at (2,20): moved cursor=180
  *   click 2 at (3,10): selected 3,1-3,6
