@@ -1434,8 +1434,9 @@ the text as UTF-8 hex, a `0x` prefix allowed on each argument, pasted with the s
 GUI's and the browser's paste, under the CLI's own **`-nooverlaypaste`** and **`-marginedpaste`**
 (overlay on by default, as in s3270). It waits out a host lock as s3270's does; a paste that stops
 short still answers `ok`, with the warning as a `data:` line, and one that raised an operator error
-fails with `PasteString(): Operator error`, as s3270's does. It exists so that s3270 can be the
-oracle for the paste rules (`scripts/paste-s3270.mjs`).
+fails with `PasteString(): Operator error`, as s3270's does. On a host talking NVT it fails at
+once with `PasteString(): not in 3270 mode`, where s3270 sends the text to the host: this client
+has no NVT mode. It exists so that s3270 can be the oracle for the paste rules (`scripts/paste-s3270.mjs`).
 
 **`Transfer`** is `IND$FILE`, in both directions on both hosts; the host chooses CUT or DFT
 (MVS/TSO offers DFT, VM/370's MECAFF only CUT).

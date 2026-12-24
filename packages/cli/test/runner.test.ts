@@ -873,6 +873,48 @@ describe('PasteString', () => {
   });
 });
 
+describe('PasteString outside 3270 mode', () => {
+  it('waits while the session is still negotiating, then pastes (KL_AWAITING_FIRST, task.c:262)', async () => {
+    const { runner, session, conn } = newRunner();
+    await runner.run('Connect(localhost:3270)');
+    let settled = false;
+    const pending = runner.run('PasteString(41)').finally(() => { settled = true; });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(settled).toBe(false);
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, Order.IC, T.IAC, T.EOR);
+    expect((await pending).split('\n').pop()).toBe('ok');
+    expect(session.screen.cellAt(1).ebcdic).toBe(0xc1); // A, just past the field attribute
+  });
+
+  it('fails fast, not by timeout, once the host is talking NVT', async () => {
+    const { runner, conn } = newRunner({ defaultWaitSeconds: 30 });
+    await runner.run('Connect(localhost:3270)');
+    conn.host(...Array.from('login: ', (c) => c.charCodeAt(0)));
+    const started = Date.now();
+    const reply = await runner.run('PasteString(41)');
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(reply.split('\n').pop()).toBe('error');
+    expect(reply).toContain('data: PasteString(): not in 3270 mode');
+  });
+
+  it('stops waiting for an unlock when the host drops to NVT mid-wait', async () => {
+    const { runner, conn } = newRunner({ defaultWaitSeconds: 30 });
+    await runner.run('Connect(localhost:3270)');
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, T.IAC, T.EOR);
+    await runner.run('PF(3)'); // locks: SystemWait
+    const started = Date.now();
+    const pending = runner.run('PasteString(41)');
+    await new Promise((r) => setTimeout(r, 30));
+    conn.host(T.IAC, T.DONT, O.BINARY, T.IAC, T.WONT, O.BINARY);
+    conn.host(...Array.from('READY', (c) => c.charCodeAt(0)));
+    const reply = await pending;
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(reply).toContain('data: PasteString(): not in 3270 mode');
+  });
+});
+
 describe('Wait', () => {
   it('Wait(3270Mode) returns once negotiation completes', async () => {
     const { runner, conn } = newRunner();

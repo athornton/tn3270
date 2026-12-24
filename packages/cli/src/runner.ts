@@ -621,12 +621,23 @@ export class Runner {
    * or numeric field -- and fails with "Operator error" (stringscript.c:166-170). Measured:
    * b3270 -clear overlayPaste answers a paste onto a protected cell with "Keyboard locked" and
    * "Operator error" (scripts/paste-s3270.mjs). The warning is kept ahead of the error line.
+   *
+   * ## NVT MODE FAILS AT ONCE: A DELIBERATE DIFFERENCE
+   *
+   * Connected but not yet in 3270 mode is two states. Still negotiating is x3270's
+   * `KL_AWAITING_FIRST`, a waitable lock (`KBWAIT_MASK`, Common/task.c:262), so that waits like a
+   * host lock. Talking NVT -- the host has sent text outside 3270 mode (`Session.isNvtMode`) -- is
+   * different: s3270's paste then SENDS THE TEXT TO THE HOST as NVT characters (`key_UCharacter`'s
+   * `IN_NVT` branch, `net_sends`, Common/kybd.c:1877-1881). This client has no NVT mode and sends
+   * nothing, so "not in 3270 mode", at once, is the honest answer -- `Transfer()`'s words -- and
+   * not a wait that can only end in "timed out waiting for Unlock". A host that sends a banner
+   * before negotiating 3270 fails here too, where s3270 would have typed into it.
    */
   private async pasteString(args: string[], data: string[]): Promise<void> {
     const parsed = pasteStringArgs(args);
     if (parsed === undefined) return;
     const s = this.session;
-    const waitable = (): boolean => s.isConnected() && !s.oia.isOperatorError()
+    const waitable = (): boolean => s.isConnected() && !s.oia.isOperatorError() && !s.isNvtMode()
       && (!s.is3270Mode() || s.oia.waitingForHost
         || s.oia.keyboard === KeyboardState.EnterInhibit || s.oia.typeahead);
     const deadline = Date.now() + this.defaultWait * 1000;
@@ -635,6 +646,7 @@ export class Runner {
       await new Promise((r) => setTimeout(r, 10));
     }
     if (!s.isConnected()) throw new Error('PasteString(): not connected');
+    if (s.isNvtMode()) throw new Error('PasteString(): not in 3270 mode');
     if (s.oia.isInhibited()) throw new Error(`PasteString(): input inhibited (${s.oia.toText()})`);
     const outcome = applyPaste(s, parsed.text, this.pasteModes, { margin: parsed.margin });
     if (outcome.warning !== undefined) data.push(`PasteString(): ${outcome.warning}`);
