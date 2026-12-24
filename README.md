@@ -325,8 +325,11 @@ keyboard is locked, as x3270's is, and with Alt or Meta held too it is an ordina
 x3270 takes them: a Windows AltGr is Ctrl+Alt, and must not fire the pen. The **Cursor Select**
 key (`CrSel` on the keypad, `Cur Sel` on the 3279 keyboard, no chord, as x3270 binds none) is the
 same selection at the cursor, and queues behind a locked keyboard as x3270's does. The TUI has the
-key in its `Ctrl-K` list but no mouse light pen, as c3270 has none. Text selection is deliberately
-not built on the light pen (see *What is not implemented*).
+key in its `Ctrl-K` list but no mouse light pen, as c3270 has none. **On macOS** (checked by hand
+2026-12-24) the Ctrl-Shift press works in the GUI, Chrome and Safari, with no context menu; **in
+Firefox on macOS it does not**: Firefox takes the press for its own context menu and the page never
+sees it, so use the Cursor Select key there. Text selection is deliberately not built on the light
+pen (see *What is not implemented*).
 
 **The menu bar.** File has the host list's entries (*Host list*), Connect…, Recent, Disconnect,
 Save Changed Options and Quit (on macOS the connection items make a File menu of their own, and

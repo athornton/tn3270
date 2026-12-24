@@ -330,8 +330,11 @@ export interface PressLike {
  * ctrlKey+altKey (see `layoutCharacter` above), so an AltGr-Shift-click would otherwise be a light
  * pen; and Cmd/Alt chords stay free for the OS and the window.
  *
- * macOS IS UNMEASURED: Ctrl-click there is a secondary click. Whether this press still arrives as
- * button 0 is checked by hand later, and the gesture changes if it does not.
+ * macOS, MEASURED BY HAND 2026-12-24 (the user): Ctrl-click there is a secondary click, yet the
+ * press arrives as button 0 with both modifiers in the Electron GUI, Chrome and Safari, and the
+ * light pen works. FIREFOX ON macOS NEVER DELIVERS IT: the press does not reach the page at all
+ * and Firefox opens its own context menu, so no light pen there -- the Cursor Select key is the
+ * route (README *The light pen*). The user chose Ctrl-Shift; it stands.
  */
 export function isLightpenPress(e: PressLike): boolean {
   return e.button === 0 && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;

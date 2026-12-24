@@ -826,8 +826,9 @@ canvas.addEventListener('mousedown', (e) => {
 // macOS: Ctrl-click is a secondary click, and Chromium fires `contextmenu` for it, so a Ctrl-Shift
 // press would open a menu over the light pen's selection. This suppresses ANY Ctrl+Shift context
 // menu on the canvas, from any button (a Ctrl-Shift right-click too); one without both modifiers is
-// untouched. Firefox may still show its menu on a Shift-right-click whatever the page does -- to
-// check by hand later. The only `contextmenu` listener in the renderer and the GUI.
+// untouched. Measured by hand on macOS 2026-12-24: with this, no menu opens in the GUI, Chrome or
+// Safari. Firefox shows its own menu and never delivers the press, which no listener here can
+// change. The only `contextmenu` listener in the renderer and the GUI.
 canvas.addEventListener('contextmenu', (e) => { if (e.ctrlKey && e.shiftKey) e.preventDefault(); });
 
 /**

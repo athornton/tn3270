@@ -57,7 +57,9 @@ right and middle buttons, do nothing, so a right-click cannot send an AID to a l
 context menu opens. **A primary-button press with Ctrl and Shift held is the light pen**, as in
 the GUI and as x3270's `Ctrl Shift<Btn1Down>` (`x3270/fb-x3270:289`): it selects the cell pressed
 in 3270 mode, starts no selection and moves no cursor, is refused while the keyboard is locked,
-and with Alt or Meta held too is an ordinary press. The gateway logs each press as a
+and with Alt or Meta held too is an ordinary press. **Not in Firefox on macOS**, which takes the
+press for its own context menu (checked 2026-12-24); use the keypad's `CrSel` there. Chrome and
+Safari on macOS work. The gateway logs each press as a
 `lightpen at (row,col): ...` line; the root README's *The light pen* has the designators. The
 keypad, the keyboard, the transfer form and the `Alt-M` picker are HTML controls, so the mouse works on them as on any page.
 
