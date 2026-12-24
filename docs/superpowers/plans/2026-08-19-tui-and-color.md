@@ -1607,7 +1607,7 @@ The existing helper is `replayFixture` in `packages/core/test/golden.test.ts:24-
 
 Convert `packages/fixtures/mvs/mvs-tk5-tso-ispf.trace` into `packages/fixtures/traces/mvs-tk5-tso-ispf.trace` by stripping the `data: ` prefix from lines matching `/^data: [0-9.]+ [<>+=]/` and keeping comment lines. **Two things to check before committing the result:**
 
-1. **Redaction.** The original header warns the password appears twice — as EBCDIC on the wire and as plaintext in a `ScreenText` dump. Confirm the converted file contains neither. Grep for the EBCDIC bytes `<password in EBCDIC>` and for `<password>`.
+1. **Redaction.** The original header warns the password appears twice — as EBCDIC on the wire and as plaintext in a `ScreenText` dump. Confirm the converted file contains neither. Grep for the password's EBCDIC bytes and for the password itself (`$TN3270_PASSWORD`).
 2. **`golden.test.ts` will pick the new file up automatically**, because it globs `*.trace` in that directory and asserts against a golden screen. Either generate the golden with `tools/make-golden.mjs` as that test expects, or place the converted fixture where it will not be globbed. Decide deliberately and say which you chose and why — a new fixture silently changing what `golden.test.ts` covers is the kind of thing this project writes down.
 
 - [x] **Step 2: Write the failing test**

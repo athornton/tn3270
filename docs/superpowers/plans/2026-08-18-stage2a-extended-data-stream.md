@@ -1918,10 +1918,10 @@ Use the `C:` host prefix or it hangs on the all-protected banner. Compare its Qu
 
 - [ ] **Step 6: Commit a redacted fixture and golden, only once it passes**
 
-**The password appears in the trace in EBCDIC** (`<password>` is `<password in EBCDIC>`). Redact it before committing — `docs/live-testing.md` step 4 has the procedure. Verify with:
+**The password appears in the trace in EBCDIC** (six bytes, one per character; the password is in TK5's manual). Redact it before committing — `docs/live-testing.md` step 4 has the procedure. Verify with:
 
 ```bash
-grep -c "<password in EBCDIC>" packages/fixtures/mvs/*.trace
+grep -c "<the password's EBCDIC hex, no spaces>" packages/fixtures/mvs/*.trace
 ```
 
 Expected: `0`. If it is not zero, do not commit.

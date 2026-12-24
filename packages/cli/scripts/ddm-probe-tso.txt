@@ -16,6 +16,12 @@
 # is semantic -- unquoted gets the userid prepended, quoted is absolute.
 # Reaching LOGOFF is not optional: TSO holds the userid otherwise and the next run
 # draws IKJ56425I LOGON REJECTED, USERID IN USE.
+#
+# Run it:
+#   cd ~/git/tn3270 && sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/ddm-probe-tso.txt \
+#     | node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on > /tmp/ddm-probe-tso.log 2>&1
+#   The password line is the placeholder String("TK5PASSWORD"); the sed above fills it
+#   from $TN3270_PASSWORD (TK5's password, from its own manual) so it never lives in git.
 Trace(on)
 Connect(127.0.0.1:3271)
 Wait(3270Mode,20)
@@ -23,7 +29,7 @@ Wait(Settle,15)
 String("HERC01")
 Enter
 Wait(Settle,25)
-String("<password>")
+String("TK5PASSWORD")
 Enter
 Wait(Settle,30)
 Enter

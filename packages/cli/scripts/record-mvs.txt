@@ -6,7 +6,8 @@
 # (password redacted in two places -- see that file's header).
 #
 # Invoke as:
-#   sed 's/HOST:PORT/localhost:3271/' packages/cli/scripts/record-mvs.txt \
+#   sed -e 's/HOST:PORT/localhost:3271/' -e "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" \
+#       packages/cli/scripts/record-mvs.txt \
 #     | node packages/cli/dist/main.js -insecure -model 3278-2-E > /tmp/tso-run-$(date +%s).log 2>&1
 #
 # A FRESH LOG FILE PER RUN, never appended: appending once produced 31 "replies"
@@ -26,9 +27,12 @@
 # READ the ScreenText output. An `ok` status line only means the command was
 # accepted, not that the host did what you wanted.
 #
-# CREDENTIALS: HERC02/<password>, from TK5's own manual
-# (doc/MVS_TK4-_v100_Users_Manual.pdf, "Logon to TSO"). HERC01 also works and is
-# more privileged; HERC03/HERC04 use <password>; IBMUSER/<password> is recovery-only.
+# CREDENTIALS: userid HERC02; the passwords are in TK5's own manual
+# (doc/MVS_TK4-_v100_Users_Manual.pdf, "Logon to TSO") and are not kept in this
+# repo. The password line below is the placeholder String("TK5PASSWORD"), filled
+# from $TN3270_PASSWORD by the sed above. HERC01 also works and is more
+# privileged; HERC03/HERC04 use a different password from HERC01/HERC02;
+# IBMUSER is recovery-only.
 # The password appears in any trace BOTH as EBCDIC on the wire AND as plaintext
 # in a ScreenText dump -- MVS 3.8j echoes it to the screen unmasked. Redact both
 # before committing a fixture.
@@ -79,7 +83,7 @@ Wait(Settle,25)
 ScreenText
 # "ENTER CURRENT PASSWORD FOR HERC02-". In the captured session the screen became
 # 27x132 at exactly this point.
-String("<password>")
+String("TK5PASSWORD")
 Enter
 Wait(Settle,30)
 ScreenText

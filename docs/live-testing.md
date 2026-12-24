@@ -650,8 +650,8 @@ and the Recording log says what happened when they were run.
 
   ```bash
   python3 -c "import random; random.seed(3270); open('/tmp/rt-src.bin','wb').write(bytes(random.randrange(256) for _ in range(249)))"
-  node packages/cli/dist/main.js -insecure -model 3278-4-E -ddm on \
-    < packages/cli/scripts/dft-tso.txt > /tmp/dft-tso.log 2>&1
+  sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/dft-tso.txt \
+    | node packages/cli/dist/main.js -insecure -model 3278-4-E -ddm on > /tmp/dft-tso.log 2>&1
   ```
 
   **JUDGED BY TRACE, NOT BY THE FILE**, because both protocols now end in a transferred file and
@@ -2873,8 +2873,9 @@ because an `HHC01022I` (our clean close) sat directly above an `HHC02915I` +
 ## Step 2 — Record a session
 
 ```bash
-node packages/cli/dist/main.js -insecure < packages/cli/scripts/record-mvs.txt \
-  > /tmp/mvs-session.log 2>&1
+sed -e 's/HOST:PORT/localhost:3271/' -e "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" \
+    packages/cli/scripts/record-mvs.txt \
+  | node packages/cli/dist/main.js -insecure > /tmp/mvs-session.log 2>&1
 grep -c "^ok$" /tmp/mvs-session.log
 grep -c "^error$" /tmp/mvs-session.log
 ```
@@ -2988,7 +2989,7 @@ artifact that gets copied elsewhere before anyone notices). Find where the
 password appears:
 
 ```bash
-grep -n "HERC01\|<password>" packages/fixtures/traces/mvs-tso-ispf.trace
+grep -n -i -e HERC01 -e "$TN3270_PASSWORD" packages/fixtures/traces/mvs-tso-ispf.trace
 ```
 
 The password is typed by us, so it appears in the `>` (sent) direction,
@@ -3168,7 +3169,7 @@ varying. The fourth row is the one that matters:
 | s3270, `S:` host prefix | `IBM-3278-2` | no | `IKT00405I SCREEN ERASURE CAUSED BY ERROR RECOVERY PROCEDURE` |
 | ours | `IBM-3278-2` | no | `IKT00405I` — identical |
 | s3270, `S:` prefix + `-oversize 80x24` | **`IBM-DYNAMIC`** | **no** | **reaches TSO** — `Welcome to the TSO system on TK5R` |
-| `zti` (the `tnz` package) | `IBM-DYNAMIC` | no (off by default) | reaches TSO, ISPF, clean logoff (per the user, `HERC02/<password>`) |
+| `zti` (the `tnz` package) | `IBM-DYNAMIC` | no (off by default) | reaches TSO, ISPF, clean logoff (per the user, as `HERC02`) |
 
 Row 4 isolates the variable. The `S:` prefix sets `HOST_FLAG(STD_DS_HOST)`, which
 suppresses the `-E` suffix in `create_3270_termtype()` (`telnet.c:2095-2110`), and
@@ -3181,7 +3182,7 @@ enabled by `SESSION_TN_ENHANCED` (`ati.py:2654-2656`), which the user has not se
 So `IBM-3278-2` is the thing this TSO rejects, and either `-E` or `IBM-DYNAMIC` gets
 past it. Our client is not at fault in its data stream — our inbound records are
 byte-identical to the ones s3270 sends when it succeeds
-(`7d 5b f8 11 5b 6b c8 c5 d9 c3 f0 f2 61 <password in EBCDIC>` + field blanks).
+(`7d 5b f8 11 5b 6b c8 c5 d9 c3 f0 f2 61` + the password in EBCDIC + field blanks).
 
 **This took three passes to get right, and the intermediate answers are worth keeping
 because each was wrong in a different way.**
@@ -3320,9 +3321,10 @@ Also ruled out, each by experiment rather than argument:
   `LOGON HERC01` both get `INPUT NOT RECOGNIZED` from VTAM's USS table.
   `HERC02/<password>` in one field works and skips the password prompt.
 
-**Credentials, from that manual** (not guesses): `HERC01`/`<password>` fully authorized
-with RAKF table access, `HERC02`/`<password>` fully authorized without it,
-`HERC03` and `HERC04`/`<password>` regular users, `IBMUSER`/`<password>` for recovery only.
+**Credentials, from that manual** (not guesses; the passwords are in the manual and
+are deliberately not kept in this repo): `HERC01` fully authorized with RAKF table
+access, `HERC02` fully authorized without it, `HERC03` and `HERC04` regular users
+with a **different** password from `HERC01`/`HERC02`, `IBMUSER` for recovery only.
 
 ### The target sequence, and a geometry trap in it
 
@@ -3371,7 +3373,7 @@ full session is committed at `packages/fixtures/mvs/mvs-tk5-tso-ispf.trace`
 clean logoff. 0 errors, 0 program checks.
 
 **Redaction is a two-place job, and the second place is easy to miss.** The password
-appears as EBCDIC on the wire (`<password in EBCDIC>`) *and* as plaintext in a
+appears as EBCDIC on the wire (six bytes, one per character) *and* as plaintext in a
 `ScreenText` dump, because MVS 3.8j echoes the password to the screen with no
 masking. Grep for both before committing a re-record.
 
@@ -6146,8 +6148,8 @@ Scripts, both committed with their results in their headers:
 
     node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm off < packages/cli/scripts/ddm-probe-vm.txt
     node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on  < packages/cli/scripts/ddm-probe-vm.txt
-    node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm off < packages/cli/scripts/ddm-probe-tso.txt
-    node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on  < packages/cli/scripts/ddm-probe-tso.txt
+    sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/ddm-probe-tso.txt | node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm off
+    sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/ddm-probe-tso.txt | node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on
 
 | Host | `-ddm off` | `-ddm on` |
 |---|---|---|
@@ -6382,13 +6384,12 @@ so re-probe before spending console time. `HERC02` was still held at the end of 
 wants `/c u=herc02`; `HERC01`, `HERC03` and `HERC04` were verified free. The first lesson is the
 embarrassing one:**
 
-1. **`HERC03` AND `HERC04` USE `<password>`, NOT `<password>`.** This document has recorded it since 2026-08
-   -- *"`HERC01`/`<password>` fully authorized with RAKF table access, `HERC02`/`<password>` fully authorized
-   without it, `HERC03` and `HERC04`/`<password>` regular users"* -- and three runs were spent before it
-   was read. `PASSWORD NOT AUTHORIZED FOR USERID` was literally true and was chased as a client bug.
+1. **`HERC03` AND `HERC04` USE A DIFFERENT PASSWORD FROM `HERC01`/`HERC02`.** This document has
+   recorded it since 2026-08 (the credentials paragraph above, from TK5's own manual) -- and three
+   runs were spent before it was read. `PASSWORD NOT AUTHORIZED FOR USERID` was literally true and was chased as a client bug.
    **A screenshot settled it in one run where log-reading had failed three times.**
-2. **Chromium's `sendInputEvent` FOLDS CASE, and a 3270 field does not fold it back.** `<password>`
-   arrived as `<password>`. The harness's own docstring had named this exception while walking into it.
+2. **Chromium's `sendInputEvent` FOLDS CASE, and a 3270 field does not fold it back.** The
+   all-uppercase password arrived in lowercase. The harness's own docstring had named this exception while walking into it.
    Fixed with `Shift+<letter>`, which **does** carry uppercase: `Shift+C` produces
    `{"kind":"type","text":"C"}` through the renderer's `keydown` path even though a modified chord
    sends no `char` event. **This was a real bug and NOT the cause of the failure above** -- two
@@ -6472,7 +6473,8 @@ someone, and neither is claimed here.
    reproduced on HERC03 and HERC04, with a clean in-run logoff.** `Recfm=variable` with `Lrecl=1024`
    on the send, as the TUI run established -- fixed PADS to the record boundary and turns 249 bytes
    into 320. **Both engines are now covered from this window: CUT on VM, DFT on TSO.**
-   `python3 packages/gui/scripts/live-transfer.py tso`, with `TN3270_PASSWORD=<password>`.
+   `python3 packages/gui/scripts/live-transfer.py tso`, with `TN3270_PASSWORD` set to the HERC03/HERC04
+   password from TK5's manual.
 
    **THE DRAIN EARNED ITS KEEP HERE:** `drained "***" after 2 Enter(s)` -- the variable prompt count
    `live-drive.py` has warned about since 2026-08, and the reason a fixed number of Enters cannot

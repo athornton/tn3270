@@ -236,9 +236,9 @@ substance of Task 6.
 
 1. **A grep that can never come back clean is not a check.** The original fixture header quoted
    *both* the plaintext password and its EBCDIC bytes inside its own redaction note, so
-   `grep <password>` on the committed file was guaranteed to fire. Header reworded so both greps
+   a grep for the password on the committed file was guaranteed to fire. Header reworded so both greps
    are real gates. (The implementer reintroduced the literal in its own explanatory note and
-   caught it on re-grep.) Verified myself: 0 hits for `<password>` and 0 for `<password in EBCDIC>`,
+   caught it on re-grep.) Verified myself: 0 hits for the password and 0 for its EBCDIC bytes,
    in the fixture **and** in the generated golden — the golden was a redaction risk nobody had
    considered, since MVS 3.8j echoes passwords unmasked.
 2. **`count-orders.mjs` could not read the canonical form** — its regex hard-required the
