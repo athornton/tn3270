@@ -30,7 +30,7 @@ export const COMMAND_NAMES = [
   // non-destructive cursor-left and `Erase` is the new destructive action -- see
   // `runner.ts`'s `dispatch`. `ToggleInsert` is new alongside it (spec section B).
   'BackSpace', 'Erase', 'Delete', 'Insert', 'ToggleInsert', 'Transfer', 'Dup', 'FieldMark',
-  'SysReq', 'CursorSelect', 'Set',
+  'SysReq', 'CursorSelect', 'Set', 'PasteString',
 ] as const;
 
 const CANONICAL = new Map(COMMAND_NAMES.map((n) => [n.toLowerCase(), n]));

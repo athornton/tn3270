@@ -8,9 +8,9 @@ import {
 import { Runner } from './runner.js';
 import {
   answerInfoFlag, codePageFlag, sbcsCgcsgidFlag, withSbcsCgcsgid, monoModelNotice, takeTlsFlag, takeOversizeFlag,
-  resolveTls, defaultSession,
+  resolveTls, defaultSession, X3270_PASTE_MODES,
   OVERSIZE_USAGE, TLS_USAGE,
-  type TlsFlags, type TlsOptions,
+  type PasteModes, type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import { parseCommand } from './commands.js';
@@ -59,6 +59,18 @@ export interface CliArgs {
    * `parseArgs`'s check after the flag loop.
    */
   oversize?: Oversize;
+  /** `-nooverlaypaste`: x3270's overlayPaste toggle off (it is on by default). */
+  noOverlayPaste?: boolean;
+  /** `-marginedpaste`: x3270's marginedPaste toggle on (it is off by default). */
+  marginedPaste?: boolean;
+}
+
+/** The runner's paste modes from the two flags: x3270's defaults unless one was given. */
+export function pasteModesOf(args: CliArgs): PasteModes {
+  return {
+    overlay: args.noOverlayPaste === true ? false : X3270_PASTE_MODES.overlay,
+    margined: args.marginedPaste === true ? true : X3270_PASTE_MODES.margined,
+  };
 }
 
 /**
@@ -77,7 +89,7 @@ export interface CliArgs {
 /** The CLI's usage line: every flag `parseArgs` accepts (a test checks it). */
 export const USAGE = 'usage: tn3270-cli [-model M] [--terminal-type T] [-tn3270e on|off] '
   + '[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] '
-  + '[-sbcscgcsgid N] [-mono] '
+  + '[-sbcscgcsgid N] [-mono] [-nooverlaypaste] [-marginedpaste] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE}  (s3270-style actions on stdin, e.g. Connect(host:port))`;
 
 export function parseArgs(argv: readonly string[]): CliArgs {
@@ -150,6 +162,14 @@ export function parseArgs(argv: readonly string[]): CliArgs {
       }
       case '-mono':
         args.mono = true;
+        break;
+      // The paste toggles, for `PasteString()`. s3270 spells these `-clear overlayPaste` and
+      // `-set marginedPaste`; these are the names the GUI and the gateway use for the same two.
+      case '-nooverlaypaste':
+        args.noOverlayPaste = true;
+        break;
+      case '-marginedpaste':
+        args.marginedPaste = true;
         break;
       case '-codepage':
       case '-charset':
@@ -255,6 +275,7 @@ async function main(): Promise<void> {
   const runner = new Runner(session, {
     files: nodeTransferFiles,
     tlsEnabled: args.tls?.kind !== 'plaintext',
+    pasteModes: pasteModesOf(args),
   });
 
   const rl = createInterface({ input: process.stdin, terminal: false });
