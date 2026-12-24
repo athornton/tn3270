@@ -506,13 +506,20 @@ describe('the keys with NO chord in the GUI/web mapper', () => {
   };
 
   it('never maps any key event to cursorSelect, sysreq or newline', () => {
+    // ONE `expect` FOR THE WHOLE SWEEP, NOT ONE PER EVENT: the corpus is ~180,000 events, and an
+    // `expect` per event took 1.7 s here and over vitest's 5 s on CI's macos-26-intel (run
+    // 51497841039). The offenders are collected and asserted once, so the same events are checked
+    // and a failure still names each offending event.
+    const CHORDLESS = new Set(['cursorSelect', 'sysreq', 'newline']);
     const reached = new Set<string>();
+    const offenders: string[] = [];
     for (const e of events()) {
       const a = actionForKey(e);
       if (a === null) continue;
       reached.add(a.kind);
-      expect(['cursorSelect', 'sysreq', 'newline'], JSON.stringify(e)).not.toContain(a.kind);
+      if (CHORDLESS.has(a.kind)) offenders.push(`${a.kind} from ${JSON.stringify(e)}`);
     }
+    expect(offenders, 'key events that map to a chordless keypad action').toEqual([]);
 
     // THE CORPUS CHECK. Every `kind: '...'` literal in the mapper's source must be reached, or
     // the sweep above has a blind spot and its silence proves nothing.
