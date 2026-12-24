@@ -135,7 +135,7 @@ function launch(form, extra = [], seams = {}, userData = freshUserData()) {
       // Cleared, not merely unset by us: this env is inherited, and a stray seam in the caller's
       // shell would replay, type, click or photograph instead of connecting (shot.mjs's trap).
       TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_KEYS: '', TN3270_GUI_CLICKS: '',
-      TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CLICK: '',
+      TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CLICK: '', TN3270_GUI_MIDDLE: '',
       ...seams,
     }),
   });

@@ -88,6 +88,12 @@ const CASES = [
   { name: 'CRLF line ends', at: [3, 11], text: 'AB\r\nCD', modes: ['overlay', 'plain'] },
   { name: 'last row, only line ends left', at: [23, 1], text: 'X\n\r\n', modes: ['overlay'] },
   { name: 'last row, a printable after the line ends', at: [23, 1], text: 'X\n\nY', modes: ['overlay'] },
+  // packages/gui/scripts/paste.mjs's records: main.ts's MIDDLE_PRIMARY and MIDDLE_CLIPBOARD, the
+  // texts its TN3270_GUI_MIDDLE seam seeds, pasted at PASTE_SCREEN's IC with and without -nomargin.
+  { name: 'gui harness: PRIMARY\'s seed at the IC', at: [3, 11], text: 'PRIMARY\nSELECTION', modes: ['overlay'] },
+  { name: 'gui harness: PRIMARY\'s seed at the IC, -nomargin', at: [3, 11], text: 'PRIMARY\nSELECTION', nomargin: true, modes: ['overlay'] },
+  { name: 'gui harness: CLIPBOARD\'s seed at the IC', at: [3, 11], text: 'CLIPBOARD\nTEXT', modes: ['overlay'] },
+  { name: 'gui harness: CLIPBOARD\'s seed at the IC, -nomargin', at: [3, 11], text: 'CLIPBOARD\nTEXT', nomargin: true, modes: ['overlay'] },
 ];
 
 /** s3270's line protocol, which our CLI speaks too: data lines, a status line, `ok`/`error`. */

@@ -950,7 +950,11 @@ window.addEventListener('mouseup', (e) => {
   one native act a middle press could raise in Electron is a `paste` event (measured 2026-10-26,
   `forwardPaste`'s docstring), and the GUI installs no `paste` listener at all. Chromium's
   middle-click autoscroll (Windows) starts only over something scrollable, and `gui/index.html`
-  sets `overflow:hidden` on `html,body`. Reasoned, not yet measured.
+  sets `overflow:hidden` on `html,body`. MEASURED on Linux, 2026-12-24 (`gui/scripts/paste.mjs`,
+  Electron 44 under Xvfb): the press raises ONE native `paste` event on the document (and an
+  `auxclick`), no scroll and no DOM selection, and the host's record holds the paste exactly once
+  -- the `paste` is inert because nothing listens. Widening `forwardPaste`'s `file:` gate would
+  give it a listener (not measured); rerun that harness then, whose record check sees a double.
 */
 canvas.addEventListener('mouseup', (e) => {
   if (isBrowserPage(location.protocol)) return;
