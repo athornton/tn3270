@@ -214,6 +214,6 @@ export type { ClickSession, ClickState, ClickOutcome } from './click.js';
 // gateway's and the GUI's shared log line for it. `applyAction` refuses the action itself.
 export { resolveLightpen, describeLightpen } from './lightpen.js';
 export type { LightpenSession, LightpenResult } from './lightpen.js';
-// The `click`/`selected`/`lightpen` field checks and the rect check, one copy for the gateway's
+// The `click`/`selected`/`lightpen`/`insertSelection` field checks and the rect check, one copy for the gateway's
 // `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
 export { checkMouseAction, checkRect } from './actionShape.js';

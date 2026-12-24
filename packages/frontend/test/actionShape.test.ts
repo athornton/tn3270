@@ -53,6 +53,19 @@ describe('checkMouseAction: lightpen', () => {
   });
 });
 
+describe('checkMouseAction: insertSelection', () => {
+  it('passes either margin', () => {
+    for (const margin of [true, false]) {
+      expect(() => { checkMouseAction({ kind: 'insertSelection', margin } as never); }).not.toThrow();
+    }
+  });
+  it.each([[{}], [{ margin: 'false' }], [{ margin: 0 }], [{ margin: null }]])(
+    'refuses a malformed insertSelection %j', (fields) => {
+      expect(() => { checkMouseAction({ kind: 'insertSelection', ...fields }); })
+        .toThrow('insertSelection margin must be a boolean');
+    });
+});
+
 describe('checkRect', () => {
   it('returns a fresh object with only the four fields', () => {
     const rect = { top: 1, left: 2, bottom: 3, right: 4, extra: 'x' };

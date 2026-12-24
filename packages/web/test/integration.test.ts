@@ -118,6 +118,8 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   // refusal. Under `--replay` the outcome is `refused, not connected`, answered with silence,
   // which is why the kind is in `SWALLOWED`; `mouse clicks > light pen` drives the rest.
   lightpen: { row: 0, col: 0 },
+  // WELL-FORMED, so the refusal it gets is the kind's own and not the shape check's.
+  insertSelection: { margin: true },
 };
 
 /**
@@ -200,6 +202,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
  *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
  *   2026-12-22 `929d2d1`  2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
+ *   2026-12-24  (15d C1)  3  `insertSelection` joins: a browser cannot read PRIMARY
  *
  * `click` AND `selected` WERE HERE FOR ONE DAY, as `transferForm`, `copy` and `paste` were for
  * longer: `applyAction` throws on both and the gateway had no mouse handling, so `protocol.ts`
@@ -208,7 +211,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * uncaught `applyAction does not handle click`. `click` now owes a frame (its `ACTION_FIELDS`
  * entry is a double-click); `selected` is answered with silence.
  */
-const REFUSED: readonly string[] = ['quit', 'requestCopy'];
+const REFUSED: readonly string[] = ['quit', 'requestCopy', 'insertSelection'];
 
 /**
  * Kinds the gateway accepts and answers with SILENCE, which is a third category this loop needed.

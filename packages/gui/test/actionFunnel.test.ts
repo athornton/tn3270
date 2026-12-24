@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { Session } from '@tn3270/core';
+import { applyAction, type Action } from '@tn3270/frontend';
 import { applyGuarded, isActionShaped } from '../src/actionFunnel.js';
 
 describe('the action funnel', () => {
@@ -14,6 +16,19 @@ describe('the action funnel', () => {
       { kind: 'paste' }, (l) => lines.push(l));
     expect(ok).toBe(false);
     expect(lines).toEqual(['action dropped: paste: applyAction does not handle paste: x']);
+  });
+  it('drops insertSelection with a report until main has its arm (15d piece C1)', () => {
+    // `main.ts`'s listener has no `insertSelection` arm yet, so the kind falls through to this
+    // guard around the REAL `applyAction`, which throws on it. The throw must be caught here, or
+    // the main process freezes.
+    const session = new Session({ connect: () => { throw new Error('this test never connects'); } });
+    const lines: string[] = [];
+    const action: Action = { kind: 'insertSelection', margin: true };
+    expect(applyGuarded((a) => { applyAction(session, a); }, action, (l) => lines.push(l))).toBe(false);
+    expect(lines).toEqual([
+      'action dropped: insertSelection: applyAction does not handle insertSelection: '
+        + 'the front end owns its own clipboard',
+    ]);
   });
   it('a non-Error throw is reported too', () => {
     const lines: string[] = [];

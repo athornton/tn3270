@@ -222,6 +222,9 @@ describe('actionForKey', () => {
       // sequence -- the TUI changes size by being resized -- and like Ctrl-B this canvas mapper
       // must name it, which is what this loop checks.
       'Alt-M': ev({ key: 'm', code: 'KeyM', altKey: true }),
+      // Shift-Insert, the selection paste (15d piece C1). Like Ctrl-Shift-C its row gives NO
+      // `terminal` sequence -- the TUI has no paste -- and this canvas mapper must name it.
+      'Shift-Insert': ev({ key: 'Insert', code: 'Insert', shiftKey: true }),
     };
     // key -> why the GUI cannot express it. A RECORD, not a list, so an exemption without a
     // written reason does not type-check. The hole this replaced was exactly an unexamined
@@ -375,6 +378,13 @@ describe('the keys the GUI could not reach at all', () => {
       .toEqual({ kind: 'attn' });
     expect(actionForKey(ev({ key: 'Insert', code: 'Insert' })))
       .toEqual({ kind: 'toggleInsert' });
+  });
+
+  it('maps Shift-Insert to the selection paste, and only Shift-Insert', () => {
+    // x3270/fb-x3270:209-210: `Shift<Key>Insert` pastes, plain `Insert` still toggles insert mode.
+    expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true })))
+      .toEqual({ kind: 'insertSelection', margin: true });
+    expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true, ctrlKey: true }))).toBeNull();
   });
 });
 

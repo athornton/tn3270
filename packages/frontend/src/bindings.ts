@@ -155,6 +155,16 @@ export const BINDING_INTENT: readonly Binding[] = Object.freeze([
       + 'key -- `applyAction` throws on it, because only the renderer knows which cells were '
       + 'dragged',
   },
+  {
+    key: 'Shift-Insert', action: { kind: 'insertSelection', margin: true },
+    note: 'pastes the SELECTION at the cursor: PRIMARY on Linux, the clipboard elsewhere -- '
+      + 'x3270\'s `Shift<Key>Insert: insert-selection(PRIMARY)` (x3270/fb-x3270:209), which is '
+      + 'matched before plain Insert\'s Toggle(insertMode) on the next line. NO `terminal` '
+      + 'sequence, for Ctrl-Shift-C\'s reason: the TUI has no paste of any kind, so there is '
+      + 'nothing for a sequence to do. The GUI\'s binding: the browser pastes through its own '
+      + 'paste event, so the gateway refuses the kind. NOT a 3270 key -- `applyAction` throws on '
+      + 'it, because the front end owns its own clipboard',
+  },
 
   // Sequence-less on purpose: two encodings each. See the header note on DECCKM.
   { key: 'Up', action: { kind: 'up' } },

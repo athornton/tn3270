@@ -615,6 +615,17 @@ describe('the keypad-era actions', () => {
     expect(() => applyAction(session, { kind: 'lightpen', row: 0, col: 0 }))
       .toThrow(/does not handle lightpen/);
   });
+
+  it('REFUSES insertSelection: the front end owns its own clipboard', () => {
+    // The TWELFTH, 2026-12-24 (15d piece C1): PRIMARY or CLIPBOARD on the operator's machine, and
+    // `applyPaste`'s warning that this void function would discard -- `paste`'s reasons. Both
+    // margins, since the throw must come before anything reads the field.
+    const { session } = newSession();
+    for (const margin of [true, false]) {
+      expect(() => applyAction(session, { kind: 'insertSelection', margin }))
+        .toThrow('applyAction does not handle insertSelection: the front end owns its own clipboard');
+    }
+  });
 });
 
 /**
@@ -861,6 +872,9 @@ const ROWS: readonly Row[] = [
   // gateway against the current screen (`frontend/src/lightpen.ts`), and its outcome is logged,
   // which this void function would discard.
   { action: { kind: 'lightpen', row: 0, col: 0 }, throws: /does not handle lightpen/ },
+  // TWELVE, 2026-12-24 (15d piece C1). `insertSelection` pastes PRIMARY or CLIPBOARD, which only
+  // the front end can read, and `applyPaste`'s warning would be discarded here.
+  { action: { kind: 'insertSelection', margin: true }, throws: /does not handle insertSelection/ },
 ];
 
 /**
@@ -944,8 +958,9 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     expect([...rows].sort(), 'the table and the Action union disagree').toEqual([...kinds].sort());
     // AND AN EXACT COUNT, which the equality above does not give: deleting a member AND its row
     // together satisfies both sets while quietly shrinking what is pinned, and the count makes that
-    // a decision someone has to write down. 37 members now, 26 switch cases plus the 11 guards --
-    // `lightpen` (15d piece B) the eleventh guard; before it 36, `backSpaceLeft` (Task 10 of
+    // a decision someone has to write down. 38 members now, 26 switch cases plus the 12 guards --
+    // `insertSelection` (15d piece C1) the twelfth guard; before it 37, `lightpen` (15d piece B)
+    // the eleventh; before it 36, `backSpaceLeft` (Task 10 of
     // keyboard-semantics, but invisible to the scan until 2026-12-23) and `cursorSelect` (15d
     // piece B, the light pen) the 25th and 26th; before them 34, `click` and `selected` the ninth
     // and tenth guards, added 2026-12-22 with 15d piece A (the mouse); before those two there
@@ -957,6 +972,6 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     // 2026-10-23 with web copy/paste; `toggleKeyboard` the fifth, 2026-10-22 with the full
     // keyboard; `copy` the fourth, with the GUI's clipboard; `transferForm` the third, with the
     // TUI's transfer form.
-    expect(ROWS.length, 'the number of pinned cases changed').toBe(37);
+    expect(ROWS.length, 'the number of pinned cases changed').toBe(38);
   });
 });

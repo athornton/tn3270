@@ -32,18 +32,18 @@ import type { Action } from './keymap.js';
  * the `try`'s `default` arm). `frontend/test/actions.test.ts` still pins the old defects' shape;
  * they just redden a different file's test now.
  *
- * ## `quit` AND TEN OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
+ * ## `quit` AND ELEVEN OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
  * BEING IGNORED
  *
  * Teardown is the front end's: the TUI restores raw mode on every exit path, the GUI closes a
  * window. Silently ignoring `quit` would leave a front end that forgot to check for it simply
  * unquittable, and that failure would show up as a hang rather than an error. `toggleKeypad`,
  * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste`, `requestCopy`, `click`,
- * `selected` and `lightpen` are the same shape for their own reasons, each explained where it
- * guards below and on its member of the `Action` union in `keymap.ts`. None of the eleven is a
- * `KeyAction`, so none of them could reach `session.run` even by accident -- `KeyAction`'s type
- * excludes them structurally, which is what makes the exhaustiveness note on the switch's
- * `default` arm below a compile-time guarantee rather than a style preference.
+ * `selected`, `lightpen` and `insertSelection` are the same shape for their own reasons, each
+ * explained where it guards below and on its member of the `Action` union in `keymap.ts`. None of
+ * the twelve is a `KeyAction`, so none of them could reach `session.run` even by accident --
+ * `KeyAction`'s type excludes them structurally, which is what makes the exhaustiveness note on
+ * the switch's `default` arm below a compile-time guarantee rather than a style preference.
  *
  * ## `enter` AND `clear` DEPEND ON THE CONNECTION STATE, WHICH NOTHING ELSE HERE DOES
  *
@@ -188,6 +188,16 @@ export function applyAction(session: Session, action: Action): void {
   }
   if (action.kind === 'lightpen') {
     throw new Error('applyAction does not handle lightpen: the front end owns the mouse');
+  }
+  /*
+    THE TWELFTH, 2026-12-24 (15d piece C1), FOR `paste`'S REASONS: the text comes from the
+    operator's machine -- PRIMARY on Linux, CLIPBOARD elsewhere -- and `applyPaste`'s warning is
+    the report this void, swallowing function would discard.
+  */
+  if (action.kind === 'insertSelection') {
+    throw new Error(
+      'applyAction does not handle insertSelection: the front end owns its own clipboard',
+    );
   }
   try {
     switch (action.kind) {

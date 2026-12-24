@@ -291,6 +291,10 @@ export function actionForKey(e: KeyLike): Action | null {
   if (e.metaKey || e.altKey) return layoutCharacter(e);
 
   if (e.key === 'Tab') return e.shiftKey ? { kind: 'backTab' } : { kind: 'tab' };
+  // Shift-Insert pastes the selection, x3270's `Shift<Key>Insert: insert-selection(PRIMARY)`
+  // (x3270/fb-x3270:209), matched before the NAMED table's plain Insert, `Toggle(insertMode)`
+  // (:210), exactly as x3270 orders the two. Ctrl, Alt and Meta have all returned above.
+  if (e.key === 'Insert' && e.shiftKey) return { kind: 'insertSelection', margin: true };
 
   const fn = /^F(\d{1,2})$/.exec(e.key);
   if (fn !== null) {
