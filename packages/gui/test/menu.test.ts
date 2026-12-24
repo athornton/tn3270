@@ -496,7 +496,7 @@ describe('Save Changed Options', () => {
 describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'default', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: false, cursorColor: false, codePage: 'bracket',
+    connected: false, highlightBold: false, cursorColor: false, overlayPaste: true, marginedPaste: false, codePage: 'bracket',
   };
   const options = (o: OptionsMenu, platform = 'linux'): MenuItemTemplate =>
     buildMenuTemplate(platform, undefined, undefined, o).find((m) => m.label === 'Options')!;
@@ -510,14 +510,16 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   it('is absent without an OptionsMenu, leaving the old template', () => {
     expect(buildMenuTemplate('linux').map((m) => m.label)).toEqual(['File', 'Edit', 'View']);
   });
-  it('holds Color Scheme, Color Mode, a separator, the two checkboxes, a separator and Code Page, in order', () => {
+  it('holds Color Scheme, Color Mode, a separator, the four checkboxes, a separator and Code Page, in order', () => {
     const m = options(opt);
     expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual([
       'Color Scheme', 'Color Mode', 'separator', 'Highlight Bold', 'Fixed Cursor Color',
-      'separator', 'Code Page',
+      'Overlay Paste', 'Margined Paste', 'separator', 'Code Page',
     ]);
     expect(sub(m, 'Highlight Bold')).toMatchObject({ id: 'highlight-bold', type: 'checkbox' });
     expect(sub(m, 'Fixed Cursor Color')).toMatchObject({ id: 'cursor-color', type: 'checkbox' });
+    expect(sub(m, 'Overlay Paste')).toMatchObject({ id: 'overlay-paste', type: 'checkbox', checked: true });
+    expect(sub(m, 'Margined Paste')).toMatchObject({ id: 'margined-paste', type: 'checkbox', checked: false });
   });
   it('lists a radio per scheme, from SCHEME_NAMES, labeled', () => {
     const items = sub(options(opt), 'Color Scheme').submenu!;
@@ -534,7 +536,10 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
     const { colorModeChoice: _, ...rest } = opt;
     const m = options({ ...rest, mode3279: false });
     expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual(
-      ['Color Scheme', 'separator', 'Highlight Bold', 'Fixed Cursor Color', 'separator', 'Code Page']);
+      [
+        'Color Scheme', 'separator', 'Highlight Bold', 'Fixed Cursor Color', 'Overlay Paste', 'Margined Paste',
+        'separator', 'Code Page',
+      ]);
     expect(optionsMenuStates({ ...rest, mode3279: false }).some((st) => st.id.startsWith('colormode:'))).toBe(false);
   });
   it('the template is built from the same states', () => {
@@ -590,7 +595,7 @@ describe('the Code Page submenu (15c; last in Options, built from CODE_PAGE_MENU
   const noop = (): void => {};
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'default', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: false, cursorColor: false, codePage: 'cp037',
+    connected: false, highlightBold: false, cursorColor: false, overlayPaste: true, marginedPaste: false, codePage: 'cp037',
   };
   const leaves = (items: readonly MenuItemTemplate[]): MenuItemTemplate[] =>
     items.flatMap((i) => (i.submenu !== undefined ? leaves(i.submenu) : [i]));
@@ -655,7 +660,7 @@ describe('the Code Page submenu (15c; last in Options, built from CODE_PAGE_MENU
 describe('optionsMenuStates', () => {
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'x3270', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: true, cursorColor: false, codePage: 'bracket',
+    connected: false, highlightBold: true, cursorColor: false, overlayPaste: true, marginedPaste: false, codePage: 'bracket',
   };
   const by = (o: OptionsMenu) => new Map(optionsMenuStates(o).map((st) => [st.id, st]));
   it('checks the current scheme, enabled only in 3279 mode (menubar.c:2496)', () => {
@@ -674,6 +679,15 @@ describe('optionsMenuStates', () => {
     const m = by({ ...opt, connected: true, mode3279: false });
     expect(m.get('highlight-bold')).toEqual({ id: 'highlight-bold', checked: true, enabled: true, checkbox: true });
     expect(m.get('cursor-color')).toEqual({ id: 'cursor-color', checked: false, enabled: true, checkbox: true });
+    expect(m.get('overlay-paste')).toEqual({ id: 'overlay-paste', checked: true, enabled: true, checkbox: true });
+    expect(m.get('margined-paste')).toEqual({ id: 'margined-paste', checked: false, enabled: true, checkbox: true });
+    const flipped = by({ ...opt, overlayPaste: false, marginedPaste: true });
+    expect([flipped.get('overlay-paste')!.checked, flipped.get('margined-paste')!.checked]).toEqual([false, true]);
+  });
+  it('lists the paste checkboxes after cursor-color, in menu order', () => {
+    const ids = optionsMenuStates(opt).map((st) => st.id);
+    const at = ids.indexOf('cursor-color');
+    expect(ids.slice(at, at + 3)).toEqual(['cursor-color', 'overlay-paste', 'margined-paste']);
   });
   it('applyChoiceStates writes a checkbox both ways, and a radio only when true', () => {
     const items = new Map<string, MutableChoice>([

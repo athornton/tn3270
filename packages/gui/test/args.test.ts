@@ -523,6 +523,23 @@ describe('-highlightbold, -cursorcolor and the scheme name', () => {
   });
 });
 
+describe('-nooverlaypaste and -marginedpaste (15d piece C1)', () => {
+  it('sets each, absent by default', () => {
+    const a = parseGuiArgs(['-nooverlaypaste', '-marginedpaste', 'vm']);
+    expect([a.noOverlayPaste, a.marginedPaste]).toEqual([true, true]);
+    const b = parseGuiArgs(['vm']);
+    expect([b.noOverlayPaste, b.marginedPaste]).toEqual([undefined, undefined]);
+  });
+  it('both from the file', () => {
+    const file = prefsToArgv({ nooverlaypaste: true, marginedpaste: true }, GUI_PREF_KEYS).argv;
+    const a = parseGuiArgs([...file, 'vm']);
+    expect([a.noOverlayPaste, a.marginedPaste]).toEqual([true, true]);
+  });
+  it('both are in the usage line', () => {
+    expect(USAGE).toContain('[-nooverlaypaste] [-marginedpaste]');
+  });
+});
+
 describe('-scale and -appearance (B2 Part 2b)', () => {
   it('-scale takes a whole number, 1 or more; absent means fit', () => {
     expect(parseGuiArgs(['-scale', '3', 'vm']).scale).toBe(3);

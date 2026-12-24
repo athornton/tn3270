@@ -12,12 +12,12 @@ import {
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
-  applyAction, applyGeometryChoice, applyPaste, X3270_PASTE_MODES, describeConnectError, describeTlsError,
+  applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError,
   resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
   newClickState, parseCharClass, DEFAULT_CHAR_CLASS,
-  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type TlsRemedy,
+  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type PasteModes, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import {
@@ -1149,6 +1149,9 @@ async function startSession(
   let schemeName = args.schemeName ?? DEFAULT_SCHEME;
   let highlightBold = args.highlightBold === true;
   let cursorColor = args.cursorColor === true;
+  // Edit -> Paste's modes (15d piece C1): x3270's defaults, overlay on (`Common/glue.c:482`) and
+  // margined off, unless a flag or the saved file said otherwise; Options flips them.
+  let pasteModes: PasteModes = { overlay: args.noOverlayPaste !== true, margined: args.marginedPaste === true };
   // THE VIEW MENU'S STATE (B2 Part 2b). `chosenScale` undefined is Fit. `appearance` is read back
   // from `nativeTheme`, which the startup argv set before this session existed.
   let chosenScale = args.scale;
@@ -2065,7 +2068,8 @@ async function startSession(
       schemes: SCHEME_NAMES, scheme: schemeName, mode3279: session.colorMode(),
       ...(args.mono !== true && g !== undefined ? { colorModeChoice: isColorModel(g) } : {}),
       connected: session.isConnected() || session.isConnecting(),
-      highlightBold, cursorColor, codePage: session.currentCodePage().name,
+      highlightBold, cursorColor, overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
+      codePage: session.currentCodePage().name,
     };
   };
   // A FUNCTION DECLARATION, hoisted, because `fit` and the window's 'resize' call it and a `const`
@@ -2396,6 +2400,9 @@ async function startSession(
       }),
       onHighlightBold: ifLive(() => { restyle(() => { highlightBold = !highlightBold; }); }),
       onCursorColor: ifLive(() => { restyle(() => { cursorColor = !cursorColor; }); }),
+      // The paste modes change nothing on screen, so no restyle: only the menu's checked state.
+      onOverlayPaste: ifLive(() => { pasteModes = { ...pasteModes, overlay: !pasteModes.overlay }; refreshOptionsMenu(); }),
+      onMarginedPaste: ifLive(() => { pasteModes = { ...pasteModes, margined: !pasteModes.margined }; refreshOptionsMenu(); }),
       // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
       // switching the font when the step does. AT AN END NOTHING HAPPENS, not even a resize. The
       // item is disabled then, but the keys seam's `click()` runs a disabled item's handler anyway,
@@ -2442,6 +2449,7 @@ async function startSession(
             {
               scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont,
               codepage: session.currentCodePage().name,
+              overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
             },
             // The expansion inputs the host list was read with (`hostsFilePath` above).
             { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
@@ -2510,9 +2518,8 @@ async function startSession(
            * A silently half-applied paste is the worst outcome available here: the operator cannot
            * see how much of a dataset name arrived, and a short one may be a VALID different name.
            */
-          // x3270's defaults, overlay paste on (`Common/glue.c:482`): the default flip. The flags
-          // that choose the modes replace this constant later.
-          const r = applyPaste(session, text, X3270_PASTE_MODES);
+          // The modes as Options -> Overlay Paste and Margined Paste have them now (`pasteModes`).
+          const r = applyPaste(session, text, pasteModes);
           if (r.warning !== undefined) win.webContents.send('error-message', r.warning);
           // UNCONDITIONALLY, whatever the outcome: a paste is a LOCAL action and emits no `screen`
           // event, so without this the window shows nothing until the host next speaks. Measured on

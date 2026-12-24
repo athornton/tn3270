@@ -64,6 +64,10 @@ export interface RuntimeOptions {
   readonly efont?: FontName;
   /** Options -> Code Page's current page name (15c). Absent is treated as not set by the menu. */
   readonly codepage?: string;
+  /** Options -> Overlay Paste (15d piece C1). Absent is treated as not set by the menu. */
+  readonly overlayPaste?: boolean;
+  /** Options -> Margined Paste (15d piece C1). Absent is treated as not set by the menu. */
+  readonly marginedPaste?: boolean;
 }
 
 export function guiPrefsToSave(
@@ -77,6 +81,16 @@ export function guiPrefsToSave(
     if (runtime.scheme !== DEFAULT_SCHEME || 'scheme' in prefs) prefs['scheme'] = runtime.scheme;
     // A bare key off is ABSENT, not false: there is no flag to turn it off, so absence is off.
     for (const [key, on] of [['highlightbold', runtime.highlightBold], ['cursorcolor', runtime.cursorColor]] as const) {
+      if (on) prefs[key] = true;
+      else delete prefs[key];
+    }
+    // The paste modes by the same rule. Overlay is saved INVERTED, as `nooverlaypaste`, because it
+    // defaults on: the menu turning it back on must delete a saved key, not leave it.
+    for (const [key, on] of [
+      ['nooverlaypaste', runtime.overlayPaste === undefined ? undefined : !runtime.overlayPaste],
+      ['marginedpaste', runtime.marginedPaste],
+    ] as const) {
+      if (on === undefined) continue;
       if (on) prefs[key] = true;
       else delete prefs[key];
     }

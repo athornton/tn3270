@@ -181,6 +181,10 @@ export interface MenuHandlers {
   readonly onHighlightBold?: () => void;
   /** Options -> Fixed Cursor Color, toggled. */
   readonly onCursorColor?: () => void;
+  /** Options -> Overlay Paste (x3270's overlayPaste), toggled. */
+  readonly onOverlayPaste?: () => void;
+  /** Options -> Margined Paste (x3270's marginedPaste), toggled. */
+  readonly onMarginedPaste?: () => void;
   /** Options -> Code Page (15c): switch to this page by canonical name. Live. */
   readonly onCodePage?: (name: string) => void;
   /**
@@ -606,6 +610,9 @@ export interface OptionsMenu {
   readonly connected: boolean;
   readonly highlightBold: boolean;
   readonly cursorColor: boolean;
+  /** Edit -> Paste's modes (15d piece C1): x3270's overlayPaste and marginedPaste. */
+  readonly overlayPaste: boolean;
+  readonly marginedPaste: boolean;
   /** The current page's canonical name (`Session.currentCodePage().name`); marks the Code Page submenu. */
   readonly codePage: string;
 }
@@ -643,6 +650,8 @@ export function optionsMenuStates(o: OptionsMenu): ChoiceState[] {
       : []),
     { id: 'highlight-bold', checked: o.highlightBold, enabled: true, checkbox: true },
     { id: 'cursor-color', checked: o.cursorColor, enabled: true, checkbox: true },
+    { id: 'overlay-paste', checked: o.overlayPaste, enabled: true, checkbox: true },
+    { id: 'margined-paste', checked: o.marginedPaste, enabled: true, checkbox: true },
     ...codePageMenuStates(o),
   ];
 }
@@ -719,6 +728,8 @@ function optionsMenu(o: OptionsMenu, handlers: MenuHandlers | undefined): MenuIt
       { type: 'separator' },
       { label: 'Highlight Bold', type: 'checkbox', ...state('highlight-bold'), ...click(handlers?.onHighlightBold) },
       { label: 'Fixed Cursor Color', type: 'checkbox', ...state('cursor-color'), ...click(handlers?.onCursorColor) },
+      { label: 'Overlay Paste', type: 'checkbox', ...state('overlay-paste'), ...click(handlers?.onOverlayPaste) },
+      { label: 'Margined Paste', type: 'checkbox', ...state('margined-paste'), ...click(handlers?.onMarginedPaste) },
       { type: 'separator' },
       { label: 'Code Page', submenu: codePageItems(state, click, handlers?.onCodePage) },
     ],
