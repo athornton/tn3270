@@ -12,7 +12,7 @@ import {
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
-  applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError,
+  applyAction, applyGeometryChoice, describeConnectError, describeTlsError,
   resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
@@ -45,6 +45,7 @@ import { userArgv } from './electronSwitches.js';
 import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import { handleMouseAction } from './mouseActions.js';
+import { handleInsertSelection, pasteFrom, type PasteDeps } from './insertSelection.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from './guiPrefs.js';
@@ -1926,6 +1927,18 @@ async function startSession(
     messageUp = false;
   };
   /**
+   * What both pastes -- Edit -> Paste (`onPaste`) and `insertSelection` -- hand `pasteFrom`
+   * (`insertSelection.ts`): the modes READ LATE, as Options has them when the read resolves; the
+   * warning to the status line by the same `error-message` send `onPaste` always used.
+   */
+  const pasteDeps = (): PasteDeps => ({
+    session,
+    modes: () => pasteModes,
+    warn: (m) => { win.webContents.send('error-message', m); },
+    send,
+    report: (l) => { process.stdout.write(`${l}\n`); },
+  });
+  /**
    * SWITCH THE FONT (B3). THE ORDER IS THE POINT:
    *  1. `atlas` and `geometry` first, so the measure and every later frame use the new cell.
    *  2. The new atlas to the renderer. Its `onAtlas` (Task 5) resets the tint cache, which also
@@ -2507,30 +2520,21 @@ async function startSession(
        */
       onPaste: ifLive(() => {
         if (transferHasFocus()) return;
-        void (async (): Promise<void> => {
-          const text = await clipboard.readText();
-          if (text === '') return;
-          /**
-           * THE SHARED HELPER, 2026-10-23: the wording and the thresholds now live in
-           * `frontend/src/pasteAction.ts` so the web gateway cannot drift from them. The rules
-           * themselves are unchanged -- remedy first, because the status line TRUNCATES and this
-           * project has already shipped a message whose only actionable phrase fell past the cut.
-           * A silently half-applied paste is the worst outcome available here: the operator cannot
-           * see how much of a dataset name arrived, and a short one may be a VALID different name.
-           */
-          // The modes as Options -> Overlay Paste and Margined Paste have them now (`pasteModes`).
-          const r = applyPaste(session, text, pasteModes);
-          if (r.warning !== undefined) win.webContents.send('error-message', r.warning);
-          // UNCONDITIONALLY, whatever the outcome: a paste is a LOCAL action and emits no `screen`
-          // event, so without this the window shows nothing until the host next speaks. Measured on
-          // the same path for `tab` in the web gateway, where it cost a 5-second test timeout.
-          send();
-        })().catch((err: unknown) => {
-          // A CLIPBOARD THE OS REFUSES is reportable and recoverable, not fatal: no X selection
-          // owner, a Wayland portal that declined. Carries no path, so it is safe to print on an
-          // ungated run -- the same rule the transfer window's load failure follows.
-          process.stdout.write(`paste failed: ${String(err)}\n`);
-        });
+        /*
+          THE READ, THE RULES AND THE CATCH NOW LIVE IN `insertSelection.ts`'s `pasteFrom`
+          (2026-12-24, 15d piece C1), shared with the `insertSelection` arm so the two pastes cannot
+          drift. Unchanged by the move: the read is AWAITED (above), an empty clipboard does
+          nothing, the modes are `pasteModes` as Options -> Overlay Paste and Margined Paste have
+          them AFTER the read, `applyPaste`'s warning goes to the status line (the shared helper in
+          `frontend/src/pasteAction.ts` owns the wording: remedy first, because the status line
+          TRUNCATES), the repaint is UNCONDITIONAL (a paste is a LOCAL action and emits no `screen`
+          event; measured on the same path for `tab` in the web gateway, where it cost a 5-second
+          test timeout), and anything that fails -- a clipboard the OS refuses, no X selection
+          owner, a Wayland portal that declined -- prints `paste failed: ...` and goes no further.
+          That line carries no path, so it is safe on an ungated run. `pasteFrom` never rejects,
+          so `void` here creates no unhandled rejection.
+        */
+        void pasteFrom(() => clipboard.readText(), pasteDeps());
       }),
     };
   /** The template with every menu's state as it is now. Rebuilt when the recent list changes. */
@@ -2818,6 +2822,23 @@ async function startSession(
       report: (l) => { process.stdout.write(`${l}\n`); },
     })) return;
     /*
+      `insertSelection` (15d piece C1): x3270's insert-selection, raised by `renderer.ts` on
+      Shift-Insert and on a middle release over the screen, and NOT OPTIONAL: `applyAction` throws
+      on it. `insertSelection.ts` has the rules -- PRIMARY on Linux, CLIPBOARD elsewhere, `margin`
+      through `checkMouseAction` under `applyGuarded` so a malformed one is reported and dropped
+      rather than thrown, and the paste itself is `onPaste`'s `pasteFrom`, which never rejects.
+      `transferHasFocus()` is `onPaste`'s check, kept for parity: the keyboard and keypad windows
+      forward Shift-Insert here (`forwardKeys`), and a paste must not land in the session behind a
+      focused transfer form.
+    */
+    if (action.kind === 'insertSelection') {
+      if (transferHasFocus()) return;
+      void handleInsertSelection(action, {
+        ...pasteDeps(), platform: process.platform, clipboard,
+      });
+      return;
+    }
+    /*
       `requestCopy` IS DROPPED HERE, AND THIS ARM IS REACHABLE -- DO NOT DELETE IT AS DEAD CODE.
 
       WHO ACTUALLY SENDS IT. `canvas/src/renderer.ts` consumes the kind in its own keydown listener
@@ -2860,7 +2881,8 @@ async function startSession(
 
       `paste` is the ONE kind `applyAction` throws on that this front end does not intercept, so a
       reader who has just read the arms above -- `quit`, `toggleKeypad`, `toggleKeyboard`,
-      `geometryMenu`, `copy` and `requestCopy` -- will notice the gap and reach for one more. (`transferForm` is the
+      `geometryMenu`, `copy`, the mouse kinds (`click`, `selected`, `lightpen`), `insertSelection`
+      and `requestCopy` -- will notice the gap and reach for one more. (`transferForm` is the
       remaining one and it is BELOW this comment, so a reader counting upward from here finds one
       fewer than the listener has.)
 
@@ -2873,7 +2895,8 @@ async function startSession(
       goes stale silently.
 
       What makes the gap survivable is that nothing in this app RAISES the kind: Paste is a menu
-      item (`menu.ts`) wired to `onPaste` -> `applyPaste` above, which never goes through here.
+      item (`menu.ts`) wired to `onPaste` -> `pasteFrom` -> `applyPaste` above, which never goes
+      through here.
 
       THE GAP IS GUARDED ON THE OTHER SIDE, by `forwardPaste` in `canvas/src/forwardKeys.ts`
       refusing to install its `paste` listener on `file:` -- this window's own scheme. The one

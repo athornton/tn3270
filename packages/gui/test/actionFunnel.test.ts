@@ -17,10 +17,10 @@ describe('the action funnel', () => {
     expect(ok).toBe(false);
     expect(lines).toEqual(['action dropped: paste: applyAction does not handle paste: x']);
   });
-  it('drops insertSelection with a report until main has its arm (15d piece C1)', () => {
-    // `main.ts`'s listener has no `insertSelection` arm yet, so the kind falls through to this
-    // guard around the REAL `applyAction`, which throws on it. The throw must be caught here, or
-    // the main process freezes.
+  it('would drop insertSelection with a report if its arm were ever bypassed (15d piece C1)', () => {
+    // `main.ts`'s listener now resolves the kind in its own arm (`handleInsertSelection`, pinned in
+    // insertSelection.test.ts), so in the app it never reaches this guard. This pins the backstop:
+    // the REAL `applyAction` still throws on it, and the guard must catch that or main freezes.
     const session = new Session({ connect: () => { throw new Error('this test never connects'); } });
     const lines: string[] = [];
     const action: Action = { kind: 'insertSelection', margin: true };
