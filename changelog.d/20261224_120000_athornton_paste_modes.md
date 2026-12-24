@@ -30,3 +30,6 @@
   and tab), as x3270's does, instead of typing a substitute for each one.
 - **A paste's warning counts the whole text** (`after N of M characters`), and under overlay a
   short paste names the reasons that can still refuse a character.
+- **The Insert key works on macOS**: plain `Insert` toggles insert mode, in the GUI and the
+  browser, and `Shift-Insert` pastes in the GUI. macOS reports a PC keyboard's Insert key as Help,
+  and that key was ignored.

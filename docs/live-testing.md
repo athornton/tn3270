@@ -1485,7 +1485,7 @@ web gateway. The paste-event observations come from a console snippet that logs 
 
 | Front end | Cmd-V | Shift-Insert | Middle click |
 |---|---|---|---|
-| GUI (Electron) | pastes | did nothing; fixed in `dbe29bc`, retest owed | pastes CLIPBOARD at the cursor |
+| GUI (Electron) | pastes | did nothing; after `dbe29bc`, pastes CLIPBOARD at the cursor | pastes CLIPBOARD at the cursor |
 | Chrome | pastes | pastes | no paste |
 | Firefox | pastes | no paste | no paste |
 | Safari | pastes | no paste event | no paste event |
@@ -1502,10 +1502,12 @@ Chrome raises a paste event for Shift-Insert, which the gateway pastes; no macOS
 one for a middle click. Nothing in our code can change either: a page cannot read the clipboard
 from an arbitrary keystroke without a permission prompt.
 
+**Retested by the user after `dbe29bc`, 2026-12-24:** in the GUI on the Model M, Shift-Insert
+pastes and plain Insert toggles insert mode.
+
 ### Owed
 
-By the user, on macOS: the GUI's Shift-Insert (pastes CLIPBOARD at the cursor) and plain Insert
-(toggles the OIA insert indicator), after `dbe29bc`.
+Nothing on macOS.
 
 Windows: unit tests and CI only.
 
