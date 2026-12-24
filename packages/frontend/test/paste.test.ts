@@ -361,3 +361,25 @@ describe('margined paste without overlay: remargin (kybd.c:3774-3810)', () => {
     expect(s.cursor).toBe(rc(4, 1));
   });
 });
+
+describe('Tab from the attribute byte overlay leaves the cursor on (kybd.c:1943)', () => {
+  it('enters the field whose attribute the cursor is on, as next_unprotected does', () => {
+    /*
+      Unprotected attributes at 0, 4 and 8; paste `ABC\tX` from 1 with overlay. `ABC` fill 1-3
+      and, with no auto-skip, leave the cursor ON the attribute at 4. Tab is
+      `next_unprotected(cursor_addr)`, which tests the cell it starts on (ctlr.c:524-539): 4 is
+      an unprotected attribute followed by a data cell, so the cursor goes to 5, and `X` lands
+      there -- not at 9.
+    */
+    const s = new Screen({ rows: 24, cols: 80 });
+    s.setFieldAttribute(0, UNPROT);
+    s.setFieldAttribute(4, UNPROT);
+    s.setFieldAttribute(8, UNPROT);
+    s.cursor = 1;
+    const k = new Keyboard(s, new Oia());
+    const r = pasteString(k, s, 'ABC\tX', OVERLAY);
+    expect(r).toEqual({ typed: 4, overlaid: 0, dropped: 0 });
+    expect(rowText(s, 0).slice(0, 10)).toBe(' ABC X    ');
+    expect(s.cursor).toBe(6);
+  });
+});

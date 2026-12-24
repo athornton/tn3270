@@ -345,6 +345,43 @@ describe('cursor movement', () => {
     expect(s.cursor).toBe(1); // wrapped
   });
 
+  it('Tab from an unprotected field\'s attribute byte enters THAT field (next_unprotected)', () => {
+    // Tab_action is `cursor_move(next_unprotected(cursor_addr))` (Common/kybd.c:1932-1945), and
+    // next_unprotected tests the cell it STARTS on (Common/ctlr.c:524-539): an unprotected
+    // attribute followed by a data cell returns that data cell. Overlay paste leaves the cursor on
+    // attribute bytes routinely, so this is reachable from a paste and from the arrow keys.
+    const s = new Screen();
+    s.setFieldAttribute(0, 0x00);
+    s.setFieldAttribute(4, 0x00);
+    s.setFieldAttribute(8, 0x00);
+    s.cursor = 4;
+    kb(s).tab();
+    expect(s.cursor).toBe(5);
+  });
+
+  it('Tab from a protected attribute byte goes on to the next unprotected field', () => {
+    const s = new Screen();
+    s.setFieldAttribute(0, 0x00);
+    s.setFieldAttribute(4, FA.PROTECT);
+    s.setFieldAttribute(8, 0x00);
+    s.cursor = 4;
+    kb(s).tab();
+    expect(s.cursor).toBe(9);
+  });
+
+  it('BackTab from an unprotected field\'s attribute byte goes BACK, not into that field', () => {
+    // BackTab_action (Common/kybd.c:1951-1990, from :1968) starts at cursor-1 and scans backwards for an
+    // unprotected attribute followed by a data cell: from the attribute at 4 that is the field at
+    // 0, so the cursor goes to 1. The field whose attribute the cursor is on lies AHEAD of it.
+    const s = new Screen();
+    s.setFieldAttribute(0, 0x00);
+    s.setFieldAttribute(4, 0x00);
+    s.setFieldAttribute(8, 0x00);
+    s.cursor = 4;
+    kb(s).backTab();
+    expect(s.cursor).toBe(1);
+  });
+
   it('BackTab moves to the start of the previous unprotected field', () => {
     const s = new Screen();
     s.setFieldAttribute(0, 0x00);

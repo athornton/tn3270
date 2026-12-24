@@ -407,13 +407,23 @@ export class Keyboard {
     this.screen.cursor = this.screen.firstUnprotectedStart() ?? 0;
   }
 
-  /** Next typable field. Wraps. */
+  /**
+   * Next typable field. Wraps.
+   *
+   * x3270's Tab_action is `cursor_move(next_unprotected(cursor_addr))`
+   * (Common/kybd.c:1932-1945), and next_unprotected (Common/ctlr.c:524-539)
+   * tests the cell it STARTS on: from an unprotected field's own attribute
+   * byte it enters THAT field. `fieldAt` on an attribute byte returns the
+   * field that attribute starts, so the search below starts one cell earlier
+   * there; inside a field it starts after the field's attribute, as before.
+   * Overlay paste leaves the cursor on attribute bytes routinely.
+   */
   tab(): void {
     const s = this.screen;
     const fields = s.typableFields();
     if (fields.length === 0) { s.cursor = 0; return; }
-    const current = s.fieldAt(s.cursor);
-    const after = fields.find((f) => f.attrAddr > (current?.attrAddr ?? -1));
+    const from = s.isFieldAttribute(s.cursor) ? s.cursor - 1 : (s.fieldAt(s.cursor)?.attrAddr ?? -1);
+    const after = fields.find((f) => f.attrAddr > from);
     s.cursor = (after ?? fields[0]!).start;
   }
 
@@ -431,8 +441,13 @@ export class Keyboard {
     // backTab parks the cursor on an attribute and the next keystroke destroys
     // that field's boundary. x3270's BackTab_action guards the same way, with
     // `!ea_buf[nbaddr].fa` in its search loop (kybd.c:1976-1979).
+    //
+    // NOT from the field's own attribute byte: `fieldAt` returns the field that
+    // attribute STARTS, which lies ahead of the cursor, so the fast path would
+    // move it forward. BackTab_action starts at `cursor_addr - 1` (kybd.c:1968-1969)
+    // and goes back to the previous field.
     if (current !== null && !current.protected && current.length > 0
-        && s.cursor !== current.start) {
+        && s.cursor !== current.start && !s.isFieldAttribute(s.cursor)) {
       s.cursor = current.start;
       return;
     }
