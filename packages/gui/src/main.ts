@@ -3089,8 +3089,8 @@ async function startSession(
  * instead would skip exactly the part that had never run.
  *
  * SPELLINGS ARE ELECTRON ACCELERATOR NAMES, NOT DOM CODE NAMES -- `1` and `Up`, never
- * `Digit1` or `ArrowUp`, which are delivered as EMPTY events. `parseKeySpec` refuses those
- * by name; see `keyspec.ts` for the measurement.
+ * `Digit1` or `ArrowUp`, which are delivered as EMPTY events, as is any name Electron does not
+ * know (`BackTab`, `Help`). `parseKeySpec` refuses both; see `keyspec.ts` for the measurements.
  *
  * Note that a spelling's CASE IS IGNORED by Chromium: both `A` and `a` deliver `key: 'a'`,
  * so this seam types lowercase unless `Shift+` is given.

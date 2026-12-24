@@ -15,6 +15,10 @@
  * throws and names the valid form. It does NOT silently map `Digit1` to `1`, because that
  * would teach a spelling only our harness accepts.
  *
+ * A name Electron does not know at all fails the same way, measured 2026-12-24: `BackTab` (the
+ * 3270 key, which is `Shift+Tab` here), `Help`, `F25` and non-ASCII characters all arrived
+ * empty. So the key must be a single printable ASCII character or one of `NAMED_KEYS`.
+ *
  * Modifier names are the ones a person writes; Electron wants lowercase `control`, `alt`,
  * `shift`, `meta`.
  */
@@ -51,6 +55,33 @@ function validSpelling(key: string): string | undefined {
   if (letter !== null) return letter[1]!.toLowerCase();
   return undefined;
 }
+
+/**
+ * Every key name `sendInputEvent` DELIVERS, lowercased, because Electron matches them
+ * case-insensitively. Measured on Electron 44 under Xvfb, 2026-12-24, by sending each name and
+ * logging the page's keydown: all of these arrived as real keys. Every name outside this set
+ * that the probe tried arrived EMPTY, as a DOM code name does: `BackTab`, `Help`, `Clear`,
+ * `F25`, a misspelling, a non-ASCII character. An empty event is a guard that passes while
+ * proving nothing, so a name outside the set is refused rather than sent.
+ */
+const NAMED_KEYS: ReadonlySet<string> = new Set([
+  'backspace', 'tab', 'enter', 'return', 'esc', 'escape', 'space', 'plus',
+  'insert', 'delete', 'home', 'end', 'pageup', 'pagedown', 'up', 'down', 'left', 'right',
+  'capslock', 'numlock', 'scrolllock', 'printscreen',
+  'numdec', 'numadd', 'numsub', 'nummult', 'numdiv',
+  'mediaplaypause', 'medianexttrack', 'mediaprevioustrack', 'mediastop',
+  'volumeup', 'volumedown', 'volumemute',
+  'shift', 'control', 'ctrl', 'alt', 'option', 'altgr', 'meta', 'super', 'cmd', 'command',
+  'cmdorctrl', 'commandorcontrol',
+  ...Array.from({ length: 10 }, (_, n) => `num${n}`),
+  ...Array.from({ length: 24 }, (_, n) => `f${n + 1}`),
+]);
+
+/** A single printable ASCII character, which Electron delivers as that character's key. */
+const PRINTABLE_ASCII = /^[\x21-\x7e]$/;
+
+/** The valid spelling for a 3270 key name somebody might write as if it were a PC key. */
+const KEY_HINTS: ReadonlyMap<string, string> = new Map([['backtab', 'Shift+Tab']]);
 
 export function parseKeySpec(spec: string): KeySpec {
   const trimmed = spec.trim();
@@ -89,6 +120,14 @@ export function parseKeySpec(spec: string): KeySpec {
       `key spec '${spec}' uses the DOM code name '${key}', which sendInputEvent delivers ` +
       `as an empty event rather than refusing` +
       (valid !== undefined ? `; use '${valid}'` : ''),
+    );
+  }
+
+  if (!PRINTABLE_ASCII.test(key) && !NAMED_KEYS.has(key.toLowerCase())) {
+    const hint = KEY_HINTS.get(key.toLowerCase());
+    throw new Error(
+      `key spec '${spec}': '${key}' is not a key name sendInputEvent knows, and it would ` +
+      `arrive as an empty event` + (hint !== undefined ? `; use '${hint}'` : ''),
     );
   }
 

@@ -77,6 +77,33 @@ describe('parseKeySpec', () => {
     expect(() => parseKeySpec('__proto__+1')).toThrow(/unknown modifier/i);
   });
 
+  it('REFUSES a key name Electron does not know, which also arrives empty', () => {
+    // Measured on Electron 44 under Xvfb, 2026-12-24: each of these reached the page as
+    // `key: ''`, `code: ''`, `keyCode: 0`, exactly as a DOM code name does. `BackTab` is the
+    // one a 3270 reader reaches for; the 3270 key is Shift+Tab here.
+    expect(() => parseKeySpec('BackTab')).toThrow(/BackTab.*not a key name/);
+    expect(() => parseKeySpec('BackTab')).toThrow(/Shift\+Tab/);
+    expect(() => parseKeySpec('Shift+BackTab')).toThrow(/not a key name/);
+    for (const name of ['Help', 'Clear', 'F25', 'Bogus', '\u00a2', '\u00e9']) {
+      expect(() => parseKeySpec(name), name).toThrow(/not a key name/);
+    }
+  });
+
+  it('accepts the names Electron delivers, in any case', () => {
+    // The same probe: each of these arrived as a real key.
+    for (const name of ['Tab', 'Insert', 'insert', 'Return', 'Enter', 'Esc', 'Escape',
+      'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown', 'Up', 'Down', 'Left',
+      'Right', 'Space', 'Plus', 'F1', 'F24', 'num0', 'numadd', 'Capslock', 'PrintScreen',
+      'MediaPlayPause', 'VolumeUp', 'Shift', 'AltGr', 'TAB']) {
+      expect(parseKeySpec(name).keyCode, name).toBe(name);
+    }
+    // Every printable ASCII character arrived too, punctuation and shifted forms included.
+    for (let c = 0x21; c < 0x7f; c += 1) {
+      const ch = String.fromCharCode(c);
+      expect(parseKeySpec(ch).keyCode, ch).toBe(ch);
+    }
+  });
+
   it('refuses modifiers with no key, and an empty spec', () => {
     expect(() => parseKeySpec('Alt+')).toThrow(/no key/i);
     expect(() => parseKeySpec('')).toThrow(/empty/i);
