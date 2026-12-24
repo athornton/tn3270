@@ -107,8 +107,8 @@ export { applyAction } from './actions.js';
 // and they are measured from `Common/kybd.c` rather than invented -- `\n` is Newline and not
 // Enter, `\f` types a space where outside a paste it would Clear the screen. The keyboard is
 // injected, so this is testable with no Electron and no Session.
-export { pasteString } from './paste.js';
-export type { PasteResult, PasteOptions } from './paste.js';
+export { pasteString, X3270_PASTE_MODES } from './paste.js';
+export type { PasteResult, PasteOptions, PasteModes } from './paste.js';
 
 // The POLICY on top of those semantics: which outcome warrants a warning, and in which words.
 // Separate from `paste.js` because that file answers "what does `\f` mean while pasting" while
@@ -214,6 +214,6 @@ export type { ClickSession, ClickState, ClickOutcome } from './click.js';
 // gateway's and the GUI's shared log line for it. `applyAction` refuses the action itself.
 export { resolveLightpen, describeLightpen } from './lightpen.js';
 export type { LightpenSession, LightpenResult } from './lightpen.js';
-// The `click`/`selected`/`lightpen` field checks and the rect check, one copy for the gateway's
+// The `click`/`selected`/`lightpen`/`insertSelection` field checks and the rect check, one copy for the gateway's
 // `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
 export { checkMouseAction, checkRect } from './actionShape.js';

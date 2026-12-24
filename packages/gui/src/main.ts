@@ -12,11 +12,12 @@ import {
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
-  applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
+  applyAction, applyGeometryChoice, describeConnectError, describeTlsError,
+  resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
   newClickState, parseCharClass, DEFAULT_CHAR_CLASS,
-  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type TlsRemedy,
+  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type PasteModes, type TlsRemedy,
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import {
@@ -44,6 +45,7 @@ import { userArgv } from './electronSwitches.js';
 import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import { handleMouseAction } from './mouseActions.js';
+import { handleInsertSelection, pasteFrom, type PasteDeps } from './insertSelection.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
 } from './guiPrefs.js';
@@ -191,6 +193,14 @@ const SEAM = Object.freeze({
    * piece B). See `maybeClick` for the mechanism.
    */
   click: process.env['TN3270_GUI_CLICK'] ?? '',
+  /**
+   * A TWELFTH TEST SEAM: `TN3270_GUI_MIDDLE='row,col[,extras]'` seeds PRIMARY and CLIPBOARD with
+   * two different texts, then pastes one of them the way an operator would: a middle press and
+   * release on a CELL (the default), a Shift-Insert keystroke (`shiftinsert[,extras]`) or Edit ->
+   * Paste's menu item (`menu[,extras]`). 15d piece C1; see `maybeMiddle` for the mechanism. Runs
+   * after `TN3270_GUI_CLICK`, so a click there can place the cursor first.
+   */
+  middle: process.env['TN3270_GUI_MIDDLE'] ?? '',
   /**
    * A SIXTH TEST SEAM: `TN3270_GUI_TRANSFER='localFile=/tmp/f,hostFile=A.B,submit'` drives the transfer
    * window without a mouse.
@@ -1148,6 +1158,9 @@ async function startSession(
   let schemeName = args.schemeName ?? DEFAULT_SCHEME;
   let highlightBold = args.highlightBold === true;
   let cursorColor = args.cursorColor === true;
+  // Edit -> Paste's modes (15d piece C1): x3270's defaults, overlay on (`Common/glue.c:482`) and
+  // margined off, unless a flag or the saved file said otherwise; Options flips them.
+  let pasteModes: PasteModes = { overlay: args.noOverlayPaste !== true, margined: args.marginedPaste === true };
   // THE VIEW MENU'S STATE (B2 Part 2b). `chosenScale` undefined is Fit. `appearance` is read back
   // from `nativeTheme`, which the startup argv set before this session existed.
   let chosenScale = args.scale;
@@ -1922,6 +1935,18 @@ async function startSession(
     messageUp = false;
   };
   /**
+   * What both pastes -- Edit -> Paste (`onPaste`) and `insertSelection` -- hand `pasteFrom`
+   * (`insertSelection.ts`): the modes READ LATE, as Options has them when the read resolves; the
+   * warning to the status line by the same `error-message` send `onPaste` always used.
+   */
+  const pasteDeps = (): PasteDeps => ({
+    session,
+    modes: () => pasteModes,
+    warn: (m) => { win.webContents.send('error-message', m); },
+    send,
+    report: (l) => { process.stdout.write(`${l}\n`); },
+  });
+  /**
    * SWITCH THE FONT (B3). THE ORDER IS THE POINT:
    *  1. `atlas` and `geometry` first, so the measure and every later frame use the new cell.
    *  2. The new atlas to the renderer. Its `onAtlas` (Task 5) resets the tint cache, which also
@@ -2064,7 +2089,8 @@ async function startSession(
       schemes: SCHEME_NAMES, scheme: schemeName, mode3279: session.colorMode(),
       ...(args.mono !== true && g !== undefined ? { colorModeChoice: isColorModel(g) } : {}),
       connected: session.isConnected() || session.isConnecting(),
-      highlightBold, cursorColor, codePage: session.currentCodePage().name,
+      highlightBold, cursorColor, overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
+      codePage: session.currentCodePage().name,
     };
   };
   // A FUNCTION DECLARATION, hoisted, because `fit` and the window's 'resize' call it and a `const`
@@ -2395,6 +2421,9 @@ async function startSession(
       }),
       onHighlightBold: ifLive(() => { restyle(() => { highlightBold = !highlightBold; }); }),
       onCursorColor: ifLive(() => { restyle(() => { cursorColor = !cursorColor; }); }),
+      // The paste modes change nothing on screen, so no restyle: only the menu's checked state.
+      onOverlayPaste: ifLive(() => { pasteModes = { ...pasteModes, overlay: !pasteModes.overlay }; refreshOptionsMenu(); }),
+      onMarginedPaste: ifLive(() => { pasteModes = { ...pasteModes, margined: !pasteModes.margined }; refreshOptionsMenu(); }),
       // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
       // switching the font when the step does. AT AN END NOTHING HAPPENS, not even a resize. The
       // item is disabled then, but the keys seam's `click()` runs a disabled item's handler anyway,
@@ -2441,6 +2470,7 @@ async function startSession(
             {
               scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont,
               codepage: session.currentCodePage().name,
+              overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
             },
             // The expansion inputs the host list was read with (`hostsFilePath` above).
             { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
@@ -2498,29 +2528,21 @@ async function startSession(
        */
       onPaste: ifLive(() => {
         if (transferHasFocus()) return;
-        void (async (): Promise<void> => {
-          const text = await clipboard.readText();
-          if (text === '') return;
-          /**
-           * THE SHARED HELPER, 2026-10-23: the wording and the thresholds now live in
-           * `frontend/src/pasteAction.ts` so the web gateway cannot drift from them. The rules
-           * themselves are unchanged -- remedy first, because the status line TRUNCATES and this
-           * project has already shipped a message whose only actionable phrase fell past the cut.
-           * A silently half-applied paste is the worst outcome available here: the operator cannot
-           * see how much of a dataset name arrived, and a short one may be a VALID different name.
-           */
-          const r = applyPaste(session, text);
-          if (r.warning !== undefined) win.webContents.send('error-message', r.warning);
-          // UNCONDITIONALLY, whatever the outcome: a paste is a LOCAL action and emits no `screen`
-          // event, so without this the window shows nothing until the host next speaks. Measured on
-          // the same path for `tab` in the web gateway, where it cost a 5-second test timeout.
-          send();
-        })().catch((err: unknown) => {
-          // A CLIPBOARD THE OS REFUSES is reportable and recoverable, not fatal: no X selection
-          // owner, a Wayland portal that declined. Carries no path, so it is safe to print on an
-          // ungated run -- the same rule the transfer window's load failure follows.
-          process.stdout.write(`paste failed: ${String(err)}\n`);
-        });
+        /*
+          THE READ, THE RULES AND THE CATCH NOW LIVE IN `insertSelection.ts`'s `pasteFrom`
+          (2026-12-24, 15d piece C1), shared with the `insertSelection` arm so the two pastes cannot
+          drift. Unchanged by the move: the read is AWAITED (above), an empty clipboard does
+          nothing, the modes are `pasteModes` as Options -> Overlay Paste and Margined Paste have
+          them AFTER the read, `applyPaste`'s warning goes to the status line (the shared helper in
+          `frontend/src/pasteAction.ts` owns the wording: remedy first, because the status line
+          TRUNCATES), the repaint is UNCONDITIONAL (a paste is a LOCAL action and emits no `screen`
+          event; measured on the same path for `tab` in the web gateway, where it cost a 5-second
+          test timeout), and anything that fails -- a clipboard the OS refuses, no X selection
+          owner, a Wayland portal that declined -- prints `paste failed: ...` and goes no further.
+          That line carries no path, so it is safe on an ungated run. `pasteFrom` never rejects,
+          so `void` here creates no unhandled rejection.
+        */
+        void pasteFrom(() => clipboard.readText(), pasteDeps());
       }),
     };
   /** The template with every menu's state as it is now. Rebuilt when the recent list changes. */
@@ -2808,6 +2830,27 @@ async function startSession(
       report: (l) => { process.stdout.write(`${l}\n`); },
     })) return;
     /*
+      `insertSelection` (15d piece C1): x3270's insert-selection, raised by `renderer.ts` on
+      Shift-Insert and on a middle release over the screen, and NOT OPTIONAL: `applyAction` throws
+      on it. `insertSelection.ts` has the rules -- PRIMARY on Linux, CLIPBOARD elsewhere, `margin`
+      through `checkMouseAction` under `applyGuarded` so a malformed one is reported and dropped
+      rather than thrown, and the paste itself is `onPaste`'s `pasteFrom`, which never rejects.
+      `transferHasFocus()` is `onPaste`'s check, kept for parity with it: a paste must not land in
+      the 3270 screen while the operator is typing into the transfer window. Shift-Insert cannot
+      trip it -- a keydown reaches the canvas, or the keyboard and keypad windows' `forwardKeys`,
+      only when THAT window has focus, and the transfer window forwards no keys at all. The
+      route it guards is the MIDDLE RELEASE: a pointer event goes to the window under the pointer,
+      focused or not, so a middle click on the main window with the transfer window focused (a
+      window manager whose middle button does not move focus) would otherwise paste behind the form.
+    */
+    if (action.kind === 'insertSelection') {
+      if (transferHasFocus()) return;
+      void handleInsertSelection(action, {
+        ...pasteDeps(), platform: process.platform, clipboard,
+      });
+      return;
+    }
+    /*
       `requestCopy` IS DROPPED HERE, AND THIS ARM IS REACHABLE -- DO NOT DELETE IT AS DEAD CODE.
 
       WHO ACTUALLY SENDS IT. `canvas/src/renderer.ts` consumes the kind in its own keydown listener
@@ -2850,7 +2893,8 @@ async function startSession(
 
       `paste` is the ONE kind `applyAction` throws on that this front end does not intercept, so a
       reader who has just read the arms above -- `quit`, `toggleKeypad`, `toggleKeyboard`,
-      `geometryMenu`, `copy` and `requestCopy` -- will notice the gap and reach for one more. (`transferForm` is the
+      `geometryMenu`, `copy`, the mouse kinds (`click`, `selected`, `lightpen`), `insertSelection`
+      and `requestCopy` -- will notice the gap and reach for one more. (`transferForm` is the
       remaining one and it is BELOW this comment, so a reader counting upward from here finds one
       fewer than the listener has.)
 
@@ -2863,7 +2907,8 @@ async function startSession(
       goes stale silently.
 
       What makes the gap survivable is that nothing in this app RAISES the kind: Paste is a menu
-      item (`menu.ts`) wired to `onPaste` -> `applyPaste` above, which never goes through here.
+      item (`menu.ts`) wired to `onPaste` -> `pasteFrom` -> `applyPaste` above, which never goes
+      through here.
 
       THE GAP IS GUARDED ON THE OTHER SIDE, by `forwardPaste` in `canvas/src/forwardKeys.ts`
       refusing to install its `paste` listener on `file:` -- this window's own scheme. The one
@@ -2985,6 +3030,8 @@ async function startSession(
     await maybeSelect(win);
     // After the drag, for the drag's reason: a frame or a claimed key would clear its selection.
     await maybeClick(win, send);
+    // After the click, so `TN3270_GUI_CLICK` can place the cursor a paste then starts from.
+    await maybeMiddle(win, session);
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3000,6 +3047,7 @@ async function startSession(
     await maybeSendClicks(win, () => keypadWin);  // after the keys, for the reason the replay branch gives
     await maybeSelect(win);                // and after both, for the reason given there too
     await maybeClick(win, send);           // after the drag, as in the replay branch
+    await maybeMiddle(win, session);       // after the click, as in the replay branch
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3688,6 +3736,140 @@ async function maybeClick(win: BrowserWindow, send: () => void): Promise<void> {
 }
 
 /**
+ * What `maybeMiddle` seeds BEFORE the gesture: PRIMARY (Linux only) and CLIPBOARD, two texts
+ * that differ in their first byte, so the host's record names which one was pasted. NOT
+ * `PRIMARY_SENTINEL`/`CLICK_SENTINEL` above, deliberately: those are one line each, and a
+ * one-line paste is the same with and without `-nomargin` (`paste-s3270.mjs`'s case 5 is the
+ * difference: a margin only matters at a `\n`), so the Alt case could not tell `margin: false`
+ * from `true`. Each of these has a `\n` and both lines fit PASTE_SCREEN's 20-cell fields, so no
+ * truncation hides anything: P is `d7`, C is `c3` in cp037. `MIDDLE_FORM` replaces CLIPBOARD's
+ * seed with `form`: paste-s3270.mjs's case 1, the region pasted back over its labels, the text
+ * on which overlay on and off differ.
+ */
+const MIDDLE_PRIMARY = 'PRIMARY\nSELECTION';
+const MIDDLE_CLIPBOARD = 'CLIPBOARD\nTEXT';
+const MIDDLE_FORM = 'NAME ===> ABC\nADDR ===> DEF';
+
+/**
+ * A TWELFTH TEST SEAM: `TN3270_GUI_MIDDLE` seeds both selections, pastes one, and reports what
+ * the gesture did beyond the paste. 15d piece C1, Task 12; `scripts/paste.mjs` drives it.
+ *
+ * ## THE SPEC
+ *
+ * `row,col[,extras]`: a REAL `mouseDown`/`mouseUp` with `button: 'middle'` through
+ * `sendInputEvent`, at `__tn3270CellCenter(row,col)`, so the renderer's own `mouseup` listener,
+ * `insertSelectionRelease`, `cellAt`, the `insertSelection` send, main's action listener,
+ * `handleInsertSelection`, the clipboard read and `pasteFrom` all run -- none of which any vitest
+ * file can reach (`renderer.ts` throws outside a browser; `main.ts` cannot be imported).
+ * `shiftinsert[,extras]`: a Shift-Insert keystroke instead, through the renderer's `keydown` and
+ * `actionForKey`. `menu[,extras]`: Edit -> Paste's menu item clicked, `onPaste`, the same
+ * `item.click()` the keys seam's `menu:` step makes (a sendInputEvent'd `Ctrl+Shift+V` reaches no
+ * accelerator: measured, `menu.ts`'s `copyAccelerator`).
+ *
+ * `extras`, `+`-joined, each at most once: `alt` holds Alt on the press and release (x3270's
+ * `-nomargin`; the press only); `enter` types Enter after the paste, so a harness against a host
+ * sees the result in the AID record; `form` seeds CLIPBOARD with `MIDDLE_FORM`.
+ *
+ * NO CURSOR MOVE OF ITS OWN: a paste goes where the cursor is. `TN3270_GUI_CLICK` runs first
+ * (`maybeClick`), so a click there places it.
+ *
+ * ## WHAT IT PRINTS
+ *
+ * `middle: sent GESTURE insert=on|off native=JSON`. `insert` is the OIA's insert indicator after
+ * the gesture: Shift-Insert must paste and NOT toggle insert mode, as plain Insert does. `native`
+ * is what the page saw besides our own listener -- `paste` and `auxclick` events counted by
+ * capture listeners this seam installs before the gesture, the scroll offsets, and the DOM
+ * selection's text -- the witness for whether a middle press does anything natively (autoscroll,
+ * a second paste, a selection change). No screen text: the seeds are this seam's own strings,
+ * but nothing else is printed, so it is safe on a fake host. Not for a live one regardless: the
+ * Enter it types is an AID into whatever is on screen.
+ */
+async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> {
+  if (SEAM.middle === '') return;
+  // `maybeSelect`'s settle, for its reason: the renderer needs a `last` frame to measure against.
+  await new Promise((r) => setTimeout(r, SEAM.keysMs));
+  const fields = SEAM.middle.split(',');
+  const keyed = fields[0] === 'shiftinsert' || fields[0] === 'menu';
+  const gesture = keyed ? fields[0]! : 'press';
+  const cell = keyed ? [] : fields.slice(0, 2).map((f) => Number(f));
+  const extrasField = keyed ? fields[1] : fields[2];
+  const extras = extrasField === undefined ? [] : extrasField.split('+');
+  const known = keyed ? ['enter', 'form'] : ['alt', 'enter', 'form'];
+  if (fields.length !== (keyed ? 1 : 2) + (extrasField === undefined ? 0 : 1)
+    || !cell.every((v) => Number.isInteger(v) && v >= 0)
+    // Refused rather than ignored, `maybeClick`'s reason: an `atl` that ran as a plain press would
+    // let the Alt case judge the margined path and pass for the wrong reason.
+    || !extras.every((x, i) => known.includes(x) && extras.indexOf(x) === i)) {
+    process.stdout.write(`middle: BAD SPEC ${SEAM.middle}\n`);
+    return;
+  }
+  // CLIPBOARD FIRST, then PRIMARY: on Linux `clipboard.writeText` writes PRIMARY too (measured,
+  // `maybeClick`), so the other order would leave both holding CLIPBOARD's text.
+  const linux = process.platform === 'linux';
+  await clipboard.writeText(extras.includes('form') ? MIDDLE_FORM : MIDDLE_CLIPBOARD);
+  if (linux) await clipboard.selection.writeText(MIDDLE_PRIMARY);
+  const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+  let at: { x: number; y: number } | null = null;
+  try {
+    // The probe's listeners: on `document`, capturing, so nothing in the page can stop them.
+    await win.webContents.executeJavaScript(`(() => {
+      const o = { paste: 0, auxclick: 0 };
+      window.__tn3270MiddleProbe = o;
+      document.addEventListener('paste', () => { o.paste++; }, true);
+      document.addEventListener('auxclick', () => { o.auxclick++; }, true);
+      return true;
+    })()`);
+    if (!keyed) {
+      at = await win.webContents.executeJavaScript(
+        `window.__tn3270CellCenter(${cell[0]}, ${cell[1]})`) as { x: number; y: number } | null;
+    }
+  } catch (err) {
+    // `maybeClick`'s hang: a rejection here would leave the process sitting.
+    await new Promise<void>((r) => {
+      process.stdout.write(`middle: PROBE FAILED ${explain(err)}\n`, () => { r(); });
+    });
+    app.exit(2);
+    return;
+  }
+  if (gesture === 'press') {
+    if (at === null) {
+      process.stdout.write(`middle: NO CELL ${SEAM.middle}\n`);
+      return;
+    }
+    const modifiers: Array<'alt'> = extras.includes('alt') ? ['alt'] : [];
+    const mouse = { x: at.x, y: at.y, button: 'middle', modifiers, clickCount: 1 } as const;
+    win.webContents.sendInputEvent({ ...mouse, type: 'mouseDown' });
+    await pause(50);
+    win.webContents.sendInputEvent({ ...mouse, type: 'mouseUp' });
+  } else if (gesture === 'shiftinsert') {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Insert', modifiers: ['shift'] });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Insert', modifiers: ['shift'] });
+  } else {
+    const item = Menu.getApplicationMenu()?.getMenuItemById('paste');
+    if (item === null || item === undefined) {
+      process.stdout.write('middle: NO MENU ITEM "paste"\n');
+      return;
+    }
+    item.click();
+  }
+  // The paste's round trip -- `insertSelection` to main, the clipboard read, `applyPaste`, the
+  // repaint -- must land before Enter reads the fields.
+  await pause(500);
+  const insert = session.oia.insertMode ? 'on' : 'off';
+  if (extras.includes('enter')) {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+    await pause(300);
+  }
+  const native = await win.webContents.executeJavaScript(`JSON.stringify({
+    ...window.__tn3270MiddleProbe,
+    scroll: [window.scrollX, window.scrollY, document.scrollingElement?.scrollTop ?? 0],
+    selection: String(window.getSelection()),
+  })`) as string;
+  process.stdout.write(`middle: sent ${gesture} insert=${insert} native=${native}\n`);
+}
+
+/**
  * A SIXTH TEST SEAM: `TN3270_GUI_TRANSFER='localFile=/tmp/f,hostFile=A.B,submit'` drives the transfer
  * window, and reports what it did.
  *
@@ -4341,7 +4523,8 @@ async function quitIfKeysOnly(): Promise<void> {
   // prints its line and then SITS until the harness's 90s timeout -- which reads as a hung client
   // rather than as a seam nobody taught to quit.
   // `click` too, for `select`'s reason.
-  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.click === '' && SEAM.select === '')
+  // `middle` too, for the same reason.
+  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.middle === '' && SEAM.click === '' && SEAM.select === '')
     || SEAM.shot !== '') return;
   /**
    * A TRANSFER SCENARIO STILL RUNNING OUTRANKS THIS QUIT, and the measurement is at

@@ -394,6 +394,19 @@ export function decodeClientMessage(text: string): ClientMessage {
     if (aKind === 'requestCopy') {
       throw new Error('requestCopy is not accepted from a client: the browser holds the selection');
     }
+    /*
+      `insertSelection` IS REFUSED, 2026-12-24 (15d piece C1), by `requestCopy`'s branch and for a
+      reason of the same permanent kind: the text it pastes is PRIMARY (or CLIPBOARD) on the
+      operator's machine, which no browser page can read on a middle click, and a browser that has
+      text pastes it as `paste` from its own `paste` event. The renderer never sends this kind
+      here, so one on the wire is a hand-built frame or a renderer defect. Refused before
+      `checkMouseAction` below, so its `margin` is never consulted: nothing downstream sees it.
+    */
+    if (aKind === 'insertSelection') {
+      throw new Error(
+        'insertSelection is not accepted from a client: the browser pastes through its own paste event',
+      );
+    }
     // `transferForm` IS NOW ACCEPTED, 2026-10-06. It was refused because a browser-initiated
     // transfer would have moved bytes between the host and the GATEWAY's filesystem rather than
     // the operator's -- and socket-carried file I/O is precisely what removes that reason. The

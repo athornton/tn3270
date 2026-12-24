@@ -118,6 +118,8 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   // refusal. Under `--replay` the outcome is `refused, not connected`, answered with silence,
   // which is why the kind is in `SWALLOWED`; `mouse clicks > light pen` drives the rest.
   lightpen: { row: 0, col: 0 },
+  // WELL-FORMED, so the refusal it gets is the kind's own and not the shape check's.
+  insertSelection: { margin: true },
 };
 
 /**
@@ -200,6 +202,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-10-27 `7f2f52e`  2  `requestCopy` joins
  *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
  *   2026-12-22 `929d2d1`  2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
+ *   2026-12-24  (15d C1)  3  `insertSelection` joins: a browser cannot read PRIMARY
  *
  * `click` AND `selected` WERE HERE FOR ONE DAY, as `transferForm`, `copy` and `paste` were for
  * longer: `applyAction` throws on both and the gateway had no mouse handling, so `protocol.ts`
@@ -208,7 +211,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * uncaught `applyAction does not handle click`. `click` now owes a frame (its `ACTION_FIELDS`
  * entry is a double-click); `selected` is answered with silence.
  */
-const REFUSED: readonly string[] = ['quit', 'requestCopy'];
+const REFUSED: readonly string[] = ['quit', 'requestCopy', 'insertSelection'];
 
 /**
  * Kinds the gateway accepts and answers with SILENCE, which is a third category this loop needed.
@@ -487,6 +490,35 @@ describe('the gateway end to end', () => {
     const bold = (l: typeof plain) => l.cells.filter((c) => c.intensify).length;
     // The replayed screen has intensified fields, which only highlightBold draws bold in 3279 mode.
     expect(bold(set)).toBeGreaterThan(bold(plain));
+  });
+
+  it('-nooverlaypaste reaches the paste arm (15d piece C1)', async () => {
+    // A REPLAYED SESSION IS NEVER IN 3270 MODE, so the margin never applies and `-marginedpaste`
+    // has no visible effect here; overlay is the toggle this can tell apart. The replayed screen's
+    // cursor field runs from row 1 to the end of the screen, with no protected cell after it, so a
+    // protected-cell label is out of reach. What overlay DOES change is the last row: under overlay
+    // a newline there stops the paste (`paste stopped: reached the last row`), while without it the
+    // newline wraps to the first unprotected field and the paste completes with no warning.
+    // MEASURED 2026-12-24 against `applyPaste` on this trace before writing it.
+    const text = `${'\n'.repeat(23)}AB`;
+    const replies = async (extra: string[]) => {
+      const { url } = await start(extra);
+      const ws = new WebSocket(url);
+      await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+      const io = reader(ws);
+      ws.send(JSON.stringify({ kind: 'hello' }));
+      for (let i = 0; i < 4; i += 1) await io.next('hello');
+      await io.settle();
+      ws.send(JSON.stringify({ kind: 'action', action: { kind: 'paste', text } }));
+      const first = await io.next('the paste');
+      ws.close();
+      stop?.();
+      return first;
+    };
+    const overlaid = await replies([]);
+    expect(overlaid['kind']).toBe('error');
+    expect(String(overlaid['message'])).toMatch(/^paste stopped: reached the last row/);
+    expect((await replies(['-nooverlaypaste']))['kind']).toBe('frame');
   });
 
   it('applies an action and sends a new frame', async () => {

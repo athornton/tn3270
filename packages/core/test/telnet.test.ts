@@ -104,6 +104,28 @@ describe('option negotiation', () => {
     expect(layer.is3270Mode()).toBe(true);
   });
 
+  it('reports NVT mode once a data byte arrives outside 3270 mode, as x3270 does (telnet.c:1693-1701)', () => {
+    const { layer } = harness();
+    expect(layer.isNvtMode()).toBe(false);
+    // Telnet commands alone are still negotiation: x3270 stays TELNET_PENDING.
+    layer.receive(Uint8Array.of(T.IAC, T.DO, O.TERMINAL_TYPE, T.IAC, T.WILL, O.ECHO));
+    expect(layer.isNvtMode()).toBe(false);
+    layer.receive(Uint8Array.from(a('login: ')));
+    expect(layer.isNvtMode()).toBe(true);
+    // A banner then 3270: 3270 mode ends NVT mode.
+    layer.receive(Uint8Array.of(T.IAC, T.DO, O.EOR, T.IAC, T.WILL, O.EOR));
+    layer.receive(Uint8Array.of(T.IAC, T.DO, O.BINARY, T.IAC, T.WILL, O.BINARY));
+    expect(layer.is3270Mode()).toBe(true);
+    expect(layer.isNvtMode()).toBe(false);
+    // Leaving 3270 goes back to pending (check_in3270, telnet.c:3066-3072), not to NVT ...
+    layer.receive(Uint8Array.of(T.IAC, T.DONT, O.BINARY));
+    expect(layer.is3270Mode()).toBe(false);
+    expect(layer.isNvtMode()).toBe(false);
+    // ... until the next data byte.
+    layer.receive(Uint8Array.from(a('x')));
+    expect(layer.isNvtMode()).toBe(true);
+  });
+
   it('answers a terminal-type query with IBM-3279-2-E in ASCII', () => {
     const { layer, sent } = harness();
     layer.receive(Uint8Array.of(T.IAC, T.DO, O.TERMINAL_TYPE));

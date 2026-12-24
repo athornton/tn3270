@@ -38,8 +38,19 @@ export class Keyboard {
 
   // ---- typing ----
 
-  /** Type one character. Returns false if the keyboard is inhibited. */
-  type(char: string): boolean {
+  /**
+   * Type one character. Returns false if the keyboard is inhibited.
+   *
+   * `opts.autoSkip: false` is overlay paste: x3270 clears `auto_skip` when
+   * pasting with OVERLAY_PASTE on (Common/kybd.c:1215-1217), so after the
+   * character is stored (and `baddr` incremented past it, kybd.c:1380-1381)
+   * the cursor goes to the next cell even when that cell is a field attribute
+   * -- the `else { cursor_move(baddr); }` arm at kybd.c:1435-1446 -- instead
+   * of skipping to the next field. Insert mode, numeric lock and MDT are
+   * unaffected (they all happen before that block). Omitted or true keeps the
+   * ordinary auto-skip.
+   */
+  type(char: string, opts: { readonly autoSkip?: boolean } = {}): boolean {
     const s = this.screen;
 
     // A HOST-IMPOSED LOCK REFUSES THE KEYSTROKE OUTRIGHT, and leaves the state
@@ -75,6 +86,14 @@ export class Keyboard {
     // problem to restate, not this method's to special-case.)
     if (this.oia.isInhibited()) return false;
 
+    // THE CURSOR ON AN ATTRIBUTE BYTE IS A PROTECTED POSITION, whatever the field's own attribute
+    // says: x3270 tests `ea_buf[baddr].fa || FA_IS_PROTECTED(fa)` (Common/kybd.c:1219). Without
+    // this, `setChar` below overwrote the attribute and deleted the field (measured 2026-12-24).
+    if (s.isFieldAttribute(s.cursor)) {
+      this.oia.inhibit(KeyboardState.ProtectedField);
+      return false;
+    }
+
     const field = s.fieldAt(s.cursor);
 
     if (field !== null) {
@@ -109,7 +128,7 @@ export class Keyboard {
 
     s.setChar(s.cursor, ebcdic);
     if (field !== null) s.setMDT(field.attrAddr);
-    this.advanceAfterType(field);
+    this.advanceAfterType(field, opts.autoSkip !== false);
     return true;
   }
 
@@ -237,6 +256,14 @@ export class Keyboard {
     const s = this.screen;
     if (this.oia.isInhibited()) return false;
 
+    // The same attribute-byte refusal as `type()`, and for the same reason: Dup_action and
+    // FieldMark_action both end in `key_Character(EBC_dup|EBC_fm, ...)` (Common/kybd.c:2788,
+    // 2825), so x3270's `ea_buf[baddr].fa` test at kybd.c:1219 refuses them too.
+    if (s.isFieldAttribute(s.cursor)) {
+      this.oia.inhibit(KeyboardState.ProtectedField);
+      return false;
+    }
+
     const field = s.fieldAt(s.cursor);
     if (field !== null) {
       if (field.protected) {
@@ -279,11 +306,14 @@ export class Keyboard {
    * typable one. Dup and Field Mark inherit that difference rather than
    * introduce it; what matters for them is that Field Mark advances exactly as a
    * typed character does, which it does by construction.
+   *
+   * `autoSkip` false (overlay paste, see `type()`) is the one-cell move even
+   * onto an attribute byte: x3270's `else { cursor_move(baddr); }` arm.
    */
-  private advanceAfterType(field: Field | null): void {
+  private advanceAfterType(field: Field | null, autoSkip = true): void {
     const s = this.screen;
     const next = s.inc(s.cursor);
-    if (field === null) {
+    if (field === null || !autoSkip) {
       s.cursor = next;
       return;
     }
@@ -309,8 +339,9 @@ export class Keyboard {
    * field attribute (kybd.c:1079-1081) -- a FIXED address, not derived by
    * wrapping from `from`, which is why `end` below is `s.size - 1` rather
    * than something reached via `s.dec`. Trailing BLANKS counting as room is
-   * x3270's `blankFill` (`toggled(BLANK_FILL)`, ins_prep), off by default and
-   * a separate row -- not modeled here.
+   * x3270's `blankFill` (`toggled(BLANK_FILL)`, ins_prep), ON by default
+   * (x3270/resources.c:383-384, Common/glue.c:481) and a separate row
+   * (`blank-fill`) -- not modeled here.
    *
    * No DBCS/charset-SA checks here: `ins_prep`'s `ctlr_mutable_cs()` guard,
    * which refuses an insert that would move a charset SA, has no equivalent
@@ -377,13 +408,23 @@ export class Keyboard {
     this.screen.cursor = this.screen.firstUnprotectedStart() ?? 0;
   }
 
-  /** Next typable field. Wraps. */
+  /**
+   * Next typable field. Wraps.
+   *
+   * x3270's Tab_action is `cursor_move(next_unprotected(cursor_addr))`
+   * (Common/kybd.c:1932-1945), and next_unprotected (Common/ctlr.c:524-539)
+   * tests the cell it STARTS on: from an unprotected field's own attribute
+   * byte it enters THAT field. `fieldAt` on an attribute byte returns the
+   * field that attribute starts, so the search below starts one cell earlier
+   * there; inside a field it starts after the field's attribute, as before.
+   * Overlay paste leaves the cursor on attribute bytes routinely.
+   */
   tab(): void {
     const s = this.screen;
     const fields = s.typableFields();
     if (fields.length === 0) { s.cursor = 0; return; }
-    const current = s.fieldAt(s.cursor);
-    const after = fields.find((f) => f.attrAddr > (current?.attrAddr ?? -1));
+    const from = s.isFieldAttribute(s.cursor) ? s.cursor - 1 : (s.fieldAt(s.cursor)?.attrAddr ?? -1);
+    const after = fields.find((f) => f.attrAddr > from);
     s.cursor = (after ?? fields[0]!).start;
   }
 
@@ -401,8 +442,13 @@ export class Keyboard {
     // backTab parks the cursor on an attribute and the next keystroke destroys
     // that field's boundary. x3270's BackTab_action guards the same way, with
     // `!ea_buf[nbaddr].fa` in its search loop (kybd.c:1976-1979).
+    //
+    // NOT from the field's own attribute byte: `fieldAt` returns the field that
+    // attribute STARTS, which lies ahead of the cursor, so the fast path would
+    // move it forward. BackTab_action starts at `cursor_addr - 1` (kybd.c:1968-1969)
+    // and goes back to the previous field.
     if (current !== null && !current.protected && current.length > 0
-        && s.cursor !== current.start) {
+        && s.cursor !== current.start && !s.isFieldAttribute(s.cursor)) {
       s.cursor = current.start;
       return;
     }

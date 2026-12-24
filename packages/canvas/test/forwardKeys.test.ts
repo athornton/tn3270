@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  forwardKeys, forwardPaste, forwardCopy, isEditableTarget,
+  forwardKeys, forwardPaste, forwardCopy, isBrowserPage, isEditableTarget,
   type ForwardKeysDeps, type ForwardPasteDeps, type ForwardCopyDeps,
 } from '../src/forwardKeys.js';
 import type { Action } from '@tn3270/frontend';
@@ -517,5 +517,26 @@ describe('isEditableTarget', () => {
     // THE CASE THAT WOULD BREAK THE FEATURE if the predicate were widened to "any control":
     // the keyboard window is 118 buttons, and one of them has focus after every click.
     expect(isEditableTarget({ tagName: 'BUTTON' })).toBe(false);
+  });
+});
+
+describe('isBrowserPage', () => {
+  // THE GATE THAT KEEPS `insertSelection` OUT OF THE BROWSER (15d piece C1): the same set that
+  // confines `forwardPaste` and `forwardCopy`, exported so `renderer.ts` does not keep a second copy.
+  it('is true for the web gateway, http: and https:', () => {
+    expect(isBrowserPage('http:')).toBe(true);
+    expect(isBrowserPage('https:')).toBe(true);
+  });
+
+  it('is false for file:, the GUI\'s own page', () => {
+    // `gui/src/main.ts` loads `index.html` with `win.loadFile`, and a `loadFile` window reports
+    // `location.protocol === 'file:'` (MEASURED 2026-10-26, `PASTE_HOSTS`'s docstring).
+    expect(isBrowserPage('file:')).toBe(false);
+  });
+
+  it('is false for anything else, and is exact', () => {
+    for (const p of ['', 'ws:', 'wss:', 'HTTP:', 'http', 'https', 'about:', 'data:', 'chrome:']) {
+      expect(isBrowserPage(p), p).toBe(false);
+    }
   });
 });

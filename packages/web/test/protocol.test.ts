@@ -161,6 +161,16 @@ describe('decodeClientMessage', () => {
       .toThrow(/selection/);
   });
 
+  it('REFUSES insertSelection, well-formed or not: the browser pastes through its own paste event', () => {
+    // The REASON is pinned, as `requestCopy`'s is; the integration loop only checks the kind is
+    // named. A malformed `margin` gets the same refusal, so the shape check is never what answers.
+    for (const margin of ['true', 'false', '"yes"']) {
+      expect(() => decodeClientMessage(
+        `{"kind":"action","action":{"kind":"insertSelection","margin":${margin}}}`))
+        .toThrow('insertSelection is not accepted from a client: the browser pastes through its own paste event');
+    }
+  });
+
   /*
     `click` AND `selected` WERE REFUSED HERE FOR ONE COMMIT, 2026-12-22, as a stop-gap until the
     gateway could resolve a click; `main.ts` now intercepts both, so this is the acceptance that

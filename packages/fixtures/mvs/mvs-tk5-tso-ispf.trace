@@ -20,13 +20,13 @@
 #     able to report a presence before this run trusted their absence.
 #
 # REDACTED: the password appears twice in a raw capture and BOTH are removed
-# here -- once as EBCDIC on the wire (<password in EBCDIC> -> 00 x6, line ~949) and
+# here -- once as EBCDIC on the wire (six bytes -> 00 x6, line ~949) and
 # once as PLAINTEXT in a ScreenText dump, because MVS 3.8j echoes the password to
 # the screen with no masking (-> XXXXXX, line ~222). Re-record with care: the
 # second one is easy to miss.
 #
 # Credentials are in TK5's own manual (doc/MVS_TK4-_v100_Users_Manual.pdf);
-# HERC02/<password> was used. Log off properly or the next run draws IKJ56425I
+# userid HERC02 was used. Log off properly or the next run draws IKJ56425I
 # LOGON REJECTED ... IN USE, which is NOT the IKT00405I failure and has been
 # misscored as one before.
 U U U N N 2 24 80 0 0 0x0 0.000

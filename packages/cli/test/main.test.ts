@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TerminalTypeError } from '@tn3270/core';
-import { parseArgs, buildSession, UsageError } from '../src/main.js';
+import { parseArgs, buildSession, pasteModesOf, UsageError } from '../src/main.js';
 
 /**
  * TLS is ON by default, so every parse carries it. Spelled out in each
@@ -267,5 +267,18 @@ describe('-mono', () => {
   it('makes the session mono on both buildSession paths', () => {
     expect(buildSession(parseArgs(['-mono'])).colorMode()).toBe(false);
     expect(buildSession(parseArgs(['-mono', '-model', '3279-4-E'])).connectionInfo().terminalType).toBe('IBM-3278-4-E');
+  });
+});
+
+describe('-nooverlaypaste and -marginedpaste', () => {
+  it('default to x3270\'s modes and leave CliArgs untouched', () => {
+    expect(parseArgs([])).toEqual({ tls: TLS });
+    expect(pasteModesOf(parseArgs([]))).toEqual({ overlay: true, margined: false });
+  });
+  it('each turns one toggle', () => {
+    expect(pasteModesOf(parseArgs(['-nooverlaypaste']))).toEqual({ overlay: false, margined: false });
+    expect(pasteModesOf(parseArgs(['-marginedpaste']))).toEqual({ overlay: true, margined: true });
+    expect(pasteModesOf(parseArgs(['-marginedpaste', '-nooverlaypaste'])))
+      .toEqual({ overlay: false, margined: true });
   });
 });

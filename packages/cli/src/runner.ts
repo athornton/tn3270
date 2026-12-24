@@ -5,8 +5,8 @@ import {
 } from '@tn3270/core';
 import {
   tcpConnect, DEFAULT_TLS, resolveHostSpec, transferCommand, describeNonStart, screenRows,
-  convertsLineEnds, withLineEnds, withRemap,
-  type TlsOptions, type TransferFiles, type TransferRequest,
+  convertsLineEnds, withLineEnds, withRemap, applyPaste, X3270_PASTE_MODES,
+  type PasteModes, type TlsOptions, type TransferFiles, type TransferRequest,
 } from '@tn3270/frontend';
 import { parseCommand } from './commands.js';
 import { formatStatus } from './status.js';
@@ -68,6 +68,40 @@ export interface RunnerOptions {
    * marked as TLS is a silent downgrade, which is the one outcome worth an error.
    */
   tlsEnabled?: boolean;
+  /** x3270's two paste toggles, for `PasteString()`. Default `X3270_PASTE_MODES` (overlay on). */
+  pasteModes?: PasteModes;
+}
+
+/**
+ * `PasteString()`'s arguments to text and margin: `PasteString_action` (Common/kybd.c:3650-3698)
+ * then `push_string`'s `hex_to_unicode` (Common/stringscript.c:257-298, :324-328). Returns
+ * `undefined` for an empty paste, which x3270 answers with success and does nothing (:3680-3682).
+ *
+ * The hex rules are x3270's, including the odd ones: a `0x` prefix is stripped from EACH argument
+ * (case-insensitive, :3674-3676), and the digit and even-length checks run on the CONCATENATION
+ * (:270-276), so `PasteString(4,1)` is `A`. The bytes are UTF-8: `multibyte_to_unicode_string`
+ * with `force_utf8` false reads the locale's encoding, which this client's stdin always is, and an
+ * invalid sequence fails the whole paste (:284-289). Its loop also stops at a decoded NUL
+ * (Common/unicode.c:1360-1362), so the text is cut there rather than the NUL dropped.
+ */
+export function pasteStringArgs(args: readonly string[]): { text: string; margin: boolean } | undefined {
+  // check_argc(AnPasteString, argc, 1, 2), in its own words (Common/actions.c:162-165).
+  if (args.length < 1 || args.length > 2) throw new Error('PasteString() requires 1 or 2 arguments');
+  const margin = args[0]!.toLowerCase() !== '-nomargin';
+  const hex = args.slice(margin ? 0 : 1)
+    .map((a) => (a.slice(0, 2).toLowerCase() === '0x' ? a.slice(2) : a)).join('');
+  if (hex === '') return undefined;
+  const invalid = new Error('PasteString(): Invalid hexadecimal paste data');
+  if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) throw invalid;
+  const bytes = Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16));
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw invalid;
+  }
+  const nul = text.indexOf('\0');
+  return { text: nul < 0 ? text : text.slice(0, nul), margin };
 }
 
 export class Runner {
@@ -90,6 +124,7 @@ export class Runner {
   private readonly tlsEnabled: boolean;
   private readonly transferMs: number;
   private readonly transferFrameMs: number;
+  private readonly pasteModes: PasteModes;
   /** Bumped whenever the host writes, so Wait(Output) can observe it. */
   private outputCount = 0;
 
@@ -102,6 +137,7 @@ export class Runner {
     this.transferFrameMs = opts.transferFrameSeconds !== undefined
       ? opts.transferFrameSeconds * 1000 : TRANSFER_FRAME_TIMEOUT_MS;
     this.tlsEnabled = opts.tlsEnabled ?? true;
+    this.pasteModes = opts.pasteModes ?? X3270_PASTE_MODES;
     this.session.on('screen', () => { this.outputCount++; });
   }
 
@@ -546,6 +582,10 @@ export class Runner {
         await this.transfer(args, data);
         return;
 
+      case 'PasteString':
+        await this.pasteString(args, data);
+        return;
+
       case 'Wait':
         await this.wait(args);
         return;
@@ -553,6 +593,64 @@ export class Runner {
       default:
         throw new Error(`unimplemented command: ${name}`);
     }
+  }
+
+  /**
+   * `PasteString([-nomargin,] hex[, hex])`: s3270's scripted paste, through the same `applyPaste`
+   * the GUI and the browser use, so s3270 can be the oracle for the paste rules.
+   *
+   * ## THE LOCK RULES ARE THE STRING SCRIPT'S, NOT `String()`'S
+   *
+   * `PasteString_action` only parses; the paste runs in the string script (Common/stringscript.c),
+   * which tests the keyboard FIRST: an operator error fails ("Operator error", :115-120), a lock
+   * that can clear on its own -- awaiting the host, `KBWAIT_MASK` -- waits (`task_kbwait`,
+   * :125-128; `task_can_kbwait`, Common/task.c:5053-5056), and any other lock, not connected
+   * among them, fails ("Canceled", :134-145). Only then does it call
+   * `emulate_uinput(pdata, .., true, margin)` (:147-150), all at once. So this waits for the
+   * unlock the way `Wait(Unlock)` does -- with our mandatory timeout, where s3270 has none -- and
+   * ALSO for queued typeahead to drain, so a `String()` queued before this lands before it, as it
+   * would in s3270's one task queue.
+   *
+   * ## A SHORT PASTE IS STILL `ok` -- UNLESS IT RAISED AN OPERATOR ERROR
+   *
+   * `PasteString_action` returns true unconditionally (Common/kybd.c:3697) and the script ignores
+   * `emulate_uinput`'s return (stringscript.c:149), so a paste that merely stopped early is not
+   * an error. `applyPaste`'s warning goes out as a `data:` line ahead of `ok`, prefixed with the
+   * action's name, which is how `Transfer()` reports its own non-failures. But right after the
+   * paste the script checks for an INDUCED operator error -- a character refused by a protected
+   * or numeric field -- and fails with "Operator error" (stringscript.c:166-170). Measured:
+   * b3270 -clear overlayPaste answers a paste onto a protected cell with "Keyboard locked" and
+   * "Operator error" (scripts/paste-s3270.mjs). The warning is kept ahead of the error line.
+   *
+   * ## NVT MODE FAILS AT ONCE: A DELIBERATE DIFFERENCE
+   *
+   * Connected but not yet in 3270 mode is two states. Still negotiating is x3270's
+   * `KL_AWAITING_FIRST`, a waitable lock (`KBWAIT_MASK`, Common/task.c:262), so that waits like a
+   * host lock. Talking NVT -- the host has sent text outside 3270 mode (`Session.isNvtMode`) -- is
+   * different: s3270's paste then SENDS THE TEXT TO THE HOST as NVT characters (`key_UCharacter`'s
+   * `IN_NVT` branch, `net_sends`, Common/kybd.c:1877-1881). This client has no NVT mode and sends
+   * nothing, so "not in 3270 mode", at once, is the honest answer -- `Transfer()`'s words -- and
+   * not a wait that can only end in "timed out waiting for Unlock". A host that sends a banner
+   * before negotiating 3270 fails here too, where s3270 would have typed into it.
+   */
+  private async pasteString(args: string[], data: string[]): Promise<void> {
+    const parsed = pasteStringArgs(args);
+    if (parsed === undefined) return;
+    const s = this.session;
+    const waitable = (): boolean => s.isConnected() && !s.oia.isOperatorError() && !s.isNvtMode()
+      && (!s.is3270Mode() || s.oia.waitingForHost
+        || s.oia.keyboard === KeyboardState.EnterInhibit || s.oia.typeahead);
+    const deadline = Date.now() + this.defaultWait * 1000;
+    while (waitable()) {
+      if (Date.now() >= deadline) throw new Error('PasteString(): timed out waiting for Unlock');
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    if (!s.isConnected()) throw new Error('PasteString(): not connected');
+    if (s.isNvtMode()) throw new Error('PasteString(): not in 3270 mode');
+    if (s.oia.isInhibited()) throw new Error(`PasteString(): input inhibited (${s.oia.toText()})`);
+    const outcome = applyPaste(s, parsed.text, this.pasteModes, { margin: parsed.margin });
+    if (outcome.warning !== undefined) data.push(`PasteString(): ${outcome.warning}`);
+    if (s.oia.isOperatorError()) throw new Error('PasteString(): Operator error');
   }
 
   // -------------------------------------------------------------------------

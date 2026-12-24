@@ -122,6 +122,13 @@ export class TelnetLayer {
   /** Set when the current record blew the ceiling; suppresses its delivery. */
   private overlongRecord = false;
 
+  /**
+   * Set when a data byte arrives outside 3270 mode, cleared when 3270 mode begins: x3270's
+   * TELNET_PENDING -> CONNECTED_NVT on the first data byte (Common/telnet.c:1693-1701), and back
+   * to pending, not to NVT, when 3270 mode ends (`check_in3270`, :3066-3072). See `isNvtMode`.
+   */
+  private nvtData = false;
+
   /** Options we have told the host WE will do. */
   private readonly myOpts = new Set<number>();
   /** Options we have told the host IT may do. */
@@ -173,6 +180,18 @@ export class TelnetLayer {
   }
 
   /**
+   * True once the host has sent NVT text -- a data byte outside 3270 mode -- and 3270 mode has not
+   * begun since: x3270's IN_NVT, as far as this client can have it. THIS CLIENT HAS NO NVT MODE
+   * (the text is dropped, `storeRecordByte`), so this is a STATE TO REPORT, not one to serve: it
+   * lets a caller tell "still negotiating toward 3270" (false) from "connected to a host talking
+   * NVT" (true), which `is3270Mode()` alone cannot. A host that sends a banner before 3270 (a
+   * session manager's prompt) reads true until its 3270 negotiation completes, as in x3270.
+   */
+  isNvtMode(): boolean {
+    return this.nvtData && !this.is3270Mode();
+  }
+
+  /**
    * Called by the session when TN3270E negotiation completes, or is abandoned.
    *
    * `false` IS NOT A BARE FLAG WRITE, and that asymmetry is the point. Turning TN3270E
@@ -197,7 +216,12 @@ export class TelnetLayer {
 
   receive(chunk: Uint8Array): void {
     this.trace?.recv(chunk);
-    for (const c of chunk) this.step(c);
+    for (const c of chunk) {
+      this.step(c);
+      // Checked per byte, so a negotiation that enters and leaves 3270 mode within one chunk
+      // still goes back to pending, as x3270's per-option `check_in3270` does.
+      if (this.nvtData && this.is3270Mode()) this.nvtData = false;
+    }
   }
 
   /** Frame and transmit one inbound 3270 record. */
@@ -434,7 +458,7 @@ export class TelnetLayer {
    * through here instead, so the two cannot disagree.
    */
   private storeRecordByte(b: number): void {
-    if (!this.is3270Mode()) return;
+    if (!this.is3270Mode()) { this.nvtData = true; return; }
     if (this.record.length >= MAX_RECORD_BYTES) {
       this.trace?.note(`record exceeded ${MAX_RECORD_BYTES} bytes, discarded`);
       this.record = [];

@@ -182,6 +182,15 @@ export type Action =
    */
   | { kind: 'lightpen'; row: number; col: number }
   /**
+   * PASTE FROM THE SELECTION, x3270's `insert-selection` (15d C1). Raised by the GUI's renderer on
+   * a middle-button release and by Shift-Insert. Main reads PRIMARY on Linux and CLIPBOARD
+   * elsewhere, then pastes at the CURSOR, not the pointer (x3270's `<Btn2Up>` and
+   * `Shift<Key>Insert`, x3270/fb-x3270:200-209). `margin: false` is `-nomargin` (Alt/Meta).
+   * Front-end owned: `applyAction` throws on it, and the gateway refuses it at decode, because a
+   * browser cannot read PRIMARY and pastes through its own `paste` event instead.
+   */
+  | { kind: 'insertSelection'; margin: boolean }
+  /**
    * THE OPERATOR ASKED TO COPY, CARRYING NO RECT. 2026-10-27, for the web copy gesture.
    *
    * SEPARATE FROM `copy` BECAUSE A KEY MAPPER CANNOT SEE A SELECTION. The spec for this feature

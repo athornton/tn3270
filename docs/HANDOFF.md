@@ -2464,7 +2464,7 @@ operator console; nothing reachable from a TN3270 client will clear it.
 HERC01 and HERC02 were both stranded during the session; **HERC01 RELEASED ITSELF within the hour**,
 which is worth knowing before anyone spends console time: a held TSO address space does eventually
 time out, so re-probe before assuming a strand is permanent. The cause is worth knowing because it is cheap to avoid:
-**`HERC03`/`HERC04` use `<password>`, not `<password>`** -- recorded in `docs/live-testing.md` since 2026-08
+**`HERC03`/`HERC04` use a different password from `HERC01`/`HERC02`** -- recorded in `docs/live-testing.md` since 2026-08
 and not read until three runs had been spent, and a run that fails mid-logon never reaches its own
 logoff. The scenario is now ordered so every earlier failure still falls through to the logoff.
 
@@ -4889,10 +4889,11 @@ times; that pushback was the single most valuable part of the process.
    `docs/live-testing.md`.
 
    So a TSO fixture is the natural first live test *after* TN3270E lands, not
-   before. Credentials, from `doc/MVS_TK4-_v100_Users_Manual.pdf`:
-   `HERC01`/`<password>`, `HERC02`/`<password>`, `HERC03`+`HERC04`/`<password>`,
-   `IBMUSER`/`<password>`. The logon procedure is RESET+CLEAR on first connect to a
-   terminal address, then the bare userid — or `HERC02/<password>` in one field, which
+   before. Credentials: userids `HERC01`, `HERC02`, `HERC03`, `HERC04` and
+   `IBMUSER`; the passwords are in `doc/MVS_TK4-_v100_Users_Manual.pdf` and are not
+   kept here (`HERC03`/`HERC04` share one, `HERC01`/`HERC02` another). The logon
+   procedure is RESET+CLEAR on first connect to a terminal address, then the bare
+   userid — or `HERC02/<password>` in one field, which
    skips the password prompt. `TSO` and `LOGON HERC01` both get `INPUT NOT
    RECOGNIZED`.
 4. ~~**STAGE 2a — extended data stream + Query Reply.**~~ **DONE 2026-08-18, verified

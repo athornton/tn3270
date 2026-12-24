@@ -108,6 +108,10 @@ export interface WebArgs {
   readonly highlightBold?: boolean;
   /** `-cursorcolor`: a fixed red cursor, every session (x3270's useCursorColor). */
   readonly cursorColor?: boolean;
+  /** `-nooverlaypaste`: x3270's overlayPaste off (on by default, `Common/glue.c:482`), every session. */
+  readonly noOverlayPaste?: boolean;
+  /** `-marginedpaste`: x3270's marginedPaste on (off by default, `x3270/resources.c:387-388`), every session. */
+  readonly marginedPaste?: boolean;
   /**
    * `-oversize <cols>x<rows>|auto|none`. Absent means `none`. `auto` is allowed: the gateway's
    * window is each BROWSER's viewport, sent in `hello` and on every resize and measured at scale 1
@@ -180,7 +184,7 @@ export const USAGE = 'usage: tn3270-web [--bind ADDR] [--listen PORT] [--token T
   + '[--allow-origin ORIGIN]... [--grace SECONDS] [--max-sessions N] [--tls-cert FILE --tls-key FILE '
   + '[--tls-chain FILE]] [--replay TRACE] [--log-actions] [-model M] [-scheme S] [-bind-image on|off] '
   + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-sbcscgcsgid N] [-efont NAME] '
-  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-cc SPEC] '
+  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-nooverlaypaste] [-marginedpaste] [-cc SPEC] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseWebArgs(argv: readonly string[]): WebArgs {
@@ -211,6 +215,8 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
   let mono: boolean | undefined;
   let highlightBold: boolean | undefined;
   let cursorColor: boolean | undefined;
+  let noOverlayPaste: boolean | undefined;
+  let marginedPaste: boolean | undefined;
   let visualBell: boolean | undefined;
   let efont: FontName | undefined;
   let charClass: string | undefined;
@@ -275,6 +281,8 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
       case '-mono': mono = true; continue;
       case '-highlightbold': highlightBold = true; continue;
       case '-cursorcolor': cursorColor = true; continue;
+      case '-nooverlaypaste': noOverlayPaste = true; continue;
+      case '-marginedpaste': marginedPaste = true; continue;
       case '-codepage':
       case '-charset':
         codePage = codePageFlag(a, args[i + 1], (m) => new UsageError(m)); i += 1; continue;
@@ -406,6 +414,8 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
     ...(mono === undefined ? {} : { mono }),
     ...(highlightBold === undefined ? {} : { highlightBold }),
     ...(cursorColor === undefined ? {} : { cursorColor }),
+    ...(noOverlayPaste === undefined ? {} : { noOverlayPaste }),
+    ...(marginedPaste === undefined ? {} : { marginedPaste }),
     ...(oversize === undefined ? {} : { oversize }),
     ...(visualBell === undefined ? {} : { visualBell }),
     ...(efont === undefined ? {} : { efont }),

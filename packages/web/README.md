@@ -53,8 +53,11 @@ own copy of the screen and answers a double or triple click with a `select` mess
 sets the word classes for every session it serves. On Linux a browser puts a DOM text selection
 into the X PRIMARY selection, but a page has no API to write PRIMARY and the canvas has no DOM
 selection, so unlike the Linux GUI the page never sets it. A press off the screen region, and the
-right and middle buttons, do nothing, so a right-click cannot send an AID to a live host while the
-context menu opens. **A primary-button press with Ctrl and Shift held is the light pen**, as in
+right button, do nothing, so a right-click cannot send an AID to a live host while the
+context menu opens. **The middle button and `Shift-Insert` are left to the browser**: where it
+raises a `paste` event for them the page pastes it as any other (with Electron 44 as the browser,
+measured, the middle click carried the clipboard, not PRIMARY; real browsers are unmeasured), and
+the gateway refuses the GUI's own `insertSelection` action, since a page cannot read PRIMARY. **A primary-button press with Ctrl and Shift held is the light pen**, as in
 the GUI and as x3270's `Ctrl Shift<Btn1Down>` (`x3270/fb-x3270:289`): it selects the cell pressed
 in 3270 mode, starts no selection and moves no cursor, is refused while the keyboard is locked,
 and with Alt or Meta held too is an ordinary press. **Not in Firefox on macOS**, which takes the
@@ -120,6 +123,8 @@ with a single dash, exactly as the other front ends do — so `-insecure`, not `
 | `-bind-limit on\|off` | `on` | range-check a BIND's geometry against `-model` (or the oversize) before honoring it |
 | `-ddm on\|off` | `on` | advertise the DDM Query Reply, so a host can choose DFT for a transfer; `off` forces CUT |
 | `-devname NAME` | none | answer NEW-ENVIRON's `DEVNAME` with `NAME` (trailing `=` become a counter); absent, option 39 is refused |
+| `-nooverlaypaste` | overlay on | every session pastes with x3270's overlayPaste off: a newline goes to the next field and a protected cell stops the paste (the root README's *Copy and paste*) |
+| `-marginedpaste` | off | every session keeps pasted lines at the starting column (x3270's marginedPaste; overlay implies it) |
 
 ### `-oversize`
 

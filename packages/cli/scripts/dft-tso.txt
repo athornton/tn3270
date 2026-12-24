@@ -1,9 +1,11 @@
 # DFT FILE TRANSFER against MVS 3.8j TK5, AT 43x80 -- the geometry CUT REFUSES.
 #
 # Run it:
-#   cd ~/git/tn3270 && node packages/cli/dist/main.js \
-#     -insecure -model 3278-4-E -ddm on < packages/cli/scripts/dft-tso.txt \
+#   cd ~/git/tn3270 && sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/dft-tso.txt \
+#     | node packages/cli/dist/main.js -insecure -model 3278-4-E -ddm on \
 #     > /tmp/dft-tso.log 2>&1
+#   The password line is the placeholder String("TK5PASSWORD"); the sed above fills it
+#   from $TN3270_PASSWORD (TK5's password, from its own manual) so it never lives in git.
 #
 # JUDGE THIS BY THE TRACE, NOT BY WHETHER THE TRANSFER SUCCEEDED. Before a DFT parser
 # existed, a FAILING transfer was the positive result (see ddm-probe-tso.txt). That has
@@ -50,7 +52,7 @@ Wait(Settle,15)
 String("HERC01")
 Enter
 Wait(Settle,25)
-String("<password>")
+String("TK5PASSWORD")
 Enter
 Wait(Settle,30)
 Enter

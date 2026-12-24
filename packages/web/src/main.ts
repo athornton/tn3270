@@ -6,9 +6,10 @@ import type { Session } from '@tn3270/core';
 import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@tn3270/canvas';
 import { resolve } from '@tn3270/core';
 import {
-  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, resolveScheme, resolveTls, startTransfer,
+  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, X3270_PASTE_MODES, resolveScheme, resolveTls,
+  startTransfer,
   DEFAULT_CHAR_CLASS, describeClick, describeLightpen, newClickState, parseCharClass, resolveClick,
-  resolveLightpen, type ClickState,
+  resolveLightpen, type ClickState, type PasteModes,
 } from '@tn3270/frontend';
 import { isMain } from '@tn3270/node-files';
 import {
@@ -63,6 +64,12 @@ export function buildServer(args: WebArgs) {
   // `-cc`'s table, parsed ONCE for the process like `-visualbell` is read once: every session's
   // double-click finds its word with the same classes. `parseWebArgs` already proved it parses.
   const charClasses = args.charClass !== undefined ? parseCharClass(args.charClass) : DEFAULT_CHAR_CLASS;
+  // The paste modes, ONCE PER GATEWAY: one setting for every session, as `-highlightbold` is.
+  // x3270's defaults (overlay on, `Common/glue.c:482`) unless a flag flips one.
+  const pasteModes: PasteModes = {
+    overlay: args.noOverlayPaste === true ? false : X3270_PASTE_MODES.overlay,
+    margined: args.marginedPaste === true ? true : X3270_PASTE_MODES.margined,
+  };
   /*
     ONE `ClickState` PER SESSION. `saved` is x3270's `saved_cursor_addr`: the cursor a click 1
     moved FROM, which a click 2 or 3 puts back. Per session because that matches the GUI's single
@@ -792,7 +799,8 @@ export function buildServer(args: WebArgs) {
         repaints.
       */
       if (msg.action.kind === 'paste') {
-        const outcome = applyPaste(session, msg.action.text);
+        // `-nooverlaypaste` and `-marginedpaste`, read once in `buildServer` above.
+        const outcome = applyPaste(session, msg.action.text, pasteModes);
         if (outcome.warning !== undefined) {
           conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
         }

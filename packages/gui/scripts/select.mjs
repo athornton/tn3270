@@ -132,7 +132,7 @@ for (const kase of CASES) {
   const env = guiEnv({
     TN3270_GUI_REPLAY: trace,
     TN3270_GUI_SELECT: kase.select,
-    TN3270_GUI_CLICK: '',
+    TN3270_GUI_CLICK: '', TN3270_GUI_MIDDLE: '',
   });
   const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'],
     // SIGKILL ON TIMEOUT: a frozen Electron main never runs its SIGTERM handler, so the default
@@ -274,7 +274,7 @@ function judgeClick(out, kase) {
 
 let clickFailures = 0;
 for (const kase of CLICK_CASES) {
-  const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '' });
+  const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '', TN3270_GUI_MIDDLE: '' });
   const r = spawnSync(electron, [main, ...ARGV, ...(kase.argv ?? []), '127.0.0.1:1'],
     { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
   // `CASES`'s SIGKILL and three ordered bails, for their reasons.
@@ -389,7 +389,7 @@ async function hostCase(kase) {
         TN3270_GUI_REPLAY: '', TN3270_GUI_SELECT: '', TN3270_GUI_SHOT: '', TN3270_GUI_CLICKS: '',
         TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
         TN3270_GUI_KEYS: 'wait:HELLO TN3270', TN3270_GUI_WAIT_MS: '10000',
-        TN3270_GUI_CLICK: kase.click,
+        TN3270_GUI_CLICK: kase.click, TN3270_GUI_MIDDLE: '',
       }),
     });
     let out = '';

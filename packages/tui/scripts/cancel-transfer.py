@@ -24,7 +24,10 @@ each script\'s closing LOGOFF logged *them* off. Ask, do not clean up.
 
 Usage:
   TN3270_PASSWORD=CMSUSER python3 packages/tui/scripts/cancel-transfer.py vm
-  TN3270_PASSWORD=<password>  python3 packages/tui/scripts/cancel-transfer.py tso
+  TN3270_PASSWORD=<password> python3 packages/tui/scripts/cancel-transfer.py tso
+
+The tso case has no default password: set TN3270_PASSWORD to the one in TK5's own manual
+(doc/MVS_TK4-_v100_Users_Manual.pdf in the TK5 distribution). It exits 2 if unset.
 
 Both hosts are worth running: they are DIFFERENT IND$FILE implementations (MECAFF on
 VM/CMS, Mike Rayborn\'s FFTP 2.0.5 on MVS/TSO), so what we send is our code but what the
@@ -57,7 +60,13 @@ if WHICH not in ("vm", "tso"):
     sys.exit(2)
 TARGET = "127.0.0.1:3270" if WHICH == "vm" else "127.0.0.1:3271"
 DEFAULT_USER = "CMSUSER" if WHICH == "vm" else "HERC01"
-DEFAULT_PW = "CMSUSER" if WHICH == "vm" else "<password>"
+# No TK5 default: its password stays out of the tree, so tso requires TN3270_PASSWORD.
+DEFAULT_PW = "CMSUSER" if WHICH == "vm" else None
+# Checked here, BEFORE the fork below, so a missing password leaves no client running.
+PW = os.environ.get("TN3270_PASSWORD", DEFAULT_PW)
+if not PW:
+    print("set TN3270_PASSWORD for tso (the password is in TK5's own manual)")
+    sys.exit(2)
 # CMS takes a three-part name; TSO takes a dataset, and unquoted means userid-prepended.
 HOSTFILE = "CANC TEST A" if WHICH == "vm" else "CANC.BIN"
 
@@ -104,7 +113,6 @@ CR, CTRL_C, CTRL_T, TAB, ESC, CTRL_BRACKET = b"\r", b"\x03", b"\x14", b"\t", b"\
 RIGHT = b"\x1b[C"
 
 USER = os.environ.get("TN3270_USER", DEFAULT_USER)
-PW = os.environ.get("TN3270_PASSWORD", DEFAULT_PW)
 print(f"canceling a {SIZE}-byte transfer mid-flight on {WHICH} as {USER}")
 drain(5)
 

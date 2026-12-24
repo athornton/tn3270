@@ -198,6 +198,80 @@ describe('the renderer bundle', () => {
   });
 
   /*
+    SHIFT-INSERT STAYS OFF THE BROWSER'S SOCKET, AND ITS OWN BEHAVIOR SURVIVES. 15d piece C1.
+
+    `actionForKey` claims Shift-Insert as `insertSelection` everywhere, the gateway refuses that
+    kind at decode with an `error` frame (blanking the canvas), and only the GUI answers it. So the
+    keydown listener returns on it in a browser page -- and must do so BEFORE `e.preventDefault()`,
+    or the browser's own Shift-Insert paste is suppressed for nothing. Below the prevent the key
+    is still kept off the socket but becomes a dead key; below `sendAction` it is the error frame.
+    Neither is visible to a unit test: `renderer.ts` touches `window` at module load.
+
+    MATCHED ON THE WHOLE GUARD, the kind AND the gate, comments stripped as above: a guard that lost
+    `isBrowserPage(location.protocol)` would silence Shift-Insert in the GUI too, and a literal
+    protocol would make the gate a constant.
+  */
+  it('returns on insertSelection in a browser page BEFORE preventDefault', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const guard = code.slice(start).search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]insertSelection['"]\s*&&\s*isBrowserPage\(\s*location\.protocol\s*\)\s*\)\s*return;/,
+    );
+    expect(
+      guard,
+      'the keydown listener must return on `insertSelection` when `isBrowserPage(location.protocol)`: '
+      + 'the gateway refuses the kind with an error frame that blanks the canvas.',
+    ).toBeGreaterThan(-1);
+    const prevent = code.slice(start).indexOf('e.preventDefault()');
+    expect(
+      prevent,
+      'and that return must come BEFORE `e.preventDefault()`, or the browser loses its own '
+      + 'Shift-Insert for a key this page then does nothing with.',
+    ).toBeGreaterThan(guard);
+  });
+
+  /*
+    SHIFT-INSERT IN THE GUI LEAVES THE SELECTION ALONE, as x3270's insert-selection does and as the
+    middle release already does. 15d piece C1 final review.
+
+    Below the browser guard, the GUI's `insertSelection` is claimed and sent -- and it must be sent
+    and RETURNED FROM BEFORE `clearSelection()`, the way `requestCopy` is intercepted above it. Let
+    it fall through and every type check still passes while a paste of an empty PRIMARY, which
+    sends back no frame, silently drops the operator's highlight and prefetched copy text.
+
+    MATCHED ON THE WHOLE ARM, the bare kind test (not the browser guard, which also names the kind
+    and ends in `return;` with no send), its `sendAction(action)` and its `return`, inside the
+    keydown listener, comments stripped as above, and then ORDERED against that listener's
+    `clearSelection()`.
+  */
+  it('sends a GUI insertSelection BEFORE clearSelection, so the selection survives', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const listener = code.slice(start);
+    const arm = listener.search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]insertSelection['"]\s*\)\s*\{\s*window\.tn3270\.sendAction\(\s*action\s*\);\s*return;\s*\}/,
+    );
+    expect(
+      arm,
+      'the keydown listener must send `insertSelection` and return in its own arm: x3270\'s '
+      + 'insert-selection leaves the selection, and so does the middle release.',
+    ).toBeGreaterThan(-1);
+    expect(
+      listener.indexOf('clearSelection()'),
+      'and that arm must come BEFORE the listener\'s `clearSelection()`, or Shift-Insert clears '
+      + 'the selection like every other claimed key.',
+    ).toBeGreaterThan(arm);
+  });
+
+  /*
     THE BLINK TICK MUST NOT REPAINT OVER AN ERROR OR A COPY NOTICE, 2026-11-17 review finding.
 
     `paint(last)` draws the SCREEN; `onError`/`onCopyFailed` draw their message over the canvas

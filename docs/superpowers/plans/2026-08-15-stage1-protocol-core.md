@@ -7050,7 +7050,7 @@ String("HERC01")
 Enter
 Wait(Output,30)
 ScreenText
-String("<password>")
+String("TK5PASSWORD")
 Enter
 Wait(Output,30)
 ScreenText
@@ -7101,7 +7101,7 @@ wc -l packages/fixtures/traces/mvs-tso-ispf.trace
 Then redact credentials, because this file is going into git:
 
 ```bash
-grep -n "HERC01\|<password>" packages/fixtures/traces/mvs-tso-ispf.trace
+grep -n -i -e HERC01 -e "$TN3270_PASSWORD" packages/fixtures/traces/mvs-tso-ispf.trace
 ```
 
 The password is typed by us and appears in the `>` (sent) direction as EBCDIC. Replace those specific sent records with a `#` comment noting the redaction, and note in `docs/live-testing.md` that the fixture is therefore replay-only up to the logon point. Never commit a working password.

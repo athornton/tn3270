@@ -141,12 +141,17 @@ export interface GuiArgs {
    * means the default, which is off.
    */
   noOther?: boolean;
+  /** `-nooverlaypaste`: x3270's overlayPaste off (on by default, `Common/glue.c:482`). Saved as `nooverlaypaste`. */
+  noOverlayPaste?: boolean;
+  /** `-marginedpaste`: x3270's marginedPaste on (off by default, `x3270/resources.c:387-388`). Saved as `marginedpaste`. */
+  marginedPaste?: boolean;
 }
 
 export const USAGE =
   `usage: tn3270-gui [-model M] [--terminal-type T] [-scheme S] [-tn3270e on|off] `
   + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] `
   + `[-sbcscgcsgid N] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-cc SPEC] `
+  + `[-nooverlaypaste] [-marginedpaste] `
   + `[-scale N] [-efont NAME] [-appearance system|light|dark] [-hostsfile PATH] [-noother on|off] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
@@ -239,6 +244,12 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
         break;
       case '-cursorcolor':
         args.cursorColor = true;
+        break;
+      case '-nooverlaypaste':
+        args.noOverlayPaste = true;
+        break;
+      case '-marginedpaste':
+        args.marginedPaste = true;
         break;
       case '-scale':
         if (value === undefined) throw new UsageError('-scale needs a value, a whole number, 1 or more');

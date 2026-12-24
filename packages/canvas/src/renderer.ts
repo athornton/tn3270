@@ -1,8 +1,8 @@
 import type { Rgb } from '@tn3270/core';
 import type { AtlasGeometry } from './geometry.js';
 import type { DrawList } from './drawlist.js';
-import { actionForKey, isLightpenPress } from './keys.js';
-import { forwardCopy, forwardPaste, isEditableTarget } from './forwardKeys.js';
+import { actionForKey, insertSelectionRelease, isLightpenPress } from './keys.js';
+import { forwardCopy, forwardPaste, isBrowserPage, isEditableTarget } from './forwardKeys.js';
 import { blit, bestScale, center, tintKey, type Ctx2D } from './blit.js';
 // FROM THE MODULE AND NOT FROM THE BARREL (`./index.js`), which would be the natural reach and
 // would BLANK THIS WINDOW WITH NO ERROR: the barrel re-exports `drawlist.js`, which value-imports
@@ -556,6 +556,14 @@ window.addEventListener('keydown', (e) => {
   }
   const action = actionForKey(e);
   if (action === null) return;
+  // SHIFT-INSERT IS THE GUI'S, NOT THE BROWSER'S (15d piece C1). A browser cannot read PRIMARY and
+  // the gateway refuses `insertSelection` at decode with an `error` frame, which would blank the
+  // canvas to show it. So in the browser the key is returned UNCLAIMED, BEFORE `preventDefault()`,
+  // and the browser's own Shift-Insert behavior survives -- a `paste` event where it gives one,
+  // which `forwardPaste` answers. The selection survives too, as for any unclaimed key. In the GUI
+  // (`file:`) it is claimed and prevented, and then sent by its own arm below, ABOVE
+  // `clearSelection()`. `test/renderer-imports.test.ts` pins this line above the `preventDefault()`.
+  if (action.kind === 'insertSelection' && isBrowserPage(location.protocol)) return;
   // preventDefault only for keys we CLAIMED, so shortcuts we do not use keep working and
   // Tab does not move focus out of the canvas.
   e.preventDefault();
@@ -590,7 +598,15 @@ window.addEventListener('keydown', (e) => {
     NOT `toggleKeypad`, which is a single kind terminally intercepted in main.
   */
   if (action.kind === 'requestCopy') { copyByChord(); return; }
-  // ANY OTHER KEYSTROKE THAT DOES SOMETHING INVALIDATES THE SELECTION, for the reason above.
+  // SHIFT-INSERT IN THE GUI LEAVES THE SELECTION TOO, as x3270's insert-selection leaves it and as
+  // the middle release (`mouseup` below) already does: it pastes at the cursor and reads nothing on
+  // screen, so the frame the paste produces clears the highlight as every frame does, and a paste
+  // that produces none (an empty PRIMARY, a refusal) leaves it and its prefetched copy text intact.
+  // Sent here, ABOVE `clearSelection()`, for the same order-is-the-behavior reason as the copy arm;
+  // `test/renderer-imports.test.ts` pins it.
+  if (action.kind === 'insertSelection') { window.tn3270.sendAction(action); return; }
+  // ANY OTHER KEYSTROKE THAT DOES SOMETHING INVALIDATES THE SELECTION, for the reason above
+  // (the two arms above are the exemptions: copy reads the selection, insert-selection leaves it).
   //
   // AFTER the `action === null` return above, so a key we did NOT claim leaves the selection alone:
   // the Copy accelerator itself arrives as a keystroke, and clearing on unclaimed keys would wipe
@@ -919,6 +935,44 @@ window.addEventListener('mouseup', (e) => {
   if (n === 1 && cleared) return;
   if (errored && !noticeOnly) return;
   window.tn3270.sendAction({ kind: 'click', row: p.cell.row, col: p.cell.col, clicks: n, gen: p.gen });
+});
+
+/*
+  THE MIDDLE RELEASE PASTES THE SELECTION, IN THE GUI ONLY (15d piece C1): x3270's
+  `<Btn2Up>: insert-selection(PRIMARY)` (x3270/fb-x3270:204), Alt or Meta for `-nomargin`
+  (`insertSelectionRelease`). In the browser nothing is registered to act: the gateway refuses the
+  action, and the browser's own middle-click paste (Linux), where it gives one, reaches
+  `forwardPaste` as a `paste` event. Gated per event rather than by not registering, which would
+  be no different here: `location.protocol` cannot change under a loaded document.
+
+  ON THE CANVAS, not the window like the primary `mouseup` above: there is no press to end and no
+  capture to follow, so a release elsewhere is simply not a paste. `offsetX` is the canvas's own,
+  as `cellAt` needs. THE SAME REFUSALS AS A PRESS: a real error, no frame yet, or a release off the
+  screen region (the OIA is not where anything goes).
+
+  THE SELECTION IS LEFT ALONE, as x3270's insert-selection leaves it; the frame the paste produces
+  clears it, as every frame does. A COPY NOTICE IS LIFTED, as the light pen lifts it: an empty
+  PRIMARY or a refused paste sends back no frame to repaint over it.
+
+  NO `preventDefault` ON THE MIDDLE `mousedown`, deliberately, until a harness measures a need. The
+  one native act a middle press could raise in Electron is a `paste` event (measured 2026-10-26,
+  `forwardPaste`'s docstring), and the GUI installs no `paste` listener at all. Chromium's
+  middle-click autoscroll (Windows) starts only over something scrollable, and `gui/index.html`
+  sets `overflow:hidden` on `html,body`. MEASURED on Linux, 2026-12-24 (`gui/scripts/paste.mjs`,
+  Electron 44 under Xvfb): the press raises ONE native `paste` event on the document (and an
+  `auxclick`), no scroll and no DOM selection, and the host's record holds the paste exactly once
+  -- the `paste` is inert because nothing listens. Widening `forwardPaste`'s `file:` gate would
+  give it a listener (not measured); rerun that harness then, whose record check sees a double.
+*/
+canvas.addEventListener('mouseup', (e) => {
+  if (isBrowserPage(location.protocol)) return;
+  const r = insertSelectionRelease(e);
+  if (r === null) return;
+  const list = last;
+  if ((errored && !noticeOnly) || list === undefined) return;
+  if (cellAt(e.offsetX, e.offsetY, list) === null) return;
+  if (errored) { errored = false; noticeOnly = false; paint(list); }
+  window.tn3270.sendAction({ kind: 'insertSelection', margin: r.margin });
 });
 
 /** A finished selection, for PRIMARY on the Linux GUI. Every other front end ignores the action. */

@@ -1,5 +1,5 @@
 import type { Session } from '@tn3270/core';
-import { pasteString } from './paste.js';
+import { pasteString, type PasteModes } from './paste.js';
 
 /** What a paste did, plus the one line an operator should be shown about it. */
 export interface PasteOutcome {
@@ -51,20 +51,40 @@ export interface PasteOutcome {
  * `applyAction` deliberately THROWS on `{kind:'paste'}` -- the clipboard is owned by whoever has
  * one, and in the browser reading it is async and permissioned while `applyAction` is neither.
  * Each front end intercepts the kind before dispatch, reads its own clipboard, and calls this.
+ *
+ * ## THE MODES ARE THE CALLER'S, THE 3270 STATE IS THE SESSION'S
+ *
+ * `modes` is x3270's two toggles (`X3270_PASTE_MODES` is its default: overlay on), passed in
+ * because they are a front end's setting. Whether the margin can apply at all is read here from
+ * `session.is3270Mode()`, x3270's `IN_3270` in `MarginedPaste()` (`kybd.c:80`). `opts.margin`
+ * false is `insert-selection(-nomargin, ...)`.
  */
-export function applyPaste(session: Session, text: string): PasteOutcome {
-  const r = pasteString(session.keyboard, session.screen, text);
-  const total = r.typed + r.dropped;
+export function applyPaste(
+  session: Session, text: string, modes: PasteModes, opts: { readonly margin?: boolean } = {},
+): PasteOutcome {
+  const r = pasteString(session.keyboard, session.screen, text, {
+    modes, in3270: session.is3270Mode(), ...(opts.margin !== undefined ? { margin: opts.margin } : {}),
+  });
+  // N OF M IS IN CODE POINTS OF THE TEXT, the unit `pasteString` iterates in: M is the whole
+  // paste, N everything processed before it stopped -- typed, overlaid (by design, not lost: spec
+  // decision 5), and the control characters that did their job or were dropped as x3270 drops
+  // them. Only `dropped` was not reached.
+  const total = [...text].length;
+  const through = total - r.dropped;
   if (r.reason !== undefined) {
     return {
       typed: r.typed, dropped: r.dropped,
-      warning: `paste stopped: ${r.reason} after ${r.typed} of ${total} characters`,
+      warning: `paste stopped: ${r.reason} after ${through} of ${total} characters`,
     };
   }
   if (r.dropped > 0) {
+    // What can refuse a character differs by mode. Overlay moves over attributes and protected
+    // cells without refusing (kybd.c:1219-1227), so only insert mode with no room, or a numeric
+    // field under numericLock, is left.
+    const why = modes.overlay ? 'no room to insert, or a numeric field' : 'field full or protected';
     return {
       typed: r.typed, dropped: r.dropped,
-      warning: `paste short: ${r.typed} of ${total} characters (field full or protected)`,
+      warning: `paste short: ${through} of ${total} characters (${why})`,
     };
   }
   return { typed: r.typed, dropped: r.dropped };

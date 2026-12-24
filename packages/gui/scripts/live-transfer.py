@@ -157,7 +157,7 @@ def typed(text):
     Chromium's `sendInputEvent` folds case: `A` and `a` both deliver `key: 'a'`. An earlier version
     of this function relied on the HOST folding instead, and its own docstring named the exception it
     then walked into -- *"a 3270 field would NOT fold"*. **The TSO password field is exactly that
-    case.** `<password>` arrived as `<password>` and TK5 answered `PASSWORD NOT AUTHORIZED FOR USERID`;
+    case.** The all-uppercase password arrived in lowercase and TK5 answered `PASSWORD NOT AUTHORIZED FOR USERID`;
     because the run then died mid-logon it never reached its own logoff, which STRANDED the userid.
     Twice, on HERC01 and HERC02, before a screenshot showed the actual message.
 

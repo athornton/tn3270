@@ -161,6 +161,20 @@ export interface ForwardPasteDeps {
 const PASTE_HOSTS: ReadonlySet<string> = new Set(['http:', 'https:']);
 
 /**
+ * Is this document the WEB GATEWAY's page (`http:`/`https:`), rather than the Electron GUI's
+ * `file:` one? `PASTE_HOSTS` exported as a predicate, so `renderer.ts` gates on the same set
+ * instead of a second copy of it. 15d piece C1: the browser NEVER raises `insertSelection` (the
+ * gateway refuses it at decode, and a browser cannot read PRIMARY), and the GUI does.
+ *
+ * THE GUI'S `TN3270_GUI_URL` MODE IS A BROWSER PAGE HERE, and correctly: that window loads the
+ * gateway over `http:` and its bridge is the gateway's own socket (see invariant 3 below), so a
+ * page there must behave exactly as a browser tab does.
+ */
+export function isBrowserPage(protocol: string): boolean {
+  return PASTE_HOSTS.has(protocol);
+}
+
+/**
  * A PASTE, from the browser's own `Ctrl-V`. 2026-10-26.
  *
  * ## WHY AN EVENT AND NOT A CHORD OR A BUTTON

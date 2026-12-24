@@ -92,7 +92,9 @@ Example capture command, from the stage-1 plan (Task 17, Step 1):
 
 ```bash
 # On the user's Mac, against the same Hercules host our own fixtures use:
-s3270 -trace -tracefile /tmp/x3270-ref.trace HOST:PORT < packages/cli/scripts/record-mvs.txt
+# record-mvs.txt holds a String("TK5PASSWORD") placeholder; fill it from the environment:
+sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/record-mvs.txt \
+  | s3270 -trace -tracefile /tmp/x3270-ref.trace HOST:PORT
 ```
 
 ## Passwords must be redacted

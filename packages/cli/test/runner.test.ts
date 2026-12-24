@@ -26,10 +26,10 @@ class FakeConnection implements Connection {
   }
 }
 
-function newRunner() {
+function newRunner(opts: ConstructorParameters<typeof Runner>[1] = {}) {
   const conn = new FakeConnection();
   const session = new Session({ connect: () => conn });
-  const runner = new Runner(session, { clock: () => 0 });
+  const runner = new Runner(session, { clock: () => 0, ...opts });
   return { runner, session, conn };
 }
 
@@ -710,6 +710,208 @@ describe('CursorSelect', () => {
     expect(reply.split('\n').pop()).toBe('ok');
     expect(conn.sent).toEqual([]);
     expect(session.oia.typeahead).toBe(true);
+  });
+});
+
+/**
+ * `PasteString()` -- s3270's `PasteString_action` (Common/kybd.c:3650-3698) and what the string
+ * script does with it (Common/stringscript.c:96-150, :257-298, :318-330). Asserted on the screen
+ * buffer, so the margin's effect is the witness for `-nomargin` rather than a spy.
+ */
+describe('PasteString', () => {
+  /** A connected runner over one unprotected field covering the screen, cursor at (0,5). */
+  async function pasting(opts: ConstructorParameters<typeof Runner>[1] = {}) {
+    const conn = new FakeConnection();
+    const session = new Session({ connect: () => conn });
+    const runner = new Runner(session, { clock: () => 0, ...opts });
+    await runner.run('Connect(localhost:3270)');
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, T.IAC, T.EOR);
+    await runner.run('MoveCursor(0,5)');
+    conn.sent = [];
+    return { runner, session, conn };
+  }
+  const at = (session: Session, row: number, col: number): number =>
+    session.screen.cellAt(row * 80 + col).ebcdic;
+
+  it('types hex as UTF-8 text', async () => {
+    const { runner, session } = await pasting();
+    const reply = await runner.run('PasteString(414243)');
+    expect(reply.split('\n').pop()).toBe('ok');
+    expect([at(session, 0, 5), at(session, 0, 6), at(session, 0, 7)]).toEqual([0xc1, 0xc2, 0xc3]);
+    // c3a9 is UTF-8 for U+00E9: decoded as one character, not two Latin-1 ones.
+    await runner.run('PasteString(c3a9)');
+    expect(session.screen.cursor).toBe(9);
+    expect(at(session, 0, 8)).toBe(0x51); // e-acute in the bracket page
+  });
+
+  it('strips 0x per argument and concatenates, as x3270 does', async () => {
+    const { runner, session } = await pasting();
+    expect((await runner.run('PasteString(0x41,42)')).split('\n').pop()).toBe('ok');
+    expect([at(session, 0, 5), at(session, 0, 6)]).toEqual([0xc1, 0xc2]);
+    // The even-length check is on the CONCATENATION (stringscript.c:272-275): 4 + 3 is "43".
+    expect((await runner.run('PasteString(0X4,3)')).split('\n').pop()).toBe('ok');
+    expect(at(session, 0, 7)).toBe(0xc3);
+  });
+
+  it('applies the margin, and -nomargin (any case) turns it off', async () => {
+    // Overlay is on by default and implies the margin (kybd.c:80): after the newline the
+    // cursor is pulled back to column 5, the column the paste started in.
+    const withMargin = await pasting();
+    await withMargin.runner.run('PasteString(410a42)');
+    expect(at(withMargin.session, 1, 5)).toBe(0xc2);
+    expect(at(withMargin.session, 1, 0)).toBe(0x00);
+
+    const without = await pasting();
+    expect((await without.runner.run('PasteString(-NoMargin,410a42)')).split('\n').pop()).toBe('ok');
+    expect(at(without.session, 1, 0)).toBe(0xc2);
+    expect(at(without.session, 1, 5)).toBe(0x00);
+  });
+
+  it('takes its modes from the runner options', async () => {
+    // Overlay off and margined off: Newline, no margin, so B lands at column 0.
+    const plain = await pasting({ pasteModes: { overlay: false, margined: false } });
+    await plain.runner.run('PasteString(410a42)');
+    expect(at(plain.session, 1, 0)).toBe(0xc2);
+    // Margined on alone brings the margin back.
+    const margined = await pasting({ pasteModes: { overlay: false, margined: true } });
+    await margined.runner.run('PasteString(410a42)');
+    expect(at(margined.session, 1, 5)).toBe(0xc2);
+  });
+
+  it('refuses malformed hex with push_string\'s message', async () => {
+    const { runner, session } = await pasting();
+    for (const bad of ['4G', '414', 'ff', '0x4g']) {
+      const reply = await runner.run(`PasteString(${bad})`);
+      expect(reply.split('\n').pop()).toBe('error');
+      expect(reply).toContain('data: PasteString(): Invalid hexadecimal paste data');
+    }
+    expect(at(session, 0, 5)).toBe(0x00);
+  });
+
+  it('takes one or two arguments, as check_argc(1, 2) does', async () => {
+    const { runner } = await pasting();
+    for (const args of ['', '41,42,43', '-nomargin,41,42']) {
+      const reply = await runner.run(`PasteString(${args})`);
+      expect(reply.split('\n').pop()).toBe('error');
+      expect(reply).toContain('data: PasteString() requires 1 or 2 arguments');
+    }
+  });
+
+  it('is a no-op success when the hex is empty (kybd.c:3680-3682)', async () => {
+    const { runner, session } = await pasting();
+    expect((await runner.run('PasteString(0x)')).split('\n').pop()).toBe('ok');
+    expect((await runner.run('PasteString(-nomargin)')).split('\n').pop()).toBe('ok');
+    expect(session.screen.cursor).toBe(5);
+  });
+
+  it('answers ok on a short paste, with the warning as a data line', async () => {
+    const { runner, session } = await pasting();
+    await runner.run('MoveCursor(23,5)');
+    const reply = await runner.run('PasteString(410a42)');
+    expect(reply.split('\n')).toContain(
+      'data: PasteString(): paste stopped: reached the last row after 2 of 3 characters');
+    expect(reply.split('\n').pop()).toBe('ok');
+    expect(at(session, 23, 5)).toBe(0xc1);
+  });
+
+  it('fails when the paste itself raises an operator error (stringscript.c:166-170)', async () => {
+    // Overlay off, the cursor on a protected cell: the first character raises X Protected, and
+    // the string script then fails the action -- b3270 -clear overlayPaste answers "Keyboard
+    // locked" and "Operator error" (scripts/paste-s3270.mjs, case 2). The warning still says
+    // how much got in.
+    const { runner, session, conn } = newRunner({ pasteModes: { overlay: false, margined: false } });
+    await runner.run('Connect(localhost:3270)');
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, FA.PROTECT, T.IAC, T.EOR);
+    await runner.run('MoveCursor(0,1)');
+    const reply = await runner.run('PasteString(4142)');
+    expect(session.oia.isOperatorError()).toBe(true);
+    expect(reply.split('\n').pop()).toBe('error');
+    expect(reply.split('\n')).toContain(
+      'data: PasteString(): paste short: 0 of 2 characters (field full or protected)');
+    expect(reply.split('\n')).toContain('data: PasteString(): Operator error');
+  });
+
+  it('waits out a host lock and then pastes, as the string script does (stringscript.c:125)', async () => {
+    const { runner, session, conn } = await pasting();
+    await runner.run('PF(3)'); // locks: SystemWait
+    const pending = runner.run('PasteString(51)');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(at(session, 0, 5)).toBe(0x00);
+    conn.host(SnaCmd.W, 0x02, T.IAC, T.EOR); // keyboard-restore
+    expect((await pending).split('\n').pop()).toBe('ok');
+    expect(at(session, 0, 5)).toBe(0xd8); // Q
+  });
+
+  it('lands after a String() queued before it', async () => {
+    const { runner, session, conn } = await pasting();
+    await runner.run('PF(3)');
+    await runner.run('String("A")'); // queued as typeahead
+    const pending = runner.run('PasteString(42)');
+    conn.host(SnaCmd.W, 0x02, T.IAC, T.EOR);
+    await pending;
+    expect([at(session, 0, 5), at(session, 0, 6)]).toEqual([0xc1, 0xc2]);
+  });
+
+  it('fails when not connected or under an operator error (stringscript.c:115-147)', async () => {
+    const idle = newRunner();
+    const reply = await idle.runner.run('PasteString(41)');
+    expect(reply.split('\n').pop()).toBe('error');
+    expect(reply).toContain('data: PasteString(): not connected');
+
+    const { runner, session, conn } = newRunner();
+    await runner.run('Connect(localhost:3270)');
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, FA.PROTECT, T.IAC, T.EOR);
+    await runner.run('MoveCursor(0,1)');
+    await runner.run('String("A")'); // raises X Protected
+    expect(session.oia.isOperatorError()).toBe(true);
+    const locked = await runner.run('PasteString(41)');
+    expect(locked.split('\n').pop()).toBe('error');
+    expect(locked).toContain('data: PasteString(): input inhibited (');
+  });
+});
+
+describe('PasteString outside 3270 mode', () => {
+  it('waits while the session is still negotiating, then pastes (KL_AWAITING_FIRST, task.c:262)', async () => {
+    const { runner, session, conn } = newRunner();
+    await runner.run('Connect(localhost:3270)');
+    let settled = false;
+    const pending = runner.run('PasteString(41)').finally(() => { settled = true; });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(settled).toBe(false);
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, Order.IC, T.IAC, T.EOR);
+    expect((await pending).split('\n').pop()).toBe('ok');
+    expect(session.screen.cellAt(1).ebcdic).toBe(0xc1); // A, just past the field attribute
+  });
+
+  it('fails fast, not by timeout, once the host is talking NVT', async () => {
+    const { runner, conn } = newRunner({ defaultWaitSeconds: 30 });
+    await runner.run('Connect(localhost:3270)');
+    conn.host(...Array.from('login: ', (c) => c.charCodeAt(0)));
+    const started = Date.now();
+    const reply = await runner.run('PasteString(41)');
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(reply.split('\n').pop()).toBe('error');
+    expect(reply).toContain('data: PasteString(): not in 3270 mode');
+  });
+
+  it('stops waiting for an unlock when the host drops to NVT mid-wait', async () => {
+    const { runner, conn } = newRunner({ defaultWaitSeconds: 30 });
+    await runner.run('Connect(localhost:3270)');
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, T.IAC, T.EOR);
+    await runner.run('PF(3)'); // locks: SystemWait
+    const started = Date.now();
+    const pending = runner.run('PasteString(41)');
+    await new Promise((r) => setTimeout(r, 30));
+    conn.host(T.IAC, T.DONT, O.BINARY, T.IAC, T.WONT, O.BINARY);
+    conn.host(...Array.from('READY', (c) => c.charCodeAt(0)));
+    const reply = await pending;
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(reply).toContain('data: PasteString(): not in 3270 mode');
   });
 });
 

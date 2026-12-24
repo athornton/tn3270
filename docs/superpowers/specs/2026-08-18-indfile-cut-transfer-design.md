@@ -306,8 +306,8 @@ codec is built.
 **Operational note that cost a probe round:** TSO leaves a userid logged on if a script
 does not reach `LOGOFF`, and the next attempt then draws
 `IKJ56425I LOGON REJECTED, USERID IN USE` — which looks like a failure of the thing
-being tested. Rotate among `HERC01`/`HERC02` (`<password>`) and `HERC03`/`HERC04`
-(`<password>`), and always reach a real `LOGOFF`.
+being tested. Rotate among `HERC01`/`HERC02` and `HERC03`/`HERC04` (the two pairs use
+different passwords; see TK5's manual), and always reach a real `LOGOFF`.
 
 ## PROTOCOL CONFIRMED: TK5 SPEAKS CUT, AND OUR CODEC ALREADY DECODES IT
 

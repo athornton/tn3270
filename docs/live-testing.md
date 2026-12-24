@@ -650,8 +650,8 @@ and the Recording log says what happened when they were run.
 
   ```bash
   python3 -c "import random; random.seed(3270); open('/tmp/rt-src.bin','wb').write(bytes(random.randrange(256) for _ in range(249)))"
-  node packages/cli/dist/main.js -insecure -model 3278-4-E -ddm on \
-    < packages/cli/scripts/dft-tso.txt > /tmp/dft-tso.log 2>&1
+  sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/dft-tso.txt \
+    | node packages/cli/dist/main.js -insecure -model 3278-4-E -ddm on > /tmp/dft-tso.log 2>&1
   ```
 
   **JUDGED BY TRACE, NOT BY THE FILE**, because both protocols now end in a transferred file and
@@ -1311,6 +1311,205 @@ reconnecting with part 1's `vm-cleanup.txt` and `#CP LOGOFF` cleared it.
 through it. The Xvfb harnesses drive the GUI's and the browser's transfer forms, including the
 Remap characters toggle: `packages/gui/scripts/transfer.mjs` and
 `packages/web/scripts/browser-clicks.mjs`. No live GUI or browser pass is claimed for part 4.
+
+## 15d piece C1: paste modes and middle-click paste against VM/370 and TK5, from the CLI and the GUI — 2026-12-24
+
+**Run 2026-12-24 by Claude, at the user's request,** on `paste-modes` at `c4c5d31`, built with
+`npm run build`. No product source changed for the run. The hosts were VM/370 CE on `127.0.0.1:3270`
+as CMSUSER and TK5 on `127.0.0.1:3271` as HERC01, both plaintext with `-insecure`. The GUI ran under
+Xvfb `:99`, which was already running, as Electron `--no-sandbox --disable-gpu
+--user-data-dir=/tmp/c1live/ud-<run> -insecure -model 3278-2-E`. Each run had its own user-data
+directory so that `-nooverlaypaste` could not reach the user's saved options. The drivers were
+scratch scripts in `/tmp/c1live` and are not committed: `drive.py` and `checkA.py` for the CLI,
+`gui.py` for the GUI. The GUI logons are `live-transfer.py`'s keys, with `wait:` steps. The keys
+seam's closing line now prints only a step count, and the logs were checked: no password appears
+in any of them. The predictions were written to `/tmp/c1live/PREDICTION-*.txt` before the runs
+they predict.
+
+### Check A: overlay paste against CMS's protected output (VM/370)
+
+**The field map, read live** (CLI `ScreenJson` after `QUERY DISK A`): two fields.
+
+- The command line is unprotected. Its attribute is at (21,79), and it runs from (22,0) for 139 cells.
+- Everything else is one protected field, attribute at (23,59). It wraps from the status area round
+  to the end of row 21, so every output row, row 21 included, is protected.
+
+**The test.** A two-row block, as an operator would copy it off the screen: CMS's `Ready;` line,
+then a command under it. It is pasted with the cursor at (21,0), the protected row above the
+command line, where the block's first row would go back.
+
+**Prediction** (written down before the paste ran, from `paste.ts`'s rules):
+
+- **Overlay on.** The 27 characters of row 1 land on protected cells. They are discarded and the
+  cursor walks right. The `\n` takes it to column 0 of the next row, (22,0), and the command is
+  typed there. CMS runs it.
+- **`-nooverlaypaste`.** The first character is refused on the protected cell and the paste stops
+  there. The CLI reports `paste short: 0 of 40 characters (field full or protected)` and then
+  `Operator error`. The command line stays empty, and CMS gets nothing to run.
+
+**1. CLI** (`PasteString(hex)`). The text was `Ready; T=0.01/0.01 15:26:43\nQUERY DISK A`.
+Before each case: Clear, then `cp query time`, which leaves a fresh formatted screen. The field
+map was re-read each time and matched the one above. Then `MoveCursor`, the paste and Enter. A
+case is judged by whether a new `CMS191` disk row appeared.
+
+| run | case | `PasteString` answered | command line after | CMS's reply | predicted |
+|---|---|---|---|---|---|
+| default | block at (21,0) | `ok`, no warning | `QUERY DISK A` | the disk table, `CMS191 191 A   R/W ...`, then `Ready;` | yes |
+| default | control: no paste, Enter at (22,0) | — | empty | nothing, `VM READ` | yes |
+| `-nooverlaypaste` | block at (21,0) | `PasteString(): paste short: 0 of 40 characters (field full or protected)`, then `error` (`Operator error`) | empty | after Reset and Enter, nothing, `VM READ` | yes |
+| `-nooverlaypaste` | control: `QUERY DISK A` alone at (22,0) | `ok`, no warning | `QUERY DISK A` | the disk table | yes |
+
+The second control is what makes the `-nooverlaypaste` row mean something. That mode pastes into
+the command line normally. What stops it is the protected cells at the start of the block, and
+only overlay goes past them.
+
+**2. GUI, Edit → Paste** (`TN3270_GUI_MIDDLE=menu,form`). The seam puts its own form text in
+CLIPBOARD, `NAME ===> ABC\nADDR ===> DEF`, which is 27 characters. It then clicks Edit → Paste's
+menu item. The keys log on and run `cp query time`. `TN3270_GUI_CLICK=21,0,1` puts the cursor at
+(21,0); every run logged `moved cursor=1680`, which is 21×80. The Enter is a `TN3270_GUI_TRANSFER`
+`host:|nknown` step.
+
+| run | prediction | result |
+|---|---|---|
+| overlay on | row 1 discarded, `ADDR ===> DEF` typed at (22,0), so CMS answers `Unknown CP/CMS command` | `host  -> saw "nknown"`, then `host #cp logoff -> saw "LOGOFF AT"` |
+| `-nooverlaypaste` | refused at the first character, operator-error lock, Enter dropped | `host  -> TIMED OUT waiting for "nknown" -- OIA "4 A  X Protected" inhibited=true`, and the screen still showed the `cp query time` output |
+| control, click only | an empty Enter, no CMS reply | `TIMED OUT waiting for "nknown" -- OIA "4 A" inhibited=false`, and CMS showed `VM READ` |
+
+**Every check A result matched its prediction.**
+
+**Two of the GUI runs did not log themselves off, and one of them reported that it had.**
+
+- **`-nooverlaypaste`.** This run ends with the keyboard locked by the operator error. The
+  `host:` steps have no Reset, so they cannot type `#cp logoff` into it. The step's alternatives
+  were `LOGOFF AT|CONNECT=`, and **`CONNECT=` was already on the screen**: it is a line of
+  `cp query time`'s output. The step reported `saw "CONNECT="` for a logoff that never happened.
+- **The control.** The click left the cursor on protected row 21, so the typed `#cp logoff` was
+  refused (`X Protected`). That run timed out honestly.
+
+After each of those two runs a CLI logon answered `RECONNECTED`, which shows CMSUSER was still
+logged on. `#cp logoff` then reached `LOGOFF AT`. The control was run after the needle had been cut
+to `LOGOFF AT` alone. Lesson: a logoff needle must be text that the screens before it cannot
+contain.
+
+### Check B: middle-click paste of PRIMARY in TK5's ISPF 3.4 (Linux GUI)
+
+**The panel.** RFE's DSLIST entry panel, ISPF option 3.4, has three input fields, read live with
+the CLI:
+
+- `Command ===>`, from (1,14), 146 cells;
+- `Data set name prefix ==>`, from (8,31), 44 cells;
+- `Volume serial number ==>`, from (10,31), 6 cells.
+
+Pointing the press at another INPUT field makes "under the pointer" a reply the host would show, not
+just a paste that silently does nothing.
+
+**How the replies were mapped.** Before any GUI run, `PasteString` of the seam's PRIMARY text,
+`PRIMARY\nSELECTION`, was run once at each place, with `HERC01` in the prefix field:
+
+- **At the Command field:** the command line reads `PRIMARY` with `SELECTION` under it, at the
+  margin. ISPF answers `Invalid command`, clears the Command field, and puts the cursor in the prefix
+  field.
+- **At the prefix field:** the prefix becomes `PRIMARY`, and `SELECTION` falls on protected row 9.
+  ISPF answers `No data sets found`.
+- **With the Command field blank:** the HERC01 list, `DATA-SET-NAME` header and all.
+
+**The runs.** The keys log on and open 3.4. They set the prefix to `HERC01` and erase the volume.
+Then `Home` puts the cursor in the Command field, or, for the swapped case, `Home` and `Tab` put it
+in the prefix field. `TN3270_GUI_MIDDLE=row,col` makes a real middle press and release at that cell.
+The seam puts `PRIMARY\nSELECTION` in PRIMARY and `CLIPBOARD\nTEXT` in CLIPBOARD. The steps after
+that are `host:` steps:
+
+- an empty Enter, `host:|Invalid command|No data sets found|DATA-SET-NAME`, which is the judged
+  reply;
+- `host:HERC01 |DATA-SET-NAME`, which types over the prefix field, where ISPF leaves the cursor
+  after either error;
+- `host:=X|READY`;
+- `host:LOGOFF|LOGGED OFF|Logon`.
+
+| run | cursor in | press at | prediction | host's reply |
+|---|---|---|---|---|
+| press | Command (1,14) | the prefix field (8,31) | at the cursor: `Invalid command` (under the pointer it would be `No data sets found`) | `saw "Invalid command"` |
+| swapped | prefix (8,31) | the Command field (1,20) | at the cursor: `No data sets found` (under the pointer it would be `Invalid command`) | `saw "No data sets found"` |
+| control | Command (1,14) | no press | the HERC01 list | `saw "DATA-SET-NAME"` |
+
+**The paste went to the cursor both ways round, and never to the pointer.** The press and the
+control were run twice. Both times the press answered `Invalid command` and the control answered
+the list: first with the original logon keys, then with the drain change described below. Every
+run then reached `READY` and `Logon`. The first swapped attempt was a fourth witness, by accident.
+Its keys used `BackTab`, which is not a key name Electron knows. The keys seam sent it as an empty
+event, as `keyspec.ts`'s comment says it will, so the cursor stayed in the volume field. ISPF
+answered `Volume cannot be accessed`: the text had gone into the volume field at the cursor, and
+not into the Command field under the pointer.
+
+**`native` on every press was `{"paste":1,"auxclick":1,...}`.** Chromium raised its own paste event
+for the middle press, as `paste.mjs` measured offline. It was inert here: the GUI has no `paste`
+listener. No reply above shows a second paste.
+
+**What this does not show: which selection was pasted.** The host's replies do not separate
+PRIMARY from CLIPBOARD. `CLIPBOARD\nTEXT` at the Command field would also be an invalid command.
+`paste.mjs` is the witness for the selection: its records name which seed arrived, and its
+mutation reads CLIPBOARD on Linux.
+
+**HERC01 was held three times, and freed each time.**
+
+- **The `BackTab` run.** It left the cursor in the volume field, so its `host:` steps typed into
+  the wrong field and never reached `READY`.
+- **Two swapped attempts after it.** Each timed out in the keys seam at `wait:Data set name
+  prefix`, after `3.4` was typed on the primary menu. A `wait:` that times out ends the process, by
+  design. The cause was not established.
+
+The keys had dismissed TSO's `***` prompts with four blind Enters, as piece A's did, which leaves
+some Enters still queued when the menu arrives. Replacing them with `wait:fortune cookie jar`,
+`Enter` fixed it: the next three TK5 runs, the swapped run and the press and control run again,
+all passed.
+
+**Each hold was freed with `/c u=herc01` at the MVS console, reached over Hercules' HTTP server on
+`127.0.0.1:8038`.** The server's `cgi-bin/tasks/syslog` page is both the console log and its command
+form. A POST of `command=/c u=herc01` is the same as typing the command at the console. So the
+console is readable and writable from this box after all; until now this runbook said an agent
+could not reach it. *Freeing a held TSO userid on TK5* now records the route. The log answered `IEE301I HERC01 CANCEL COMMAND ACCEPTED`, then
+`IEF450I ... ABEND S222`, `$HASP395 HERC01 ENDED`. The first cancel took about 45 seconds to end
+the session, which was in `IKT108I ... WAITING FOR RECONNECT`. The other two ended at once. After
+the first hold a CLI logon put the prefix back to `HERC01`, with the volume blank. The same log
+shows every other run ending in `IEF126I HERC01 - LOGGED OFF`, the last at 16.57.43 (TK5's clock).
+
+**Every session was logged off at the end.** CMSUSER last reached `LOGOFF AT` from the CLI, after
+the GUI control. HERC01 last reached `LOGGED OFF` from the GUI control.
+
+### Check C: macOS, by hand (the user)
+
+**Run 2026-12-24 by the user** on macOS, on `paste-modes` (the GUI rebuilt from it), with an
+IBM Model M (1995, converted to USB), which has a real Insert key. Browsers were pointed at the
+web gateway. The paste-event observations come from a console snippet that logs the page's
+`paste` events.
+
+| Front end | Cmd-V | Shift-Insert | Middle click |
+|---|---|---|---|
+| GUI (Electron) | pastes | did nothing; after `dbe29bc`, pastes CLIPBOARD at the cursor | pastes CLIPBOARD at the cursor |
+| Chrome | pastes | pastes | no paste |
+| Firefox | pastes | no paste | no paste |
+| Safari | pastes | no paste event | no paste event |
+
+**The GUI's Shift-Insert, and its plain Insert, were a real defect, older than this piece.** Chromium
+on macOS reports the Model M's Insert key as `key: 'Help'`, `code: 'Insert'`, keyCode 45
+(Karabiner shows HID usage page 7, usage 73: the keyboard sends Insert). Apple keyboards put Help
+in that position. `canvas/src/keys.ts` read only `e.key`, so on a Mac Insert had never toggled
+insert mode and Shift-Insert had never pasted. `dbe29bc` takes `key: 'Help'` with `code: 'Insert'`
+as Insert; `keys.test.ts` pins the measured values.
+
+**The browsers are the browsers' choice.** The page claims neither gesture (parity row `paste`).
+Chrome raises a paste event for Shift-Insert, which the gateway pastes; no macOS browser raises
+one for a middle click. Nothing in our code can change either: a page cannot read the clipboard
+from an arbitrary keystroke without a permission prompt.
+
+**Retested by the user after `dbe29bc`, 2026-12-24:** in the GUI on the Model M, Shift-Insert
+pastes and plain Insert toggles insert mode.
+
+### Owed
+
+Nothing on macOS.
+
+Windows: unit tests and CI only.
 
 ## 15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23
 
@@ -2697,8 +2896,9 @@ because an `HHC01022I` (our clean close) sat directly above an `HHC02915I` +
 ## Step 2 — Record a session
 
 ```bash
-node packages/cli/dist/main.js -insecure < packages/cli/scripts/record-mvs.txt \
-  > /tmp/mvs-session.log 2>&1
+sed -e 's/HOST:PORT/localhost:3271/' -e "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" \
+    packages/cli/scripts/record-mvs.txt \
+  | node packages/cli/dist/main.js -insecure > /tmp/mvs-session.log 2>&1
 grep -c "^ok$" /tmp/mvs-session.log
 grep -c "^error$" /tmp/mvs-session.log
 ```
@@ -2812,7 +3012,7 @@ artifact that gets copied elsewhere before anyone notices). Find where the
 password appears:
 
 ```bash
-grep -n "HERC01\|<password>" packages/fixtures/traces/mvs-tso-ispf.trace
+grep -n -i -e HERC01 -e "$TN3270_PASSWORD" packages/fixtures/traces/mvs-tso-ispf.trace
 ```
 
 The password is typed by us, so it appears in the `>` (sent) direction,
@@ -2992,7 +3192,7 @@ varying. The fourth row is the one that matters:
 | s3270, `S:` host prefix | `IBM-3278-2` | no | `IKT00405I SCREEN ERASURE CAUSED BY ERROR RECOVERY PROCEDURE` |
 | ours | `IBM-3278-2` | no | `IKT00405I` — identical |
 | s3270, `S:` prefix + `-oversize 80x24` | **`IBM-DYNAMIC`** | **no** | **reaches TSO** — `Welcome to the TSO system on TK5R` |
-| `zti` (the `tnz` package) | `IBM-DYNAMIC` | no (off by default) | reaches TSO, ISPF, clean logoff (per the user, `HERC02/<password>`) |
+| `zti` (the `tnz` package) | `IBM-DYNAMIC` | no (off by default) | reaches TSO, ISPF, clean logoff (per the user, as `HERC02`) |
 
 Row 4 isolates the variable. The `S:` prefix sets `HOST_FLAG(STD_DS_HOST)`, which
 suppresses the `-E` suffix in `create_3270_termtype()` (`telnet.c:2095-2110`), and
@@ -3005,7 +3205,7 @@ enabled by `SESSION_TN_ENHANCED` (`ati.py:2654-2656`), which the user has not se
 So `IBM-3278-2` is the thing this TSO rejects, and either `-E` or `IBM-DYNAMIC` gets
 past it. Our client is not at fault in its data stream — our inbound records are
 byte-identical to the ones s3270 sends when it succeeds
-(`7d 5b f8 11 5b 6b c8 c5 d9 c3 f0 f2 61 <password in EBCDIC>` + field blanks).
+(`7d 5b f8 11 5b 6b c8 c5 d9 c3 f0 f2 61` + the password in EBCDIC + field blanks).
 
 **This took three passes to get right, and the intermediate answers are worth keeping
 because each was wrong in a different way.**
@@ -3144,9 +3344,10 @@ Also ruled out, each by experiment rather than argument:
   `LOGON HERC01` both get `INPUT NOT RECOGNIZED` from VTAM's USS table.
   `HERC02/<password>` in one field works and skips the password prompt.
 
-**Credentials, from that manual** (not guesses): `HERC01`/`<password>` fully authorized
-with RAKF table access, `HERC02`/`<password>` fully authorized without it,
-`HERC03` and `HERC04`/`<password>` regular users, `IBMUSER`/`<password>` for recovery only.
+**Credentials, from that manual** (not guesses; the passwords are in the manual and
+are deliberately not kept in this repo): `HERC01` fully authorized with RAKF table
+access, `HERC02` fully authorized without it, `HERC03` and `HERC04` regular users
+with a **different** password from `HERC01`/`HERC02`, `IBMUSER` for recovery only.
 
 ### The target sequence, and a geometry trap in it
 
@@ -3195,7 +3396,7 @@ full session is committed at `packages/fixtures/mvs/mvs-tk5-tso-ispf.trace`
 clean logoff. 0 errors, 0 program checks.
 
 **Redaction is a two-place job, and the second place is easy to miss.** The password
-appears as EBCDIC on the wire (`<password in EBCDIC>`) *and* as plaintext in a
+appears as EBCDIC on the wire (six bytes, one per character) *and* as plaintext in a
 `ScreenText` dump, because MVS 3.8j echoes the password to the screen with no
 masking. Grep for both before committing a re-record.
 
@@ -3386,6 +3587,12 @@ MVS commands are passed through it with a leading `/`:
 ```
 /c u=herc01
 ```
+
+**An agent can reach this console too, through Hercules' HTTP server (measured 2026-12-24).** On
+`127.0.0.1:8038`, `cgi-bin/tasks/syslog` shows the console log, and POSTing `command=/c u=herc01`
+to it runs the command. It freed three holds in *15d piece C1*. That page is TK5's console: its
+log is MVS's. *Reading the Hercules console log* below is about VM/370's Hercules and its
+controlling terminal. Whether that instance also has an HTTP console was not checked.
 
 **WHY A FRESH LOGON CANNOT FIX IT, so nobody spends another twenty minutes on this.** Logging on
 again is *refused*, not reconnected — unlike VM/370, where a held account reconnects and lands you at
@@ -5964,8 +6171,8 @@ Scripts, both committed with their results in their headers:
 
     node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm off < packages/cli/scripts/ddm-probe-vm.txt
     node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on  < packages/cli/scripts/ddm-probe-vm.txt
-    node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm off < packages/cli/scripts/ddm-probe-tso.txt
-    node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on  < packages/cli/scripts/ddm-probe-tso.txt
+    sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/ddm-probe-tso.txt | node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm off
+    sed "/^String/s/TK5PASSWORD/$TN3270_PASSWORD/" packages/cli/scripts/ddm-probe-tso.txt | node packages/cli/dist/main.js -insecure -model 3278-2-E -ddm on
 
 | Host | `-ddm off` | `-ddm on` |
 |---|---|---|
@@ -6200,13 +6407,12 @@ so re-probe before spending console time. `HERC02` was still held at the end of 
 wants `/c u=herc02`; `HERC01`, `HERC03` and `HERC04` were verified free. The first lesson is the
 embarrassing one:**
 
-1. **`HERC03` AND `HERC04` USE `<password>`, NOT `<password>`.** This document has recorded it since 2026-08
-   -- *"`HERC01`/`<password>` fully authorized with RAKF table access, `HERC02`/`<password>` fully authorized
-   without it, `HERC03` and `HERC04`/`<password>` regular users"* -- and three runs were spent before it
-   was read. `PASSWORD NOT AUTHORIZED FOR USERID` was literally true and was chased as a client bug.
+1. **`HERC03` AND `HERC04` USE A DIFFERENT PASSWORD FROM `HERC01`/`HERC02`.** This document has
+   recorded it since 2026-08 (the credentials paragraph above, from TK5's own manual) -- and three
+   runs were spent before it was read. `PASSWORD NOT AUTHORIZED FOR USERID` was literally true and was chased as a client bug.
    **A screenshot settled it in one run where log-reading had failed three times.**
-2. **Chromium's `sendInputEvent` FOLDS CASE, and a 3270 field does not fold it back.** `<password>`
-   arrived as `<password>`. The harness's own docstring had named this exception while walking into it.
+2. **Chromium's `sendInputEvent` FOLDS CASE, and a 3270 field does not fold it back.** The
+   all-uppercase password arrived in lowercase. The harness's own docstring had named this exception while walking into it.
    Fixed with `Shift+<letter>`, which **does** carry uppercase: `Shift+C` produces
    `{"kind":"type","text":"C"}` through the renderer's `keydown` path even though a modified chord
    sends no `char` event. **This was a real bug and NOT the cause of the failure above** -- two
@@ -6290,7 +6496,8 @@ someone, and neither is claimed here.
    reproduced on HERC03 and HERC04, with a clean in-run logoff.** `Recfm=variable` with `Lrecl=1024`
    on the send, as the TUI run established -- fixed PADS to the record boundary and turns 249 bytes
    into 320. **Both engines are now covered from this window: CUT on VM, DFT on TSO.**
-   `python3 packages/gui/scripts/live-transfer.py tso`, with `TN3270_PASSWORD=<password>`.
+   `python3 packages/gui/scripts/live-transfer.py tso`, with `TN3270_PASSWORD` set to the HERC03/HERC04
+   password from TK5's manual.
 
    **THE DRAIN EARNED ITS KEEP HERE:** `drained "***" after 2 Enter(s)` -- the variable prompt count
    `live-drive.py` has warned about since 2026-08, and the reason a fixed number of Enters cannot

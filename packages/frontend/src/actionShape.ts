@@ -49,8 +49,8 @@ export function checkRect(rect: unknown, what: string): {
 }
 
 /**
- * Throw if `action` is a `click`, `selected` or `lightpen` with a malformed field; any other kind
- * passes untouched (its own checks live with its own consumer).
+ * Throw if `action` is a `click`, `selected`, `lightpen` or `insertSelection` with a malformed
+ * field; any other kind passes untouched (its own checks live with its own consumer).
  */
 export function checkMouseAction(action: { readonly kind: string }): void {
   if (action.kind === 'click') {
@@ -77,6 +77,15 @@ export function checkMouseAction(action: { readonly kind: string }): void {
       if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
         throw new Error(`lightpen ${k} must be a non-negative integer`);
       }
+    }
+  }
+  if (action.kind === 'insertSelection') {
+    // `margin` becomes `applyPaste`'s `opts.margin`, where only `false` means `-nomargin`: a
+    // string or a missing field would quietly paste WITH the margin, so only a boolean gets in.
+    // The gateway never gets this far for the kind -- `decodeClientMessage` refuses it first --
+    // so the GUI's action listener is the caller this check is for.
+    if (typeof (action as { margin?: unknown }).margin !== 'boolean') {
+      throw new Error('insertSelection margin must be a boolean');
     }
   }
 }

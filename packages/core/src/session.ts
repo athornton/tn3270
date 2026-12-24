@@ -832,6 +832,11 @@ export class Session {
     return this.telnet?.is3270Mode() ?? false;
   }
 
+  /** The host is talking NVT, not negotiating toward 3270: `TelnetLayer.isNvtMode`. */
+  isNvtMode(): boolean {
+    return this.telnet?.isNvtMode() ?? false;
+  }
+
   lastError(): string | undefined {
     return this.error;
   }

@@ -280,9 +280,11 @@ describe('a timed-out scenario wait says what was on screen, WITHOUT the passwor
    * a timeout here is most likely to catch is precisely the one the assumption excluded.
    *
    * Asserted against THE REAL MEASURED SCREEN STRING rather than a contrived one, and by applying
-   * the regex the source actually uses, so this tests the behavior and not a spelling.
+   * the regex the source actually uses, so this tests the behavior and not a spelling. The one
+   * edit to the recording: the real password was replaced with the stand-in `S3CR3T` (same
+   * shape, six uppercase letters and digits) so it is not kept in the repo.
    */
-  const SEEN_LIVE_2026_10_02 = 'ENTER CURRENT PASSWORD FOR HERC01- <password> HERC01 LOGON IN '
+  const SEEN_LIVE_2026_10_02 = 'ENTER CURRENT PASSWORD FOR HERC01- S3CR3T HERC01 LOGON IN '
     + 'PROGRESS AT 18:18:13 ON OCTOBER 2, 2026 NO BROADCAST MESSAGES '
     + '+----------------------------------------------------------------------------+ !';
 
@@ -297,7 +299,7 @@ describe('a timed-out scenario wait says what was on screen, WITHOUT the passwor
 
   it('REDACTS the echoed password out of the measured live screen', () => {
     const out = SEEN_LIVE_2026_10_02.replace(redactionFrom(main), '$1 <redacted> ');
-    expect(out, 'the password must not survive into a harness log').not.toContain('<password>');
+    expect(out, 'the password must not survive into a harness log').not.toContain('S3CR3T');
     expect(out, 'and the prompt itself is kept, so the state is still diagnosable')
       .toContain('ENTER CURRENT PASSWORD FOR HERC01-');
     expect(out).toContain('<redacted>');

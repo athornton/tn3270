@@ -364,6 +364,19 @@ describe('-mono', () => {
   });
 });
 
+describe('-nooverlaypaste and -marginedpaste', () => {
+  it('sets each for every gateway session, absent by default', () => {
+    const a = parseWebArgs(['-nooverlaypaste', '-marginedpaste', '127.0.0.1:3270']);
+    expect([a.noOverlayPaste, a.marginedPaste]).toEqual([true, true]);
+    const b = parseWebArgs(['127.0.0.1:3270']);
+    expect([b.noOverlayPaste, b.marginedPaste]).toEqual([undefined, undefined]);
+  });
+  it('the usage line names both', () => {
+    expect(USAGE).toContain('[-nooverlaypaste]');
+    expect(USAGE).toContain('[-marginedpaste]');
+  });
+});
+
 describe('-highlightbold and -cursorcolor', () => {
   it('sets each for every gateway session, absent by default', () => {
     const a = parseWebArgs(['-highlightbold', '-cursorcolor', '127.0.0.1:3270']);

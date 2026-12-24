@@ -349,6 +349,39 @@ export const LIGHTPEN_SCREEN = Buffer.from([
   IAC, EOR,
 ]);
 
+/** cp037 for PASTE_SCREEN's labels, each byte checked against `core`'s `cp037` table. */
+const LABEL_EBCDIC = {
+  N: 0xD5, A: 0xC1, M: 0xD4, E: 0xC5, D: 0xC4, R: 0xD9, ' ': 0x40, '=': 0x7E, '>': 0x6E,
+};
+/** Protected (0x20) and unprotected (0x00) attributes, through the graphic table as SF sends them. */
+const PROT = ADDR[0x20], UNPROT = ADDR[0x00];
+
+/**
+ * THE PASTE SCREEN (15d piece C1), for `startHost({ screen: PASTE_SCREEN })`: the layout of
+ * `formScreen` in packages/frontend/test/paste.test.ts, 0-origin rows and columns as there, so a
+ * case there and a case in `paste-s3270.mjs` start from the same buffer.
+ *
+ * - (0,0): HOST_SCREEN's protected `HELLO TN3270`, the harnesses' wait text (formScreen has no
+ *   attribute there; rows 0-2 are protected in both, here by this one and there by (23,41)'s);
+ * - rows 3 and 4: a protected attribute at col 0, the label `NAME ===>` / `ADDR ===>` at 1-9, an
+ *   unprotected attribute at 10 (data 11-30) and a protected one at 31;
+ * - row 23: an unprotected attribute at col 0 (data 1-40), a protected one at 41;
+ * - the IC at (3,11).
+ */
+export const PASTE_SCREEN = Buffer.from([
+  0xF5, 0xC3,
+  0x11, ...addr12(0), 0x1D, 0xF0, ...[...'HELLO TN3270'].map((c) => HELLO_EBCDIC[c]),
+  ...[[3, 'NAME ===>'], [4, 'ADDR ===>']].flatMap(([row, text]) => [
+    0x11, ...addr12(row * 80), 0x1D, PROT, ...[...text].map((c) => LABEL_EBCDIC[c]),
+    0x1D, UNPROT,
+    0x11, ...addr12(row * 80 + 31), 0x1D, PROT,
+  ]),
+  0x11, ...addr12(23 * 80), 0x1D, UNPROT,
+  0x11, ...addr12(23 * 80 + 41), 0x1D, PROT,
+  0x11, ...addr12(3 * 80 + 11), 0x13,
+  IAC, EOR,
+]);
+
 /**
  * The 3270 records in a client's inbound bytes, telnet stripped: `IAC WILL/WONT/DO/DONT x` and
  * `IAC SB ... IAC SE` dropped, `IAC IAC` is one 0xFF data byte, `IAC EOR` ends a record. Written

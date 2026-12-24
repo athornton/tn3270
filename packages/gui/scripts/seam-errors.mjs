@@ -87,7 +87,7 @@ function run(kase) {
         // Cleared rather than inherited, as in `shot.mjs`: a stray seam in the caller's shell
         // would change what these runs do.
         TN3270_GUI_KEYS: '', TN3270_GUI_CLICKS: '', TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '',
-        TN3270_GUI_CLICK: '',
+        TN3270_GUI_CLICK: '', TN3270_GUI_MIDDLE: '',
         TN3270_GUI_CONNECT: '', TN3270_GUI_URL: '',
         TN3270_GUI_SHOT: join(scratch, `${kase.name}.png`), TN3270_GUI_SHOT_MS: '2500',
         ...kase.env,

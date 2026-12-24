@@ -132,6 +132,15 @@ describe('B2 Part 2a keys', () => {
     expect(key(GUI_PREF_KEYS, 'cursorcolor')).toEqual({ key: 'cursorcolor', flag: '-cursorcolor', type: 'bare' });
     expect(key(TUI_PREF_KEYS, 'cursorcolor')).toBeUndefined();
   });
+  it('nooverlaypaste and marginedpaste are bare keys for the GUI only (15d piece C1)', () => {
+    expect(key(GUI_PREF_KEYS, 'nooverlaypaste')).toEqual({ key: 'nooverlaypaste', flag: '-nooverlaypaste', type: 'bare' });
+    expect(key(GUI_PREF_KEYS, 'marginedpaste')).toEqual({ key: 'marginedpaste', flag: '-marginedpaste', type: 'bare' });
+    expect(key(TUI_PREF_KEYS, 'nooverlaypaste')).toBeUndefined();
+    expect(key(TUI_PREF_KEYS, 'marginedpaste')).toBeUndefined();
+    const argv = prefsToArgv({ nooverlaypaste: true, marginedpaste: true }, GUI_PREF_KEYS).argv;
+    expect(argv).toEqual(['-nooverlaypaste', '-marginedpaste']);
+    expect(argvToPrefs(argv, GUI_PREF_KEYS)).toEqual({ nooverlaypaste: true, marginedpaste: true });
+  });
   it('scale and appearance are the GUI\'s alone (B2 Part 2b): a terminal has no window to size', () => {
     expect(key(GUI_PREF_KEYS, 'scale')).toEqual({ key: 'scale', flag: '-scale', type: 'number' });
     expect(key(GUI_PREF_KEYS, 'appearance')).toEqual({ key: 'appearance', flag: '-appearance', type: 'string' });

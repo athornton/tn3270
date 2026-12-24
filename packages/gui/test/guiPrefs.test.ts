@@ -115,6 +115,26 @@ describe('guiPrefsToSave with the View menu settings (B2 Part 2b)', () => {
   });
 });
 
+describe('guiPrefsToSave with the paste modes (15d piece C1)', () => {
+  const off = { scheme: 'default', highlightBold: false, cursorColor: false };
+  it('writes nooverlaypaste only when the menu turned overlay off', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, overlayPaste: false })).toEqual({ nooverlaypaste: true });
+    expect(guiPrefsToSave([], undefined, { ...off, overlayPaste: true })).toEqual({});
+  });
+  it('deletes a saved nooverlaypaste when the menu turned overlay back on', () => {
+    expect(guiPrefsToSave(['-nooverlaypaste'], undefined, { ...off, overlayPaste: true })).toEqual({});
+  });
+  it('writes marginedpaste when on, and deletes a saved one the menu turned off', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, marginedPaste: true })).toEqual({ marginedpaste: true });
+    expect(guiPrefsToSave(['-marginedpaste'], undefined, { ...off, marginedPaste: false })).toEqual({});
+    expect(guiPrefsToSave([], undefined, { ...off, marginedPaste: false })).toEqual({});
+  });
+  it('absent from the menu settings, argv\'s flags are saved as they were', () => {
+    expect(guiPrefsToSave(['-nooverlaypaste', '-marginedpaste'], undefined, off))
+      .toEqual({ nooverlaypaste: true, marginedpaste: true });
+  });
+});
+
 describe('the Connect dialog\'s appearance', () => {
   it('reads -appearance from a hostless argv, and undefined when absent or bad', () => {
     expect(startupAppearance(['-appearance', 'dark'])).toBe('dark');
