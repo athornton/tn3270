@@ -1,5 +1,5 @@
 import type { Session } from '@tn3270/core';
-import { pasteString } from './paste.js';
+import { pasteString, type PasteModes } from './paste.js';
 
 /** What a paste did, plus the one line an operator should be shown about it. */
 export interface PasteOutcome {
@@ -51,21 +51,35 @@ export interface PasteOutcome {
  * `applyAction` deliberately THROWS on `{kind:'paste'}` -- the clipboard is owned by whoever has
  * one, and in the browser reading it is async and permissioned while `applyAction` is neither.
  * Each front end intercepts the kind before dispatch, reads its own clipboard, and calls this.
+ *
+ * ## THE MODES ARE THE CALLER'S, THE 3270 STATE IS THE SESSION'S
+ *
+ * `modes` is x3270's two toggles (`X3270_PASTE_MODES` is its default: overlay on), passed in
+ * because they are a front end's setting. Whether the margin can apply at all is read here from
+ * `session.is3270Mode()`, x3270's `IN_3270` in `MarginedPaste()` (`kybd.c:80`). `opts.margin`
+ * false is `insert-selection(-nomargin, ...)`.
  */
-export function applyPaste(session: Session, text: string): PasteOutcome {
-  const r = pasteString(session.keyboard, session.screen, text,
-    { modes: { overlay: false, margined: false }, in3270: true });
-  const total = r.typed + r.dropped;
+export function applyPaste(
+  session: Session, text: string, modes: PasteModes, opts: { readonly margin?: boolean } = {},
+): PasteOutcome {
+  const r = pasteString(session.keyboard, session.screen, text, {
+    modes, in3270: session.is3270Mode(), ...(opts.margin !== undefined ? { margin: opts.margin } : {}),
+  });
+  // OVERLAID CHARACTERS WERE PROCESSED, not lost: overlay mode discards them by design and x3270
+  // says nothing about it (spec decision 5), so they count as got-through in both warnings and
+  // never cause one.
+  const through = r.typed + r.overlaid;
+  const total = through + r.dropped;
   if (r.reason !== undefined) {
     return {
       typed: r.typed, dropped: r.dropped,
-      warning: `paste stopped: ${r.reason} after ${r.typed} of ${total} characters`,
+      warning: `paste stopped: ${r.reason} after ${through} of ${total} characters`,
     };
   }
   if (r.dropped > 0) {
     return {
       typed: r.typed, dropped: r.dropped,
-      warning: `paste short: ${r.typed} of ${total} characters (field full or protected)`,
+      warning: `paste short: ${through} of ${total} characters (field full or protected)`,
     };
   }
   return { typed: r.typed, dropped: r.dropped };

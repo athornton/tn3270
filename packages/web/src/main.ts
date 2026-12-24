@@ -6,7 +6,8 @@ import type { Session } from '@tn3270/core';
 import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@tn3270/canvas';
 import { resolve } from '@tn3270/core';
 import {
-  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, resolveScheme, resolveTls, startTransfer,
+  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, X3270_PASTE_MODES, resolveScheme, resolveTls,
+  startTransfer,
   DEFAULT_CHAR_CLASS, describeClick, describeLightpen, newClickState, parseCharClass, resolveClick,
   resolveLightpen, type ClickState,
 } from '@tn3270/frontend';
@@ -792,7 +793,9 @@ export function buildServer(args: WebArgs) {
         repaints.
       */
       if (msg.action.kind === 'paste') {
-        const outcome = applyPaste(session, msg.action.text);
+        // x3270's defaults, overlay paste on (`Common/glue.c:482`): the default flip. The flags
+        // that choose the modes replace this constant later.
+        const outcome = applyPaste(session, msg.action.text, X3270_PASTE_MODES);
         if (outcome.warning !== undefined) {
           conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
         }

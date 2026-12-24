@@ -12,7 +12,8 @@ import {
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
-  applyAction, applyGeometryChoice, applyPaste, describeConnectError, describeTlsError, resolveScheme,
+  applyAction, applyGeometryChoice, applyPaste, X3270_PASTE_MODES, describeConnectError, describeTlsError,
+  resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
   newClickState, parseCharClass, DEFAULT_CHAR_CLASS,
@@ -2509,7 +2510,9 @@ async function startSession(
            * A silently half-applied paste is the worst outcome available here: the operator cannot
            * see how much of a dataset name arrived, and a short one may be a VALID different name.
            */
-          const r = applyPaste(session, text);
+          // x3270's defaults, overlay paste on (`Common/glue.c:482`): the default flip. The flags
+          // that choose the modes replace this constant later.
+          const r = applyPaste(session, text, X3270_PASTE_MODES);
           if (r.warning !== undefined) win.webContents.send('error-message', r.warning);
           // UNCONDITIONALLY, whatever the outcome: a paste is a LOCAL action and emits no `screen`
           // event, so without this the window shows nothing until the host next speaks. Measured on
