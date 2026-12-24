@@ -981,7 +981,7 @@
   status: partial
   gap: "the menu bar is always shown (x3270's default) and cannot be hidden, and no mouse chord pops up a menu; only Alt-M, for the Model menu"
   evidence:
-    code: [packages/gui/src/main.ts:1572, packages/gui/src/main.ts:2740, packages/gui/src/menu.ts:426]
+    code: [packages/gui/src/main.ts:2560, packages/gui/src/main.ts:2740, packages/gui/src/menu.ts:426]
     tests: [packages/gui/test/menu.test.ts]
   browser: "no menu bar of its own; the Alt-M picker"
 - id: select-copy
