@@ -8,7 +8,7 @@
   gui: "positional [prefix:][LU,LU@]host[:port]; the Connect dialog at a launch with no host, and File → Connect… whenever disconnected (disabled while connected or connecting, as x3270 hides its Connect menu then, x3270/menubar.c:668); the running dialog's Cancel cancels an attempt in flight; File → Connect… is hidden under -noother once a host is listed, and a bare name resolves through ibm_hosts (both host-list)"
   status: ours
   evidence:
-    code: [packages/gui/src/connectDialog.ts:35, packages/gui/src/main.ts:1828, packages/gui/src/menu.ts:416, packages/frontend/src/hostspec.ts:140]
+    code: [packages/gui/src/connectDialog.ts:35, packages/gui/src/main.ts:2251, packages/gui/src/menu.ts:422, packages/frontend/src/hostspec.ts:140]
     tests: [packages/gui/test/connectDialog.test.ts, packages/gui/test/connectAttempt.test.ts, packages/gui/test/menu.test.ts, packages/frontend/test/hostspec.test.ts]
     live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "the gateway's own command line picks the host (host:port only); the page has no connect dialog"
@@ -21,7 +21,7 @@
   gui: "menu: File → Disconnect, in every mode (--terminal-type included), enabled while connected or connecting, so it cancels an attempt in flight as x3270's does (enabled whenever PCONNECTED, x3270/menubar.c:650)"
   status: ours
   evidence:
-    code: [packages/gui/src/menu.ts:285, packages/core/src/session.ts:1033, packages/frontend/src/tls.ts:285]
+    code: [packages/gui/src/menu.ts:404, packages/core/src/session.ts:1098, packages/frontend/src/tls.ts:285]
     tests: [packages/gui/test/menu.test.ts, packages/core/test/session.test.ts, packages/frontend/test/connectAbort.test.ts]
     live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "the Alt-M picker has a Disconnect button (witnessed by the user on a Mac, 2026-11-05)"
@@ -34,7 +34,7 @@
   gui: "key: Enter or Clear while disconnected (a deliberate divergence: x3270 binds no key). Live from the GUI on VM 2026-11-17: Enter after a dropped line opened a second connection and VM repainted; the control without Enter stayed disconnected"
   status: ours
   evidence:
-    code: [packages/frontend/src/actions.ts:147, packages/core/src/session.ts:987]
+    code: [packages/frontend/src/actions.ts:212, packages/core/src/session.ts:1184]
     tests: [packages/frontend/test/actions.test.ts, packages/core/test/session.test.ts]
     live: "The four keys and reconnect, from the GUI against VM/370 and TK5 — 2026-11-17"
   browser: "the same Enter/Clear reconnect, through the shared applyAction"
@@ -61,7 +61,7 @@
   gui: "File-menu entries from ibm_hosts: the primaries in file order, a > name as a submenu merged with an existing sibling of the same name, each labeled with its last component, then Connect…, Recent and Disconnect; a pick connects by that name as if typed, so a repeated name reaches its first match (as x3270/menubar.c:1413). A bare name (no : @ = [ or backslash) resolves once, case-insensitively, in the GUI's positional host, Connect dialog, File menu and Recent, and in the TUI's positional host and Host: prompt; the entry's L: or its absence decides TLS on every path (a plaintext entry needs no -insecure and drops -cafile/-verifycert/-noverifycert; -insecure still reaches only the positional host). The dialog suggests the primaries, then the recents, and shows a hint and the entry's TLS, disabled. -hostsfile PATH (GUI and TUI, saved; a relative path saved absolute); confDir is fixed to the app's data directory (the TUI's: beside tui.json) and not settable, as in x3270; -noother on|off (GUI, saved) hides Connect… and makes the dialog's host a drop-down once anything is listed; x3270's other noOther effects (Other font, the keymap item) have nothing to hide here. Declared differences: a CRLF file's carriage returns are stripped; a leading UTF-8 byte-order mark is dropped; a typed name is trimmed of TABs and the other ASCII white space (C isspace), not only blanks; an entry whose name is not a bare name (lu@mvs, L:tso), or ends in a VT, FF or CR that a typed name loses to the trim, is reported and not listed, where x3270 lists it and a pick dials the name; short lines, empty > components and repeated names are reported in one summary per launch; no line-length limit; a default file that exists but cannot be read is reported; Recent stays a submenu with no primaries; login strings are kept, not run (login-macro), with a once-per-entry notice"
   status: ours
   evidence:
-    code: [packages/frontend/src/hostsFile.ts:90, packages/frontend/src/hostsFile.ts:221, packages/frontend/src/hostsFile.ts:264, packages/frontend/src/hostsFileIo.ts:114, packages/gui/src/main.ts:658, packages/gui/src/menu.ts:344, packages/tui/src/main.ts:208, packages/tui/src/connectPrompt.ts:158]
+    code: [packages/frontend/src/hostsFile.ts:90, packages/frontend/src/hostsFile.ts:221, packages/frontend/src/hostsFile.ts:264, packages/frontend/src/hostsFileIo.ts:114, packages/gui/src/main.ts:681, packages/gui/src/menu.ts:350, packages/tui/src/main.ts:208, packages/tui/src/connectPrompt.ts:158]
     tests: [packages/frontend/test/hostsFile.test.ts, packages/frontend/test/hostsFileIo.test.ts, packages/frontend/test/tls.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/connectDialog.test.ts, packages/gui/test/connect-harness-flags.test.ts, packages/gui/test/startupHosts.test.ts, packages/gui/test/connectBoot.test.ts, packages/gui/test/recentHosts.test.ts, packages/gui/test/connectAttempt.test.ts, packages/gui/test/guiPrefs.test.ts, packages/gui/test/args.test.ts, packages/frontend/test/prefs.test.ts, packages/frontend/test/storeProbeHosts.test.ts, packages/tui/test/connectPrompt.test.ts, packages/tui/test/main.test.ts]
     live: "Host list (ibm_hosts) against VM/370, TK5 and pubvm.org, from the GUI and the TUI — 2026-12-03"
   browser: "none: the web gateway reads no hosts file (spec decision 1)"
@@ -74,7 +74,7 @@
   status: partial
   gap: "no maxRecent or connectFileName setting (the list is always 5, the file always userData's); a host is recorded when its connect succeeds, not when it starts as x3270 does (deliberate: a typo stays out); the TLS choice is stored beside the host rather than as an L: prefix"
   evidence:
-    code: [packages/gui/src/recentHosts.ts:84, packages/gui/src/menu.ts:416]
+    code: [packages/gui/src/recentHosts.ts:84, packages/gui/src/menu.ts:422]
     tests: [packages/gui/test/recentHosts.test.ts, packages/gui/test/menu.test.ts]
     live: "File → Connect… against VM/370 and TK5, from the GUI — 2026-11-30"
   browser: "none"
@@ -183,7 +183,7 @@
   status: partial
   gap: "--terminal-type also discards -model's screen size (24x80 only) and the Model menu (Disconnect is under File, in every mode, since 15b C), refuses -oversize, and replaces the TN3270E DEVICE-TYPE, where x3270's -tn changes only TERMINAL-TYPE (Common/telnet.c:2121-2122)."
   evidence:
-    code: [packages/core/src/termtype.ts:115, packages/core/src/termtype.ts:104, packages/gui/src/args.ts:136, packages/gui/src/main.ts:1380, packages/gui/src/menu.ts:420, packages/core/src/session.ts:1297]
+    code: [packages/core/src/termtype.ts:115, packages/core/src/termtype.ts:104, packages/gui/src/args.ts:205, packages/gui/src/main.ts:2032, packages/gui/src/menu.ts:426, packages/core/src/session.ts:1553]
     tests: [packages/core/test/termtype.test.ts, packages/gui/test/args.test.ts]
     live: "2. The selector rides on the TERMINAL-TYPE string, not on an LU name"
   browser: "the gateway does not accept --terminal-type"
@@ -203,7 +203,7 @@
   gui: "flag: -devname"
   status: ours
   evidence:
-    code: [packages/core/src/devname.ts:16, packages/core/src/telnet.ts:445, packages/gui/src/args.ts:170]
+    code: [packages/core/src/devname.ts:16, packages/core/src/telnet.ts:486, packages/gui/src/args.ts:290]
     tests: [packages/core/test/devname.test.ts, packages/core/test/telnet.test.ts, packages/gui/test/args.test.ts]
     live: unwitnessed
   browser: "the gateway accepts -devname on its own command line"
@@ -217,7 +217,7 @@
   status: partial
   gap: "option 39 is refused unless -devname is given, where x3270 accepts a host's DO NEW-ENVIRON by default (Common/telnet.c:1913-1922); x3270's getenv overrides of CODEPAGE, CHARSET and KBDTYPE are not copied"
   evidence:
-    code: [packages/core/src/telnet.ts:445, packages/core/src/newenviron.ts:195]
+    code: [packages/core/src/telnet.ts:486, packages/core/src/newenviron.ts:195]
     tests: [packages/core/test/newenviron.test.ts, packages/core/test/telnet.test.ts]
 - id: user-name
   area: connection
@@ -228,7 +228,7 @@
   status: partial
   gap: "no -user flag: USER is always the local account ($USER, then $USERNAME, then UNKNOWN), and only when -devname enables option 39. Core already takes SessionOptions.user (core/src/session.ts:122), so only the flag is missing"
   evidence:
-    code: [packages/core/src/session.ts:720, packages/core/src/session.ts:122]
+    code: [packages/core/src/session.ts:880, packages/core/src/session.ts:136]
 - id: login-macro
   area: connection
   title: Run a macro at login
@@ -253,7 +253,7 @@
   status: partial
   gap: "we always answer WONT TIMING-MARK, which matches x3270's default; there is no switch to accept it as bsdTm does"
   evidence:
-    code: [packages/core/src/telnet.ts:480]
+    code: [packages/core/src/telnet.ts:521]
     tests: [packages/core/test/telnet.test.ts]
 - id: telnet-nop
   area: connection
@@ -270,7 +270,7 @@
   gui: "flag: -bind-limit on|off"
   status: ours
   evidence:
-    code: [packages/core/src/bind.ts:269, packages/gui/src/args.ts:161]
+    code: [packages/core/src/bind.ts:269, packages/gui/src/args.ts:230]
     tests: [packages/core/test/bind.test.ts, packages/core/test/tn3270e-session.test.ts, packages/gui/test/args.test.ts]
     live: unwitnessed
   others: {tui: "-bind-limit", cli: "-bind-limit"}
@@ -301,7 +301,7 @@
   gui: "key: any printable key, through actionForKey into Keyboard.type; witnessed live from the GUI (TN3270_GUI_KEYS seam under Xvfb)"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:302, packages/core/src/keyboard.ts:26]
+    code: [packages/canvas/src/keys.ts:311, packages/core/src/keyboard.ts:53]
     tests: [packages/canvas/test/keys.test.ts, packages/core/test/keyboard.test.ts]
     live: "Typed input, proved end to end — and the clock nearly faked it"
   browser: "the same canvas/src/keys.ts mapper in the page"
@@ -314,7 +314,7 @@
   gui: "keys: Enter, Ctrl-C (Clear), F1-F12, Shift-F1-F12, Alt-1/2/3; keypad buttons for all 24 PF and 3 PA keys. PA1/PA2 witnessed through the CLI; PA1 also by hand from a real GUI keypress on a Mac"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:92, packages/canvas/src/keys.ts:123, packages/canvas/src/keys.ts:290, packages/canvas/src/keys.ts:158, packages/frontend/src/actions.ts:169, packages/core/src/session.ts:1901]
+    code: [packages/canvas/src/keys.ts:92, packages/canvas/src/keys.ts:123, packages/canvas/src/keys.ts:299, packages/canvas/src/keys.ts:163, packages/frontend/src/actions.ts:210, packages/core/src/session.ts:2172]
     tests: [packages/canvas/test/keys.test.ts, packages/frontend/test/actions.test.ts, packages/core/test/typeahead.test.ts]
     live: "PA1 and PA2 — a real host reaction, observed, not the user's Mac check after all"
   browser: "the same chords and the keypad overlay"
@@ -327,7 +327,7 @@
   gui: "key: Ctrl-A (c3270's chord); keypad Attn button. Classic 3270 sends Telnet BREAK, live-witnessed; a TN3270E session sends IAC IP when bound and shows X -f (locked) when unbound, as x3270's Attn_action does -- tests only, since no TN3270E host is reachable here"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:127, packages/frontend/src/keypad.ts:106, packages/core/src/session.ts:2156, packages/core/src/telnet.ts:231, packages/core/src/telnet.ts:243]
+    code: [packages/canvas/src/keys.ts:132, packages/frontend/src/keypad.ts:106, packages/core/src/session.ts:2563, packages/core/src/telnet.ts:255, packages/core/src/telnet.ts:267]
     tests: [packages/core/test/session.test.ts, packages/core/test/telnet.test.ts, packages/core/test/tn3270e-session.test.ts, packages/frontend/test/actions.test.ts]
     live: "Attn against VM/370 — measured, and the answer is a null result"
   browser: "the same Ctrl-A and keypad button"
@@ -348,7 +348,7 @@
   gui: "keypad SysRq button (no chord, as c3270). Live from the GUI 2026-11-17 by CLICKING the keypad button, on VM and TK5 (classic sessions); the TN3270E IAC AO form is still unwitnessed (no TN3270E host)"
   status: ours
   evidence:
-    code: [packages/frontend/src/keypad.ts:102, packages/frontend/src/actions.ts:189, packages/core/src/session.ts:1889]
+    code: [packages/frontend/src/keypad.ts:102, packages/frontend/src/actions.ts:235, packages/core/src/session.ts:2527]
     tests: [packages/core/test/session.test.ts, packages/core/test/tn3270e-session.test.ts, packages/frontend/test/actions.test.ts, packages/canvas/test/keypadUi.test.ts]
     live: "The four keys and reconnect, from the GUI against VM/370 and TK5 — 2026-11-17"
   browser: "the keypad overlay's SysRq button"
@@ -361,7 +361,7 @@
   gui: "key: Ctrl-D (c3270's chord); keypad Dup button. Live from the GUI 2026-11-17 via Ctrl-D on VM and TK5; Dup's tab is still unobserved (both logon panels have one input field), and the Dup button was not clicked"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:128, packages/frontend/src/keypad.ts:98, packages/core/src/keyboard.ts:126]
+    code: [packages/canvas/src/keys.ts:133, packages/frontend/src/keypad.ts:98, packages/core/src/keyboard.ts:174]
     tests: [packages/core/test/keyboard.test.ts, packages/canvas/test/keys.test.ts, packages/frontend/test/actions.test.ts, packages/canvas/test/keypadUi.test.ts, packages/frontend/test/keypad.test.ts]
     live: "The four keys and reconnect, from the GUI against VM/370 and TK5 — 2026-11-17"
   browser: "the same Ctrl-D and keypad button"
@@ -374,7 +374,7 @@
   gui: "key: Ctrl-F (c3270's chord); keypad FldMk button. Live from the GUI 2026-11-17 via Ctrl-F on VM and TK5; the FldMk button was not clicked"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:129, packages/frontend/src/keypad.ts:107, packages/core/src/keyboard.ts:164]
+    code: [packages/canvas/src/keys.ts:134, packages/frontend/src/keypad.ts:107, packages/core/src/keyboard.ts:212]
     tests: [packages/core/test/keyboard.test.ts, packages/canvas/test/keys.test.ts, packages/frontend/test/actions.test.ts, packages/canvas/test/keypadUi.test.ts, packages/frontend/test/keypad.test.ts]
     live: "The four keys and reconnect, from the GUI against VM/370 and TK5 — 2026-11-17"
   browser: "the same Ctrl-F and keypad button"
@@ -387,7 +387,7 @@
   gui: "key: Ctrl-R (c3270's chord); keypad Reset button"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:124, packages/frontend/src/keypad.ts:104, packages/cli/src/runner.ts:445, packages/core/src/session.ts:1901, packages/core/src/session.ts:1912, packages/core/src/oia.ts:173]
+    code: [packages/canvas/src/keys.ts:124, packages/frontend/src/keypad.ts:104, packages/cli/src/runner.ts:493, packages/core/src/session.ts:2172, packages/core/src/session.ts:2183, packages/core/src/oia.ts:173]
     tests: [packages/core/test/keyboard.test.ts, packages/canvas/test/keys.test.ts, packages/core/test/typeahead.test.ts]
     live: "The keyboard semantics, from the GUI against VM/370 — 2026-11-19"
   browser: "the same Ctrl-R and keypad button"
@@ -400,7 +400,7 @@
   gui: "keys: arrows, Home, Tab, Shift-Tab; keypad buttons for all, including NewLn (Newline has no chord, deliberately). Every key now reaches the keyboard through Session.run: Tab/BackTab/Home/the arrows clear an operator error and act (OERR_CLEARS, matching OERR_CLEAR_OR_ENQ, Common/kybd.c:146-157); any of the eight queues behind a host lock and Newline drops with the alarm under an operator error, as x3270's does"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:93, packages/canvas/src/keys.ts:293, packages/core/src/keyboard.ts:347, packages/core/src/keyboard.ts:373, packages/frontend/src/keypad.ts:95, packages/core/src/session.ts:1901, packages/core/src/keyAction.ts:61]
+    code: [packages/canvas/src/keys.ts:93, packages/canvas/src/keys.ts:293, packages/core/src/keyboard.ts:386, packages/core/src/keyboard.ts:422, packages/frontend/src/keypad.ts:95, packages/core/src/session.ts:2172, packages/core/src/keyAction.ts:61]
     tests: [packages/core/test/keyboard.test.ts, packages/canvas/test/keys.test.ts, packages/frontend/test/actions.test.ts, packages/core/test/typeahead.test.ts]
     live: "Field Mark and Newline against VM/370 and TK5 — DONE 2026-09-24, so all four keys are witnessed"
   browser: "the same keys and keypad overlay"
@@ -413,7 +413,7 @@
   gui: "key: Backspace erases, closing up the field (or screen, unformatted), matching x3270's own BackSpace binding -- NOT c3270's, which keeps the terminal's Backspace as the non-destructive BackSpace() (c3270/screen.c:1899); a deliberate divergence from c3270 since the store gate measures x3270. The TUI follows the GUI here, not c3270. Keypad BkSp button erases the same way"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:98, packages/core/src/keyboard.ts:508, packages/core/src/keyboard.ts:525, packages/core/src/keyAction.ts:21, packages/cli/src/runner.ts:440, packages/cli/src/runner.ts:441]
+    code: [packages/canvas/src/keys.ts:98, packages/core/src/keyboard.ts:570, packages/core/src/keyboard.ts:587, packages/core/src/keyAction.ts:21, packages/cli/src/runner.ts:488, packages/cli/src/runner.ts:489]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts, packages/cli/test/runner.test.ts]
     live: "The keyboard semantics, from the GUI against VM/370 — 2026-11-19"
   browser: "the same Backspace and keypad button"
@@ -426,7 +426,7 @@
   gui: "key: Delete; keypad Del button"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:99, packages/core/src/keyboard.ts:525, packages/core/src/session.ts:1901]
+    code: [packages/canvas/src/keys.ts:99, packages/core/src/keyboard.ts:587, packages/core/src/session.ts:2172]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts, packages/canvas/test/keys.test.ts]
     live: unwitnessed
   browser: "the same key and keypad button"
@@ -439,7 +439,7 @@
   gui: "key: End (c3270's choice); keypad ErEOF button"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:101, packages/core/src/keyboard.ts:436, packages/core/src/keyAction.ts:61, packages/core/src/session.ts:1918]
+    code: [packages/canvas/src/keys.ts:101, packages/core/src/keyboard.ts:490, packages/core/src/keyAction.ts:61, packages/core/src/session.ts:2197]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts, packages/canvas/test/keys.test.ts]
     live: unwitnessed
   browser: "the same End key and keypad button"
@@ -452,7 +452,7 @@
   gui: "key: Ctrl-U (c3270's chord); keypad ErInp button"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:125, packages/core/src/keyboard.ts:467, packages/core/src/keyAction.ts:61, packages/core/src/session.ts:1918]
+    code: [packages/canvas/src/keys.ts:125, packages/core/src/keyboard.ts:529, packages/core/src/keyAction.ts:61, packages/core/src/session.ts:2197]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts, packages/canvas/test/keys.test.ts]
     live: unwitnessed
   browser: "the same Ctrl-U and keypad button"
@@ -465,7 +465,7 @@
   gui: "key: Insert toggles (Shift-Insert pastes, as x3270's does: `paste`); keypad Ins button sets insert mode on (two different bindings for the same label, as x3270's own keypad and keyboard disagree too)"
   status: ours
   evidence:
-    code: [packages/canvas/src/keys.ts:103, packages/frontend/src/keypad.ts:102, packages/cli/src/runner.ts:449, packages/core/src/session.ts:1242, packages/core/src/session.ts:1912, packages/core/src/session.ts:2047, packages/core/src/keyboard.ts:316]
+    code: [packages/canvas/src/keys.ts:103, packages/frontend/src/keypad.ts:102, packages/cli/src/runner.ts:497, packages/core/src/session.ts:1446, packages/core/src/session.ts:2183, packages/core/src/session.ts:2375, packages/core/src/keyboard.ts:350]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts, packages/frontend/test/actions.test.ts, packages/canvas/test/keys.test.ts]
     live: "The keyboard semantics, from the GUI against VM/370 — 2026-11-19"
   browser: "the same Insert key and keypad button; Shift-Insert is left to the browser (`paste`)"
@@ -495,7 +495,7 @@
   status: partial
   gap: "no setting (15b): no Options → Toggles → Typeahead item and no resource, so the queue cannot be turned off; the queue, drain, half reset and T indicator otherwise match x3270 (enq_xta/run_ta, Common/kybd.c:270/:351). Witnessed from the CLI and the GUI against VM/370"
   evidence:
-    code: [packages/core/src/session.ts:1901, packages/core/src/session.ts:2006, packages/core/src/oia.ts:88]
+    code: [packages/core/src/session.ts:2172, packages/core/src/session.ts:2330, packages/core/src/oia.ts:88]
     tests: [packages/core/test/typeahead.test.ts]
     live: "The keyboard semantics, from the GUI against VM/370 — 2026-11-19"
   browser: "the same queue, through the shared applyAction"
@@ -509,7 +509,7 @@
   status: partial
   gap: "no setting (15b): oerrLock is on unconditionally, with no resource to turn it off. Otherwise matches x3270 -- under an operator error, OERR_CLEARS (tab, backTab, home, the arrows, eraseEOF, eraseInput) clear it and act; everything else (typed characters, backspace, delete, newline, dup, fieldMark, the AIDs, attn, sysreq, insert) drops with the alarm until Reset or one of those clearing keys (OERR_CLEAR_OR_ENQ, Common/kybd.c:146-157; Session.run). Witnessed from the CLI and the GUI against VM/370"
   evidence:
-    code: [packages/core/src/keyAction.ts:61, packages/core/src/session.ts:1901, packages/core/src/session.ts:1918, packages/core/src/oia.ts:161]
+    code: [packages/core/src/keyAction.ts:61, packages/core/src/session.ts:2172, packages/core/src/session.ts:2197, packages/core/src/oia.ts:161]
     tests: [packages/core/test/typeahead.test.ts, packages/core/test/keyboard.test.ts]
     live: "The keyboard semantics, from the GUI against VM/370 — 2026-11-19"
   browser: "the same core behavior"
@@ -522,7 +522,7 @@
   status: partial
   gap: "no setting (15b): numericLock defaults to false, matching x3270's own default, so a letter in a numeric field goes in; but there is no flag or resource anywhere to turn it on, only the Keyboard.numericLock property, set directly by a test"
   evidence:
-    code: [packages/core/src/keyboard.ts:28, packages/core/src/keyboard.ts:87]
+    code: [packages/core/src/keyboard.ts:28, packages/core/src/keyboard.ts:109]
     tests: [packages/core/test/keyboard.test.ts, packages/core/test/typeahead.test.ts]
   browser: "the same core behavior"
 - id: unlock-delay
@@ -534,7 +534,7 @@
   status: partial
   gap: "matches x3270's default (no delay), but there is no flag or preference to turn the delay on or set its length"
   evidence:
-    code: [packages/core/src/session.ts:1190]
+    code: [packages/core/src/session.ts:1426]
     tests: [packages/core/test/session.test.ts]
   browser: "the same core behavior"
 - id: cursor-extras
@@ -561,7 +561,7 @@
   gui: "keypad: the CrSel button (`Cursor Select`, in the send block beside Enter and Xfer), and the 3279 keyboard's Cur Sel cap, both the `cursorSelect` key action (frontend/src/keypad.ts, frontend/src/keyboard3279.ts); no chord, as x3270 and c3270 have none. Core's `Session.run` treats it as x3270's CursorSelect: queued while the keyboard is locked and run at the cursor the host leaves, dropped with the bell under an operator error or during a transfer, then lightpen_select at the cursor without its DBCS branch (core/src/session.ts `lightpenAt`; a non-selectable field rings the bell and sends nothing). The Select AID's Read Modified carries an SBA and address for each modified field and none of their data, as x3270's (Common/ctlr.c:788-831; core/src/inbound.ts buildReadModified), where before it sent the cursor alone. No live witness. Harness: none in the GUI (select.mjs drives the mouse's light pen, `mouse-light-pen`); the bytes match s3270's (scripts/lightpen-s3270.mjs, by hand)"
   status: ours
   evidence:
-    code: [packages/core/src/session.ts:2275, packages/core/src/keyAction.ts:44, packages/core/src/inbound.ts, packages/frontend/src/keypad.ts:121, packages/frontend/src/keyboard3279.ts:340, packages/cli/src/runner.ts:432]
+    code: [packages/core/src/session.ts:2280, packages/core/src/keyAction.ts:44, packages/core/src/inbound.ts, packages/frontend/src/keypad.ts:121, packages/frontend/src/keyboard3279.ts:340, packages/cli/src/runner.ts:468]
     tests: [packages/core/test/lightpen.test.ts, packages/core/test/inbound.test.ts, packages/frontend/test/keypad.test.ts, packages/frontend/test/keyboard3279.test.ts, packages/canvas/test/keypadUi.test.ts, packages/tui/test/keypadOverlay.test.ts, packages/cli/test/runner.test.ts]
     live: unwitnessed
   browser: "the same CrSel button in the keypad overlay and Cur Sel cap in the keyboard overlay. Harness: browser-clicks's webCursorSelectKeypad (a click puts the cursor on a detectable field, then the overlay's CrSel, clicked by label, sends the fake host exactly s3270's record, 7e c2 61 11 c2 61); no live witness"
@@ -574,7 +574,7 @@
   gui: "mouse: a primary-button click (press and release without a drag) moves the cursor to the clicked cell, in 3270 mode only and whether or not the keyboard is locked, x3270's click-1 rule; the renderer counts the click (canvas/src/clickCounter.ts, x3270's 300 ms) and main resolves it (frontend/src/click.ts resolveClick, gui/src/mouseActions.ts). The renderer ignores modifiers, so a Shift-click is the same click, moving on the release even while locked, where x3270's Shift-click MoveCursor() moves on the press and is refused while locked. MoveCursor()/MoveCursor1() by name need a keymap (`keymaps`) or a script (`script-port`), which the GUI does not have. Harness: select.mjs 'click 1 against a host moves the cursor, and Enter sends it' (a fake host reads the cursor address from the Read Modified after Enter, not from pixels). Live: VM/370, 2026-12-23 (a click on CMS's command line turned QXERY into QUERY; the no-click control was refused), and TK5, 2026-12-23 (a click on ISPF 3.4's list put a typed I in HERC01.TEST.CNTL's selection field and RFE showed its data set information; the no-click control's I went to the Command line, `Invalid command`)"
   status: ours
   evidence:
-    code: [packages/frontend/src/click.ts:32, packages/canvas/src/clickCounter.ts:58, packages/canvas/src/renderer.ts:882, packages/gui/src/mouseActions.ts:55, packages/gui/src/main.ts:2793, packages/web/src/main.ts:720, packages/tui/src/app.ts:958, packages/tui/src/mouse.ts:72]
+    code: [packages/frontend/src/click.ts:32, packages/canvas/src/clickCounter.ts:58, packages/canvas/src/renderer.ts:937, packages/gui/src/mouseActions.ts:55, packages/gui/src/main.ts:2820, packages/web/src/main.ts:728, packages/tui/src/app.ts:958, packages/tui/src/mouse.ts:72]
     tests: [packages/frontend/test/click.test.ts, packages/canvas/test/clickCounter.test.ts, packages/gui/test/mouseActions.test.ts, packages/web/test/integration.test.ts, packages/tui/test/app.test.ts, packages/tui/test/mouse.test.ts]
     live: "15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23"
   browser: "the same click, resolved by the gateway (packages/web/src/main.ts). Harness: browser-clicks's webClickMovesCursor, against a fake host; no live witness"
@@ -615,7 +615,7 @@
   status: partial
   gap: "no Compose button (x3270/keypad.c:170), because the action does not exist here (`compose`); every other x3270 keypad key has a button, Cursor Select's since 15d piece B (`cursor-select`)"
   evidence:
-    code: [packages/gui/src/menu.ts:796, packages/frontend/src/keypad.ts:93, packages/canvas/src/keys.ts:135]
+    code: [packages/gui/src/menu.ts:807, packages/frontend/src/keypad.ts:93, packages/canvas/src/keys.ts:135]
     tests: [packages/gui/test/menu.test.ts, packages/canvas/test/keypadUi.test.ts, packages/frontend/test/keypad.test.ts]
     live: unwitnessed
   browser: "Ctrl-K opens an overlay with the same 49 buttons"
@@ -694,7 +694,7 @@
   status: partial
   gap: "the default is 3279-2-E (24x80), where x3270's default 3279-4 goes out as IBM-3278-4-E (43x80) (Common/model.c:149-153). Since 2026-11-24 3279-N and bare N are accepted and 3279 models 2 and 3 advertise IBM-3279-N (live: 'Color mode and IBM-3279-N, against TK5 and VM/370 — 2026-11-24')"
   evidence:
-    code: [packages/gui/src/args.ts:117, packages/gui/src/connectDialog.ts:17, packages/gui/src/menu.ts:310, packages/core/src/termtype.ts:48]
+    code: [packages/gui/src/args.ts:185, packages/gui/src/connectDialog.ts:17, packages/gui/src/menu.ts:570, packages/core/src/termtype.ts:48]
     tests: [packages/gui/test/args.test.ts, packages/gui/test/connectDialog.test.ts, packages/gui/test/menu.test.ts, packages/core/test/termtype.test.ts]
     live: "The Electron GUI against both hosts — verified 2026-09-14"
   browser: "the gateway's -model flag and the Alt-M picker"
@@ -708,7 +708,7 @@
   status: partial
   gap: "no dialog to type a new size: the menu offers only None, Auto and the -oversize size given at startup. And a non -E model with -oversize is refused at startup, where x3270 drops the oversize silently (README Oversize)"
   evidence:
-    code: [packages/gui/src/args.ts:102, packages/gui/src/menu.ts:316, packages/frontend/src/geometryChoice.ts:64]
+    code: [packages/gui/src/args.ts:170, packages/gui/src/menu.ts:576, packages/frontend/src/geometryChoice.ts:64]
     tests: [packages/gui/test/args.test.ts, packages/gui/test/menu.test.ts, packages/core/test/geometry.test.ts, packages/frontend/test/geometryChoice.test.ts]
     live: unwitnessed
   browser: "-oversize on the gateway, and the Alt-M picker's oversize choices; witnessed live at 160x62 and auto in Firefox and Safari"
@@ -722,7 +722,7 @@
   status: partial
   gap: "under a non -E model, Model → Oversize → Auto stays enabled and, when chosen, is refused with the command-line remedy text (gui/src/menu.ts:235-236, core/src/geometry.ts:144), where x3270 greys the Oversize item out (x3270/menubar.c:2162-2166)"
   evidence:
-    code: [packages/gui/src/menu.ts:310, packages/gui/src/menu.ts:236, packages/core/src/geometry.ts:144, packages/core/src/termtype.ts:48, packages/frontend/src/geometryChoice.ts:64]
+    code: [packages/gui/src/menu.ts:570, packages/gui/src/menu.ts:502, packages/core/src/geometry.ts:144, packages/core/src/termtype.ts:48, packages/frontend/src/geometryChoice.ts:64]
     tests: [packages/gui/test/menu.test.ts, packages/core/test/termtype.test.ts, packages/frontend/test/geometryChoice.test.ts]
     live: unwitnessed
   browser: "the same -E and non -E models in the Alt-M picker"
@@ -749,7 +749,7 @@
   status: partial
   gap: "no reverse, cpe or user-defined (colorScheme.<name>, schemeList) schemes; our 'default' is not x3270's, and our 'x3270' is c3270's rgbmap, which differs from x3270's colorScheme.default (x3270/fb-x3270:49-54) at F4 (limegreen against X11 lime)"
   evidence:
-    code: [packages/gui/src/args.ts:122, packages/frontend/src/palette.ts:184, packages/canvas/src/drawlist.ts:103]
+    code: [packages/gui/src/args.ts:190, packages/frontend/src/palette.ts:184, packages/canvas/src/drawlist.ts:103]
     tests: [packages/gui/test/args.test.ts, packages/frontend/test/palette.test.ts, packages/canvas/test/drawlist.test.ts]
     live: "The three color schemes, live against VM at `-model 3278-4-E`"
   browser: "the gateway's -scheme flag"
@@ -804,7 +804,7 @@
   status: partial
   gap: "no fixed-size setting; Snap is under View, not Options"
   evidence:
-    code: [packages/canvas/src/renderer.ts:275, packages/canvas/src/blit.ts:104, packages/gui/src/viewScale.ts, packages/gui/src/fontLadder.ts, packages/gui/src/menu.ts, packages/gui/scripts/font-ladder.mjs]
+    code: [packages/canvas/src/renderer.ts:315, packages/canvas/src/blit.ts:104, packages/gui/src/viewScale.ts, packages/gui/src/fontLadder.ts, packages/gui/src/menu.ts, packages/gui/scripts/font-ladder.mjs]
     tests: [packages/canvas/test/blit.test.ts, packages/gui/test/measure.test.ts, packages/gui/test/viewScale.test.ts, packages/gui/test/fontLadder.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/font-ladder-harness-flags.test.ts]
     live: "Other fonts: Bigger, Smaller and View → Font, under Xvfb with a replayed trace — 2026-12-01"
   browser: "the page redraws at the largest whole-number scale for the viewport, in the gateway's -efont font"
@@ -928,7 +928,7 @@
   status: partial
   gap: "no scripted Bell() action, and no bellVolume setting"
   evidence:
-    code: [packages/core/src/session.ts:1221, packages/gui/src/main.ts:1352, packages/gui/src/args.ts:88, packages/tui/src/app.ts:424, packages/tui/src/args.ts:70, packages/web/src/main.ts:319, packages/web/src/protocol.ts:121, packages/web/src/args.ts:117, packages/web/src/bridgecore.ts:514, packages/web/src/bridgecore.ts:700]
+    code: [packages/core/src/session.ts:1464, packages/gui/src/main.ts:1989, packages/gui/src/args.ts:122, packages/tui/src/app.ts:424, packages/tui/src/args.ts:70, packages/web/src/main.ts:357, packages/web/src/protocol.ts:122, packages/web/src/args.ts:132, packages/web/src/bridgecore.ts:514, packages/web/src/bridgecore.ts:700]
     tests: [packages/gui/test/bell.test.ts, packages/gui/test/args.test.ts, packages/tui/test/app.test.ts, packages/tui/test/main.test.ts, packages/web/test/args.test.ts, packages/web/test/protocol.test.ts, packages/web/test/bridgecore.test.ts, packages/web/test/integration.test.ts, packages/core/test/execute.test.ts]
     live: "Blink, intensify and the bell, from the GUI and TUI — 2026-11-17"
   browser: "a short WebAudio tone on the gateway's 'alarm' message, or a flash with -visualbell; a browser's autoplay policy can leave the very first alarm silent until the page has had a keypress or click. Tests only (packages/web/test/bridgecore.test.ts); no live witness."
@@ -970,7 +970,7 @@
   status: partial
   gap: "matches x3270's default (the screen is kept), but there is no flag or preference to clear it"
   evidence:
-    code: [packages/core/src/session.ts:1018]
+    code: [packages/core/src/session.ts:1215]
   browser: "the same core behavior"
 - id: menu-bar
   area: display
@@ -981,7 +981,7 @@
   status: partial
   gap: "the menu bar is always shown (x3270's default) and cannot be hidden, and no mouse chord pops up a menu; only Alt-M, for the Model menu"
   evidence:
-    code: [packages/gui/src/main.ts:1559, packages/gui/src/main.ts:1718, packages/gui/src/menu.ts:420]
+    code: [packages/gui/src/main.ts:1572, packages/gui/src/main.ts:2740, packages/gui/src/menu.ts:426]
     tests: [packages/gui/test/menu.test.ts]
   browser: "no menu bar of its own; the Alt-M picker"
 - id: select-copy
@@ -992,7 +992,7 @@
   gui: "mouse: a primary-button drag selects a rectangle, a click moves the cursor (`move-cursor`), a double click selects a word (x3270's character classes, `word-select-char-class`) and a triple click the row, after putting back a cursor the first click moved, as x3270's SelectUp does; then menu: Edit → Copy (Cmd-C on macOS, Ctrl-Shift-C elsewhere: Ctrl-C stays Clear). On Linux every finished selection, drag, word or line, is also written to PRIMARY (gui/src/main.ts, clipboard.selection), as x3270's release owns it; hidden cells copy as blanks there too. Measured: Electron 44's ordinary clipboard.writeText also writes PRIMARY on Linux, so an Edit → Copy replaces PRIMARY as well, with the same text. macOS and Windows have no PRIMARY. select-start/select-end and set-select by name need a keymap (`keymaps`). Harness: select.mjs under Xvfb, the clipboard read back: the drag cases, and 'double-click copies the word', 'triple-click copies the line, trailing blanks trimmed', 'double-click in a hidden field copies nothing and hides its extent' and 'double-click with a frame mid-press still copies the word' and '-cc 61-62:48 makes ===> one word', with PRIMARY read back before the copy, for the drags and the clicks alike, so the copy's own PRIMARY write cannot satisfy it. Live: a double click on VM/370, 2026-12-23, copied exactly CMS191 to both CLIPBOARD and PRIMARY, and one on HERC01.TEST.CNTL in TK5's ISPF 3.4 list, 2026-12-23, copied TEST to both; the drag itself has only the offline witness. Extend, Cut and select-URL are piece C2 (`select-extend`, `cut`, `select-url`); the middle-click paste is `paste`"
   status: ours
   evidence:
-    code: [packages/canvas/src/renderer.ts:882, packages/canvas/src/renderer.ts:903, packages/canvas/src/selection.ts:105, packages/frontend/src/wordSelect.ts:28, packages/frontend/src/click.ts:32, packages/gui/src/mouseActions.ts:55, packages/gui/src/main.ts:2793, packages/gui/src/menu.ts:737]
+    code: [packages/canvas/src/renderer.ts:937, packages/canvas/src/renderer.ts:996, packages/canvas/src/selection.ts:105, packages/frontend/src/wordSelect.ts:28, packages/frontend/src/click.ts:32, packages/gui/src/mouseActions.ts:55, packages/gui/src/main.ts:2820, packages/gui/src/menu.ts:748]
     tests: [packages/canvas/test/selection.test.ts, packages/canvas/test/clickCounter.test.ts, packages/frontend/test/wordSelect.test.ts, packages/frontend/test/click.test.ts, packages/gui/test/mouseActions.test.ts, packages/gui/test/menu.test.ts]
     live: "15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23"
   browser: "the same drag, double and triple click (the gateway finds the word or line and answers with a `select` message), with the browser's Edit → Copy, Cmd-C or Ctrl-Shift-C. No PRIMARY: a browser fills it only from a DOM text selection, the canvas has none, and a page has no API to write it. Harness: browser-clicks's webDoubleClickWord and webTripleClickLine; no live witness"
@@ -1013,7 +1013,7 @@
   gui: "flag: -cc SPEC, x3270's grammar ([low-]high:value[,...], each number at most 255), saved as `cc`; a malformed value is a usage error at startup naming -cc, in place of x3270's popup. The default table is x3270's, value for value (frontend/src/charClass.ts), so `.`, `$`, `#` and `@` are each their own class and a double click on a dataset name selects one qualifier, as in x3270. Code points of 0x100 and above are their own class, as x3270's. Live: the default table on VM/370, 2026-12-23 (a double click on `Ready;` selected `Ready`), and on TK5, 2026-12-23 (a double click on the TEST of HERC01.TEST.CNTL in ISPF 3.4's list copied `TEST`, x3270's one qualifier); -cc itself is exercised offline only. In the GUI, select.mjs's '-cc 61-62:48 makes ===> one word' launches the client with the flag and double-clicks under Xvfb, so main's parse of it (gui/src/main.ts:1252) has a witness: with that parse replaced by the default table the case fails, selecting `===` and not `===>` (measured)"
   status: ours
   evidence:
-    code: [packages/frontend/src/charClass.ts:55, packages/frontend/src/charClass.ts:18, packages/frontend/src/wordSelect.ts:28, packages/gui/src/args.ts:287, packages/gui/src/main.ts:1252, packages/web/src/args.ts:302, packages/frontend/src/prefs.ts:56]
+    code: [packages/frontend/src/charClass.ts:55, packages/frontend/src/charClass.ts:18, packages/frontend/src/wordSelect.ts:28, packages/gui/src/args.ts:298, packages/gui/src/main.ts:1267, packages/web/src/args.ts:310, packages/frontend/src/prefs.ts:59]
     tests: [packages/frontend/test/charClass.test.ts, packages/frontend/test/wordSelect.test.ts, packages/frontend/test/prefs.test.ts, packages/gui/test/args.test.ts, packages/gui/test/mouseActions.test.ts, packages/web/test/args.test.ts, packages/web/test/integration.test.ts]
     live: "15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23"
   browser: "-cc on the gateway, one table for every session (a plain flag: the gateway has no preferences file); integration.test.ts's '-cc reaches the word a double-click finds' drives it through the gateway"
@@ -1052,7 +1052,7 @@
   gui: "menu: Edit → Paste (Cmd-V on macOS, Ctrl-Shift-V elsewhere), from the clipboard. mouse and key: a middle-button RELEASE on the screen, or Shift-Insert, is x3270's insert-selection (canvas/src/keys.ts insertSelectionRelease; the renderer raises it in the GUI only): PRIMARY on Linux, CLIPBOARD on macOS and Windows, which have no PRIMARY (beyond x3270 there, by choice; gui/src/insertSelection.ts). Alt or Meta held with the middle release is -nomargin; Ctrl or Shift held is nothing; a release off the screen region is nothing. It pastes at the cursor, not the pointer. The release leaves the selection alone and the paste's repaint clears it, as every frame does. Shift-Insert no longer toggles insert mode; plain Insert does (insert-mode). Every paste, Edit → Paste included, shares one path (pasteFrom) and the Options menu's modes (paste-modes), drops control characters other than backspace, form feed, newline, carriage return and tab, as x3270's key_UCharacter does (Common/kybd.c:1846-1849), and warns on the status line when it stops or comes up short, counting N of M over the whole text. Harness: gui/scripts/paste.mjs under Xvfb, in CI, with PRIMARY and CLIPBOARD holding different two-line texts: a real middle press, an Alt-middle press (-nomargin), Shift-Insert (the OIA insert indicator stays off), and Edit → Paste with overlay on and under -nooverlaypaste, each judged against s3270's records for the same text. No live paste witness"
   status: ours
   evidence:
-    code: [packages/gui/src/menu.ts:757, packages/canvas/src/keys.ts:297, packages/canvas/src/keys.ts:356, packages/canvas/src/renderer.ts:566, packages/canvas/src/renderer.ts:959, packages/gui/src/insertSelection.ts:42, packages/gui/src/insertSelection.ts:75, packages/gui/src/main.ts:2842, packages/frontend/src/actions.ts:197, packages/frontend/src/paste.ts:99, packages/frontend/src/pasteAction.ts:62, packages/web/src/protocol.ts:405, packages/web/src/main.ts:803]
+    code: [packages/gui/src/menu.ts:757, packages/canvas/src/keys.ts:297, packages/canvas/src/keys.ts:356, packages/canvas/src/renderer.ts:566, packages/canvas/src/renderer.ts:967, packages/gui/src/insertSelection.ts:42, packages/gui/src/insertSelection.ts:75, packages/gui/src/main.ts:2846, packages/frontend/src/actions.ts:197, packages/frontend/src/paste.ts:99, packages/frontend/src/pasteAction.ts:62, packages/web/src/protocol.ts:405, packages/web/src/main.ts:803]
     tests: [packages/frontend/test/paste.test.ts, packages/frontend/test/pasteAction.test.ts, packages/frontend/test/actionShape.test.ts, packages/canvas/test/keys.test.ts, packages/canvas/test/renderer-imports.test.ts, packages/gui/test/insertSelection.test.ts, packages/gui/test/actionFunnel.test.ts, packages/gui/test/menu.test.ts, packages/web/test/protocol.test.ts, packages/web/test/integration.test.ts]
     live: unwitnessed
   browser: "the page's own paste event (Ctrl-V/Cmd-V; Ctrl-Shift-V in Chromium), under the gateway's modes. Shift-Insert and the middle click are not claimed: Shift-Insert is not preventDefault()ed and the middle click is left to the browser, so each pastes wherever the browser raises a paste event; the gateway refuses an insertSelection frame, since a page cannot read PRIMARY. Measured with Electron 44 as the browser under Xvfb (browser-clicks's webShiftInsert and webMiddleClick): Shift-Insert and a middle press each raised one native paste event that the gateway pasted, and the middle press carried CLIPBOARD's text, not PRIMARY's. Real Chrome, Firefox and Safari are not measured"
@@ -1078,7 +1078,7 @@
   gui: "mouse: a primary-button press with Ctrl and Shift held runs the light pen ON THE PRESS, at the pressed cell, in 3270 mode: the renderer sends a `lightpen` action instead of starting a selection or a click (canvas/src/keys.ts isLightpenPress, canvas/src/renderer.ts), and main resolves it (frontend/src/lightpen.ts resolveLightpen, gui/src/mouseActions.ts) into core's `Session.lightpenSelect`, x3270's MouseSelect plus lightpen_select without its DBCS branch: a `>` designator toggles to `?` and clears the MDT, `?` toggles to `>` and sets it, a space or null sends Select and `&` sends Enter, with the field's MDT set; anything else, or a non-selectable field, rings the bell. Each press logs `lightpen at (r,c): ...` (describeLightpen). On macOS the renderer suppresses the context menu a Ctrl-Shift click would open. Deliberate differences: REFUSED while the keyboard is locked or a transfer runs, as MouseSelect refuses, where the keyboard's Cursor Select queues (`cursor-select`); refused when not connected or not in 3270 mode; Alt or Meta held is not the light pen, where x3270's `:Ctrl Shift<Btn1Down>` accepts them, so a Windows AltGr (Ctrl+Alt) chord cannot fire it; a cell off the CURRENT screen is dropped, where x3270's mouse_baddr clamps (x3270/select.c:1033); releasing Shift before the button runs no click afterwards, where x3270's `~Shift<Btn1Up>` runs SelectUp; no DBCS. Harness: select.mjs's four light-pen cases against a fake host: 'lightpen: Ctrl-Shift-click on a space designator sends Select', 'lightpen: Ctrl-Shift-click on & sends Enter with the field', 'lightpen: ? toggles to >, then Enter sends the field', and the control 'control: a plain click on the space designator sends nothing'. No live-host witness (no known VM/370 or TK5 panel writes detectable fields). Checked by hand on macOS 2026-12-24 against the fake host: the press fires the light pen and no context menu opens"
   status: ours
   evidence:
-    code: [packages/core/src/session.ts:2420, packages/frontend/src/lightpen.ts:28, packages/canvas/src/keys.ts:336, packages/canvas/src/renderer.ts:791, packages/canvas/src/renderer.ts:831, packages/gui/src/mouseActions.ts:82, packages/web/src/main.ts:747, packages/frontend/src/actionShape.ts:71]
+    code: [packages/core/src/session.ts:2425, packages/frontend/src/lightpen.ts:28, packages/canvas/src/keys.ts:343, packages/canvas/src/renderer.ts:807, packages/canvas/src/renderer.ts:848, packages/gui/src/mouseActions.ts:82, packages/web/src/main.ts:754, packages/frontend/src/actionShape.ts:71]
     tests: [packages/core/test/lightpen.test.ts, packages/frontend/test/lightpen.test.ts, packages/canvas/test/keys.test.ts, packages/gui/test/mouseActions.test.ts, packages/web/test/protocol.test.ts, packages/web/test/integration.test.ts]
     live: unwitnessed
   browser: "NOT IN FIREFOX ON macOS: Firefox takes the Ctrl-click for its own context menu and the page never sees the press (checked by hand 2026-12-24); Chrome and Safari on macOS work, with no menu. the same Ctrl-Shift press, resolved by the gateway (packages/web/src/main.ts), which shape-checks the frame's row and col first (frontend/src/actionShape.ts checkMouseAction) and logs the same line on stdout. Harness: browser-clicks's webLightpen (a Ctrl-Shift press on a space designator logs `lightpen at (2,1): sent select` and no click, and the fake host receives exactly 7e c7 61 11 c2 61); no live witness"
@@ -1113,7 +1113,7 @@
   status: partial
   gap: "(1) deliberate default divergences: Direction=send and Mode=binary in the window and in Transfer(), where x3270 opens on receive and ascii (Common/ft.c:319-321; README *File transfer*); (2) no Host=cics, Allocation, PrimarySpace, SecondarySpace, Avblock or OtherOptions anywhere (frontend/src/transfer.ts:353), and the window has no BufferSize field (Remap is its own row, transfer-remap); (3) a receive with Exist=keep onto an existing file is refused, where x3270 asks to overwrite; and the window's Exist default on a send is replace while the keyword parser's is keep (frontend/src/transfer.ts:535), though both replace the host file on a send; (4) no File menu item, only Ctrl-T and the keypad button. Store: the file dialogs need files.user-selected.read-write, which no store-probe check exercises yet (docs/releasing.md:808-813), and a path typed into Local file rather than picked may be outside the sandbox"
   evidence:
-    code: [packages/gui/src/main.ts:1094, packages/gui/src/main.ts:1858, packages/frontend/src/keypad.ts:127, packages/frontend/src/bindings.ts:133, packages/frontend/src/transferForm.ts:57, packages/frontend/src/transfer.ts:439, packages/frontend/src/transfer.ts:519, packages/core/src/ft/cut.ts:29, packages/frontend/src/lineEnds.ts]
+    code: [packages/gui/src/main.ts:1672, packages/gui/src/main.ts:2952, packages/frontend/src/keypad.ts:127, packages/frontend/src/bindings.ts:138, packages/frontend/src/transferForm.ts:57, packages/frontend/src/transfer.ts:439, packages/frontend/src/transfer.ts:519, packages/core/src/ft/cut.ts:29, packages/frontend/src/lineEnds.ts]
     tests: [packages/gui/test/transferWindow.test.ts, packages/frontend/test/transfer.test.ts, packages/frontend/test/transferForm.test.ts, packages/core/test/ft/cut.test.ts, packages/core/test/dft.test.ts, packages/frontend/test/lineEnds.test.ts]
     live: "Ascii transfers convert line ends, from the GUI against VM/370 and TK5 — 2026-11-17"
   browser: "Ctrl-T or the keypad's Xfer button opens the same form as an overlay; files are the browser's (upload, download). Witnessed live in Firefox against VM over CUT only; TSO/DFT not driven from a browser (README *Verification*)"
@@ -1135,7 +1135,7 @@
   status: ours
   browser: "the same form, with the same checkbox (web/src/transferBoot.ts); the remap runs on the gateway, through the gateway's -codepage, since the gateway's startTransfer applies it; the browser moves the local file's UTF-8 bytes"
   evidence:
-    code: [packages/frontend/src/remap.ts, packages/core/src/ft/indfileTables.ts, packages/frontend/src/transfer.ts:551, packages/frontend/src/transferForm.ts:81, packages/frontend/src/transferRun.ts:97, packages/cli/src/runner.ts:611, packages/gui/src/transferBoot.ts, packages/web/src/transferBoot.ts, packages/tui/src/transferOverlay.ts, packages/canvas/src/transferUi.ts]
+    code: [packages/frontend/src/remap.ts, packages/core/src/ft/indfileTables.ts, packages/frontend/src/transfer.ts:551, packages/frontend/src/transferForm.ts:81, packages/frontend/src/transferRun.ts:97, packages/cli/src/runner.ts:721, packages/gui/src/transferBoot.ts, packages/web/src/transferBoot.ts, packages/tui/src/transferOverlay.ts, packages/canvas/src/transferUi.ts]
     tests: [packages/frontend/test/remap.test.ts, packages/core/test/indfileTables.test.ts, packages/frontend/test/transfer.test.ts, packages/frontend/test/transferForm.test.ts, packages/tui/test/transferRun.test.ts, packages/cli/test/runner.test.ts, packages/web/test/transferBoot.test.ts, packages/tui/test/transferOverlay.test.ts, packages/canvas/test/transferUi.test.ts]
     live: "15c part 4: the ascii transfer remap against VM/370 — 2026-12-17"
 - id: transfer-space-allocation
@@ -1483,7 +1483,7 @@
   status: partial
   gap: "nothing confirms before quitting a connected session, as x3270's Disconnect and Exit does."
   evidence:
-    code: [packages/canvas/src/keys.ts:126, packages/gui/src/main.ts:3164, packages/gui/src/quitChord.ts, packages/gui/src/main.ts:1644, packages/gui/src/menu.ts:423, packages/gui/src/main.ts:3168]
+    code: [packages/canvas/src/keys.ts:126, packages/gui/src/main.ts:4614, packages/gui/src/quitChord.ts, packages/gui/src/main.ts:1701, packages/gui/src/menu.ts:838, packages/gui/src/main.ts:4618]
     tests: [packages/canvas/test/keys.test.ts, packages/gui/test/menu.test.ts, packages/gui/test/quitChord.test.ts]
     live: n/a
   browser: "n/a: closing the tab ends the session"
