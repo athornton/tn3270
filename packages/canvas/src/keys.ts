@@ -291,10 +291,14 @@ export function actionForKey(e: KeyLike): Action | null {
   if (e.metaKey || e.altKey) return layoutCharacter(e);
 
   if (e.key === 'Tab') return e.shiftKey ? { kind: 'backTab' } : { kind: 'tab' };
+  // macOS names the Insert key Help (Apple keyboards put Help in that position), so Chromium
+  // reports a PC keyboard's Insert as `key: 'Help'`, `code: 'Insert'`. Measured on an IBM
+  // Model M over USB; `code` is the physical key, so it decides.
+  const key = e.key === 'Help' && e.code === 'Insert' ? 'Insert' : e.key;
   // Shift-Insert pastes the selection, x3270's `Shift<Key>Insert: insert-selection(PRIMARY)`
   // (x3270/fb-x3270:209), matched before the NAMED table's plain Insert, `Toggle(insertMode)`
   // (:210), exactly as x3270 orders the two. Ctrl, Alt and Meta have all returned above.
-  if (e.key === 'Insert' && e.shiftKey) return { kind: 'insertSelection', margin: true };
+  if (key === 'Insert' && e.shiftKey) return { kind: 'insertSelection', margin: true };
 
   const fn = /^F(\d{1,2})$/.exec(e.key);
   if (fn !== null) {
@@ -304,7 +308,7 @@ export function actionForKey(e: KeyLike): Action | null {
     return { kind: 'pf', n: e.shiftKey ? n + 12 : n };
   }
 
-  const named = NAMED[e.key];
+  const named = NAMED[key];
   if (named !== undefined) return named;
 
   // Exactly one code point means a printable key; `key` is already the shifted form.

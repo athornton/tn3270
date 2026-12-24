@@ -390,6 +390,18 @@ describe('the keys the GUI could not reach at all', () => {
     expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true, altKey: true }))).toBeNull();
     expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true, metaKey: true }))).toBeNull();
   });
+
+  it('treats the Mac Insert key, which Chromium reports as Help, as Insert', () => {
+    // Measured on macOS with an IBM Model M over USB (HID page 7, usage 73): Chromium's
+    // keydown is `key: 'Help'`, `code: 'Insert'`, keyCode 45. Apple keyboards put Help where
+    // Insert sits, so the OS names the key Help; `code` still says which physical key it is.
+    expect(actionForKey(ev({ key: 'Help', code: 'Insert' })))
+      .toEqual({ kind: 'toggleInsert' });
+    expect(actionForKey(ev({ key: 'Help', code: 'Insert', shiftKey: true })))
+      .toEqual({ kind: 'insertSelection', margin: true });
+    // A Help key that is not the Insert key stays unbound.
+    expect(actionForKey(ev({ key: 'Help', code: 'Help' }))).toBeNull();
+  });
 });
 
 describe('the keypad toggle', () => {
