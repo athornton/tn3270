@@ -2835,9 +2835,13 @@ async function startSession(
       on it. `insertSelection.ts` has the rules -- PRIMARY on Linux, CLIPBOARD elsewhere, `margin`
       through `checkMouseAction` under `applyGuarded` so a malformed one is reported and dropped
       rather than thrown, and the paste itself is `onPaste`'s `pasteFrom`, which never rejects.
-      `transferHasFocus()` is `onPaste`'s check, kept for parity: the keyboard and keypad windows
-      forward Shift-Insert here (`forwardKeys`), and a paste must not land in the session behind a
-      focused transfer form.
+      `transferHasFocus()` is `onPaste`'s check, kept for parity with it: a paste must not land in
+      the 3270 screen while the operator is typing into the transfer window. Shift-Insert cannot
+      trip it -- a keydown reaches the canvas, or the keyboard and keypad windows' `forwardKeys`,
+      only when THAT window has focus, and the transfer window forwards no keys at all. The
+      route it guards is the MIDDLE RELEASE: a pointer event goes to the window under the pointer,
+      focused or not, so a middle click on the main window with the transfer window focused (a
+      window manager whose middle button does not move focus) would otherwise paste behind the form.
     */
     if (action.kind === 'insertSelection') {
       if (transferHasFocus()) return;
