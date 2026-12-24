@@ -343,3 +343,17 @@ export interface PressLike {
 export function isLightpenPress(e: PressLike): boolean {
   return e.button === 0 && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
 }
+
+/**
+ * A middle-button RELEASE that pastes the selection: x3270's `<Btn2Up>: insert-selection(PRIMARY)`
+ * (x3270/fb-x3270:204), with `Alt` or `Meta` held being `-nomargin` (`Meta<Btn2Up>` and
+ * `Alt<Btn2Up>`, :202-203). Ctrl or Shift held is nothing: x3270's `Ctrl<Btn2Down>` is a menu this
+ * client lacks, and Shift has no Btn2 binding. Null for any other button.
+ *
+ * ON THE RELEASE AND NOT THE PRESS, as x3270 binds it. Only the GUI raises the action (the browser
+ * pastes through its own `paste` event); `renderer.ts` applies that gate, since this stays DOM-free.
+ */
+export function insertSelectionRelease(e: PressLike): { readonly margin: boolean } | null {
+  if (e.button !== 1 || e.ctrlKey || e.shiftKey) return null;
+  return { margin: !(e.altKey || e.metaKey) };
+}

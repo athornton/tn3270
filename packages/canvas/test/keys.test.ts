@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BINDING_INTENT } from '@tn3270/frontend';
-import { actionForKey, isLightpenPress, type KeyLike } from '../src/keys.js';
+import { actionForKey, insertSelectionRelease, isLightpenPress, type KeyLike } from '../src/keys.js';
 
 /** The subset of KeyboardEvent this maps on. Constructing a real one needs a DOM. */
 const ev = (init: Partial<KeyLike> & { key: string }): KeyLike =>
@@ -385,6 +385,10 @@ describe('the keys the GUI could not reach at all', () => {
     expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true })))
       .toEqual({ kind: 'insertSelection', margin: true });
     expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true, ctrlKey: true }))).toBeNull();
+    // Alt and Meta return through `layoutCharacter` above the Shift-Insert line; `Insert` is no
+    // layout character, so neither chord pastes.
+    expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true, altKey: true }))).toBeNull();
+    expect(actionForKey(ev({ key: 'Insert', code: 'Insert', shiftKey: true, metaKey: true }))).toBeNull();
   });
 });
 
@@ -552,4 +556,23 @@ describe('isLightpenPress (x3270/fb-x3270:289)', () => {
     ['Ctrl only', { shiftKey: false }], ['with Alt', { altKey: true }], ['with Meta', { metaKey: true }],
     ['right button', { button: 2 }], ['middle button', { button: 1 }],
   ])('not %s', (_, over) => { expect(isLightpenPress(press(over))).toBe(false); });
+});
+
+describe('insertSelectionRelease (x3270/fb-x3270:202-204)', () => {
+  const up = (over = {}) =>
+    ({ button: 1, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...over });
+  it('is a plain middle release, with the margin', () => {
+    expect(insertSelectionRelease(up())).toEqual({ margin: true });
+  });
+  it.each([
+    ['Alt', { altKey: true }], ['Meta', { metaKey: true }], ['Alt and Meta', { altKey: true, metaKey: true }],
+  ])('drops the margin with %s (-nomargin)', (_, over) => {
+    expect(insertSelectionRelease(up(over))).toEqual({ margin: false });
+  });
+  it.each([
+    ['primary button', { button: 0 }], ['right button', { button: 2 }],
+    ['Ctrl', { ctrlKey: true }], ['Shift', { shiftKey: true }],
+    ['Ctrl and Alt', { ctrlKey: true, altKey: true }], ['Shift and Meta', { shiftKey: true, metaKey: true }],
+    ['primary with Alt', { button: 0, altKey: true }],
+  ])('is nothing for %s', (_, over) => { expect(insertSelectionRelease(up(over))).toBeNull(); });
 });
