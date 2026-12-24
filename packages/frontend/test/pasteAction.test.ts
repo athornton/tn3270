@@ -101,18 +101,52 @@ describe('applyPaste with the paste modes', () => {
     session.screen.cursor = 23 * 80 + 1;
     const r = applyPaste(session, 'X\nY', X3270_PASTE_MODES);
     expect(r.warning).toMatch(/^paste stopped: reached the last row/);
-    expect(r.warning).toContain('after 1 of 2 characters');
+    // Counted in code points of the text: `X` and the `\n` were processed, `Y` was not.
+    expect(r.warning).toContain('after 2 of 3 characters');
     expect(r.dropped).toBe(1);
   });
 
-  it('counts OVERLAID characters as got through in the stop message', () => {
+  it('counts OVERLAID characters as processed in the stop message', () => {
     // `X` is overlaid on the protected cell at (23,1): processed, not lost, so "after 1".
     const { session } = newSession();
     session.screen.setFieldAttribute(23 * 80, 0x20);
     session.screen.cursor = 23 * 80 + 1;
     const r = applyPaste(session, 'X\nY', X3270_PASTE_MODES);
     expect(r.typed).toBe(0);
-    expect(r.warning).toBe('paste stopped: reached the last row after 1 of 2 characters');
+    expect(r.warning).toBe('paste stopped: reached the last row after 2 of 3 characters');
+  });
+
+  it('counts the WHOLE text, control characters included, in "paste short: N of M"', () => {
+    // `A\nB` into a protected field with both modes off: `A` is refused at once, so 0 of 3.
+    const { session } = newSession();
+    session.screen.setFieldAttribute(0, 0x20);
+    session.screen.cursor = 1;
+    const r = applyPaste(session, 'A\nB', OFF);
+    expect(r.warning).toBe('paste short: 0 of 3 characters (field full or protected)');
+  });
+
+  it('says nothing when the only thing a last-row stop leaves behind is line ends', () => {
+    const { session } = newSession();
+    session.screen.setFieldAttribute(23 * 80, 0x00);
+    session.screen.cursor = 23 * 80 + 1;
+    const r = applyPaste(session, 'X\n\r\n', X3270_PASTE_MODES);
+    expect(r).toEqual({ typed: 1, dropped: 0 });
+  });
+
+  it('under overlay a short paste is NOT blamed on protection, which overlay never refuses', () => {
+    /*
+      Overlay moves over protected cells and attributes (kybd.c:1219-1227); what can still refuse
+      a character is insert mode with no room (or a numeric field under numericLock). A full
+      field in insert mode: the first character overflows.
+    */
+    const { session } = newSession();
+    session.screen.setFieldAttribute(0, 0x00);
+    session.screen.setFieldAttribute(4, 0x20);
+    for (const a of [1, 2, 3]) session.screen.setChar(a, 0xc1);
+    session.screen.cursor = 1;
+    session.keyboard.setInsertMode(true);
+    const r = applyPaste(session, 'XY', X3270_PASTE_MODES);
+    expect(r.warning).toBe('paste short: 0 of 2 characters (no room to insert, or a numeric field)');
   });
 
   it('wires is3270Mode() through: the margin applies only in 3270 mode, and margin:false disables it', () => {

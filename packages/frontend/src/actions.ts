@@ -113,9 +113,9 @@ export function applyAction(session: Session, action: Action): void {
     rather than being silently inert.
 
     AND THERE IS A SECOND, CONCRETE REASON, which the policy one should not be allowed to hide:
-    `pasteString` RETURNS `{typed, dropped, reason?}`, and `applyAction` returns `void` inside a
-    `try` that swallows everything. Dispatching it here would discard the one report that says a
-    paste stopped early -- on a keyboard lock, or a wrap past the start -- which is the whole
+    `pasteString` RETURNS `{typed, overlaid, dropped, reason?}`, and `applyAction` returns `void`
+    inside a `try` that swallows everything. Dispatching it here would discard the one report that
+    says a paste stopped early -- the `reason` union in `paste.ts` lists why -- which is the whole
     reason that return type exists.
 
     BOTH DOM FRONT ENDS THEN SHARE ONE HELPER (`pasteAction.ts`, Task 2), so the GUI's rules stop

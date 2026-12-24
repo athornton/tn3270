@@ -65,11 +65,12 @@ export function applyPaste(
   const r = pasteString(session.keyboard, session.screen, text, {
     modes, in3270: session.is3270Mode(), ...(opts.margin !== undefined ? { margin: opts.margin } : {}),
   });
-  // OVERLAID CHARACTERS WERE PROCESSED, not lost: overlay mode discards them by design and x3270
-  // says nothing about it (spec decision 5), so they count as got-through in both warnings and
-  // never cause one.
-  const through = r.typed + r.overlaid;
-  const total = through + r.dropped;
+  // N OF M IS IN CODE POINTS OF THE TEXT, the unit `pasteString` iterates in: M is the whole
+  // paste, N everything processed before it stopped -- typed, overlaid (by design, not lost: spec
+  // decision 5), and the control characters that did their job or were dropped as x3270 drops
+  // them. Only `dropped` was not reached.
+  const total = [...text].length;
+  const through = total - r.dropped;
   if (r.reason !== undefined) {
     return {
       typed: r.typed, dropped: r.dropped,
@@ -77,9 +78,13 @@ export function applyPaste(
     };
   }
   if (r.dropped > 0) {
+    // What can refuse a character differs by mode. Overlay moves over attributes and protected
+    // cells without refusing (kybd.c:1219-1227), so only insert mode with no room, or a numeric
+    // field under numericLock, is left.
+    const why = modes.overlay ? 'no room to insert, or a numeric field' : 'field full or protected';
     return {
       typed: r.typed, dropped: r.dropped,
-      warning: `paste short: ${through} of ${total} characters (field full or protected)`,
+      warning: `paste short: ${through} of ${total} characters (${why})`,
     };
   }
   return { typed: r.typed, dropped: r.dropped };
