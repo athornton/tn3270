@@ -198,6 +198,21 @@ describe('browser-clicks.mjs', () => {
     expect(clicksHarness).toMatch(/finally\s*\{[\s\S]*server\.kill\(/);
   });
 
+  it('keeps the insertSelection gestures and both paste modes (15d piece C1)', () => {
+    // Shift-Insert and the middle button raise insertSelection in the GUI only. The gateway refuses
+    // that kind at DECODE, before its `action:` log line, so the log alone cannot see a renderer
+    // that sends it (measured: the mutant left the log empty) -- the page's sent frames must be read.
+    for (const name of ['webShiftInsert', 'webMiddleClick', 'webOverlayPaste']) {
+      expect(clicksHarness, `${name} left TRANSFER_CHECKS`).toContain(`name: '${name}'`);
+    }
+    expect(clicksHarness).toMatch(/sent\.some\(\(f\) => f\.includes\('insertSelection'\)\)/);
+    expect(clicksHarness).toMatch(/press\('Insert', 'Insert', 45, CDP_SHIFT\)/);
+    expect(clicksHarness).toMatch(/button: 'middle'/);
+    // One gateway per mode: without the second the -nooverlaypaste half asserts nothing.
+    expect(clicksHarness).toMatch(/replayPaste\(\[\]\)/);
+    expect(clicksHarness).toMatch(/replayPaste\(\['-nooverlaypaste'\]\)/);
+  });
+
   it('compares all four packages dist against src, canvas included', () => {
     // `keypadUi.js` lives in `canvas` now, so a stale build there is a run that clicks
     // yesterday's buttons and reports ok. Per package, never one `max` across all of them: a

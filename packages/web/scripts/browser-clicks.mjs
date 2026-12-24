@@ -750,6 +750,36 @@ const TRANSFER_CHECKS = [
       + 'believing a double failure is two defects',
   },
   /*
+    SHIFT-INSERT AND THE MIDDLE BUTTON IN THE BROWSER, 2026-12-24 (15d piece C1). Both raise
+    `insertSelection` in the GUI (`file:`); in a served page the renderer leaves both alone, and the
+    gateway would refuse the kind at decode anyway -- which is why the page's OWN SENT FRAMES are the
+    witness here and not only the gateway's log: a refused frame is never logged as an action. What
+    Chromium then does natively (a `paste` event or none) is MEASURED and reported in the `ok` line,
+    not asserted as a feature; only "if it pasted, the gateway logged the paste" is asserted.
+  */
+  {
+    name: 'webShiftInsert',
+    kind: 'live',
+    what: 'a REAL Shift+Insert on the served page arrives (keydown seen), is NOT preventDefault()ed '
+      + 'by the renderer, sends no insertSelection frame and the gateway logs none; IF Chromium '
+      + 'raised a native paste with text, the gateway logged {kind:paste} with that text',
+    mutant: "renderer.ts  delete the keydown listener's `if (action.kind === 'insertSelection' && "
+      + 'isBrowserPage(location.protocol)) return;`  (the key is then prevented and the page sends '
+      + 'insertSelection, which the gateway refuses with an error frame; MEASURED 2026-12-24, 32/33, '
+      + 'this check only, and the gateway\'s log was EMPTY -- the refusal is at decode, before the '
+      + '`action:` line, so the page\'s sent frames are the witness that caught it)',
+  },
+  {
+    name: 'webMiddleClick',
+    kind: 'live',
+    what: 'a REAL middle press/release on a screen cell reaches the canvas (mousedown button 1 seen), '
+      + 'sends no insertSelection frame and the gateway logs none; IF Chromium raised a native paste '
+      + 'with text (PRIMARY on Linux), the gateway logged {kind:paste} with that text',
+    mutant: 'renderer.ts  delete the middle mouseup listener\'s `if (isBrowserPage(location.protocol)) '
+      + 'return;`  (MEASURED 2026-12-24, 32/33, this check only: the page sends insertSelection '
+      + 'before the native paste, and paints the gateway\'s refusal)',
+  },
+  /*
     THE PICKER AFTER THE GATEWAY CLOSES THE SOCKET, 2026-11-05 -- LAST IN THE TABLE because nothing
     can be driven over the socket after it. Reported live: the page said the gateway connection
     closed and the picker kept saying "Disconnect first" with every choice disabled, forever.
@@ -762,6 +792,25 @@ const TRANSFER_CHECKS = [
       + 'and every radio is disabled',
     mutant: 'bridge.ts  onGatewayClosed: () => {} (the picker keeps its last line, empty here, '
       + 'and its radios enabled)',
+  },
+  /*
+    THE OVERLAY PASTE MODE THROUGH A REAL PAGE, 2026-12-24 (15d piece C1): TWO FRESH REPLAY
+    GATEWAYS, one with the defaults and one with `-nooverlaypaste`, and the same synthesized
+    `paste` event in each. INJECTED, because the clipboard is not what is under test here: the
+    gateway's mode is, and `webPaste` already proves the real chord. The text is
+    `integration.test.ts`'s: 23 newlines then `AB` from the fresh session's cursor. The replayed
+    screen has no protected cell after its cursor field, so a label overlay is out of reach; the
+    last row is what differs. A replay is never in 3270 mode, so `-marginedpaste` plays no part.
+    AFTER pickerClosed: it navigates the page away from the shared gateway.
+  */
+  {
+    name: 'webOverlayPaste',
+    kind: 'injected',
+    what: 'with the gateway\'s default overlay on, a paste of 23 newlines + "AB" is logged and the '
+      + 'page paints the warning "paste stopped: reached the last row..."; under -nooverlaypaste '
+      + 'the same paste is logged and the page paints NO warning',
+    mutant: 'web main.ts  pasteModes.overlay forced to X3270_PASTE_MODES.overlay (the '
+      + '-nooverlaypaste run then paints the warning)  OR  forced false (the default run paints none)',
   },
   /*
     CLICK 1 MOVES THE CURSOR, AGAINST A HOST, 2026-12-23 -- AFTER pickerClosed, AND IT DOES NOT
@@ -4146,6 +4195,130 @@ async function runTransferPhase(url) {
           + `and on an EMPTY clipboard the page sent ${JSON.stringify(sentOnEmpty)} with the `
           + `gateway logging ${JSON.stringify(loggedOnEmpty)} (want both empty); ${extent}`);
       }
+
+      // ===== webShiftInsert and webMiddleClick: the GUI's insertSelection gestures, in a browser =
+      //
+      // The page's OWN account, installed now rather than in the probe because only these two
+      // checks read it. `keydown` in the CAPTURE phase on `window`, so it runs before the
+      // renderer's bubble listener; `defaultPrevented` is read in a `setTimeout(0)`, after the
+      // whole dispatch, which is the renderer's final answer. `paste` in the capture phase too,
+      // so a native paste is counted (with its text) whether or not `forwardPaste` claims it.
+      await cdp.eval(`(() => {
+        const G = { insert: [], pastes: [], middleDown: 0, auxclick: 0 };
+        window.__tn3270Gesture = G;
+        window.addEventListener('keydown', (e) => {
+          if (e.key !== 'Insert') return;
+          setTimeout(() => { G.insert.push({ shift: e.shiftKey, prevented: e.defaultPrevented }); }, 0);
+        }, true);
+        window.addEventListener('paste', (e) => {
+          G.pastes.push({ text: e.clipboardData?.getData('text/plain') ?? null, trusted: e.isTrusted });
+        }, true);
+        document.getElementById('screen').addEventListener('mousedown', (e) => {
+          if (e.button === 1) G.middleDown += 1;
+        }, true);
+        window.addEventListener('auxclick', () => { G.auxclick += 1; }, true);
+      })()`);
+      const gesture = async () => JSON.parse(await cdp.eval('JSON.stringify(window.__tn3270Gesture)'));
+      /**
+       * Run one gesture and report what it did: the page's sent frames since, the gateway's lines
+       * since, the native pastes it raised, and the `why` list that is empty on a pass. `fired`
+       * is the positive control, the event that proves the gesture ARRIVED -- without it, "no
+       * insertSelection" is satisfied by a gesture that was never delivered.
+       */
+      const insertSelectionCase = async (drive, fired, firedWhy) => {
+        const before = await gesture();
+        const sentMark = await cdp.eval('window.__tn3270Probe.sent.length');
+        const logMark = serverOut.length;
+        const textsMark = await cdp.eval('window.__tn3270Probe.texts.length');
+        await cdp.eval('document.body.focus(); window.focus();');
+        const drove = await drive();
+        await new Promise((r) => { setTimeout(r, 1500); });
+        const after = await gesture();
+        const pastes = after.pastes.slice(before.pastes.length);
+        const withText = pastes.filter((p) => typeof p.text === 'string' && p.text !== '');
+        if (withText.length > 0) {
+          await waitForLog(logMark, (l) => l.startsWith('action: {"kind":"paste"'));
+        }
+        const sent = JSON.parse(await cdp.eval(
+          `JSON.stringify(window.__tn3270Probe.sent.slice(${sentMark}))`));
+        const logs = logsSince(logMark);
+        const painted = JSON.parse(await cdp.eval(
+          `JSON.stringify(window.__tn3270Probe.texts.slice(${textsMark}))`));
+        const loggedPastes = logs.filter((l) => l.startsWith('action: {"kind":"paste"'));
+        const why = [
+          drove,
+          fired(before, after) ? '' : firedWhy,
+          sent.some((f) => f.includes('insertSelection'))
+            ? `the page SENT insertSelection: ${JSON.stringify(sent)}` : '',
+          logs.some((l) => l.includes('insertSelection'))
+            ? 'the gateway logged insertSelection' : '',
+          painted.some((t) => t.includes('insertSelection'))
+            ? 'the page painted the gateway\'s insertSelection refusal' : '',
+          ...withText.map((p) => (loggedPastes.some((l) => l === `action: ${JSON.stringify({ kind: 'paste', text: p.text })}`)
+            ? '' : `Chromium raised a native paste of ${JSON.stringify(p.text)} and the gateway `
+              + 'logged no paste action with that text')),
+        ].filter((w) => w !== '');
+        return { why, after, before, pastes, sent, logs, loggedPastes };
+      };
+      const describePastes = (pastes, loggedPastes) => (pastes.length === 0
+        ? 'Chromium raised NO native paste'
+        : `Chromium raised ${pastes.length} native paste(s) `
+          + `${JSON.stringify(pastes)}, and the gateway logged ${JSON.stringify(loggedPastes)}`);
+
+      const SHIFT_INSERT_CLIP = 'TN3270-SHIFT-INSERT';
+      await cdp.eval(`navigator.clipboard.writeText(${JSON.stringify(SHIFT_INSERT_CLIP)})
+        .then(() => '').catch((e) => String(e))`);
+      await new Promise((r) => { setTimeout(r, 300); });
+      const si = await insertSelectionCase(
+        async () => { await press('Insert', 'Insert', 45, CDP_SHIFT); return ''; },
+        (b, a) => a.insert.length > b.insert.length,
+        'no Insert keydown reached the page, so the chord was never delivered');
+      const siKey = si.after.insert.slice(si.before.insert.length);
+      if (siKey.some((k) => k.prevented)) si.why.unshift('the renderer preventDefault()ed Shift+Insert');
+      if (siKey.length > 0 && !siKey.every((k) => k.shift)) si.why.unshift('the Insert keydown arrived without Shift');
+      if (si.why.length === 0) {
+        ok(check('webShiftInsert'), `a real Shift+Insert arrived (${JSON.stringify(siKey)}), was not `
+          + 'prevented, and no insertSelection was sent or logged. MEASURED: '
+          + `${describePastes(si.pastes, si.loggedPastes)} (clipboard held ${JSON.stringify(SHIFT_INSERT_CLIP)})`);
+      } else {
+        no(check('webShiftInsert'), `Shift+Insert in the browser is wrong: ${si.why.join('; ')}`,
+          `keydown ${JSON.stringify(siKey)}, the page sent ${JSON.stringify(si.sent)}, the gateway `
+          + `logged ${JSON.stringify(si.logs)}; ${describePastes(si.pastes, si.loggedPastes)}`);
+      }
+
+      // A DIFFERENT CLIPBOARD TEXT FROM SHIFT-INSERT'S, so the `ok` line can say which buffer a
+      // native middle paste carried: this text means CLIPBOARD, anything else PRIMARY (or stale).
+      const MIDDLE_CLIP = 'TN3270-MIDDLE-CLIPBOARD';
+      await cdp.eval(`navigator.clipboard.writeText(${JSON.stringify(MIDDLE_CLIP)})
+        .then(() => '').catch((e) => String(e))`);
+      await new Promise((r) => { setTimeout(r, 300); });
+      const MIDDLE_CELL = { row: 5, col: 10 };
+      const mc = await insertSelectionCase(async () => {
+        const a = JSON.parse(await cdp.eval(
+          `JSON.stringify(window.__tn3270CellCenter(${MIDDLE_CELL.row}, ${MIDDLE_CELL.col}))`));
+        if (a === null) return `NO SUCH CELL (${MIDDLE_CELL.row},${MIDDLE_CELL.col}); ${extent}`;
+        const hit = await cdp.eval(`(() => {
+          const h = document.elementFromPoint(${a.x}, ${a.y});
+          return h === null ? 'OUTSIDE THE VIEWPORT' : (h.id !== '' ? '#' + h.id : h.tagName.toLowerCase());
+        })()`);
+        if (hit !== '#screen') return `THE SCREEN IS COVERED AT the middle-click cell: ${hit}`;
+        await cdp.cmd('Input.dispatchMouseEvent',
+          { type: 'mousePressed', x: a.x, y: a.y, button: 'middle', clickCount: 1, buttons: 4 });
+        await cdp.cmd('Input.dispatchMouseEvent',
+          { type: 'mouseReleased', x: a.x, y: a.y, button: 'middle', clickCount: 1, buttons: 0 });
+        return '';
+      }, (b, a) => a.middleDown > b.middleDown, 'no middle mousedown reached the canvas');
+      const aux = mc.after.auxclick - mc.before.auxclick;
+      if (mc.why.length === 0) {
+        ok(check('webMiddleClick'), `a real middle press/release on (${MIDDLE_CELL.row},`
+          + `${MIDDLE_CELL.col}) reached the canvas and sent or logged no insertSelection. MEASURED: `
+          + `${describePastes(mc.pastes, mc.loggedPastes)}; ${aux} auxclick(s) (the clipboard held `
+          + `${JSON.stringify(MIDDLE_CLIP)})`);
+      } else {
+        no(check('webMiddleClick'), `the middle button in the browser is wrong: ${mc.why.join('; ')}`,
+          `the page sent ${JSON.stringify(mc.sent)}, the gateway logged ${JSON.stringify(mc.logs)}; `
+          + `${describePastes(mc.pastes, mc.loggedPastes)}; ${aux} auxclick(s)`);
+      }
     }
 
     // ===== pickerClosed: the GATEWAY closes the socket under an open picker ====================
@@ -4186,6 +4359,103 @@ async function runTransferPhase(url) {
           + `${JSON.stringify(lineBefore)}, line after: ${JSON.stringify(line)} (want `
           + `${JSON.stringify(want)}), radios: ${radios} (want ${PICKER_RADIOS}), disabled: ${disabled} (want ${PICKER_RADIOS}), `
           + `Disconnect disabled: ${btnDisabled} (want true)`);
+      }
+    }
+
+    // ===== webOverlayPaste: the gateway's paste mode, default and -nooverlaypaste ===============
+    //
+    // AFTER pickerClosed, because it navigates away from the shared gateway. One FRESH replay
+    // gateway per mode, so each paste starts on the replay's own fresh session and cursor -- the
+    // state `integration.test.ts` measured this text against. The warning travels as an `error`
+    // frame, which the page paints through `paintMessage`, its only `fillText` caller: the probe's
+    // `texts` is the witness.
+    {
+      const OVERLAY_TEXT = `${'\n'.repeat(23)}AB`;
+      const OVERLAY_WARNING = 'paste stopped: reached the last row';
+      const replayPaste = async (flags) => {
+        let gw;
+        let gwOut = '';
+        let gwError;
+        try {
+          gw = spawn(process.execPath, [webMain, '--replay', trace, '--listen', '0', '--log-actions',
+            ...flags, '127.0.0.1:3270'], { encoding: 'utf8' });
+          gw.on('error', (e) => { gwError = e; });
+          gw.stdout.setEncoding('utf8');
+          gw.stderr.setEncoding('utf8');
+          gw.stdout.on('data', (d) => { gwOut += d; });
+          gw.stderr.on('data', (d) => { gwOut += d; });
+          let gwUrl;
+          for (let waited = 0; waited < 20000 && gwUrl === undefined && gwError === undefined;
+            waited += 100) {
+            gwUrl = /(https?:\/\/\S+)/.exec(gwOut)?.[1];
+            if (gwUrl === undefined) await new Promise((r) => { setTimeout(r, 100); });
+          }
+          if (gwUrl === undefined) {
+            return { why: [`the ${flags.join(' ') || 'default'} replay gateway printed no URL`
+              + `${gwError === undefined ? '' : ` (spawn failed: ${gwError.message})`}`], gwOut };
+          }
+          await cdp.cmd('Page.navigate', { url: gwUrl });
+          let ready = false;
+          for (let waited = 0; waited < 20000 && !ready; waited += 200) {
+            ready = await cdp.eval("typeof window.tn3270 === 'object' "
+              + '&& window.__tn3270Probe?.sock?.readyState === 1 '
+              + '&& window.__tn3270Probe.lastDrawAt > 0').catch(() => false) === true;
+            if (!ready) await new Promise((r) => { setTimeout(r, 200); });
+          }
+          if (!ready) return { why: ['the page never loaded and drew from the replay gateway'], gwOut };
+          // The replay's own frames settle first, as integration.test.ts's `settle()` waits.
+          await new Promise((r) => { setTimeout(r, 1500); });
+          const textsMark = await cdp.eval('window.__tn3270Probe.texts.length');
+          const logMark = gwOut.length;
+          await cdp.eval(`(() => {
+            document.body.focus();
+            const dt = new DataTransfer();
+            dt.setData('text/plain', ${JSON.stringify(OVERLAY_TEXT)});
+            document.body.dispatchEvent(new ClipboardEvent('paste',
+              { clipboardData: dt, bubbles: true, cancelable: true }));
+          })()`);
+          const want = `action: ${JSON.stringify({ kind: 'paste', text: OVERLAY_TEXT })}`;
+          for (let waited = 0; waited < 4000 && !gwOut.slice(logMark).split('\n').includes(want);
+            waited += 100) {
+            await new Promise((r) => { setTimeout(r, 100); });
+          }
+          // The frame after the warning, and the warning itself, have time to arrive and paint.
+          await new Promise((r) => { setTimeout(r, 1000); });
+          const painted = JSON.parse(await cdp.eval(
+            `JSON.stringify(window.__tn3270Probe.texts.slice(${textsMark}))`));
+          const logged = gwOut.slice(logMark).split('\n').includes(want);
+          return {
+            why: logged ? [] : ['the gateway logged no paste action with the text'],
+            warned: painted.some((t) => t.startsWith(OVERLAY_WARNING)),
+            painted, gwOut,
+          };
+        } finally {
+          if (gw !== undefined) {
+            gw.kill('SIGKILL');
+            if (gw.exitCode === null && gw.signalCode === null) {
+              await new Promise((r) => { gw.once('close', r); setTimeout(r, 5000); });
+            }
+          }
+        }
+      };
+      const on = await replayPaste([]);
+      const off = await replayPaste(['-nooverlaypaste']);
+      const why = [
+        ...on.why.map((w) => `defaults: ${w}`),
+        ...off.why.map((w) => `-nooverlaypaste: ${w}`),
+        on.why.length > 0 || on.warned ? ''
+          : `defaults: the page painted no ${JSON.stringify(OVERLAY_WARNING)} warning, so overlay is off`,
+        off.why.length > 0 || !off.warned ? ''
+          : '-nooverlaypaste: the page painted the overlay warning, so the flag did not reach the paste arm',
+      ].filter((w) => w !== '');
+      if (why.length === 0) {
+        ok(check('webOverlayPaste'), `a paste of 23 newlines + "AB" was logged by both gateways; `
+          + `with the defaults the page painted ${JSON.stringify(on.painted)}, under -nooverlaypaste `
+          + `it painted ${JSON.stringify(off.painted)}`);
+      } else {
+        no(check('webOverlayPaste'), `the paste mode did not reach the page: ${why.join('; ')}`,
+          `defaults painted ${JSON.stringify(on.painted)}, -nooverlaypaste painted `
+          + `${JSON.stringify(off.painted)}; the -nooverlaypaste gateway said ${JSON.stringify(off.gwOut)}`);
       }
     }
 
