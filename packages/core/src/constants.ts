@@ -344,6 +344,16 @@ export const EBCDIC_SLASH = 0x61;
 export const EBCDIC_STX = 0x02;
 
 /**
+ * The light pen's designator characters, the byte after a selectable field's attribute that
+ * says what selecting it does (x3270 include/3270ds.h:367-378, cp037): `?` and `>` toggle,
+ * space (or null) sends AID Select, `&` sends Enter.
+ */
+export const EBCDIC_SPACE = 0x40;
+export const EBCDIC_AMPERSAND = 0x50;
+export const EBCDIC_GREATER = 0x6e;
+export const EBCDIC_QUESTION = 0x6f;
+
+/**
  * Structured field identifiers (SFID), GA23-0059 p. 5-51 and chapter 6.
  *
  * 0x81 is BOTH the Query Reply SFID (inbound — i.e. sent by us; chapter 6 is
@@ -687,7 +697,8 @@ export const VALID_AIDS: ReadonlySet<number> = new Set(Object.values(AID));
  * rm_done immediately after writing the AID for these four.
  *
  * Read Modified All suppresses this (see inbound.ts), and SELECT is NOT a
- * short read — it sends cursor but no field data.
+ * short read — it sends the cursor and an SBA + address for each modified field,
+ * withholding only the field data (x3270 ctlr.c:788-831; see `buildReadModified`).
  */
 export function isShortReadAID(aid: number): boolean {
   return aid === AID.CLEAR || aid === AID.PA1 || aid === AID.PA2 || aid === AID.PA3;

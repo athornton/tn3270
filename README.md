@@ -16,8 +16,8 @@ The protocol core, extended data stream with Query Reply, 3279 color, `IND$FILE`
 (CUT and DFT, from every front end), TLS, screen models 2–5, oversize and TN3270E are all done,
 and everything but TN3270E is verified against two live hosts — VM/370 and MVS 3.8j. All four
 front ends are on npm, with native installers for macOS, Linux and Windows; see *Installing*. The
-mouse selects text, presses keypad buttons and places the cursor with a click, and a double or
-triple click selects a word or a line; there is no light pen yet.
+mouse selects text, presses keypad buttons and places the cursor with a click, a double or
+triple click selects a word or a line, and a Ctrl-Shift click is the light pen.
 See *What is not implemented* for known gaps and deficiencies.
 
 ## Installing
@@ -143,10 +143,11 @@ screens from both Hercules systems, and has the keypad, the keyboard, copy and p
 picker and file transfer. `packages/web/scripts/browser-shot.mjs` checks that the served page is
 pixel-identical to the Electron app's own screenshot golden. See *Using the web gateway*.
 
-**A keypad of 48 buttons and a 122-key keyboard.** `Ctrl-K` opens the keypad — PF1–PF24,
-PA1–PA3, and the special keys a PC keyboard has not got, including Dup, Field Mark, Sys Req and
-Newline — and `Ctrl-B` the full 3279 keyboard. In the GUI each is its own window; in the browser,
-an opaque overlay; in the TUI, `Ctrl-K` gives a keyboard-navigable list. See *The keypad*.
+**A keypad of 49 buttons and a 122-key keyboard.** `Ctrl-K` opens the keypad — PF1–PF24,
+PA1–PA3, and the special keys a PC keyboard has not got, including Dup, Field Mark, Sys Req,
+Newline and Cursor Select — and `Ctrl-B` the full 3279 keyboard. In the GUI each is its own
+window; in the browser, an opaque overlay; in the TUI, `Ctrl-K` gives a keyboard-navigable list.
+See *The keypad*.
 
 **TN3270E negotiates end to end** — device type, functions, the 5-byte header, SNA responses,
 SYSREQ and LU selection — against real s3270, an in-repo TN3270E server and recorded hosts, but
@@ -311,9 +312,24 @@ a double click selects a word and a triple click the row, and a drag selects a r
 for copying (*Copy and paste*); a press off the screen region, and the right and middle buttons,
 do nothing. A click moves the cursor only in 3270 mode, as x3270's does, and moves it even while
 the keyboard is locked, as x3270's does; a double or triple click first puts back a cursor its
-first click moved. There is no light pen, and text selection is deliberately not built on it (see
-*What is not implemented*). The keypad, the keyboard and the transfer form are real HTML controls
-in their own windows, so the mouse works on them as in any window.
+first click moved. The keypad, the keyboard and the transfer form are real HTML controls in their
+own windows, so the mouse works on them as in any window.
+
+**The light pen.** A primary-button press with Ctrl and Shift held is a light-pen selection of the
+cell pressed, x3270's `MouseSelect` on its `Ctrl Shift<Btn1Down>` (`x3270/fb-x3270:289`), in the
+GUI and the browser, in 3270 mode, at the press: it starts no selection and moves no cursor. On a
+detectable field, a `>` designator turns to `?` and a `?` to `>`, toggling the field's modified
+flag and sending nothing, while a space or null sends the Select AID and `&` sends Enter; anything
+else rings the bell. Each press logs a `lightpen at (row,col): ...` line. It is refused while the
+keyboard is locked, as x3270's is, and with Alt or Meta held too it is an ordinary press, where
+x3270 takes them: a Windows AltGr is Ctrl+Alt, and must not fire the pen. The **Cursor Select**
+key (`CrSel` on the keypad, `Cur Sel` on the 3279 keyboard, no chord, as x3270 binds none) is the
+same selection at the cursor, and queues behind a locked keyboard as x3270's does. The TUI has the
+key in its `Ctrl-K` list but no mouse light pen, as c3270 has none. **On macOS** (checked by hand
+2026-12-24) the Ctrl-Shift press works in the GUI, Chrome and Safari, with no context menu; **in
+Firefox on macOS it does not**: Firefox takes the press for its own context menu and the page never
+sees it, so use the Cursor Select key there. Text selection is deliberately not built on the light
+pen (see *What is not implemented*).
 
 **The menu bar.** File has the host list's entries (*Host list*), Connect…, Recent, Disconnect,
 Save Changed Options and Quit (on macOS the connection items make a File menu of their own, and
@@ -421,7 +437,7 @@ both are honored here rather than one being a divergence. **View → Keypad** do
 what makes the thing discoverable: a chord nothing on screen mentions is not an affordance. x3270
 uses a keyboard icon in its own toolbar for the same purpose.
 
-It holds 48 buttons: PF1–PF24, PA1–PA3, and the special keys a PC keyboard has not got, grouped
+It holds 49 buttons: PF1–PF24, PA1–PA3, and the special keys a PC keyboard has not got, grouped
 under headings and styled like a native application rather than like a 3270. Clicking a button
 fires exactly the action its label names. In the browser the keypad is an opaque overlay over the
 page, because a tab cannot open an OS window.
@@ -437,7 +453,7 @@ reappears unbidden costs window space to someone who did not want it this sessio
 it is explicitly not on the list of things a preferences store should bring.
 
 **Every button carries a tooltip** naming what the key does, from the `BINDING_INTENT` table of
-binding notes. 23 of the 48 keys have no prose entry there and 15 more have an entry
+binding notes. 24 of the 49 keys have no prose entry there and 15 more have an entry
 with no note, so the tooltip falls back to the key's short name — which means nothing is ever
 blank, and no description had to be invented for a PF key whose meaning is the host's business.
 
@@ -446,16 +462,16 @@ TK5 on 2026-11-17 (`docs/live-testing.md`, *The four keys and reconnect*). Dup, 
 Newline are live-verified as keypresses and from the CLI, which shares `applyAction` with the
 buttons but not their click handler (*Verification*).
 
-The TUI's mouse only places the cursor, so `Ctrl-K` there opens a **keyboard-navigable list** of the same 48 keys
+The TUI's mouse only places the cursor, so `Ctrl-K` there opens a **keyboard-navigable list** of the same 49 keys
 instead — arrows move (`k`/`w` and `j`/`s` too), Enter fires, `Esc` closes — with each key's chord
 shown beside it, read from the same binding table the keymap is checked against so the on-screen
-help cannot drift. Every line is padded to one width, so the list is an opaque block rather than 48
-ragged lines with the host's screen showing through the chord column.
+help cannot drift. Every line is padded to one width, so the list is an opaque block rather than 50
+ragged lines (the 49 keys and Quit) with the host's screen showing through the chord column.
 
 ### The keyboard
 
 **`Ctrl-B` opens the full 122-key keyboard window**, and **View → Keyboard** does it too. Where the
-keypad is 48 buttons of the keys a PC has not got, this is the whole 3279 typewriter — 118 caps,
+keypad is 49 buttons of the keys a PC has not got, this is the whole 3279 typewriter — 118 caps,
 every one read off a photograph of real hardware rather than guessed. Like the keypad it OPENS
 rather than toggling, pressing the chord again brings the open window forward instead of stacking a
 second one, and it is not remembered between runs. The web gateway has the same keyboard on the
@@ -791,16 +807,17 @@ p. 7-12 — and Field Mark writes `0x1E` and advances like a typed character; a 
 Dup and refuses Field Mark (manual p. 4-13).
 
 **`Ctrl-K` opens the special-keys list.** The TUI's mouse only places the cursor, so this is its
-answer to the canvas front ends' keypad: the same 48 keys as a scrolling list over the top-left of the
+answer to the canvas front ends' keypad: the same 49 keys as a scrolling list over the top-left of the
 screen, arrows to move, `Enter` to fire the marked key, `Esc` or `Ctrl-K` again to close. `Ctrl-K`
 is c3270's own binding for its keypad (`Common/fb-c3270:191`), not a divergence. While the list is
 open **it owns the keyboard** — nothing falls through to the field behind it — and the window
 follows the selection rather than showing only the first screenful, or everything past `Attention`
-(**Sys Req** and **Newline** included) would be unreachable. Those two have no chord anywhere, so
-the list is their only keyboard route. Each line shows the chord that sends that key in the TUI
+(**Sys Req**, **Cursor Select** and **Newline** included) would be unreachable. Those three have no
+chord anywhere, so the list is their only keyboard route. Each line shows the chord that sends that key in the TUI
 (`F2` for PF2, `Shift-F2` for PF14, `Ctrl-A` for Attention), read from the same keymap table the
-TUI decodes its input with, so the list cannot name a chord the keys do not honor. Only Sys Req
-and Newline show a blank.
+TUI decodes its input with, so the list cannot name a chord the keys do not honor. Sys Req,
+Cursor Select, Newline and Insert mode show a blank: the keypad's `Ins` sets insert mode, which no
+terminal sequence does (the Insert key toggles it, on its own chord).
 
 **The list is opaque.** Every line is padded to one width — 27 columns: the selection mark, the
 name column, a two-space gap and the widest chord — so the 3270 screen behind it never shows
@@ -1319,7 +1336,7 @@ on the invocation and cannot be written into the script.
 *Oversize*.
 
 **Commands.** `Connect` `Disconnect` `Reconnect` `Quit` · `String` `Enter` `Clear` `PF` `PA`
-`Attn` `Reset` `SysReq` · `Up` `Down` `Left` `Right` `Home` `Tab` `BackTab` `Newline`
+`Attn` `Reset` `SysReq` `CursorSelect` · `Up` `Down` `Left` `Right` `Home` `Tab` `BackTab` `Newline`
 `MoveCursor` · `BackSpace` `Erase` `Delete` `Insert` `ToggleInsert` `EraseEOF` `EraseInput` `Dup` `FieldMark` ·
 `ScreenText` `ScreenJson` `Ascii` `Snap` · `Trace` `TraceText` `Replay` · `Transfer`
 · `Wait` · `Set`
@@ -1365,6 +1382,13 @@ whatever the host granted. What it sends depends on the session: a test request 
 any modified field data against a classic host such as either Hercules system; Telnet `IAC AO`
 under TN3270E when the host agreed SYSREQ, and nothing otherwise. There is no command for the
 keypad toggle: a script-driven client has no renderer, which is why `-scheme` is absent here too.
+
+**`CursorSelect()`** is s3270's light pen at the cursor (`Common/kybd.c:2988-3003`): no
+arguments, and it never reports a failure, nor does s3270's — a bell on a field the pen cannot select is not
+a failure, and behind a locked keyboard it queues. It answers `ok` at once, as our `Enter()` does;
+where the selection sends an AID, s3270 holds its `ok` until the host unlocks the keyboard (its
+`AID_WAIT`, Common/task.c:1629-1633), so a script wanting that waits with `Wait(Unlock)`. Its
+bytes on the wire match s3270's for four cases, checked by hand with `scripts/lightpen-s3270.mjs`.
 
 **`Transfer`** is `IND$FILE`, in both directions on both hosts; the host chooses CUT or DFT
 (MVS/TSO offers DFT, VM/370's MECAFF only CUT).
@@ -1455,7 +1479,7 @@ deliberately not part of the design.
 **`Ctrl-K` (or `Alt-K`) opens the keypad here too, as an OPAQUE OVERLAY over the page** — a browser
 tab cannot open an OS window the way the Electron GUI does, so the pane is what it has. Opaque
 rather than translucent on purpose: the TUI's keypad overlay once let host text leak through into
-its chord column, and reading 48 buttons over a 3270 screen is the same problem waiting to happen.
+its chord column, and reading 49 buttons over a 3270 screen is the same problem waiting to happen.
 A `Close` button dismisses it, and so does `Ctrl-K` again.
 
 **`Ctrl-B` gives the full 122-key keyboard here, as the same kind of overlay.** The keypad and
@@ -1635,8 +1659,8 @@ Done (numbers are the ones the rest of the docs cite):
 - **8. The web gateway**, the GUI's renderer over a WebSocket, live on both hosts. *Using the web
   gateway*.
 - **9. The keypad**, in the GUI, the browser and (as a list) the TUI, and the 122-key keyboard in
-  the GUI and the browser; Dup, Field Mark, Sys Req and Newline are reachable. Text selection is
-  not the light pen: *What is not implemented*.
+  the GUI and the browser; Dup, Field Mark, Sys Req, Newline and Cursor Select are reachable. Text
+  selection is not the light pen: *What is not implemented*.
 - **9a. Interactive `IND$FILE`** in all three interactive front ends: the TUI's `Ctrl-T` form, the
   GUI's transfer window, and the browser's form over the WebSocket (2026-10-22). DFT is chosen by
   the host and lifts CUT's 24x80 limit. *File transfer (IND$FILE)*, *Using the web gateway*.
@@ -1726,10 +1750,14 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      in the GUI, the browser and the TUI, a double or triple click selects a word or a line in the
      GUI and the browser, `-cc` sets the word classes, the GUI writes PRIMARY on Linux, and the TUI
      has `-nomouse` (`move-cursor`, `select-copy`, `word-select-char-class`). Live on VM/370 and TK5
-     from the TUI and the GUI. **B, the light pen** (`mouse-light-pen`,
-     `cursor-select`), and **C, the selection extras** (`select-extend`, `cut`, `select-url`,
-     `paste-modes`, and the middle-click paste that reads PRIMARY), are still to do. See *What is
-     not implemented*.
+     from the TUI and the GUI. **B, the light pen: built** (2026-12-23; spec
+     `docs/superpowers/specs/2026-12-23-light-pen-design.md`): a Ctrl-Shift press is the light
+     pen in the GUI and the browser, Cursor Select is on the keypad, the 3279 keyboard and the
+     TUI's keypad list, the CLI has `CursorSelect()`, and Read Modified for the Select AID now
+     carries the modified fields' addresses (`mouse-light-pen`, `cursor-select`). Witnessed against
+     fake hosts and s3270's bytes only; no live host. **C, the selection extras**
+     (`select-extend`, `cut`, `select-url`, `paste-modes`, and the middle-click paste that reads
+     PRIMARY), is still to do. See *What is not implemented*.
    - **15e. Printing the screen and traces** (`print-text`, `print-window`, `trace`,
      `screen-trace`, `save-restore-input`). Printer sessions are item 18.
    - **15f. Connection and TLS:** client certificates, a CA directory, accept-hostname, protocol
@@ -1882,23 +1910,25 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   handler only reacted to options the *host* does. Both now route through one teardown, and
   the second has a recorded-host witness in `wont-tn3270e.trc` (in suite3270's `s3270/Test/`,
   read from your build by `drive-playback.py`; not copied here).
-- **On the CANVAS the mouse selects text and places the cursor, and nothing else.** A click moves
-  the cursor, a double or triple click selects a word or a line, and a press on the screen starts a
-  rectangular selection for copy, in the GUI and in the web gateway alike (the gateway used to
+- **On the CANVAS the mouse selects text, places the cursor and is the light pen, and nothing
+  else.** A click moves the cursor, a double or triple click selects a word or a line, a press on
+  the screen starts a rectangular selection for copy, and a Ctrl-Shift press is the light pen, in
+  the GUI and in the web gateway alike (the gateway used to
   refuse `copy`, because it would have extracted onto its own machine rather than yours; since
   2026-10-27 the text travels back to the browser — see *Copy and paste*). A press off the screen region — the status line, past the last
   column — is ignored, and the right and middle buttons do nothing at all (deliberately: a
   right-click that sent `Clear` to a live host while a context menu opened would be a misfire
   nobody asked for). **Keypad buttons are no longer on the canvas**: since 2026-10-06 they are real
   HTML controls in their own window or overlay, so the browser hit-tests them and this client does
-  no coordinate arithmetic for them at all. There is still **no light pen** (15d piece B), and
-  **no extend, Cut, select-URL or middle-click paste** of PRIMARY (piece C). Whoever takes the light pen: text selection is **not** it, and must not be
-  implemented with `lightpen_select()`, which sends an AID and sets MDT — a selection built on that
+  no coordinate arithmetic for them at all. There is **no extend, Cut, select-URL or middle-click
+  paste** of PRIMARY (piece C), and the light pen (piece B) has no live-host witness yet. Text
+  selection is **not** the light pen, and must not be implemented with `lightpen_select()`
+  (`Session.lightpenSelect` here), which sends an AID and sets MDT — a selection built on that
   would transmit on every copy attempt. x3270 keeps them apart deliberately
   (`wc3270/screen.c:2357`).
 - **THE KEYPAD'S APPEARANCE IS NOT VERIFIED BY ANY TEST.** Its BEHAVIOR is: `clicks.mjs` clicks
   nine buttons by label in the GUI's window, `browser-clicks.mjs` does the same in a served page
-  and reads the gateway's own action log back, and `keypadUi.test.ts` pins all 48 label/action
+  and reads the gateway's own action log back, and `keypadUi.test.ts` pins all 49 label/action
   pairs. But the screenshot golden that used to photograph the drawn keypad was **deleted** rather
   than regenerated when the keypad became HTML — a capture of system-font controls is
   machine-dependent, which is the one thing that stops a golden reproducing, and is why this
@@ -2012,10 +2042,10 @@ live-host row below are run by hand, not in CI.
 | `keys.mjs` — real Chromium key events in Electron | **pass** — 25 chords, 23 actions in order, 2 asserted absences (`Ctrl+Z`, `F13`), and **2 Model menu popups**, one per `Alt+M` (measured 2026-11-05). One `Alt+M` is on the canvas and one in the keyboard window with its own liveness probe, since `forwardKeys` forwards `geometryMenu` unfiltered and `applyAction` throws on it. **Four of those steps go to a CHILD window** (`kbd:` steps, 2026-10-27): before them no harness here could deliver a keystroke to the keypad or keyboard window at all, which is exactly why a `Ctrl-Shift-C` pressed there froze the main process with the whole suite green — `forwardKeys` forwards any action unfiltered and those windows load their own boot files, not `renderer.js`. Each pair is a chord plus an `attn` LIVENESS PROBE, because a frozen client and a correctly dropped chord both produce no action line. It carries `Ctrl+T`, which **this list exists to have caught and did not**: the chord was dead until 2026-10-01 while the `Xfer` keypad button worked. `Ctrl+B` joined 2026-10-23 for the same reason — it is the GUI's only witness for the keyboard chord, the web's being `browser-clicks.mjs` |
 | `transfer.mjs` — the GUI's transfer window under Xvfb | **pass** — **11 of 11 checks**: the window opens, the form draws its 7 applicable rows, a local path and a host file reach the model, submit is refused with `not in 3270 mode`, **the form still takes an edit after that refusal** — the 10th, added 2026-10-01 because a form frozen by a mis-ordered IPC completion passed all nine others; the 11th, added 2026-12-17, that in ascii mode `Remap characters` is a checked checkbox a real click unchecks (form state, since this window cannot see the keywords sent) — every step was understood, no load failure, no renderer throw, and the client exits on its own. Replay mode with the **native dialog stubbed** — a real modal under Xvfb has nobody to click it and would stall rather than fail. **This is not a live-host check and must not be read as one** |
 | `clicks.mjs` — real mouse events at real keypad buttons | **pass** — 9 buttons clicked by label in the GUI's keypad window, 10 actions in order (the `Ctrl-K` toggle plus one per button). No unit test reaches the HTML button's click handler and its IPC hop. The mutation once recorded for this row (a dead canvas `mousedown` listener, 2026-09-16) was measured on the canvas keypad deleted on 2026-10-06 and has not been re-measured on the HTML one |
-| `select.mjs` — a real drag and real clicks on the GUI canvas | **runs in CI; 4/4 selection cases and 6/6 click cases (2026-12-23)** — a real `mouseDown`/`mouseMove`/`mouseUp` through Chromium, the renderer's `cellAt`, the IPC hop and `clipboard.writeText`, then the OS clipboard read back and compared with the exact expected text of a replayed screen. Making the `mousedown` selection branch return early leaves build, typecheck and vitest clean and fails only here. The click cases: a double click copies the word and a triple click the row, a double click in a hidden field copies nothing, a frame arriving mid-press does not lose the click, `-cc 61-62:48` makes `===>` one word, and, against a fake host (a replay is never in 3270 mode), click 1 moves the cursor, read from the host's Read Modified after Enter. On Linux PRIMARY is read back too, for the drags as well as the clicks, BEFORE the copy, since Electron's copy also writes PRIMARY |
+| `select.mjs` — a real drag and real clicks on the GUI canvas | **runs in CI; 4/4 selection cases and 10/10 click cases (2026-12-23)** — a real `mouseDown`/`mouseMove`/`mouseUp` through Chromium, the renderer's `cellAt`, the IPC hop and `clipboard.writeText`, then the OS clipboard read back and compared with the exact expected text of a replayed screen. Making the `mousedown` selection branch return early leaves build, typecheck and vitest clean and fails only here. The click cases: a double click copies the word and a triple click the row, a double click in a hidden field copies nothing, a frame arriving mid-press does not lose the click, `-cc 61-62:48` makes `===>` one word, and, against a fake host (a replay is never in 3270 mode), click 1 moves the cursor, read from the host's Read Modified after Enter. Four more against the same kind of host are the light pen's: a Ctrl-Shift press on a space designator sends exactly the Select record, one on `&` sends Enter with the field, one on `?` toggles it to `>` and sends nothing until the Enter after it carries the field, and a plain click on the same cell, the control, sends nothing. On Linux PRIMARY is read back too, for the drags as well as the clicks, BEFORE the copy, since Electron's copy also writes PRIMARY |
 | `connect.mjs` — the GUI's Connect dialog, at startup and from a running window | **30/30 locally (2026-12-03); in CI's harness list; the 17 host-list cases not yet run in CI** — 7 cases at a launch with no host, 6 driving File → Disconnect, Connect… and Recent, and 17 seeding an `ibm_hosts` (*Host list*: menu entries, a nested entry, an alias typed against the TLS box, a saved `cafile` with a plaintext entry, `-noother`, an unreadable `-hostsfile`, the bad-lines summary, the login notice from the File menu and from both dialogs, a stale recent, an `L:` entry at a plaintext server from the startup dialog, a File-menu entry, Recent and the running dialog, and, twice, a plaintext entry — positional and from the File menu — leaving File → Connect…'s TLS box ticked and a typed host connecting with TLS), the first 13 cases including canceling an attempt in flight (to `10.255.255.1`, which must not answer; a runner whose network refuses it at once would fail those cases) in both modes. The form is filled through the DOM and submitted with the page's own button; servers are throwaway, and a plaintext case passes only on `IAC WILL TERMINAL-TYPE` coming back, which a TLS client cannot send, and a TLS case only on the client's first bytes being a TLS record header (`16 03`). Each launch gets a throwaway userData and `recent-hosts.json` is checked. Every Electron PID it started is asserted gone afterwards |
 | `seam-errors.mjs` — a test seam whose file cannot be read or written | **runs in CI** (added 2026-11-12) — each case must exit non-zero, within a time bound, with one stderr line naming the path and the error code. It guards the CI failure where an unreadable `TN3270_GUI_REPLAY` trace left the sandboxed client hanging until the job killed it |
-| `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass, 28 of 28 phase-two checks (2026-12-23)** — `picker` and `pickerClosed` had failed on `main` since the 3279 models (`7973740`) because they expected 10 geometry radios and `3278-2-E` checked; both now derive the count and the default from core's `KNOWN_MODELS` and `TERMINAL_TYPE` — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **28** phase-two checks (20 of 20 measured 2026-11-05; eight added since: three on the transfer form 2026-11-12, one 2026-11-13, `remap` 2026-12-17 and three on clicks 2026-12-23): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), twelve on the transfer form, **four on the keyboard**, **seven on copy and paste**, and **three on clicks**: `webDoubleClickWord` and `webTripleClickLine` copy the word and the row the gateway resolved, with the real chord, over a sentinel, and `webClickMovesCursor`, against a fake host because a replay is never in 3270 mode, reads the cursor a click put in the host's Read Modified after a real Enter. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centered PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centered between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
+| `browser-clicks.mjs` — the served page's clicks, keyboard layout and transfer form | **pass, 30 of 30 phase-two checks (2026-12-23)** — `picker` and `pickerClosed` had failed on `main` since the 3279 models (`7973740`) because they expected 10 geometry radios and `3278-2-E` checked; both now derive the count and the default from core's `KNOWN_MODELS` and `TERMINAL_TYPE` — 9 keypad buttons in one ordered sequence read back off the gateway's own action log, plus **30** phase-two checks (20 of 20 measured 2026-11-05; ten added since: three on the transfer form 2026-11-12, one 2026-11-13, `remap` 2026-12-17, three on clicks 2026-12-23 and two on the light pen the same day): **two on the `Alt-M` model picker** (`picker`: it opens with the current model checked and closes the keypad, `Alt+M` shuts it, a click sends `setGeometry` and the gateway's reply checks the new model, an arrow key moves focus and sends nothing, `Enter` applies, `Alt+M` closes it with a radio focused, and its Disconnect button sits first, disabled on a never-connected replay session; `pickerClosed`, last: the gateway closes the socket under the open picker, which then says so and disables everything), twelve on the transfer form, **four on the keyboard**, **seven on copy and paste**, and **three on clicks**: `webDoubleClickWord` and `webTripleClickLine` copy the word and the row the gateway resolved, with the real chord, over a sentinel, and `webClickMovesCursor`, against a fake host because a replay is never in 3270 mode, reads the cursor a click put in the host's Read Modified after a real Enter; and **two on the light pen**, each against a fresh fake host: `webLightpen`, a real Ctrl-Shift press whose gateway line is `lightpen at (2,1): sent select`, with no click line, and whose host receives exactly `7e c7 61 11 c2 61`, and `webCursorSelectKeypad`, a click to the field and then the keypad overlay's `CrSel`, clicked by label, sending s3270's own `7e c2 61 11 c2 61`. The copy one drives the REAL `Ctrl-Shift-C` through Chromium's input pipeline rather than calling the page's copy global, so it covers the BINDING as well as the path behind it, and it asserts the real OS clipboard over a sentinel — then presses the chord a SECOND time over a fresh sentinel to prove the selection SURVIVED, which is the only end-to-end witness that a copy does not destroy the rectangle it just sent. Since 2026-11-03 it and `webNativeCopy` (the browser's own copy command) witness the text prefetched at drag end, with no copy frame sent, and `webCopyFallback` holds the prefetch back to witness the older asynchronous path, which a correct run otherwise never reaches; `webCopyRetry` makes that path's write fail, then proves a second press on the same selection copies once the prefetch answers. `webSingleCell` drags inside ONE cell and copies that one character, and `webClickNoCopy` proves a click that moved under 4 px copies nothing. Mutation-measured (2026-10-27): an arm that copies and then clears passed every one of the then 2614 unit tests and the built-artifact ordering pin, and fails only here. One of those four is the keyboard's **ten measured layout properties** over a resized real browser: 118 caps drawn, side-by-side at 1400px and reflowed below at 520px, the special bar left of the main block, the arrow cluster's diamond (up and down sharing a column), the centered PF strip, numpad column alignment, the main block a true rectangle (five equal row right edges) with `Z` centered between `A` and `S`, the Return a plain two-row rectangle with an oversized gap and nothing painted into it, and **no cap clipped**. Every one of those exists because the user found the defect on a screenshot and vitest, having no layout engine, could not see it. **The other three are FUNCTIONAL, added 2026-10-23, and the ten above measured NOT ONE ACTION before them** — proved by mutation, since making every cap dead left all ten green at 8/8. `keyboardCaps` clicks one cap from EVERY region (PF3, Enter, Cursor up, `7`, Attention) and compares the **full action object**, not just its kind — an off-by-one `n` on the PF row keeps every label right and would pass a kind-only check; `keyboardInert` asserts an inert cap (`Caps Lock`) sends nothing at all; `keyboardShift` arms the one-shot, gets `@`, and gets a plain `2` on the next click, because a latch bug in exactly that logic reached the user with every unit test green. **Each cap is asserted on TWO independent witnesses** — what the page sent over the socket and the gateway's own `--log-actions` output after decoding — because a mutation renaming the IPC frame kind in `bridgecore.ts` satisfied the browser-side probe for all five caps and was caught **only** by the gateway's log |
 | `browser-lan-copy.mjs` — copy at a plain-`http` LAN address | **pass** — **2 of 2** (measured 2026-11-03): the page is loaded at the machine's own LAN address, where `isSecureContext` is false and there is no `navigator.clipboard`, and a drag then `Ctrl+Shift+C`, and a drag then Meta+C with the `copy` command, each put the text on the OS clipboard, read back from a separate Electron. Chromium only; Firefox and Safari there are a live-pass item. With no LAN IPv4 it exits 77, **SKIPPED, which is not a pass** |
 | web gateway vs VM/370, live | **pass** — 42 of 43 rows agree with the CLI; the 43rd is the cursor, at exactly 9x3 ink pixels |
 | web gateway vs MVS 3.8j TK5, live | **pass** — 24 of 24 rows agree |

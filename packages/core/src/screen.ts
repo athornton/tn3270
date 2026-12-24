@@ -483,6 +483,18 @@ export class Screen {
   }
 
   /**
+   * `setMDT`'s inverse, x3270's `mdt_clear` (the light pen's `>` arm,
+   * Common/kybd.c:2961-2964). Same contract: `attrAddr` must be the
+   * attribute's own address, and a non-attribute address is a silent no-op.
+   */
+  clearMDT(attrAddr: number): void {
+    this.check(attrAddr);
+    if (this.attrs[attrAddr]! >= 0) {
+      this.attrs[attrAddr] = this.attrs[attrAddr]! & ~FA.MODIFY;
+    }
+  }
+
+  /**
    * Reset MDT in EVERY field, protected or not. This is WCC reset-MDT: manual
    * Table 3-2 bit 7 says "all MDT bits in the device's existing character
    * buffer are reset," and x3270's handler (`ctlr.c:1439-1451`, which tests

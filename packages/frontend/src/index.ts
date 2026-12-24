@@ -81,12 +81,12 @@ export {
 export type { Action, TerminalBinding } from './keymap.js';
 
 // The virtual keypad's key set, as data. Here rather than in `canvas` because the TUI's
-// overlay offers the same keys and `tui` cannot import `canvas` -- two lists of 48 keys
+// overlay offers the same keys and `tui` cannot import `canvas` -- two lists of 49 keys
 // would drift silently. Pure data: no pixels, no cells-to-pixels arithmetic.
 export { KEYPAD_KEYS } from './keypad.js';
 export type { KeypadKey } from './keypad.js';
 
-// The DOM-facing view of the same 48 keys: semantic blocks and tooltip text. SEPARATE from
+// The DOM-facing view of the same 49 keys: semantic blocks and tooltip text. SEPARATE from
 // `KEYPAD_KEYS` rather than folded into it, because `row`/`col` there are cell coordinates for a
 // blitter -- six cells per key, sized to fit an 80-column screen -- and a DOM layout uses none of
 // that. `tooltipFor` is the first thing in this project to show `BINDING_INTENT`'s prose to a user.
@@ -209,6 +209,11 @@ export { wordAt, lineAt } from './wordSelect.js';
 // `describeClick` is the one log line the gateway and the GUI share for it; the TUI logs nothing.
 export { newClickState, resolveClick, describeClick } from './click.js';
 export type { ClickSession, ClickState, ClickOutcome } from './click.js';
-// The `click`/`selected` field checks and the rect check, one copy for the gateway's
+// Resolving a raised `lightpen` action (15d piece B): x3270's `MouseSelect`, the cell re-checked
+// against the current screen and handed to `Session.lightpenSelect`; `describeLightpen` is the
+// gateway's and the GUI's shared log line for it. `applyAction` refuses the action itself.
+export { resolveLightpen, describeLightpen } from './lightpen.js';
+export type { LightpenSession, LightpenResult } from './lightpen.js';
+// The `click`/`selected`/`lightpen` field checks and the rect check, one copy for the gateway's
 // `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
 export { checkMouseAction, checkRect } from './actionShape.js';

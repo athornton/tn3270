@@ -114,6 +114,10 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   // the loop reads the frame and `settle` discards the `select`, which `mouse clicks` below asserts.
   click: { row: 0, col: 2, clicks: 2, gen: 1 },
   selected: { rect: { top: 0, left: 0, bottom: 0, right: 4 } },
+  // WELL-FORMED, so the loop reaches `main.ts`'s arm rather than `decodeClientMessage`'s field
+  // refusal. Under `--replay` the outcome is `refused, not connected`, answered with silence,
+  // which is why the kind is in `SWALLOWED`; `mouse clicks > light pen` drives the rest.
+  lightpen: { row: 0, col: 0 },
 };
 
 /**
@@ -250,8 +254,11 @@ const REFUSED: readonly string[] = ['quit', 'requestCopy'];
 // overlay, the choice travels later as its own message, and `main.ts` returns before `applyAction`.
 // `selected` JOINED 2026-12-22, out of `REFUSED`: a finished selection is PRIMARY to the Linux GUI
 // and nothing to a browser, so `main.ts` returns before `applyAction` and sends nothing.
+// `lightpen` JOINED 2026-12-23 (15d piece B), never having been in `REFUSED`: a replayed session
+// is never connected, so `lightpenSelect` refuses every press and `main.ts` sends nothing. The
+// SAME arm repaints for `sent`, `toggled` and `bell`; `mouse clicks > light pen` drives those.
 const SWALLOWED: readonly string[] =
-  ['toggleKeypad', 'transferForm', 'toggleKeyboard', 'geometryMenu', 'selected'];
+  ['toggleKeypad', 'transferForm', 'toggleKeyboard', 'geometryMenu', 'selected', 'lightpen'];
 
 /**
  * Kinds whose correct reply is a SERVER MESSAGE OTHER THAN A FRAME. Anything absent owes a frame.
@@ -1383,6 +1390,56 @@ describe('mouse clicks', () => {
     await quiet(250);
     ws.close();
     expect(after).toEqual([]);
+  });
+
+  describe('light pen', () => {
+    /*
+      15d piece B. `main.ts` hands the cell to `resolveLightpen` and repaints on `sent`, `toggled`
+      and `bell`, never on `dropped` or `refused`. A `--replay` session is never connected, so the
+      real `lightpenSelect` refuses every press; the repainting branch is reached by stubbing it on
+      the prototype, which also shows the address the gateway computed. Core's tests own the rules.
+    */
+    const press = (row: number, col: number): string =>
+      JSON.stringify({ kind: 'action', action: { kind: 'lightpen', row, col } });
+
+    it.each([
+      [0, 0, 'lightpen at (0,0): refused, not connected\n'],
+      [24, 0, 'lightpen at (24,0): dropped, off the screen (24x80)\n'],
+    ])('answers a lightpen at (%i,%i) with SILENCE, logs it, keeps serving',
+      async (row, col, line) => {
+      await withStdout(async (written) => {
+        const { ws, after } = await attached();
+        ws.send(press(row, col));
+        await quiet(250);
+        expect(after).toEqual([]);
+        expect(written.join('')).toContain(line);
+        ws.send(JSON.stringify({ kind: 'action', action: { kind: 'tab' } }));
+        for (let waited = 0; waited < 40 && after.length === 0; waited += 1) await quiet(25);
+        ws.close();
+        expect(after.map((m) => m['kind'])).toEqual(['frame']);
+      });
+    });
+
+    it.each([
+      [{ kind: 'toggled', designator: '>' } as const, 'toggled to >'],
+      [{ kind: 'bell', reason: 'not selectable' } as const, 'bell, not selectable'],
+    ])('REPAINTS a %j lightpen, selecting the address of the pressed cell', async (out, said) => {
+      const pen = vi.spyOn(Session.prototype, 'lightpenSelect').mockReturnValue(out);
+      try {
+        await withStdout(async (written) => {
+          const { ws, after } = await attached();
+          ws.send(press(2, 1));
+          for (let waited = 0; waited < 40 && after.length === 0; waited += 1) await quiet(25);
+          await quiet(100);
+          ws.close();
+          expect(after.map((m) => m['kind'])).toEqual(['frame']);
+          expect(pen.mock.calls).toEqual([[161]]);
+          expect(written.join('')).toContain(`lightpen at (2,1): ${said}\n`);
+        });
+      } finally {
+        pen.mockRestore();
+      }
+    });
   });
 });
 

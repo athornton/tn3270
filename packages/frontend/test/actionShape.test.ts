@@ -35,6 +35,24 @@ describe('checkMouseAction', () => {
   });
 });
 
+describe('checkMouseAction: lightpen', () => {
+  it('passes a well-formed lightpen', () => {
+    expect(() => { checkMouseAction({ kind: 'lightpen', row: 0, col: 79 } as never); }).not.toThrow();
+  });
+  it.each([
+    [{ row: -1, col: 0 }, 'lightpen row must be a non-negative integer'],
+    [{ row: 0.5, col: 0 }, 'lightpen row must be a non-negative integer'],
+    [{ row: '1', col: 0 }, 'lightpen row must be a non-negative integer'],
+    [{ col: 0 }, 'lightpen row must be a non-negative integer'],
+    [{ row: 0, col: -1 }, 'lightpen col must be a non-negative integer'],
+    [{ row: 0, col: 1.5 }, 'lightpen col must be a non-negative integer'],
+    [{ row: 0, col: '3' }, 'lightpen col must be a non-negative integer'],
+    [{ row: 0 }, 'lightpen col must be a non-negative integer'],
+  ])('refuses a malformed lightpen %j', (fields, msg) => {
+    expect(() => { checkMouseAction({ kind: 'lightpen', ...fields }); }).toThrow(msg);
+  });
+});
+
 describe('checkRect', () => {
   it('returns a fresh object with only the four fields', () => {
     const rect = { top: 1, left: 2, bottom: 3, right: 4, extra: 'x' };

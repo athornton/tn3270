@@ -39,7 +39,7 @@ describe('createKeypadOverlay', () => {
 
   it('BUILDS THE BUTTONS ONCE, not on every toggle', () => {
     /**
-     * 48 buttons rebuilt per keystroke is work nobody can see -- and it would also discard
+     * 49 buttons rebuilt per keystroke is work nobody can see -- and it would also discard
      * whatever had focus, which is the observable half: tab to a button, hide, show, and the
      * caret is gone.
      *
@@ -56,7 +56,7 @@ describe('createKeypadOverlay', () => {
   });
 
   it('does NOT build until the first toggle', () => {
-    // LAZY, deliberately: most sessions never open the keypad, and building 48 buttons at page
+    // LAZY, deliberately: most sessions never open the keypad, and building 49 buttons at page
     // load would cost every session for the few that do. The GUI's window is lazy for the same
     // reason -- it is not created until `Ctrl-K`.
     let built = 0;

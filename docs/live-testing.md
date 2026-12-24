@@ -6916,3 +6916,22 @@ menu is open**. And no harness renegotiates against a host after a choice.
    after EE or any full-screen panel should show 43 rows, from VM's Erase/Write Alternate. A
    two-pair call, e.g. `Set(model,3278-5-E,oversize,160x62)`, should then reach 160x62 the same
    way as item 1.
+
+## The light pen on macOS, by hand by the user — 2026-12-24 (15d piece B)
+
+Branch `light-pen` at `3c491d9`, against `scripts/smoke-lib.mjs`'s `startHost({ screen:
+LIGHTPEN_SCREEN })` on the Mac, printing each inbound record in hex. A Ctrl-Shift-click on the
+`SELECT` field (row 2, a space designator):
+
+- **GUI (Electron): works.** The host printed a `7e` (Select) record; no context menu.
+- **Chrome, against the web gateway (`-insecure`): works**, the same.
+- **Safari, against the web gateway: works**, the same.
+- **Firefox: does not work.** Firefox opens its own context menu and the host prints **no**
+  record: the press never reaches the page as a primary press, so the renderer's light-pen branch
+  never runs, and the canvas's `contextmenu` suppression cannot stop Firefox's Shift-right-click
+  menu. Recorded as a known limitation (README *The light pen*, `packages/web/README.md`, parity
+  row `mouse-light-pen`); the Cursor Select key (`CrSel` on the keypad overlay) is the route in
+  Firefox on macOS. Not investigated further: which events Firefox does deliver for that press.
+
+No live-host witness: no VM/370 or TK5 panel is known to write detectable fields, so the parity
+rows `cursor-select` and `mouse-light-pen` stay `live: unwitnessed`.

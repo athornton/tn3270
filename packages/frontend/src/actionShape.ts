@@ -49,8 +49,8 @@ export function checkRect(rect: unknown, what: string): {
 }
 
 /**
- * Throw if `action` is a `click` or `selected` with a malformed field; any other kind passes
- * untouched (its own checks live with its own consumer).
+ * Throw if `action` is a `click`, `selected` or `lightpen` with a malformed field; any other kind
+ * passes untouched (its own checks live with its own consumer).
  */
 export function checkMouseAction(action: { readonly kind: string }): void {
   if (action.kind === 'click') {
@@ -67,5 +67,16 @@ export function checkMouseAction(action: { readonly kind: string }): void {
   }
   if (action.kind === 'selected') {
     checkRect((action as { rect?: unknown }).rect, 'selected');
+  }
+  if (action.kind === 'lightpen') {
+    // `resolveLightpen` computes `row * cols + col` and hands it to `lightpenSelect`, which reads
+    // the field there and may rewrite its designator, so a fraction or a string must not get in.
+    const a = action as unknown as Record<string, unknown>;
+    for (const k of ['row', 'col'] as const) {
+      const v = a[k];
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+        throw new Error(`lightpen ${k} must be a non-negative integer`);
+      }
+    }
   }
 }

@@ -4,7 +4,7 @@ import { KEYPAD_KEYS, type KeypadKey } from '../src/keypad.js';
 
 describe('KEYPAD_BLOCKS', () => {
   it('accounts for EVERY key exactly once', () => {
-    // THE PROPERTY THAT MATTERS: a regrouping must not lose a key. 48 buttons in, 48 out, and
+    // THE PROPERTY THAT MATTERS: a regrouping must not lose a key. 49 buttons in, 49 out, and
     // no key in two blocks -- which a hand-written grouping can easily do and which would
     // present as a duplicate button rather than as an error.
     const grouped = KEYPAD_BLOCKS.flatMap((b) => b.keys);
@@ -54,6 +54,13 @@ describe('KEYPAD_BLOCKS', () => {
     }
   });
 
+  it('sends from one block: Enter, Cursor Select and Xfer', () => {
+    // CrSel is here because it can SEND: a selector-pen detect on an attention field transmits
+    // an AID, as Enter does. Pinned by label and order, so it cannot drift into another block.
+    const send = KEYPAD_BLOCKS.find((b) => b.id === 'send');
+    expect(send?.keys.map((k) => k.label)).toEqual(['Enter', 'CrSel', 'Xfer']);
+  });
+
   it('has no block with a duplicate id', () => {
     const ids = KEYPAD_BLOCKS.map((b) => b.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -62,11 +69,12 @@ describe('KEYPAD_BLOCKS', () => {
 
 describe('tooltipFor', () => {
   it('uses the key NAME for a key with no BINDING_INTENT entry', () => {
-    // MEASURED 2026-10-06: `BINDING_INTENT` has an ENTRY for 26 of the 48 keys. The 22 without
-    // are PF14-24, PF2-11, SysRq and NewLn. Those must still get a tooltip, or a third of the
-    // window is bare.
+    // RE-MEASURED 2026-12-23: `BINDING_INTENT` has an ENTRY for 25 of the 49 keys. The 24
+    // without are PF14-24, PF2, PF4-11, Ins, SysRq, CrSel and NewLn. Those must still get a
+    // tooltip, or half the window is bare.
     expect(tooltipFor(byLabelInTest('PF14'))).toBe('PF14');
     expect(tooltipFor(byLabelInTest('SysRq'))).toBe('System Request');
+    expect(tooltipFor(byLabelInTest('CrSel'))).toBe('Cursor Select');
   });
 
   it('uses the key NAME when a binding EXISTS but carries no note', () => {
@@ -96,7 +104,7 @@ describe('tooltipFor', () => {
     expect(tip.length).toBeGreaterThan('Clear'.length);
   });
 
-  it('NEVER returns an empty tooltip, for any of the 48', () => {
+  it('NEVER returns an empty tooltip, for any of the 49', () => {
     // The property, rather than a spot check: a blank `title` attribute is a tooltip that
     // flickers and says nothing, which is worse than none at all.
     for (const key of KEYPAD_KEYS) {
@@ -106,7 +114,7 @@ describe('tooltipFor', () => {
 
   it('never repeats the name when the note already starts with it', () => {
     // Guards the join, not the data: "Enter -- the Enter AID ..." must not come out as
-    // "Enter -- Enter -- ...". Checked across all 48 rather than on one example, because which
+    // "Enter -- Enter -- ...". Checked across all 49 rather than on one example, because which
     // notes happen to open with their own key name is data that can change.
     for (const key of KEYPAD_KEYS) {
       expect(tooltipFor(key)).not.toMatch(/^(.+?) -- \1/);

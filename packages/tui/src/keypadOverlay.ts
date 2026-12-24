@@ -26,9 +26,11 @@
  *
  * THIS USED TO READ `BINDING_INTENT`, AND THAT WAS THE BUG. That table states cross-front-end
  * INTENT with prose notes and names representative keys only -- F1, F3, F12 and Shift-F1 -- so 22
- * of the 48 lines were blank, and 20 of those (PF2, PF4-PF11, PF14-PF24) were keys the TUI binds.
- * Now 2 are blank: Sys Req and Newline, which no sequence reaches. `bindings.test.ts` holds the two
- * tables' spellings together, so `End` here is `End` in a canvas tooltip too.
+ * of the then 48 lines were blank, and 20 of those (PF2, PF4-PF11, PF14-PF24) were keys the TUI
+ * binds. MEASURED 2026-12-23, 4 of the 50 are blank, the keys no sequence reaches: Insert mode
+ * (the keypad's `insert`; the Insert KEY is `toggleInsert`), Sys Req, Cursor Select and Newline.
+ * `bindings.test.ts` holds the two tables' spellings together, so `End` here is `End` in a canvas
+ * tooltip too.
  *
  * Several sequences can share an action (CSI and SS3 arrows; `\r` and `\n` for Enter). The FIRST
  * row in table order is the one shown, which the keymap documents as the canonical chord.
@@ -40,6 +42,12 @@
  * -- one byte cannot be both, and Enter is the AID that submits. See the note on the union member
  * in `frontend/src/keymap.ts`. (The keymap's `\n` row is NAMED Ctrl-J; it is never shown, because
  * it is Enter's second row and Newline's action is not `enter`.)
+ *
+ * CURSOR SELECT'S BLANK IS SYS REQ'S REASON AGAIN: it is on c3270's keypad
+ * (`Common/c3270/keypad.labels:6-7`) and x3270's (`x3270/keypad.c:168`), and neither has a default
+ * keymap binding for it -- x3270 reaches it from a key only through the 3270 keysym
+ * (`x3270/xkybd.c:444`) -- so this project binds none (15d piece B) and the overlay is its TUI
+ * route.
  */
 
 import { KEYPAD_KEYS, TERMINAL_BINDINGS, type Action } from '@tn3270/frontend';
@@ -58,7 +66,7 @@ import type { Geometry } from './render.js';
  * `keypadOverlay.test.ts` recomputes it, which is also what pins `LINE_WIDTH` from above.
  *
  * `rows` is a judgment, not a derivation: 12 terminal rows leave 10 lines of list inside a frame,
- * and below that a window onto 48 entries shows so little that scrolling is worse than nothing.
+ * and below that a window onto 50 entries shows so little that scrolling is worse than nothing.
  *
  * NO FRAME IS ACTUALLY DRAWN as of Task 12 -- the list is written straight over the screen's
  * top-left corner -- so the frame cells both figures allow for are slack in a floor that is already
@@ -128,7 +136,7 @@ const CHORD_WIDTH = Math.max(...KEYPAD_KEYS.map((k) => chordFor(k.action).length
  * PADDED HERE AND NOT IN `render.ts`, although opacity is a drawing concern: the renderer is handed
  * a WINDOW of these lines (`app.ts`'s `overlayWindow`), so the widest line it can see is not the
  * widest line in the list -- a screenful of short lines would pad to a narrower rectangle and
- * bleed again. This module is the only place that knows all 48.
+ * bleed again. This module is the only place that knows all 50.
  *
  * Never truncates: `padEnd` alone, so a chord longer than `CHORD_WIDTH` could not silently lose its
  * tail. It cannot happen -- the width is derived from the same chords -- and if the derivation broke,
@@ -140,7 +148,7 @@ const LINE_WIDTH = 2 + NAME_WIDTH + 2 + CHORD_WIDTH;
 /**
  * One line per key, in table order: a selection mark, the name, then the chord.
  *
- * Returns all 48, which is taller than `OVERLAY_MIN.rows`. SCROLLING IS THE CALLER'S JOB -- the
+ * Returns all 50, which is taller than `OVERLAY_MIN.rows`. SCROLLING IS THE CALLER'S JOB -- the
  * caller takes a window of these. Keeping the window out of here is what lets the whole list be
  * asserted without a terminal.
  *

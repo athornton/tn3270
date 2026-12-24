@@ -93,7 +93,7 @@ const TRANSFER_BACKTAB = 0x5a;    // the `Z` of `\x1b[Z`
  * displacing anything. Nothing about this generalizes past `overlayShown`.
  *
  * NO `h`, `l`, `a` OR `d`, on purpose, and they are NOT an oversight: the overlay is a
- * single-column scrolling list of all 48 `KEYPAD_KEYS`, so there is no left or right to move in.
+ * single-column scrolling list of the 49 `KEYPAD_KEYS` and Quit: no left or right to move in.
  * They stay swallowed like any other letter. Giving them an invented meaning -- page up, jump to
  * the end -- would be a binding the user cannot guess from the list on screen and cannot undo.
  *
@@ -291,11 +291,11 @@ export class App {
    * cells over the user's shell prompt. Every write goes through this guard.
    */
   private quitting = false;
-  /** Which of the 48 keys the overlay's `>` marks. */
+  /** Which of the 50 lines the overlay's `>` marks. */
   private overlaySelected = 0;
   private overlayShown = false;
   /**
-   * The first line of the 48 currently in the window, moved only when the selection would leave
+   * The first of the 50 lines currently in the window, moved only when the selection would leave
    * it -- see `overlayWindow`.
    */
   private overlayTop = 0;
@@ -313,7 +313,7 @@ export class App {
    * The transfer form's state, MUTUALLY EXCLUSIVE with the overlay's above.
    *
    * A separate set of fields rather than a shared "which overlay" enum, following how the two
-   * renderers are separate: the keypad list carries a selection and a scroll window over 48 fixed
+   * renderers are separate: the keypad list carries a selection and a scroll window over 50 fixed
    * rows, and the form carries values whose applicability changes what rows exist at all. The one
    * invariant between them is that `transferShown` and `overlayShown` are never both true, which
    * `toggleTransfer`/`toggleOverlay` maintain and `app.test.ts` pins.
@@ -970,7 +970,7 @@ export class App {
    * WHAT STAYS HERE IS `quit` AND `toggleKeypad`, the two `applyAction` refuses: teardown is this
    * front end's and nobody else's -- restoring raw mode on every exit path is what stands between a
    * user and a terminal with no echo, and a GUI closes a window instead -- and what a keypad LOOKS
-   * like is equally local, which is why this one is a list of 48 lines and the canvas front ends
+   * like is equally local, which is why this one is a list of 50 lines and the canvas front ends
    * draw buttons. `applyAction` THROWS on both rather than ignoring them, so a front end that
    * forgot either check fails loudly instead of becoming unquittable, or offering a chord that
    * silently does nothing.
@@ -1149,7 +1149,7 @@ export class App {
   /**
    * The lines to draw: as many as fit, scrolled to keep the selection visible.
    *
-   * SELECTION-FOLLOWING, NOT FIRST-N. `overlayLines` returns all 48 and Task 11 left the window to
+   * SELECTION-FOLLOWING, NOT FIRST-N. `overlayLines` returns all 50 and Task 11 left the window to
    * its caller; a 24-row screen holds 24, so showing the first N would leave every key from the
    * 25th down -- Attention through Backspace, and Sys Req, whose only keyboard route this is --
    * permanently unreachable. The window moves only when the selection would leave it, so holding an

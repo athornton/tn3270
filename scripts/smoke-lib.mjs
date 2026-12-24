@@ -260,11 +260,13 @@ export async function startServer({ silent = false } = {}) {
  * Both triggers are matched on the connection's ACCUMULATED inbound bytes and fire once each, so
  * a reply split across TCP chunks is still seen and a repeated one is not answered twice.
  *
+ * `screen` is the record sent: HOST_SCREEN unless a harness needs another (LIGHTPEN_SCREEN).
+ *
  * `records()` is the ORACLE: the most recent connection's inbound 3270 records after its screen
  * went out (see `inboundRecords`). `screenSentAt()` says when that screen was written, so a harness
  * can wait on it rather than sleep past the 300 ms. One client per host is the intended use.
  */
-export async function startHost() {
+export async function startHost({ screen = HOST_SCREEN } = {}) {
   let last;
   const srv = await listen((sock) => {
     const conn = { bytes: Buffer.alloc(0), ttypeSent: false, screenAt: -1, screenSentAt: undefined };
@@ -282,7 +284,7 @@ export async function startHost() {
           IAC, DO, OPT_EOR, IAC, WILL, OPT_EOR, IAC, DO, BINARY, IAC, WILL, BINARY,
         ]));
         setTimeout(() => {
-          if (!sock.destroyed) { sock.write(HOST_SCREEN); conn.screenSentAt = Date.now(); }
+          if (!sock.destroyed) { sock.write(screen); conn.screenSentAt = Date.now(); }
         }, 300);
       }
     };
@@ -320,6 +322,30 @@ const HOST_SCREEN = Buffer.from([
   0x11, ...addr12(0), 0x1D, 0xF0, ...[...'HELLO TN3270'].map((c) => HELLO_EBCDIC[c]),
   // SBA row 3, SF unprotected, IC.
   0x11, ...addr12(160), 0x1D, 0x40, 0x13,
+  IAC, EOR,
+]);
+
+/**
+ * THE LIGHT PEN'S SCREEN (15d piece B), for `startHost({ screen: LIGHTPEN_SCREEN })`. Row 1 is
+ * HOST_SCREEN's protected `HELLO TN3270`, the harnesses' `wait:` text. Rows 3-5 (0-origin 2-4)
+ * are three DETECTABLE fields, attribute 0x24 = FA_PROTECT 0x20 | FA_INT_NORM_SEL 0x04
+ * (include/3270ds.h:190,194), each starting with the designator character that
+ * `lightpen_select` switches on (Common/kybd.c:2960-2976): a SPACE (Select AID), `&` (Enter
+ * AID), `?` (toggles to `>` and sets the MDT, sends nothing). The label after each is plain
+ * text. Column 1 (0-origin) of each row is the designator, so (2,1), (3,1) and (4,1) are inside
+ * the fields for a harness to click. Then an unprotected field on row 7 with the IC, so the
+ * keyboard has somewhere to be and Wait(InputField) has something to find.
+ *
+ * The attribute byte, like an address byte, is sent through the 64-entry graphic table: 0x24
+ * goes out as ADDR[0x24], 0xE4 (as HOST_SCREEN's 0xF0 is 0x30, protected + numeric).
+ */
+export const LIGHTPEN_SCREEN = Buffer.from([
+  0xF5, 0xC3,
+  0x11, ...addr12(0), 0x1D, 0xF0, ...[...'HELLO TN3270'].map((c) => HELLO_EBCDIC[c]),
+  0x11, ...addr12(160), 0x1D, ADDR[0x24], 0x40, /* SELECT */ 0xE2, 0xC5, 0xD3, 0xC5, 0xC3, 0xE3,
+  0x11, ...addr12(240), 0x1D, ADDR[0x24], 0x50, /* ENTER */ 0xC5, 0xD5, 0xE3, 0xC5, 0xD9,
+  0x11, ...addr12(320), 0x1D, ADDR[0x24], 0x6F, /* TOGGLE */ 0xE3, 0xD6, 0xC7, 0xC7, 0xD3, 0xC5,
+  0x11, ...addr12(480), 0x1D, 0x40, 0x13,
   IAC, EOR,
 ]);
 

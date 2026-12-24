@@ -3,15 +3,26 @@ import { KEYPAD_KEYS } from '../src/keypad.js';
 import { PF_AIDS, PA_AIDS } from '@tn3270/core';
 
 describe('KEYPAD_KEYS', () => {
-  it('has 48 keys, which is the layout in the spec plus the transfer button', () => {
-    // 47 = c3270's 44 (`Common/c3270/keypad.callbacks`) minus Cursor Select and Compose, plus the
-    // four cursor arrows and Backspace. It was 46 until Newline -- which c3270's keypad has and
-    // this table had dropped without noticing -- was added on the user's decision.
+  it('has 49 keys: c3270\'s keypad less Compose, plus the arrows, Backspace and Xfer', () => {
+    // 48 = c3270's 44 (`Common/c3270/keypad.callbacks`) minus Compose, plus the four cursor
+    // arrows and Backspace. It was 46 until Newline -- which c3270's keypad has and this table
+    // had dropped without noticing -- was added on the user's decision, and 47 until Cursor
+    // Select came back with the light pen (15d piece B).
     //
-    // 48 SINCE `Xfer`, which c3270 has NO equivalent of at all: file transfer is a menu item
-    // there, not a keypad key. It is here so the GUI gets the button for free when stage 3 ports
-    // the form, and it is the first key whose action `applyAction` throws on.
-    expect(KEYPAD_KEYS).toHaveLength(48);
+    // PLUS `Xfer`, which c3270 has NO equivalent of at all: file transfer is a menu item there,
+    // not a keypad key. It is here so the GUI gets the button for free when stage 3 ports the
+    // form, and it is the first key whose action `applyAction` throws on.
+    expect(KEYPAD_KEYS).toHaveLength(49);
+  });
+
+  it('carries Cursor Select as the light pen at the cursor', () => {
+    // x3270's keypad has it (`x3270/keypad.c:168`, "Cursor\nSelect", AnCursorSelect) and so
+    // does c3270's (`Common/c3270/keypad.labels:6-7`). It is the KEY ACTION, not the mouse
+    // `lightpen` one: x3270 queues CursorSelect under a keyboard lock like any other key.
+    const k = KEYPAD_KEYS.find((x) => x.label === 'CrSel');
+    expect(k, 'no CrSel key').toBeDefined();
+    expect(k!.action).toEqual({ kind: 'cursorSelect' });
+    expect(k!.name).toBe('Cursor Select');
   });
 
   it('carries every PF and PA key exactly once', () => {
@@ -61,7 +72,7 @@ describe('KEYPAD_KEYS', () => {
   });
 
   it('labels every PF and PA key with its own number', () => {
-    // Mechanical, and so free for 27 of the 47: a `PF7` button that sends PF8 is invisible to
+    // Mechanical, and so free for 27 of the 49: a `PF7` button that sends PF8 is invisible to
     // every other test here and to a pixel golden, since both labels draw fine.
     for (const k of KEYPAD_KEYS) {
       if (k.action.kind === 'pf') expect(k.label).toBe(`PF${(k.action as { n: number }).n}`);
@@ -69,12 +80,12 @@ describe('KEYPAD_KEYS', () => {
     }
   });
 
-  it('gives each of the 21 special keys the action its label names', () => {
+  it('gives each of the 22 special keys the action its label names', () => {
     // THE DUPLICATION BELOW IS DELIBERATE. This restates the source's label-to-action mapping, and
     // that is the point: it is a second, independently written statement of a critical lookup
     // table, which is the only thing that can catch a label naming the wrong action. Swap `Del`'s
     // action with `BkSp`'s and every other test here stays green -- and the drawn pixels are
-    // IDENTICAL, so Task 14's goldens cannot see it either. Task 13 clicks only 9 of the 47.
+    // IDENTICAL, so Task 14's goldens cannot see it either. Task 13 clicked only 9 of the then 47.
     //
     // Grouped by what the key DOES, deliberately not in the source table's row-by-row order, so a
     // mismatch has to survive being read in two different arrangements.
@@ -94,14 +105,16 @@ describe('KEYPAD_KEYS', () => {
       // Sent to the host, or handled locally.
       ['Enter', 'enter'], ['Clear', 'clear'], ['Attn', 'attn'],
       ['SysRq', 'sysreq'], ['Reset', 'reset'],
+      // The light pen at the cursor: a selector-pen detect, which can send an AID.
+      ['CrSel', 'cursorSelect'],
       // Opens a form rather than doing anything, because a transfer needs arguments.
       ['Xfer', 'transferForm'],
     ]);
     // RE-DERIVED, not bumped: the table is 12 + 12 PF keys and 3 PA keys, which is 27 the loop
-    // below excludes by `kind`, so the specials are 48 - 27 = 21. This line and the length check on
+    // below excludes by `kind`, so the specials are 49 - 27 = 22. This line and the length check on
     // `special` come at it from the two different sides -- what this map says, and what the source
     // table holds -- so adding a key here and not there (or there and not here) fails.
-    expect(expected.size).toBe(21);
+    expect(expected.size).toBe(22);
     expect(KEYPAD_KEYS).toHaveLength(27 + expected.size);
 
     const special = KEYPAD_KEYS.filter((k) => k.action.kind !== 'pf' && k.action.kind !== 'pa');

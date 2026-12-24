@@ -561,6 +561,14 @@ export function decodeClientMessage(text: string): ClientMessage {
       ends cannot drift apart on what a well-formed click is. `selected`'s rect is never read by the
       gateway (it is swallowed: PRIMARY belongs to the Linux GUI), but it is checked anyway, so an
       accepted kind never carries a field nobody vouched for.
+
+      `lightpen` IS ACCEPTED TOO, 2026-12-23 (15d piece B), and by the same rule: `applyAction`
+      throws on it, and `main.ts` intercepts it with `resolveLightpen` in the commit that let it
+      through. It was never refused here, so for the commits between the kind's arrival and that
+      interception a well-formed frame passed this check and reached a throwing `applyAction`:
+      the forbidden "neither" state. `integration.test.ts`'s every-kind case was red throughout,
+      but only on its bare frame's decode refusal, which is no proof the state was caught. Its
+      `row` and `col` go through `checkMouseAction` for `click`'s reason: they become an address.
     */
     checkMouseAction(action as { kind: string });
     /*

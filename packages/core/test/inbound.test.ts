@@ -31,12 +31,46 @@ describe('short reads', () => {
     // AID, cursor(2), SBA, addr(2), data(2)
     expect(Array.from(out.subarray(0, 3))).toEqual([AID.PA1, 0x40, 0xc3]);
   });
+});
 
-  it('Selector Pen sends cursor but no field data', () => {
-    const s = screenWithModifiedField();
-    const out = buildReadModified(s, AID.SELECT, false);
-    expect(out).toHaveLength(3);
-    expect(out[0]).toBe(AID.SELECT);
+describe('Selector Pen (AID Select)', () => {
+  /** Two modified fields (data at 1-2 and 11-12) and one unmodified (data at 21). */
+  function threeFields(): Screen {
+    const s = new Screen();
+    s.setFieldAttribute(0, 0x00); s.setChar(1, 0xc1); s.setChar(2, 0xc2); s.setMDT(0);
+    s.setFieldAttribute(10, 0x00); s.setChar(11, 0xc3); s.setChar(12, 0xc4); s.setMDT(10);
+    s.setFieldAttribute(20, 0x00); s.setChar(21, 0xc5);
+    s.cursor = 3;
+    return s;
+  }
+
+  it('sends AID, cursor, and SBA+address for each modified field, with no data', () => {
+    // x3270 ctlr.c:788-829: `case AID_SELECT` clears send_data, but the field scan writes the
+    // SBA before it tests send_data (ctlr.c:831), so only the data is withheld.
+    expect(Array.from(buildReadModified(threeFields(), AID.SELECT, false))).toEqual([
+      AID.SELECT, 0x40, 0xc3,
+      Order.SBA, 0x40, 0xc1,   // field 1's data address, 1
+      Order.SBA, 0x40, 0x4b,   // field 2's data address, 11
+    ]);
+  });
+
+  it('Read Modified All still sends every field with its data', () => {
+    // ctlr.c:788-792: send_data is cleared only `if (!all)`. Literal bytes, not a comparison
+    // with Enter, so a change that lost the data for both AIDs would still fail here.
+    expect(Array.from(buildReadModified(threeFields(), AID.SELECT, true))).toEqual([
+      AID.SELECT, 0x40, 0xc3,
+      Order.SBA, 0x40, 0xc1, 0xc1, 0xc2,   // field 1: address 1, "AB"
+      Order.SBA, 0x40, 0x4b, 0xc3, 0xc4,   // field 2: address 11, "CD"
+      Order.SBA, 0x40, 0xd5, 0xc5,         // field 3, unmodified but sent for `all`: address 21, "E"
+    ]);
+  });
+
+  it('an unformatted screen sends its data even for Select, as x3270 ctlr.c:910-931', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1); s.setChar(1, 0xc2);
+    s.cursor = 2;
+    expect(Array.from(buildReadModified(s, AID.SELECT, false)))
+      .toEqual([AID.SELECT, 0x40, 0xc2, 0xc1, 0xc2]);
   });
 });
 

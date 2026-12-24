@@ -307,3 +307,35 @@ export function actionForKey(e: KeyLike): Action | null {
   if ([...e.key].length === 1) return { kind: 'type', text: e.key };
   return null;
 }
+
+/** The button and modifier fields of a `MouseEvent`, so vitest can drive this without a DOM. */
+export interface PressLike {
+  readonly button: number;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+  readonly metaKey: boolean;
+}
+
+/**
+ * Is this mouse press the LIGHT PEN? x3270's gesture, `:Ctrl Shift<Btn1Down>: MouseSelect()`
+ * (x3270/fb-x3270:289): the primary button with Ctrl and Shift held. On every OS, chosen
+ * 2026-12-23 over wc3270's Alt-click.
+ *
+ * REFUSING ALT AND META IS A DIVERGENCE FROM x3270, which accepts them. The leading `:` does not
+ * make the binding exclusive -- that is `!` (`!:` together). In libXt a `<Btn1Down>` entry keeps
+ * the default matcher, `_XtRegularMatch` (libXt src/TMparse.c `nullEvent`, src/TMstate.c), which
+ * compares only the modifiers the entry lists, so real x3270 fires `MouseSelect` on
+ * Ctrl+Shift+Alt+Btn1 too. Refused here for two reasons: Windows reports AltGr as
+ * ctrlKey+altKey (see `layoutCharacter` above), so an AltGr-Shift-click would otherwise be a light
+ * pen; and Cmd/Alt chords stay free for the OS and the window.
+ *
+ * macOS, MEASURED BY HAND 2026-12-24 (the user): Ctrl-click there is a secondary click, yet the
+ * press arrives as button 0 with both modifiers in the Electron GUI, Chrome and Safari, and the
+ * light pen works. FIREFOX ON macOS NEVER DELIVERS IT: the press does not reach the page at all
+ * and Firefox opens its own context menu, so no light pen there -- the Cursor Select key is the
+ * route (README *The light pen*). The user chose Ctrl-Shift; it stands.
+ */
+export function isLightpenPress(e: PressLike): boolean {
+  return e.button === 0 && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
+}

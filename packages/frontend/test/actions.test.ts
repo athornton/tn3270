@@ -598,6 +598,15 @@ describe('the keypad-era actions', () => {
     expect(() => applyAction(session, { kind: 'selected', rect }))
       .toThrow(/does not handle selected/);
   });
+
+  it('REFUSES lightpen: the front end owns the mouse', () => {
+    // The ELEVENTH, 2026-12-23 (15d piece B). A Session can act on it (`lightpenSelect`), but the
+    // front end logs the outcome and repaints by it, and the void, swallowing `try` would discard
+    // the outcome: `click`'s third reason.
+    const { session } = newSession();
+    expect(() => applyAction(session, { kind: 'lightpen', row: 0, col: 0 }))
+      .toThrow(/does not handle lightpen/);
+  });
 });
 
 /**
@@ -754,6 +763,21 @@ const ROWS: readonly Row[] = [
     notCalled: ['session.sysreq', 'session.sendAID'] },
   { action: { kind: 'sysreq' }, target: 'session.sysreq', notCalled: ['session.sendAttn'] },
 
+  // TWO KINDS THE TABLE COULD NOT SEE UNTIL 2026-12-23: a comment line ending in a semicolon
+  // inside `KeyAction`'s declaration cut `helpers/actionKinds.ts`'s scan short just above
+  // `backSpaceLeft`, so the set equality below compared two lists that both lacked it.
+  //
+  // `backSpaceLeft` is the CLI's non-destructive `BackSpace()`: the swap that matters is with the
+  // ERASING `backspace`, which also moves left and so looks right on an empty field.
+  { action: { kind: 'backSpaceLeft' }, target: 'keyboard.left',
+    notCalled: ['keyboard.backspace', 'keyboard.right'] },
+  // `cursorSelect` is the light pen at the cursor (x3270's `CursorSelect_action`,
+  // Common/kybd.c:2988-3003). Its partner is the MOUSE's entry point, `lightpenSelect`, which has
+  // its own lock refusals and must never be what the key reaches: `run` has already applied the
+  // key's. The argument is the cursor, address 0 on `unlockedSession()`'s screen.
+  { action: { kind: 'cursorSelect' }, target: 'session.lightpenAt', args: [0],
+    notCalled: ['session.lightpenSelect'] },
+
   // TYPED CHARACTERS, not AIDs. The `sendAID` partner is added to every keyboard row below, so
   // these rows keep the assertion the standalone `dup`/`fieldMark` test makes without restating it.
   { action: { kind: 'dup' }, target: 'keyboard.dup', notCalled: ['keyboard.fieldMark'] },
@@ -825,6 +849,10 @@ const ROWS: readonly Row[] = [
   { action: { kind: 'click', row: 0, col: 0, clicks: 1, gen: 1 }, throws: /does not handle click/ },
   { action: { kind: 'selected', rect: { top: 0, left: 0, bottom: 0, right: 0 } },
     throws: /does not handle selected/ },
+  // ELEVEN, 2026-12-23 (15d piece B, the light pen). `lightpen` is resolved by the GUI and the
+  // gateway against the current screen (`frontend/src/lightpen.ts`), and its outcome is logged,
+  // which this void function would discard.
+  { action: { kind: 'lightpen', row: 0, col: 0 }, throws: /does not handle lightpen/ },
 ];
 
 /**
@@ -908,9 +936,12 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     expect([...rows].sort(), 'the table and the Action union disagree').toEqual([...kinds].sort());
     // AND AN EXACT COUNT, which the equality above does not give: deleting a member AND its row
     // together satisfies both sets while quietly shrinking what is pinned, and the count makes that
-    // a decision someone has to write down. 34 members now, 24 switch cases plus the 10 guards --
-    // `click` and `selected` the ninth and tenth guards, added 2026-12-22 with 15d piece A (the
-    // mouse); before them there were 32, 24 switch cases plus 8 guards. `insert` is the 24th
+    // a decision someone has to write down. 37 members now, 26 switch cases plus the 11 guards --
+    // `lightpen` (15d piece B) the eleventh guard; before it 36, `backSpaceLeft` (Task 10 of
+    // keyboard-semantics, but invisible to the scan until 2026-12-23) and `cursorSelect` (15d
+    // piece B, the light pen) the 25th and 26th; before them 34, `click` and `selected` the ninth
+    // and tenth guards, added 2026-12-22 with 15d piece A (the mouse); before those two there
+    // were 32, 24 switch cases plus 8 guards. `insert` is the 24th
     // switch case, added keyboard-semantics Task 9 (2026-11-18) for the keypad's Ins button, which
     // used to share `toggleInsert`'s case; before it there were 31: 23 switch cases plus the 8
     // guards, `geometryMenu` the eighth of those, added 2026-11-04 with model switching;
@@ -918,6 +949,6 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     // 2026-10-23 with web copy/paste; `toggleKeyboard` the fifth, 2026-10-22 with the full
     // keyboard; `copy` the fourth, with the GUI's clipboard; `transferForm` the third, with the
     // TUI's transfer form.
-    expect(ROWS.length, 'the number of pinned cases changed').toBe(34);
+    expect(ROWS.length, 'the number of pinned cases changed').toBe(37);
   });
 });

@@ -24,11 +24,11 @@ serving 127.0.0.1:3270 at http://127.0.0.1:8270/?t=4f3c...
 
 ## The virtual keypad
 
-**`Ctrl-K` shows and hides it; `Alt-K` does the same.** It is the same 48-key keypad the
+**`Ctrl-K` shows and hides it; `Alt-K` does the same.** It is the same 49-key keypad the
 Electron app opens in its own window — PF1–PF24, PA1–PA3 and the special keys a PC keyboard lacks,
-including **Dup**, **Field Mark**, **Sys Req** and **Newline** — the four that `core` could do and
-no interactive front end could press before the keypad. Sys Req and Newline get no chord in any
-front end, so this is their only route besides the CLI. `Ctrl-K` is c3270's own terminal binding
+including **Dup**, **Field Mark**, **Sys Req**, **Newline** and **Cursor Select** (`CrSel`). Sys
+Req, Newline and Cursor Select get no chord in any front end, so the keypad (and the 3279
+keyboard's `Cur Sel`) is their only route besides the CLI. `Ctrl-K` is c3270's own terminal binding
 for its keypad (`Common/fb-c3270:191`) and `Alt-K` is how its Windows keymap spells the same
 command, so both are honored rather than one being a divergence.
 
@@ -54,8 +54,14 @@ sets the word classes for every session it serves. On Linux a browser puts a DOM
 into the X PRIMARY selection, but a page has no API to write PRIMARY and the canvas has no DOM
 selection, so unlike the Linux GUI the page never sets it. A press off the screen region, and the
 right and middle buttons, do nothing, so a right-click cannot send an AID to a live host while the
-context menu opens. There is no light pen. The keypad, the keyboard, the transfer form and the
-`Alt-M` picker are HTML controls, so the mouse works on them as on any page.
+context menu opens. **A primary-button press with Ctrl and Shift held is the light pen**, as in
+the GUI and as x3270's `Ctrl Shift<Btn1Down>` (`x3270/fb-x3270:289`): it selects the cell pressed
+in 3270 mode, starts no selection and moves no cursor, is refused while the keyboard is locked,
+and with Alt or Meta held too is an ordinary press. **Not in Firefox on macOS**, which takes the
+press for its own context menu (checked 2026-12-24); use the keypad's `CrSel` there. Chrome and
+Safari on macOS work. The gateway logs each press as a
+`lightpen at (row,col): ...` line; the root README's *The light pen* has the designators. The
+keypad, the keyboard, the transfer form and the `Alt-M` picker are HTML controls, so the mouse works on them as on any page.
 
 ## READ THIS BEFORE EXPOSING IT TO A NETWORK
 

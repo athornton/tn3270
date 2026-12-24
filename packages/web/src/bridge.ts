@@ -65,7 +65,7 @@ async function inflate(data: unknown): Promise<string> {
  *
  * ## THE SAME VIEW AS THE ELECTRON KEYPAD WINDOW, IN A DIFFERENT CONTAINER
  *
- * `createKeypadUi` is shared (`packages/canvas`), so the 48 buttons, their labels, their tooltips
+ * `createKeypadUi` is shared (`packages/canvas`), so the 49 buttons, their labels, their tooltips
  * and which action each sends are identical in both front ends by construction rather than by
  * two tables agreeing. What differs is only the container: a `BrowserWindow` there, an overlay
  * over this pane here -- because a browser tab cannot open an OS window the operator can place
@@ -124,7 +124,7 @@ const overlay = createKeypadOverlay({
        * SO DO NOT CALL `build` EAGERLY. Dropping the laziness in `createKeypadOverlay` -- say to
        * "simplify" it by building at construction -- would move this call above `bridge`'s
        * declaration and blank the page with a ReferenceError. The laziness is load-bearing twice
-       * over: it also keeps 48 buttons off the sessions that never ask for them.
+       * over: it also keeps 49 buttons off the sessions that never ask for them.
        */
       sendAction: (action) => { bridge.sendAction(action); },
     });
@@ -239,7 +239,7 @@ const transferOverlay = createTransferOverlay({
   element: transferEl,
   // NOTHING TO BUILD. The overlay's markup is static in `index.html` and its field rows are drawn
   // by `bootTransfer`'s `render`, which has already run once by now (`createTransferUi` redraws
-  // before it returns). The keypad's 48 buttons are built lazily because they are expensive and
+  // before it returns). The keypad's 49 buttons are built lazily because they are expensive and
   // most sessions never ask; ten form rows that are already drawn are not.
   build: () => { /* static markup; see above */ },
   hasUnsaved: () => boot.hasUnsaved(),

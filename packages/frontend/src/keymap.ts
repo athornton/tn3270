@@ -172,6 +172,16 @@ export type Action =
    */
   | { kind: 'selected'; rect: { top: number; left: number; bottom: number; right: number } }
   /**
+   * A light-pen selection at a screen cell (15d piece B), x3270's `MouseSelect` on a Ctrl-Shift
+   * primary press (x3270/fb-x3270:289, `:Ctrl Shift<Btn1Down>: MouseSelect()`). Raised by
+   * `canvas/src/renderer.ts`'s `mousedown` at the press (`isLightpenPress`, `canvas/src/keys.ts`),
+   * and resolved by `resolveLightpen` (`frontend/src/lightpen.ts`) in the GUI's main and the
+   * gateway, which re-check the cell against the current screen. The TUI never raises it: c3270
+   * has no light-pen gesture, and its keypad's Cursor Select is the `cursorSelect` key action
+   * instead. `applyAction` refuses it.
+   */
+  | { kind: 'lightpen'; row: number; col: number }
+  /**
    * THE OPERATOR ASKED TO COPY, CARRYING NO RECT. 2026-10-27, for the web copy gesture.
    *
    * SEPARATE FROM `copy` BECAUSE A KEY MAPPER CANNOT SEE A SELECTION. The spec for this feature

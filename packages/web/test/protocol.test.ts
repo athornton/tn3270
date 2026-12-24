@@ -192,6 +192,25 @@ describe('decodeClientMessage', () => {
       .toThrow(msg);
   });
 
+  // `lightpen` (15d piece B): accepted, as `click` is, and its fields checked by the same
+  // `checkMouseAction`, since `main.ts` turns them into a buffer address.
+  it('accepts a well-formed lightpen, its fields unchanged', () => {
+    const action = { kind: 'lightpen', row: 2, col: 1 };
+    expect(decodeClientMessage(JSON.stringify({ kind: 'action', action })))
+      .toEqual({ kind: 'action', action });
+  });
+
+  it.each([
+    [{ row: -1, col: 0 }, /lightpen row/],
+    [{ row: 1.5, col: 0 }, /lightpen row/],
+    [{ row: '1', col: 0 }, /lightpen row/],
+    [{ col: 0 }, /lightpen row/],
+    [{ row: 0, col: -1 }, /lightpen col/],
+  ])('refuses a malformed lightpen %j', (fields, msg) => {
+    const action = { kind: 'lightpen', ...fields };
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action }))).toThrow(msg);
+  });
+
   it('accepts selected with a rect, and refuses one without or with a bad field', () => {
     const rect = { top: 0, left: 1, bottom: 0, right: 4 };
     expect(decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'selected', rect } })))

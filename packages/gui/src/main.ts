@@ -185,8 +185,10 @@ const SEAM = Object.freeze({
   /**
    * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n'` clicks a CELL `n` times (1-3) and copies.
    * NOT `TN3270_GUI_CLICKS` above, which clicks keypad buttons by label; this one is the terminal's
-   * own mouse (15d piece A). An optional fourth field: `frame` repaints between the last press and
-   * its release, `enter` types Enter after the clicks. See `maybeClick` for the mechanism.
+   * own mouse (15d piece A). An optional fourth field, one or more of `frame`, `enter` and
+   * `lightpen` joined by `+`: `frame` repaints between the last press and its release, `enter`
+   * types Enter after the clicks, `lightpen` holds Ctrl+Shift on every press and release (15d
+   * piece B). See `maybeClick` for the mechanism.
    */
   click: process.env['TN3270_GUI_CLICK'] ?? '',
   /**
@@ -1376,7 +1378,7 @@ async function startSession(
         contextIsolation: true,
         nodeIntegration: false,
         // `.cjs`, compiled from keypadPreload.cts: an ESM preload cannot load, and when it fails
-        // the bridge silently never appears -- a window whose 48 buttons all do nothing.
+        // the bridge silently never appears -- a window whose 49 buttons all do nothing.
         preload: layout.preload('keypadPreload.cjs'),
       },
     });
@@ -1408,7 +1410,7 @@ async function startSession(
      * document itself and nothing deeper.
      *
      * So this counts the buttons in the DOM and prints the number. `clicks.mjs` reads the line to
-     * bail early with a diagnosis instead of reporting 48 mysterious `NO BUTTON`s, and it is also
+     * bail early with a diagnosis instead of reporting 49 mysterious `NO BUTTON`s, and it is also
      * how this window was first proved to work at all.
      *
      * UNGATED, deliberately. It carries a COUNT and no screen content, so unlike the action log
@@ -2757,24 +2759,27 @@ async function startSession(
       return;
     }
     /*
-      `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), and these arms are not
-      optional: `applyAction` throws on both ("the front end owns the mouse"). The arms themselves
+      `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), AND `lightpen` (15d piece B),
+      and these arms are not optional: `applyAction` throws on all three. The arms themselves
       live in `mouseActions.ts`, where vitest can reach them, and that file's comment has the
       reasoning: the field checks shared with the gateway (`checkMouseAction`), a malformed one
       dropped with a line rather than thrown, `describeClick`'s log line, and `send()` BEFORE the
       `select` answer, because the renderer's `onFrame` clears the selection. `send` (above) is
       synchronous: it builds the list and calls `win.webContents.send('frame', ...)` before it
-      returns, so the `select` posted after it reaches the renderer second.
+      returns, so the `select` posted after it reaches the renderer second. A `lightpen` answers
+      with `send()` alone, on every outcome but a drop or a refusal (`mouseActions.ts` says why).
 
       ONLY THE MAIN WINDOW RAISES EITHER, so the `select` answer goes to `win`, never the sender.
       The keypad and keyboard windows reach this listener by TWO routes, and neither can raise
       `click` or `selected`: their keystrokes go through `forwardKeys` (`canvas/src/forwardKeys.ts`),
       which forwards `actionForKey`'s results, and no key binds either kind; and their BUTTONS send
       `action` directly (`canvas/src/keypadUi.ts`'s `sendAction(key.action)`, `keyboardUi.ts`'s
-      `sendAction(action)` and its shifted `type`), and no button's action is either kind -- the
-      tables are `frontend/src/keypad.ts`'s `KEYPAD_BLOCKS` and `keyboard3279.ts`'s caps. The only
-      producers are `renderer.ts`'s mouse handlers (its `sendAction({ kind: 'click', ... })` and
-      `sendAction({ kind: 'selected', rect })`), and only the main window runs that renderer.
+      `sendAction(action)` and its shifted `type`), and no button's action is either kind (nor
+      `lightpen`, which no key or button binds) -- the tables are `frontend/src/keypad.ts`'s
+      `KEYPAD_BLOCKS` and `keyboard3279.ts`'s caps. The only producers are `renderer.ts`'s mouse
+      handlers (its `sendAction({ kind: 'click', ... })`, `sendAction({ kind: 'selected', rect })`
+      and, on a Ctrl-Shift press, `sendAction({ kind: 'lightpen', ... })`), and only the main
+      window runs that renderer.
 
       `select` IS UNGUARDED, LIKE EVERY REPAINT IN THIS LISTENER: it runs only after `send()`, and
       `send()` touches `win` unguarded (`fit`'s `setContentSize`, then `win.webContents.send`).
@@ -3368,7 +3373,7 @@ async function maybeSendClicks(
    * In the BROWSER (`TN3270_GUI_URL` mode) the keypad is an OVERLAY inside the page `win` already
    * shows, so the default -- `win` itself -- is right. In ELECTRON it is a SEPARATE
    * `BrowserWindow` opened by `Ctrl+K`, and querying `win`'s document would find no buttons and
-   * report 48 `NO BUTTON` lines while the real keypad sat beside it, fully working.
+   * report 49 `NO BUTTON` lines while the real keypad sat beside it, fully working.
    *
    * A GETTER AND NOT A WINDOW, because the keypad window does not exist when this function is
    * called: it is created by the `Ctrl+K` that `maybeSendKeys` delivers moments earlier, and a
@@ -3572,8 +3577,8 @@ const CLICK_SENTINEL = 'tn3270-click-sentinel';
 const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
 
 /**
- * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n'` presses and releases on one cell `n`
- * times (1-3), then copies. 15d piece A, Task 11.
+ * AN ELEVENTH TEST SEAM: `TN3270_GUI_CLICK='row,col,n[,extras]'` presses and releases on one
+ * cell `n` times (1-3), then copies. 15d piece A, Task 11; `lightpen` is 15d piece B's.
  *
  * ## THE RENDERER COUNTS, NOT THIS
  *
@@ -3588,11 +3593,18 @@ const PRIMARY_SENTINEL = 'tn3270-primary-sentinel';
  *
  * ## THE OPTIONAL FOURTH FIELD
  *
+ * One or more of these tokens, joined by `+` (`lightpen+enter`), each at most once:
+ *
  * `frame`: `send()` -- a repaint, standing in for a host frame -- 50 ms after the LAST press and
  * 50 ms before its release. The renderer's `onFrame` clears the selection; its `press` record must
  * survive that or the click is lost (`renderer.ts`, `press`). `enter`: after the clicks, a
  * `keyDown`/`keyUp` of Return, so a harness against a host sees where click 1 put the cursor in
- * the AID record.
+ * the AID record. `lightpen`: every press and release carries `modifiers: ['control', 'shift']`,
+ * the chord the renderer's `isLightpenPress` reads off the real `MouseEvent`, so the light pen is
+ * driven through the same `mousedown` a person's Ctrl-Shift-click reaches. Modifiers on the event
+ * and NOT a held key: a `keyDown` of Control would go to the renderer's keyboard mapper first.
+ * `lightpen+enter` is the `?` designator's case: the press toggles it locally and sends nothing,
+ * so only the Enter after it shows the toggle on the wire.
  *
  * ## WHAT IT PRINTS
  *
@@ -3617,10 +3629,13 @@ async function maybeClick(win: BrowserWindow, send: () => void): Promise<void> {
   await new Promise((r) => setTimeout(r, SEAM.keysMs));
   const fields = SEAM.click.split(',');
   const [row, col, n] = fields.slice(0, 3).map((f) => Number(f)) as [number, number, number];
-  const extra = fields[3];
+  const extras = fields[3] === undefined ? [] : fields[3].split('+');
+  const known = ['frame', 'enter', 'lightpen'];
   if ((fields.length !== 3 && fields.length !== 4)
     || ![row, col, n].every((v) => Number.isInteger(v)) || n < 1 || n > 3
-    || (extra !== undefined && extra !== 'frame' && extra !== 'enter')) {
+    // A typo'd or doubled token is refused rather than ignored: a `lightpn` that ran as a plain
+    // click would make a light-pen case judge the click path and could pass for the wrong reason.
+    || !extras.every((x, i) => known.includes(x) && extras.indexOf(x) === i)) {
     process.stdout.write(`click: BAD SPEC ${SEAM.click}\n`);
     return;
   }
@@ -3644,20 +3659,23 @@ async function maybeClick(win: BrowserWindow, send: () => void): Promise<void> {
     return;
   }
   const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+  const modifiers: Array<'control' | 'shift'> =
+    extras.includes('lightpen') ? ['control', 'shift'] : [];
+  const mouse = { x: at.x, y: at.y, button: 'left', modifiers } as const;
   for (let i = 1; i <= n; i++) {
     if (i > 1) await pause(50);
-    win.webContents.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button: 'left', clickCount: i });
-    if (i === n && extra === 'frame') {
+    win.webContents.sendInputEvent({ ...mouse, type: 'mouseDown', clickCount: i });
+    if (i === n && extras.includes('frame')) {
       await pause(50);
       send();
       await pause(50);
     }
-    win.webContents.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button: 'left', clickCount: i });
+    win.webContents.sendInputEvent({ ...mouse, type: 'mouseUp', clickCount: i });
   }
   // The last click's IPC round trip -- `click` to main, `frame` and `select` back, `selected` to
   // main again -- must land before the copy reads the renderer's selection.
   await pause(300);
-  if (extra === 'enter') {
+  if (extras.includes('enter')) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
     await pause(300);

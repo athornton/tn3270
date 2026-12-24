@@ -23,8 +23,8 @@ export type { DrawList, DrawListOptions } from './drawlist.js';
 export type { AtlasGeometry, DrawCell } from './geometry.js';
 export { blit, blankColumns, bestScale, center, rgbCss, tintKey } from './blit.js';
 export type { Surface, Ctx2D, BlitOptions } from './blit.js';
-export { actionForKey } from './keys.js';
-export type { KeyLike } from './keys.js';
+export { actionForKey, isLightpenPress } from './keys.js';
+export type { KeyLike, PressLike } from './keys.js';
 // One atlas per font: `atlasFiles(name)` is the naming rule, `ALL_ATLAS_FILES` the fourteen the
 // GUI bundle copies, and `FONT_LICENSE_FILE` the notice that must travel with them. `ATLAS_FILES`
 // (the single pre-B3 pair) is gone.
@@ -48,7 +48,7 @@ export type { FontName } from './fonts.js';
 // the WEB keypad an HTML overlay too, so it ended up with NONE -- and code with no consumer
 // whose tests still pass is the shape the recorded deleting-a-gate finding warns about.
 //
-// The 48 keys themselves never moved: they are `KEYPAD_KEYS` in `@tn3270/frontend`, grouped for
+// The 49 keys themselves never moved: they are `KEYPAD_KEYS` in `@tn3270/frontend`, grouped for
 // a DOM layout by `keypadView.ts` and built into buttons by `keypadUi.ts` below.
 // Rectangular selection. `extractText` runs in MAIN and not in the renderer, for the reason
 // `selection.ts` gives at length: a `DrawCell` carries a CG-order atlas glyph and no character, so

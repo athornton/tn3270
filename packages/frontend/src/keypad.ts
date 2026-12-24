@@ -6,7 +6,7 @@
  * This lives in `frontend` because both package graphs reach it: `canvas` already imports from
  * here (`canvas/src/keys.ts:1` takes `Action`, `canvas/src/drawlist.ts:46` takes `schemeRgb`), and
  * so the Electron GUI and the web gateway get it; `tui` imports from here too. A copy in `canvas`
- * would be out of the TUI's reach, and two lists of 48 keys drift silently.
+ * would be out of the TUI's reach, and two lists of 49 keys drift silently.
  *
  * Nothing here is geometry in PIXELS and nothing here draws: `row` and `col` are in CELLS, and
  * `canvas/src/keypad.ts` owns the cells-to-pixels arithmetic and the button rectangles.
@@ -17,20 +17,25 @@
  * 3270 keypad is expected to carry: `Common/c3270/keypad.callbacks:1-44` is exactly PA1-3, Attn,
  * Erase EOF, Erase Input, Sys Req, Clear, Home, Cursor Select, Compose, Insert, Delete, Dup,
  * Field Mark, Tab, Reset, Back Tab, Newline, Enter and PF1-24 -- 44 keys. This table is that set
- * with two dropped and five added: 44 - 2 + 5 = 47.
+ * with one dropped and five added, 44 - 1 + 5 = 48, plus `Xfer` (below) for 49.
  *
- * **Dropped by decision.** *Cursor Select*: `AID.SELECT` exists, but the key needs the
- * field-intensity parse and belongs with the light-pen work. *Compose*: it is x3270's own input
- * method, not a 3270 key. Those two are now the whole of it: the arithmetic above read `44 - 3 + 5
- * = 46` while Newline was the third dropped key, and it is dropped no longer.
+ * **Dropped by decision.** *Compose*: it is x3270's own input method, not a 3270 key. That is now
+ * the whole of it. The arithmetic read `44 - 3 + 5 = 46` while Newline was dropped too, and
+ * `44 - 2 + 5 = 47` while *Cursor Select* was, until the light pen (15d piece B) gave it a meaning:
+ * `CrSel` is the `cursorSelect` key action, a selector-pen detect at the cursor
+ * (`Session.run`). Like Newline it has NO CHORD -- here because neither c3270 nor x3270 has a
+ * default keymap binding for it: it is on both keypads (`x3270/keypad.c:168`,
+ * `Common/c3270/keypad.labels:6-7`), and the one key route x3270 has is the `XK_3270_CursorSelect`
+ * keysym on a keyboard that sends one (`x3270/xkybd.c:444`), which a PC keyboard does not. So the
+ * button and the TUI overlay are its only interactive routes; its overlay chord is blank.
  *
  * **Newline is HERE, and it was the branch's one open question.** It is on c3270's keypad,
  * `Keyboard.newline()` has existed in core (`core/src/keyboard.ts:348`) and the CLI could already
  * call it as `Newline()` (the `Newline` case in `cli/src/runner.ts`) -- but no interactive front end could reach it,
  * and this table inherited its absence from a spec that dropped it without noticing. That is the
  * same shape as `Session.sysreq()` before this branch: a capability with no interactive route,
- * which is precisely what this feature exists to fix, so its absence was never a decision like the
- * two above. Raised with the user 2026-09-16 and decided by them: add it. Row 4 ended at column 36
+ * which is precisely what this feature exists to fix, so its absence was never a decision like
+ * Compose's. Raised with the user 2026-09-16 and decided by them: add it. Row 4 ended at column 36
  * with `BkSp`, so it takes column 42 for a right edge of 48, well inside 72 and needing no new row
  * -- which is why the Electron window does not resize and only the keypad golden moved.
  *
@@ -111,6 +116,9 @@ export const KEYPAD_KEYS: readonly KeypadKey[] = Object.freeze([
   { label: '>', action: { kind: 'right' }, name: 'Cursor right' },
   { label: 'FldMk', action: { kind: 'fieldMark' }, name: 'Field Mark' },
   { label: 'Enter', action: { kind: 'enter' }, name: 'Enter' },
+  // The 49th key, back from "dropped by decision" with the light pen (see the header). No row
+  // or column to find: the DOM keypads place it through `keypadView.ts`'s `send` block.
+  { label: 'CrSel', action: { kind: 'cursorSelect' }, name: 'Cursor Select' },
 
   { label: 'ErEOF', action: { kind: 'eraseEOF' }, name: 'Erase EOF' },
   { label: 'ErInp', action: { kind: 'eraseInput' }, name: 'Erase Input' },

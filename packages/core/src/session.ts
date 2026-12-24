@@ -1,5 +1,6 @@
 import {
-  AID, MODEL_2, TERMINAL_TYPE, Tn3270eDataType, Tn3270eFunc, Tn3270eResponseFlag,
+  AID, FA, MODEL_2, TERMINAL_TYPE,
+  EBCDIC_AMPERSAND, EBCDIC_GREATER, EBCDIC_QUESTION, EBCDIC_SPACE, Tn3270eDataType, Tn3270eFunc, Tn3270eResponseFlag,
   Tn3270eSense, VALID_AIDS, pfAID, paAID,
 } from './constants.js';
 import { Screen } from './screen.js';
@@ -227,6 +228,17 @@ export type SessionEvent =
   | 'geometry' | 'connectSettled'
   /** `connectionInfo()` changed, other than its counters: connect, TN3270E up or down, disconnect. */
   | 'connection';
+
+/**
+ * What a light-pen selection did (`Session.lightpenSelect`). Never carries screen text, so a
+ * front end can trace or report it without leaking what was on the screen. `toggled.designator`
+ * is the NEW character, the one the cell holds after the selection.
+ */
+export type LightpenOutcome =
+  | { kind: 'sent'; aid: 'select' | 'enter' }
+  | { kind: 'toggled'; designator: '>' | '?' }
+  | { kind: 'bell'; reason: 'not selectable' | 'bad designator' }
+  | { kind: 'refused'; reason: 'not connected' | 'not in 3270 mode' | 'keyboard locked' };
 
 /** Program check codes. x3270 shows a number after "X PROG". */
 const PROG_INVALID_COMMAND = 754;
@@ -2258,6 +2270,9 @@ export class Session {
       // why it is not simply `{ kind: 'left' }`. The physical motion is identical to Left's
       // (`k.left()`); only the lock classification in `run` differs, via `OERR_CLEARS`.
       case 'backSpaceLeft': k.left(); return 'done';
+      // x3270's `CursorSelect_action` (kybd.c:2988-3003) once `run` has dealt with the lock.
+      // Its outcome is discarded: CursorSelect returns true whatever lightpen_select did.
+      case 'cursorSelect': this.lightpenAt(this.screen.cursor); return 'done';
       default: return action satisfies never;
     }
   }
@@ -2297,10 +2312,13 @@ export class Session {
    * THIS IS THE ONE PLACE THAT NEEDS IT, not `run`'s own OERR branch too: that branch only
    * ever runs with the queue already empty, because the OERR state cannot arise while
    * something sits queued except by passing through here first -- `run`'s fast and queueing
-   * paths never raise an OERR while leaving items behind (the fast path requires the queue
-   * already empty to be unlocked at all; the OERR_CLEARS members it can re-raise through, like
-   * EraseEOF, only ever run with an empty queue for the same reason). So checking once, right
-   * after the action that could have raised it, covers every path -- not an Oia-level hook,
+   * paths never raise an OERR while leaving items behind. (That once rested on "the fast path
+   * requires the queue already empty to be unlocked at all", which the delayed drain made false:
+   * for `TYPEAHEAD_DRAIN_MS` after a restoring write the keyboard reads unlocked with the queue
+   * still full, and a key `run` gets in that window takes the fast path ahead of the queue --
+   * and, if it raises an OERR, the drain finds the lock and leaves the queue standing behind
+   * it. A known gap, not fixed; `lightpenSelect` refuses in that window.) So checking once,
+   * right after the action that could have raised it, covers every path -- not an Oia-level hook,
    * because the queue (`this.typeahead`) lives on Session, not Oia; `Oia.isOperatorError()` is
    * read here, not duplicated.
    */
@@ -2371,6 +2389,85 @@ export class Session {
     // already decides what a short read puts on the wire.
     this.oia.waitingForHost = true;
     this.oia.inhibit(KeyboardState.SystemWait);
+  }
+
+  /**
+   * THE MOUSE'S LIGHT PEN, x3270's `MouseSelect` (x3270/xkybd.c:106-124): refused while the
+   * keyboard is locked, then `lightpen_select` at `addr`. `MouseSelect` itself tests only
+   * `kybdlock` and `IN_NVT`; "not connected" and "not in 3270 mode" are how that reads here,
+   * because x3270's `KL_NOT_CONNECTED` and `KL_AWAITING_FIRST` are kybdlock bits
+   * (include/kybd.h:40-41) while our OIA has no such state, and this codebase has no NVT or
+   * SSCP mode (see `run`'s doc, step 2b), so `isTypingAllowed()` is the whole mode test.
+   *
+   * A TRANSFER COUNTS AS LOCKED: in x3270 `KL_FT` is a kybdlock bit (include/kybd.h:48), and
+   * our OIA can read Unlocked between two CUT frames (see `run`'s doc, step 5). Refused, not
+   * queued, as `MouseSelect` refuses: a click is aimed at what the screen shows now.
+   *
+   * SO DOES A NON-EMPTY TYPEAHEAD QUEUE. x3270's queue is non-empty only while `kybdlock` is set:
+   * its actions call `enq_ta` only under a lock (`CursorSelect_action`'s, Common/kybd.c:
+   * 2994-2996), and `ps_process` drains the queue as the lock lifts (Common/ctlr.c:2652-2655),
+   * so `MouseSelect`'s kybdlock test covers it. Ours drains `TYPEAHEAD_DRAIN_MS` after the unlock (see `drainTimer`), and a press in
+   * that window would otherwise send its AID ahead of keys the operator typed first.
+   *
+   * The keyboard's Cursor Select does NOT come here: it goes through `run`, which queues it as
+   * x3270's `CursorSelect` does.
+   *
+   * NO 'screen' EVENT for the `?`/`>` rewrite, by the codebase's own rule for local edits: a
+   * typed character emits none either, and each front end repaints unconditionally after it
+   * applies an operator action (web/src/main.ts's `applyAction` handler says why). A caller
+   * of this method owes the same repaint.
+   */
+  lightpenSelect(addr: number): LightpenOutcome {
+    if (!this.isConnected()) return { kind: 'refused', reason: 'not connected' };
+    if (!this.isTypingAllowed()) return { kind: 'refused', reason: 'not in 3270 mode' };
+    if (this.transferring || this.oia.isInhibited() || this.typeahead.length > 0) {
+      return { kind: 'refused', reason: 'keyboard locked' };
+    }
+    return this.lightpenAt(addr);
+  }
+
+  /**
+   * `lightpen_select` (Common/kybd.c:2906-2982), without its DBCS branch. No lock logic: the
+   * caller has already decided the keyboard is free.
+   */
+  private lightpenAt(addr: number): LightpenOutcome {
+    const s = this.screen;
+    const field = s.fieldAt(addr);
+    // FA_IS_SELECTABLE (include/3270ds.h:219-224): the two detectable intensities. An unformatted
+    // screen is never selectable: x3270's `find_field_attribute` returns -1 there, and
+    // `ea_buf[-1]` is a dummy `FA_PRINTABLE | FA_MODIFY`, intensity 00 (Common/ctlr.c:219).
+    const intensity = field === null ? -1 : field.attr & FA.INTENSITY;
+    if (field === null || (intensity !== FA.INT_NORM_SEL && intensity !== FA.INT_HIGH_SEL)) {
+      this.emit('alarm');
+      return { kind: 'bell', reason: 'not selectable' };
+    }
+    // The cell after the attribute, EVEN WHEN IT IS THE NEXT ATTRIBUTE (a zero-length field), as
+    // x3270's `INC_BA(designator)` does. An attribute cell's character is always 0x00
+    // (`setFieldAttribute`, as x3270's `ctlr_add_fa`), so such a field reaches only the Select
+    // arm, which writes no character: nothing can overwrite the next attribute.
+    const designator = field.start;
+    switch (s.cellAt(designator).ebcdic) {
+      case EBCDIC_GREATER:
+        s.setChar(designator, EBCDIC_QUESTION);
+        s.clearMDT(field.attrAddr);
+        return { kind: 'toggled', designator: '?' };
+      case EBCDIC_QUESTION:
+        s.setChar(designator, EBCDIC_GREATER);
+        s.setMDT(field.attrAddr);
+        return { kind: 'toggled', designator: '>' };
+      case EBCDIC_SPACE:
+      case 0x00:
+        s.setMDT(field.attrAddr);
+        this.sendAID(AID.SELECT);
+        return { kind: 'sent', aid: 'select' };
+      case EBCDIC_AMPERSAND:
+        s.setMDT(field.attrAddr);
+        this.sendAID(AID.ENTER);
+        return { kind: 'sent', aid: 'enter' };
+      default:
+        this.emit('alarm');
+        return { kind: 'bell', reason: 'bad designator' };
+    }
   }
 
   /**
