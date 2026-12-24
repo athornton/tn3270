@@ -561,8 +561,8 @@ window.addEventListener('keydown', (e) => {
   // canvas to show it. So in the browser the key is returned UNCLAIMED, BEFORE `preventDefault()`,
   // and the browser's own Shift-Insert behavior survives -- a `paste` event where it gives one,
   // which `forwardPaste` answers. The selection survives too, as for any unclaimed key. In the GUI
-  // (`file:`) it falls through like every claimed key: prevented, selection cleared, sent.
-  // `test/renderer-imports.test.ts` pins this line above the `preventDefault()`.
+  // (`file:`) it is claimed and prevented, and then sent by its own arm below, ABOVE
+  // `clearSelection()`. `test/renderer-imports.test.ts` pins this line above the `preventDefault()`.
   if (action.kind === 'insertSelection' && isBrowserPage(location.protocol)) return;
   // preventDefault only for keys we CLAIMED, so shortcuts we do not use keep working and
   // Tab does not move focus out of the canvas.
@@ -598,7 +598,15 @@ window.addEventListener('keydown', (e) => {
     NOT `toggleKeypad`, which is a single kind terminally intercepted in main.
   */
   if (action.kind === 'requestCopy') { copyByChord(); return; }
-  // ANY OTHER KEYSTROKE THAT DOES SOMETHING INVALIDATES THE SELECTION, for the reason above.
+  // SHIFT-INSERT IN THE GUI LEAVES THE SELECTION TOO, as x3270's insert-selection leaves it and as
+  // the middle release (`mouseup` below) already does: it pastes at the cursor and reads nothing on
+  // screen, so the frame the paste produces clears the highlight as every frame does, and a paste
+  // that produces none (an empty PRIMARY, a refusal) leaves it and its prefetched copy text intact.
+  // Sent here, ABOVE `clearSelection()`, for the same order-is-the-behavior reason as the copy arm;
+  // `test/renderer-imports.test.ts` pins it.
+  if (action.kind === 'insertSelection') { window.tn3270.sendAction(action); return; }
+  // ANY OTHER KEYSTROKE THAT DOES SOMETHING INVALIDATES THE SELECTION, for the reason above
+  // (the two arms above are the exemptions: copy reads the selection, insert-selection leaves it).
   //
   // AFTER the `action === null` return above, so a key we did NOT claim leaves the selection alone:
   // the Copy accelerator itself arrives as a keystroke, and clearing on unclaimed keys would wipe

@@ -235,6 +235,43 @@ describe('the renderer bundle', () => {
   });
 
   /*
+    SHIFT-INSERT IN THE GUI LEAVES THE SELECTION ALONE, as x3270's insert-selection does and as the
+    middle release already does. 15d piece C1 final review.
+
+    Below the browser guard, the GUI's `insertSelection` is claimed and sent -- and it must be sent
+    and RETURNED FROM BEFORE `clearSelection()`, the way `requestCopy` is intercepted above it. Let
+    it fall through and every type check still passes while a paste of an empty PRIMARY, which
+    sends back no frame, silently drops the operator's highlight and prefetched copy text.
+
+    MATCHED ON THE WHOLE ARM, the bare kind test (not the browser guard, which also names the kind
+    and ends in `return;` with no send), its `sendAction(action)` and its `return`, inside the
+    keydown listener, comments stripped as above, and then ORDERED against that listener's
+    `clearSelection()`.
+  */
+  it('sends a GUI insertSelection BEFORE clearSelection, so the selection survives', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const listener = code.slice(start);
+    const arm = listener.search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]insertSelection['"]\s*\)\s*\{\s*window\.tn3270\.sendAction\(\s*action\s*\);\s*return;\s*\}/,
+    );
+    expect(
+      arm,
+      'the keydown listener must send `insertSelection` and return in its own arm: x3270\'s '
+      + 'insert-selection leaves the selection, and so does the middle release.',
+    ).toBeGreaterThan(-1);
+    expect(
+      listener.indexOf('clearSelection()'),
+      'and that arm must come BEFORE the listener\'s `clearSelection()`, or Shift-Insert clears '
+      + 'the selection like every other claimed key.',
+    ).toBeGreaterThan(arm);
+  });
+
+  /*
     THE BLINK TICK MUST NOT REPAINT OVER AN ERROR OR A COPY NOTICE, 2026-11-17 review finding.
 
     `paint(last)` draws the SCREEN; `onError`/`onCopyFailed` draw their message over the canvas
