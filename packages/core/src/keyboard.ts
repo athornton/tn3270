@@ -75,6 +75,14 @@ export class Keyboard {
     // problem to restate, not this method's to special-case.)
     if (this.oia.isInhibited()) return false;
 
+    // THE CURSOR ON AN ATTRIBUTE BYTE IS A PROTECTED POSITION, whatever the field's own attribute
+    // says: x3270 tests `ea_buf[baddr].fa || FA_IS_PROTECTED(fa)` (Common/kybd.c:1219). Without
+    // this, `setChar` below overwrote the attribute and deleted the field (measured 2026-12-24).
+    if (s.isFieldAttribute(s.cursor)) {
+      this.oia.inhibit(KeyboardState.ProtectedField);
+      return false;
+    }
+
     const field = s.fieldAt(s.cursor);
 
     if (field !== null) {
@@ -236,6 +244,14 @@ export class Keyboard {
   ): boolean {
     const s = this.screen;
     if (this.oia.isInhibited()) return false;
+
+    // The same attribute-byte refusal as `type()`, and for the same reason: Dup_action and
+    // FieldMark_action both end in `key_Character(EBC_dup|EBC_fm, ...)` (Common/kybd.c:2788,
+    // 2825), so x3270's `ea_buf[baddr].fa` test at kybd.c:1219 refuses them too.
+    if (s.isFieldAttribute(s.cursor)) {
+      this.oia.inhibit(KeyboardState.ProtectedField);
+      return false;
+    }
 
     const field = s.fieldAt(s.cursor);
     if (field !== null) {

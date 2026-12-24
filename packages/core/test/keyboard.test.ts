@@ -917,3 +917,28 @@ describe('Dup and Field Mark', () => {
     }
   });
 });
+
+describe('typing on a field attribute is refused (kybd.c:1219-1229)', () => {
+  function onAttribute(): { s: Screen; k: Keyboard; oia: Oia } {
+    const s = new Screen({ rows: 24, cols: 80 });
+    s.setFieldAttribute(10, 0x00); // unprotected
+    s.setFieldAttribute(20, FA.PROTECT); // protected
+    s.cursor = 10;
+    const oia = new Oia();
+    return { s, k: new Keyboard(s, oia), oia };
+  }
+  for (const [name, act] of [
+    ['type', (k: Keyboard) => k.type('A')],
+    ['dup', (k: Keyboard) => k.dup()],
+    ['fieldMark', (k: Keyboard) => k.fieldMark()],
+  ] as const) {
+    it(`${name} on an unprotected field's attribute keeps the attribute and inhibits`, () => {
+      const { s, k, oia } = onAttribute();
+      expect(act(k)).toBe(false);
+      expect(s.isFieldAttribute(10)).toBe(true);
+      expect(s.cursor).toBe(10);
+      expect(oia.isInhibited()).toBe(true);
+      expect(oia.keyboard).toBe(KeyboardState.ProtectedField);
+    });
+  }
+});

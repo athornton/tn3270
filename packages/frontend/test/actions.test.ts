@@ -421,7 +421,15 @@ describe('the keypad-era actions', () => {
     //
     // UNLOCKED, NOT MERELY CONNECTED (Task 9): both keys now go through `session.run`, which
     // would queue rather than perform them on a session still `AwaitingFirstWrite`.
+    //
+    // CURSOR INTO THE FIELD'S DATA, NOT ON ITS ATTRIBUTE. `unlockedSession`'s Erase/Write puts
+    // SF at 0 with no IC, so the cursor sits ON the attribute byte. This test used to pass by
+    // letting Dup overwrite that attribute (deleting the field) -- a defect: x3270 refuses a
+    // typed character, Dup and Field Mark included, on an attribute (Common/kybd.c:1219). Now
+    // Dup is refused there, the operator error drops the Field Mark, and the routing check
+    // would fail for a reason unrelated to routing.
     const { session } = await unlockedSession();
+    session.screen.cursor = 1;
     const dup = vi.spyOn(session.keyboard, 'dup');
     const fm = vi.spyOn(session.keyboard, 'fieldMark');
     const aid = vi.spyOn(session, 'sendAID');
