@@ -250,6 +250,57 @@ describe('typing', () => {
   });
 });
 
+describe('type(ch, { autoSkip: false }): overlay paste (kybd.c:1215-1217, :1435-1446)', () => {
+  // field 1..9, protected 11..19, field 21..
+  function screen(cursor: number): Screen {
+    const s = new Screen();
+    s.setFieldAttribute(0, 0x00);
+    s.setFieldAttribute(10, FA.PROTECT);
+    s.setFieldAttribute(20, 0x00);
+    s.cursor = cursor;
+    return s;
+  }
+
+  it('at a field end, lands on the next attribute instead of tabbing', () => {
+    const s = screen(9);
+    expect(kb(s).type('A', { autoSkip: false })).toBe(true);
+    expect(s.cellAt(9).ebcdic).toBe(0xc1);
+    expect(s.cursor).toBe(10);
+  });
+
+  it('without the option, still auto-skips (the default is unchanged)', () => {
+    const s = screen(9);
+    expect(kb(s).type('A')).toBe(true);
+    expect(s.cursor).toBe(21);
+  });
+
+  it('mid-field, advances one cell like the default', () => {
+    const a = screen(5);
+    expect(kb(a).type('A', { autoSkip: false })).toBe(true);
+    expect(a.cursor).toBe(6);
+    const b = screen(5);
+    expect(kb(b).type('A')).toBe(true);
+    expect(b.cursor).toBe(6);
+  });
+
+  it('sets MDT either way', () => {
+    const s = screen(9);
+    kb(s).type('A', { autoSkip: false });
+    expect(s.fieldAt(1)!.modified).toBe(true);
+  });
+
+  it('still shifts in insert mode (ins_prep runs before the auto-skip block)', () => {
+    const s = screen(8);
+    s.setChar(8, 0xc2); // B; cell 9 is the NUL room
+    const k = kb(s);
+    k.insertMode = true;
+    expect(k.type('X', { autoSkip: false })).toBe(true);
+    expect(s.cellAt(8).ebcdic).toBe(0xe7); // X
+    expect(s.cellAt(9).ebcdic).toBe(0xc2); // B, pushed right
+    expect(s.cursor).toBe(9);
+  });
+});
+
 describe('cursor movement', () => {
   it('moves in four directions with wrapping', () => {
     const s = new Screen();

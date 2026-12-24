@@ -38,8 +38,19 @@ export class Keyboard {
 
   // ---- typing ----
 
-  /** Type one character. Returns false if the keyboard is inhibited. */
-  type(char: string): boolean {
+  /**
+   * Type one character. Returns false if the keyboard is inhibited.
+   *
+   * `opts.autoSkip: false` is overlay paste: x3270 clears `auto_skip` when
+   * pasting with OVERLAY_PASTE on (Common/kybd.c:1215-1217), so after the
+   * character is stored (and `baddr` incremented past it, kybd.c:1380-1381)
+   * the cursor goes to the next cell even when that cell is a field attribute
+   * -- the `else { cursor_move(baddr); }` arm at kybd.c:1435-1446 -- instead
+   * of skipping to the next field. Insert mode, numeric lock and MDT are
+   * unaffected (they all happen before that block). Omitted or true keeps the
+   * ordinary auto-skip.
+   */
+  type(char: string, opts: { readonly autoSkip?: boolean } = {}): boolean {
     const s = this.screen;
 
     // A HOST-IMPOSED LOCK REFUSES THE KEYSTROKE OUTRIGHT, and leaves the state
@@ -117,7 +128,7 @@ export class Keyboard {
 
     s.setChar(s.cursor, ebcdic);
     if (field !== null) s.setMDT(field.attrAddr);
-    this.advanceAfterType(field);
+    this.advanceAfterType(field, opts.autoSkip !== false);
     return true;
   }
 
@@ -295,11 +306,14 @@ export class Keyboard {
    * typable one. Dup and Field Mark inherit that difference rather than
    * introduce it; what matters for them is that Field Mark advances exactly as a
    * typed character does, which it does by construction.
+   *
+   * `autoSkip` false (overlay paste, see `type()`) is the one-cell move even
+   * onto an attribute byte: x3270's `else { cursor_move(baddr); }` arm.
    */
-  private advanceAfterType(field: Field | null): void {
+  private advanceAfterType(field: Field | null, autoSkip = true): void {
     const s = this.screen;
     const next = s.inc(s.cursor);
-    if (field === null) {
+    if (field === null || !autoSkip) {
       s.cursor = next;
       return;
     }
