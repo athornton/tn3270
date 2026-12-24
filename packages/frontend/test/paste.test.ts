@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { pasteString } from '../src/paste.js';
-import { Screen, Keyboard, Oia, KeyboardState, resolve } from '@tn3270/core';
+import { pasteString, X3270_PASTE_MODES, type PasteOptions } from '../src/paste.js';
+import { Screen, Keyboard, Oia, KeyboardState, resolve, DEFAULT_CODE_PAGE } from '@tn3270/core';
+
+/** Both modes off: the rules this file had before the modes existed, pinned unchanged. */
+const OFF: PasteOptions = { modes: { overlay: false, margined: false }, in3270: true };
 
 /**
  * A 24x80 screen with one big unprotected field, which is what a command prompt looks like.
@@ -32,7 +35,7 @@ function rowText(s: Screen, row: number): string {
 describe('pasteString: printable text', () => {
   it('types the characters and reports them all consumed', () => {
     const { k, s } = keyboardAt();
-    const r = pasteString(k, s, 'HELLO');
+    const r = pasteString(k, s, 'HELLO', OFF);
     expect(r.typed).toBe(5);
     expect(r.dropped).toBe(0);
     expect(r.reason).toBeUndefined();
@@ -42,7 +45,7 @@ describe('pasteString: printable text', () => {
     // The counter above would be satisfied by a paste that typed into the wrong place, so the
     // SCREEN is asserted too -- compare the buffer, not the tally.
     const { k, s } = keyboardAt();
-    pasteString(k, s, 'HELLO');
+    pasteString(k, s, 'HELLO', OFF);
     expect(rowText(s, 0).slice(1, 6)).toBe('HELLO');
   });
 });
@@ -56,14 +59,14 @@ describe('pasteString: the control characters, from kybd.c', () => {
      * explicit in the source.
      */
     const { k, s } = keyboardAt();
-    pasteString(k, s, 'A\fB');
+    pasteString(k, s, 'A\fB', OFF);
     expect(rowText(s, 0).slice(1, 4)).toBe('A B');
   });
 
   it('\\b moves the cursor LEFT', () => {
     const { k, s } = keyboardAt();
     const before = s.cursor;
-    pasteString(k, s, 'AB\b');
+    pasteString(k, s, 'AB\b', OFF);
     expect(s.cursor).toBe(before + 1);
   });
 
@@ -71,7 +74,7 @@ describe('pasteString: the control characters, from kybd.c', () => {
     // `kybd.c:3963-3967` runs Newline for `\r` only when NOT pasting. The `\n` that follows
     // carries the meaning, so typing anything here would corrupt every line of Windows-style text.
     const { k, s } = keyboardAt();
-    const r = pasteString(k, s, 'AB\r');
+    const r = pasteString(k, s, 'AB\r', OFF);
     expect(r.typed).toBe(2);
     expect(rowText(s, 0).slice(1, 4)).toBe('AB ');
   });
@@ -84,7 +87,7 @@ describe('pasteString: the control characters, from kybd.c', () => {
      */
     const { k, s } = keyboardAt();
     const aids: number[] = [];
-    pasteString(k, s, 'A\nB', { onAid: (a) => aids.push(a) });
+    pasteString(k, s, 'A\nB', { ...OFF, onAid: (a) => aids.push(a) });
     expect(aids).toEqual([]);
   });
 });
@@ -114,7 +117,7 @@ describe('pasteString: just_wrapped, the detail that makes multi-line paste land
     s.cursor = 1;
     const k = new Keyboard(s, new Oia());
 
-    pasteString(k, s, `${'A'.repeat(79)}\nXY`);
+    pasteString(k, s, `${'A'.repeat(79)}\nXY`, OFF);
     // XY lands at the START OF ROW 1, where the wrap already put the cursor. If the newline were
     // not suppressed it would be on ROW 2 instead, and row 1 would be blank.
     expect(rowText(s, 1).slice(0, 2)).toBe('XY');
@@ -132,7 +135,7 @@ describe('pasteString: the two abort conditions', () => {
     // `Oia.inhibit` TAKES A `KeyboardState` (`core/src/oia.ts:85`) -- a bare `inhibit()` does not
     // compile. `SystemWait` is the state a host-busy screen is in.
     k.oia.inhibit(KeyboardState.SystemWait);
-    const r = pasteString(k, s, 'HELLO');
+    const r = pasteString(k, s, 'HELLO', OFF);
     expect(r.typed).toBe(0);
     expect(r.dropped).toBe(5);
     expect(r.reason).toBe('keyboard locked');
@@ -145,8 +148,216 @@ describe('pasteString: the two abort conditions', () => {
     s.setFieldAttribute(0, 0x20);         // PROTECTED: nothing can be typed
     s.cursor = 1;
     const k = new Keyboard(s, new Oia());
-    const r = pasteString(k, s, 'HELLO');
+    const r = pasteString(k, s, 'HELLO', OFF);
     expect(r.typed).toBeLessThan(5);
     expect(r.dropped).toBeGreaterThan(0);
+  });
+});
+
+// ---- the paste modes ----------------------------------------------------------------------------
+
+const OVERLAY: PasteOptions = { modes: X3270_PASTE_MODES, in3270: true };
+const MARGINED: PasteOptions = { modes: { overlay: false, margined: true }, in3270: true };
+const COLS = 80;
+/** Row and column, both 0-based (core's `fromRowCol` is 1-based, so it is not used here). */
+const rc = (row: number, col: number): number => row * COLS + col;
+const PROT = 0x20;
+const UNPROT = 0x00;
+
+function label(s: Screen, addr: number, text: string): void {
+  [...text].forEach((ch, i) => s.setChar(addr + i, DEFAULT_CODE_PAGE.fromUnicode(ch)));
+}
+
+/**
+ * A form: two labelled input rows and an input field on the last row.
+ *
+ * - row 3: protected attribute at (3,0), `NAME ===>` at 1-9, unprotected attribute at (3,10),
+ *   data 11-30, protected attribute at (3,31) governing 32-79 and on to row 4's attribute;
+ * - row 4: the same with `ADDR ===>`; its protected (4,31) governs rows 4-22 after col 31;
+ * - row 23: unprotected attribute at (23,0), data 1-40, protected attribute at (23,41), which
+ *   governs the rest of row 23 and, wrapping, rows 0-2.
+ */
+function formScreen(cursor: number): { k: Keyboard; s: Screen } {
+  const s = new Screen({ rows: 24, cols: COLS });
+  for (const [row, text] of [[3, 'NAME ===>'], [4, 'ADDR ===>']] as const) {
+    s.setFieldAttribute(rc(row, 0), PROT);
+    label(s, rc(row, 1), text);
+    s.setFieldAttribute(rc(row, 10), UNPROT);
+    s.setFieldAttribute(rc(row, 31), PROT);
+  }
+  s.setFieldAttribute(rc(23, 0), UNPROT);
+  s.setFieldAttribute(rc(23, 41), PROT);
+  s.cursor = cursor;
+  return { k: new Keyboard(s, new Oia()), s };
+}
+
+describe('overlay paste: protected cells and attributes are overlaid (kybd.c:1215-1227)', () => {
+  it('case 1: pasting a screen region back over its labels fills only the fields', () => {
+    /*
+      From (3,1), margin column 1. `NAME ===>` lands on the 9 protected label cells and the space on
+      the field attribute at (3,10): 10 overlaid, each moving the cursor one cell. `ABC` types at
+      11-13. `\n` goes to (4,0) (kybd.c:3945-3952); the margin pulls it to (4,1) before `A`
+      (kybd.c:3890), and row 4 repeats: 10 overlaid, `DEF` at 11-13. Cursor ends at (4,14).
+    */
+    const { k, s } = formScreen(rc(3, 1));
+    const r = pasteString(k, s, 'NAME ===> ABC\nADDR ===> DEF', OVERLAY);
+    expect(r).toEqual({ typed: 6, overlaid: 20, dropped: 0 });
+    expect(rowText(s, 3).slice(0, 15)).toBe(' NAME ===> ABC ');
+    expect(rowText(s, 4).slice(0, 15)).toBe(' ADDR ===> DEF ');
+    expect(s.cursor).toBe(rc(4, 14));
+  });
+
+  it('case 2: with both modes off the same paste is refused at the first, protected, character', () => {
+    const { k, s } = formScreen(rc(3, 1));
+    const text = 'NAME ===> ABC\nADDR ===> DEF';
+    const r = pasteString(k, s, text, OFF);
+    expect(r).toEqual({ typed: 0, overlaid: 0, dropped: text.length });
+    expect(rowText(s, 3).slice(0, 15)).toBe(' NAME ===>     ');
+    expect(s.cursor).toBe(rc(3, 1));
+  });
+
+  it('case 3: a full field does not auto-skip; the overflow is overlaid (kybd.c:1435-1446)', () => {
+    /*
+      25 characters from (3,11): 20 fill 11-30 (no skip, so the cursor reaches the attribute at
+      31); `U` is overlaid there, `VWXY` on the protected cells 32-35. Cursor (3,36).
+    */
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, 'ABCDEFGHIJKLMNOPQRSTUVWXY', OVERLAY);
+    expect(r).toEqual({ typed: 20, overlaid: 5, dropped: 0 });
+    expect(rowText(s, 3).slice(11, 40)).toBe(`ABCDEFGHIJKLMNOPQRST${' '.repeat(9)}`);
+    expect(rowText(s, 4).slice(11, 16)).toBe('     ');
+    expect(s.cursor).toBe(rc(3, 36));
+  });
+
+  it('case 3, overlay off: the auto-skip carries the 21st character into the next field', () => {
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, 'ABCDEFGHIJKLMNOPQRSTUVWXY', OFF);
+    expect(r).toEqual({ typed: 25, overlaid: 0, dropped: 0 });
+    expect(rowText(s, 3).slice(11, 31)).toBe('ABCDEFGHIJKLMNOPQRST');
+    expect(rowText(s, 4).slice(11, 16)).toBe('UVWXY');
+    expect(s.cursor).toBe(rc(4, 16));
+  });
+
+  it('case 12: \\f on a protected cell is overlaid like any character (kybd.c:3918)', () => {
+    // From (3,30): `A` types at 30; `B` is overlaid on the attribute at 31; `\f`'s space is
+    // overlaid on the protected cell at 32. With overlay off `\f` there would refuse the paste.
+    const { k, s } = formScreen(rc(3, 30));
+    const r = pasteString(k, s, 'AB\f', OVERLAY);
+    expect(r).toEqual({ typed: 1, overlaid: 2, dropped: 0 });
+    expect(s.cursor).toBe(rc(3, 33));
+    expect(k.oia.isInhibited()).toBe(false);
+  });
+});
+
+describe('overlay paste: the newline (kybd.c:3937-3955)', () => {
+  it('case 4: \\n goes to column 0 of the next row, and the margin pulls it back (kybd.c:3890)', () => {
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, 'AB\nCD', OVERLAY);
+    expect(r).toEqual({ typed: 4, overlaid: 0, dropped: 0 });
+    expect(rowText(s, 3).slice(11, 14)).toBe('AB ');
+    expect(rowText(s, 4).slice(11, 14)).toBe('CD ');
+    expect(s.cursor).toBe(rc(4, 13));
+  });
+
+  it('case 5: margin false (-nomargin) leaves it at column 0: C on the attribute, D on the label', () => {
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, 'AB\nCD', { ...OVERLAY, margin: false });
+    expect(r).toEqual({ typed: 2, overlaid: 2, dropped: 0 });
+    expect(rowText(s, 4).slice(0, 15)).toBe(' ADDR ===>     ');
+    expect(s.cursor).toBe(rc(4, 2));
+  });
+
+  it('case 6: a trailing \\n is ignored (kybd.c:3942 `xlen == 1`)', () => {
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, 'ABC\n', OVERLAY);
+    expect(r).toEqual({ typed: 3, overlaid: 0, dropped: 0 });
+    expect(s.cursor).toBe(rc(3, 14));
+  });
+
+  it('case 7: \\n on the last row stops the paste (kybd.c:3947-3948)', () => {
+    const { k, s } = formScreen(rc(23, 1));
+    const r = pasteString(k, s, 'X\nY', OVERLAY);
+    expect(r).toEqual({ typed: 1, overlaid: 0, dropped: 1, reason: 'reached the last row' });
+    expect(rowText(s, 23).slice(1, 3)).toBe('X ');
+    expect(rowText(s, 0).slice(0, 3)).toBe('   ');
+    expect(s.cursor).toBe(rc(23, 2));
+  });
+
+  it('case 8: \\n right after a wrap is suppressed (kybd.c:3945)', () => {
+    /*
+      69 characters from (3,11): 20 typed into 11-30, 49 overlaid on 31-79, so the cursor wraps
+      to (4,0) on its own. Before the `\n` the margin moves it to (4,11) and the row change sets
+      just_wrapped, so the `\n` does nothing and `Z` types at (4,11). Unsuppressed, the `\n` would
+      go to (5,0), the margin to (5,11), protected, and `Z` would be overlaid.
+    */
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, `${'A'.repeat(69)}\nZ`, OVERLAY);
+    expect(r).toEqual({ typed: 21, overlaid: 49, dropped: 0 });
+    expect(rowText(s, 4).slice(11, 13)).toBe('Z ');
+    expect(s.cursor).toBe(rc(4, 12));
+  });
+
+  it('case 11: out of 3270 mode no margin applies (MarginedPaste(), kybd.c:80)', () => {
+    const { k, s } = formScreen(rc(3, 11));
+    const r = pasteString(k, s, 'AB\nCD', { ...OVERLAY, in3270: false });
+    expect(r).toEqual({ typed: 2, overlaid: 2, dropped: 0 });
+    expect(rowText(s, 4).slice(0, 15)).toBe(' ADDR ===>     ');
+    expect(s.cursor).toBe(rc(4, 2));
+  });
+
+  it('case 11, margined only: out of 3270 mode the margin does not apply either', () => {
+    // Case 9's paste with in3270 false: Newline goes to (4,11) and nothing moves it to (4,12).
+    const { k, s } = formScreen(rc(3, 12));
+    const r = pasteString(k, s, 'AB\nCD', { ...MARGINED, in3270: false });
+    expect(r).toEqual({ typed: 4, overlaid: 0, dropped: 0 });
+    expect(rowText(s, 4).slice(11, 14)).toBe('CD ');
+  });
+});
+
+describe('margined paste without overlay: remargin (kybd.c:3774-3810)', () => {
+  it('case 9: Newline lands left of the margin and remargin moves it right', () => {
+    /*
+      HAND DERIVATION. Start (3,12), so orig_col = 12. `A` types at (3,12), `B` at (3,13); cursor
+      (3,14). `\n`, auto_skip on: Newline_action -> first unprotected cell from (4,0): (4,0) is an
+      attribute, 1-9 protected, (4,10) an attribute, so (4,11). Before `C` (kybd.c:3891), col 11 <
+      12, so remargin(12) without overlay: baddr = (4,11); loop, col 11 < 12: baddr =
+      ROWCOL_TO_BA(4, 12) = (4,12), b0 = (4,12); find_field_attribute((4,12)) = (4,10), not baddr,
+      unprotected, so no next_unprotected; loop test col 12 < 12 fails; cursor_move((4,12)). `C`
+      types at (4,12), `D` at (4,13), cursor (4,14); the final check (kybd.c:4248) sees col 14.
+      (4,11) is left blank.
+    */
+    const { k, s } = formScreen(rc(3, 12));
+    const r = pasteString(k, s, 'AB\nCD', MARGINED);
+    expect(r).toEqual({ typed: 4, overlaid: 0, dropped: 0 });
+    expect(rowText(s, 3).slice(11, 15)).toBe(' AB ');
+    expect(rowText(s, 4).slice(11, 15)).toBe(' CD ');
+    expect(s.cursor).toBe(rc(4, 14));
+  });
+
+  it('case 10: no unprotected cell at or right of the margin ahead: no room at the margin', () => {
+    /*
+      HAND DERIVATION. A dedicated screen: unprotected attribute at (3,10), data 11-30, protected
+      attribute at (3,31); unprotected attribute at (4,0), data 1-5, protected attribute at (4,6),
+      which governs everything from (4,7) to the end of the buffer and, wrapping, rows 0-2.
+      Start (3,20), orig_col 20. `A`, `B` type at 20, 21; cursor (3,22). `\n`: Newline -> first
+      unprotected cell from (4,0) is (4,1). Before `C`: col 1 < 20, remargin(20): baddr = (4,20) =
+      340, b0 = 340; its field attribute is (4,6), protected, so next_unprotected(340): scanning
+      forward for an unprotected attribute followed by a non-attribute, (4,6) is behind and
+      nothing follows to the end; wrapping, (3,10) at 250 qualifies and returns 251 = (3,11).
+      251 <= b0 (340), so remargin returns false and emulate_uinput returns (kybd.c:3892-3894):
+      `C` and `D` are not typed. The cursor stays at (4,1).
+    */
+    const s = new Screen({ rows: 24, cols: COLS });
+    s.setFieldAttribute(rc(3, 10), UNPROT);
+    s.setFieldAttribute(rc(3, 31), PROT);
+    s.setFieldAttribute(rc(4, 0), UNPROT);
+    s.setFieldAttribute(rc(4, 6), PROT);
+    s.cursor = rc(3, 20);
+    const k = new Keyboard(s, new Oia());
+    const r = pasteString(k, s, 'AB\nCD', MARGINED);
+    expect(r).toEqual({ typed: 2, overlaid: 0, dropped: 2, reason: 'no room at the margin' });
+    expect(rowText(s, 3).slice(20, 23)).toBe('AB ');
+    expect(rowText(s, 4).slice(0, 7)).toBe('       ');
+    expect(s.cursor).toBe(rc(4, 1));
   });
 });

@@ -53,7 +53,8 @@ export interface PasteOutcome {
  * Each front end intercepts the kind before dispatch, reads its own clipboard, and calls this.
  */
 export function applyPaste(session: Session, text: string): PasteOutcome {
-  const r = pasteString(session.keyboard, session.screen, text);
+  const r = pasteString(session.keyboard, session.screen, text,
+    { modes: { overlay: false, margined: false }, in3270: true });
   const total = r.typed + r.dropped;
   if (r.reason !== undefined) {
     return {

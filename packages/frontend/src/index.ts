@@ -107,8 +107,8 @@ export { applyAction } from './actions.js';
 // and they are measured from `Common/kybd.c` rather than invented -- `\n` is Newline and not
 // Enter, `\f` types a space where outside a paste it would Clear the screen. The keyboard is
 // injected, so this is testable with no Electron and no Session.
-export { pasteString } from './paste.js';
-export type { PasteResult, PasteOptions } from './paste.js';
+export { pasteString, X3270_PASTE_MODES } from './paste.js';
+export type { PasteResult, PasteOptions, PasteModes } from './paste.js';
 
 // The POLICY on top of those semantics: which outcome warrants a warning, and in which words.
 // Separate from `paste.js` because that file answers "what does `\f` mean while pasting" while
