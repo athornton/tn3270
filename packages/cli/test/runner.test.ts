@@ -26,10 +26,10 @@ class FakeConnection implements Connection {
   }
 }
 
-function newRunner() {
+function newRunner(opts: ConstructorParameters<typeof Runner>[1] = {}) {
   const conn = new FakeConnection();
   const session = new Session({ connect: () => conn });
-  const runner = new Runner(session, { clock: () => 0 });
+  const runner = new Runner(session, { clock: () => 0, ...opts });
   return { runner, session, conn };
 }
 
@@ -813,6 +813,24 @@ describe('PasteString', () => {
       'data: PasteString(): paste stopped: reached the last row after 2 of 3 characters');
     expect(reply.split('\n').pop()).toBe('ok');
     expect(at(session, 23, 5)).toBe(0xc1);
+  });
+
+  it('fails when the paste itself raises an operator error (stringscript.c:166-170)', async () => {
+    // Overlay off, the cursor on a protected cell: the first character raises X Protected, and
+    // the string script then fails the action -- b3270 -clear overlayPaste answers "Keyboard
+    // locked" and "Operator error" (scripts/paste-s3270.mjs, case 2). The warning still says
+    // how much got in.
+    const { runner, session, conn } = newRunner({ pasteModes: { overlay: false, margined: false } });
+    await runner.run('Connect(localhost:3270)');
+    conn.negotiate();
+    conn.host(SnaCmd.EW, 0xc3, Order.SF, FA.PROTECT, T.IAC, T.EOR);
+    await runner.run('MoveCursor(0,1)');
+    const reply = await runner.run('PasteString(4142)');
+    expect(session.oia.isOperatorError()).toBe(true);
+    expect(reply.split('\n').pop()).toBe('error');
+    expect(reply.split('\n')).toContain(
+      'data: PasteString(): paste short: 0 of 2 characters (field full or protected)');
+    expect(reply.split('\n')).toContain('data: PasteString(): Operator error');
   });
 
   it('waits out a host lock and then pastes, as the string script does (stringscript.c:125)', async () => {

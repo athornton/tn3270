@@ -611,12 +611,16 @@ export class Runner {
    * ALSO for queued typeahead to drain, so a `String()` queued before this lands before it, as it
    * would in s3270's one task queue.
    *
-   * ## A SHORT PASTE IS STILL `ok`
+   * ## A SHORT PASTE IS STILL `ok` -- UNLESS IT RAISED AN OPERATOR ERROR
    *
    * `PasteString_action` returns true unconditionally (Common/kybd.c:3697) and the script ignores
-   * `emulate_uinput`'s return (stringscript.c:149), so a paste that stopped early is never an
-   * error. `applyPaste`'s warning goes out as a `data:` line ahead of `ok`, prefixed with the
-   * action's name, which is how `Transfer()` reports its own non-failures.
+   * `emulate_uinput`'s return (stringscript.c:149), so a paste that merely stopped early is not
+   * an error. `applyPaste`'s warning goes out as a `data:` line ahead of `ok`, prefixed with the
+   * action's name, which is how `Transfer()` reports its own non-failures. But right after the
+   * paste the script checks for an INDUCED operator error -- a character refused by a protected
+   * or numeric field -- and fails with "Operator error" (stringscript.c:166-170). Measured:
+   * b3270 -clear overlayPaste answers a paste onto a protected cell with "Keyboard locked" and
+   * "Operator error" (scripts/paste-s3270.mjs). The warning is kept ahead of the error line.
    */
   private async pasteString(args: string[], data: string[]): Promise<void> {
     const parsed = pasteStringArgs(args);
@@ -634,6 +638,7 @@ export class Runner {
     if (s.oia.isInhibited()) throw new Error(`PasteString(): input inhibited (${s.oia.toText()})`);
     const outcome = applyPaste(s, parsed.text, this.pasteModes, { margin: parsed.margin });
     if (outcome.warning !== undefined) data.push(`PasteString(): ${outcome.warning}`);
+    if (s.oia.isOperatorError()) throw new Error('PasteString(): Operator error');
   }
 
   // -------------------------------------------------------------------------
