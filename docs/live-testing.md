@@ -1476,15 +1476,36 @@ shows every other run ending in `IEF126I HERC01 - LOGGED OFF`, the last at 16.57
 **Every session was logged off at the end.** CMSUSER last reached `LOGOFF AT` from the CLI, after
 the GUI control. HERC01 last reached `LOGGED OFF` from the GUI control.
 
+### Check C: macOS, by hand (the user)
+
+**Run 2026-12-24 by the user** on macOS, on `paste-modes` (the GUI rebuilt from it), with an
+IBM Model M (1995, converted to USB), which has a real Insert key. Browsers were pointed at the
+web gateway. The paste-event observations come from a console snippet that logs the page's
+`paste` events.
+
+| Front end | Cmd-V | Shift-Insert | Middle click |
+|---|---|---|---|
+| GUI (Electron) | pastes | did nothing; fixed in `dbe29bc`, retest owed | pastes CLIPBOARD at the cursor |
+| Chrome | pastes | pastes | no paste |
+| Firefox | pastes | no paste | no paste |
+| Safari | pastes | no paste event | no paste event |
+
+**The GUI's Shift-Insert, and its plain Insert, were a real defect, older than this piece.** Chromium
+on macOS reports the Model M's Insert key as `key: 'Help'`, `code: 'Insert'`, keyCode 45
+(Karabiner shows HID usage page 7, usage 73: the keyboard sends Insert). Apple keyboards put Help
+in that position. `canvas/src/keys.ts` read only `e.key`, so on a Mac Insert had never toggled
+insert mode and Shift-Insert had never pasted. `dbe29bc` takes `key: 'Help'` with `code: 'Insert'`
+as Insert; `keys.test.ts` pins the measured values.
+
+**The browsers are the browsers' choice.** The page claims neither gesture (parity row `paste`).
+Chrome raises a paste event for Shift-Insert, which the gateway pastes; no macOS browser raises
+one for a middle click. Nothing in our code can change either: a page cannot read the clipboard
+from an arbitrary keystroke without a permission prompt.
+
 ### Owed
 
-By the user, on macOS:
-
-- the GUI: a middle click and Shift-Insert each paste CLIPBOARD, at the cursor. macOS has no
-  PRIMARY.
-- Safari, Chrome and Firefox against the web gateway: do Shift-Insert and the middle click each
-  become a paste? Record which do. The page claims neither: a paste happens only if the browser
-  raises its own paste event (parity row `paste`).
+By the user, on macOS: the GUI's Shift-Insert (pastes CLIPBOARD at the cursor) and plain Insert
+(toggles the OIA insert indicator), after `dbe29bc`.
 
 Windows: unit tests and CI only.
 
