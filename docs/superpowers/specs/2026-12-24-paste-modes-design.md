@@ -144,3 +144,47 @@ default-on mode needs a negative flag.
 `checklist.yaml` rows `paste-modes` and `paste`, then render (never hand-edit `parity.md`); README
 and usage text for the two flags, middle-click and Shift-Insert; CHANGELOG: overlay paste is the
 default (`-nooverlaypaste` restores the old rules) and Shift-Insert no longer toggles insert mode.
+
+## Corrections during the build (2026-12-24)
+
+What the build found that this spec had wrong or did not know; the commits on branch
+`paste-modes` have the measurements.
+
+- **The CLI gets the flags and `PasteString()` too.** §2 gave the modes to the GUI and the gateway
+  only. The s3270 differential needs our side scriptable, so the CLI takes `-nooverlaypaste` and
+  `-marginedpaste` and has `PasteString([-nomargin,] hex[, hex])`, s3270's shape (1 or 2
+  arguments, `Common/kybd.c:3650-3698`). Found by that differential: a paste that raises an
+  operator error FAILS in s3270 (`stringscript.c:166-170`), so ours answers
+  `PasteString(): Operator error` there.
+- **"The selection is kept" means the release does not clear it** (§3). The paste's own repaint
+  then clears it, as every frame does; the renderer does not hold it across that frame.
+- **s3270 cannot set either toggle** (*The oracle*, §4). `s3270_register` registers only
+  MONOCASE (`Common/s3270.c:333-335`), so `-set`/`-clear overlayPaste` and `marginedPaste` are
+  refused, and `glue.c:482` turns overlay on. The differential (`scripts/paste-s3270.mjs`, run by
+  hand rather than in CI) uses s3270 for overlay on and `b3270 -clear overlayPaste` (b3270
+  registers OVERLAY_PASTE, `b3270.c:149`) for both off. Margined without overlay has no reference
+  built here (only x3270 and wc3270 register MARGINED_PASTE) and rests on the unit tests. Two
+  differences are kept as KNOWN cases, both core keyboard behavior rather than paste rules: with
+  overlay off, core's auto-skip Tabs to the next input field where x3270 steps onto the protected
+  cell (`kybd.c:1436-1442`); and blank fill, on by default in x3270 (`glue.c:481`,
+  `x3270/resources.c:383-384`) and not modeled (parity row `blank-fill`).
+- **In the measured Chromium the browser's middle click carried CLIPBOARD, not PRIMARY** (§3,
+  *Browser*). With Electron 44 as the browser under Xvfb, Shift-Insert and a middle press each
+  raised one native `paste` event that the gateway pasted, and the middle press's text was the
+  clipboard's. Real Chrome, Firefox and Safari are still unmeasured (owed by the user on macOS).
+- **x3270's `remargin` can loop forever, and ours fails instead** (*What x3270 does*, *Margin*). x3270 compares
+  `next_unprotected`'s result with its first candidate `b0`; a margined paste with overlay off
+  whose final remargin (after a trailing `\b`, which the wrap check never sees) finds no unprotected
+  cell ahead never terminates. Ours compares with the candidate it searched from and stops with
+  `no room at the margin`.
+- **Found in core and fixed on the branch, not paste rules but reached by them:** typing, Dup or
+  Field Mark on a field attribute deleted the field where x3270 refuses (`kybd.c:1219`); Tab from
+  an attribute byte skipped its field and BackTab from one moved forward (x3270's
+  `next_unprotected` tests the cell it starts on, `ctlr.c:524-539`; overlay paste leaves the
+  cursor on attribute bytes routinely). Paste also now drops control characters below U+0020
+  other than `\b \f \n \r \t`, as `key_UCharacter` does (`kybd.c:1846-1849`), in every mode, and
+  its warnings count "N of M" over the whole text.
+- **The harnesses** (§4): the GUI's is a script of its own, `packages/gui/scripts/paste.mjs` (5
+  cases, judged against s3270's records, in the CI harness loop), and the browser checks went into
+  `browser-clicks.mjs` (`webShiftInsert`, `webMiddleClick`, `webOverlayPaste`), not
+  `browser-keys.mjs`.
