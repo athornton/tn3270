@@ -78,14 +78,23 @@ export interface PasteOptions {
  * screen; quietly submitting a half-filled panel to a live host is not a trade this makes. The
  * test asserts it as an ABSENCE, through `onAid`, because "no AID was sent" is the property.
  *
- * ## TWO DELIBERATE DIFFERENCES FROM THE REFERENCE
+ * ## CONTROL CHARACTERS, AND WHAT IS NOT DROPPED
+ *
+ * Any other character below U+0020 is dropped without moving the cursor, as key_UCharacter does
+ * (`kybd.c:1846-1849`). That includes the both-modes-off path, which used to type the code page's
+ * substitute for each one. x3270 also drops a character with no EBCDIC translation (`:1852-1855`);
+ * this function does not: `Keyboard.type` stores the code page's substitute for it.
+ *
+ * ## DELIBERATE DIFFERENCES FROM THE REFERENCE
  *
  * x3270 checks the wrap-past-the-start abort only `if (pasting && IN_3270)` (`:3883-3888`). Out of
  * 3270 mode x3270 does not type into the buffer at all (NVT sends to the host), so the guard has
  * nothing to protect there; this function DOES type into the buffer out of 3270 mode, so the guard
  * stays unconditional, as it always was here. And x3270 ignores `emulate_uinput`'s return value
  * for a paste (`stringscript.c:149`), so `dropped` is this module's own count: the character in
- * hand when the paste stops is counted dropped, except a `\n` on the last row, which did its job.
+ * hand when the paste stops is counted dropped, except a `\n` on the last row, which did its job,
+ * and a stop that leaves only `\r` and `\n` is reported as complete. `remargin` fails where
+ * x3270's loops forever (see its comment).
  */
 export function pasteString(
   keyboard: Keyboard, screen: Screen, text: string, opts: PasteOptions,
@@ -104,8 +113,17 @@ export function pasteString(
   let overlaid = 0;
 
   const chars = [...text];
-  const stop = (from: number, reason?: PasteResult['reason']): PasteResult =>
-    ({ typed, overlaid, dropped: chars.length - from, ...(reason !== undefined ? { reason } : {}) });
+  /**
+   * The paste stops at `chars[from]`. A stop that leaves only `\r` and `\n` behind loses nothing
+   * that would have been typed (x3270 never warns at all), so it reports a complete paste. A
+   * refusal (no `reason`) always has a character in hand, so it is never one of these.
+   */
+  const stop = (from: number, reason?: PasteResult['reason']): PasteResult => {
+    if (reason !== undefined && chars.slice(from).every((c) => c === '\r' || c === '\n')) {
+      return { typed, overlaid, dropped: 0 };
+    }
+    return { typed, overlaid, dropped: chars.length - from, ...(reason !== undefined ? { reason } : {}) };
+  };
 
   /** One printable character (or `\f`'s space): `key_Character`, `kybd.c:1215-1227` under overlay. */
   const typeOne = (ch: string): boolean => {
@@ -184,6 +202,10 @@ export function pasteString(
         // every field. The `\n` that follows carries the meaning.
         break;
       default:
+        // A CONTROL CHARACTER IS DROPPED WITHOUT MOVING THE CURSOR, in every mode:
+        // key_UCharacter's `if (ucs4 < 0x20) { "dropped (control char)"; return; }`
+        // (`kybd.c:1846-1849`), reached from emulate_uinput's default arm (`:4002-4009`).
+        if (ch.codePointAt(0)! < 0x20) break;
         if (!typeOne(ch)) return stop(i);
         break;
     }
@@ -209,18 +231,21 @@ function remargin(keyboard: Keyboard, screen: Screen, lmargin: number, overlay: 
     keyboard.moveCursor(rowStart(screen.cursor) + lmargin);
     return true;
   }
+  // x3270 keeps `b0`, the FIRST candidate, and fails when the search returns at or before it.
+  // This compares with the candidate the search started from instead, which differs only where
+  // x3270 LOOPS FOREVER: a search that wraps behind its own candidate but lands after `b0` can
+  // only have found the first unprotected cell after `b0` again -- the one whose row brought the
+  // loop here, left of the margin -- so x3270 goes round the same two addresses for good. It is
+  // reachable: a paste ending in `\b` skips the wrap check and runs the final remargin
+  // (`paste.test.ts`, "fails instead of looping forever"). Elsewhere each pass's candidate is on
+  // a later row than the last, so the two tests agree.
   let baddr = screen.cursor;
-  let b0 = 0;
-  let ever = false;
   while (baddr % cols < lmargin) {
-    baddr = rowStart(baddr) + lmargin;
-    if (!ever) {
-      b0 = baddr;
-      ever = true;
-    }
+    const candidate = rowStart(baddr) + lmargin;
+    baddr = candidate;
     if (screen.isFieldAttribute(baddr) || screen.fieldAt(baddr)?.protected === true) {
       baddr = nextUnprotected(screen, baddr);
-      if (baddr <= b0) return false;
+      if (baddr <= candidate) return false;
     }
   }
   keyboard.moveCursor(baddr);
