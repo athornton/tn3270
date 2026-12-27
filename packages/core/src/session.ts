@@ -240,6 +240,11 @@ export type LightpenOutcome =
   | { kind: 'bell'; reason: 'not selectable' | 'bad designator' }
   | { kind: 'refused'; reason: 'not connected' | 'not in 3270 mode' | 'keyboard locked' };
 
+/** `Session.cut`'s answer: how many cells were blanked, or why nothing was. */
+export type CutOutcome =
+  | { kind: 'cut'; blanked: number }
+  | { kind: 'refused'; reason: 'not connected' | 'keyboard locked' };
+
 /** Program check codes. x3270 shows a number after "X PROG". */
 const PROG_INVALID_COMMAND = 754;
 const PROG_INVALID_ADDRESS = 755;
@@ -2473,6 +2478,52 @@ export class Session {
         this.emit('alarm');
         return { kind: 'bell', reason: 'bad designator' };
     }
+  }
+
+  /**
+   * x3270's Cut (x3270/select.c:1044-1104), the blanking half: every selected cell that is not a
+   * field attribute and lies in an unprotected field (or on an unformatted screen, which is what
+   * NVT mode draws on -- `fieldAt` returns `null` there, exactly as `find_field_attribute`
+   * returns -1) becomes a space, and its field's MDT is set -- even when the cell was already
+   * blank, as x3270's is. The copy to the clipboard is the caller's, done before this: this
+   * method only blanks.
+   *
+   * DELIBERATE DEPARTURE: x3270 never tests `kybdlock`. Ours refuses while the keyboard is locked
+   * in `lightpenSelect`'s sense (a transfer, an inhibited OIA, or pending type-ahead), because our
+   * core queues edits under a host lock and an immediate blank would land ahead of keystrokes
+   * typed before it. A METHOD, NOT A `run()` ACTION, for the same reason: `run` would queue it
+   * rather than refuse it outright, and a cut queued behind type-ahead would blank cells the
+   * operator cannot see are about to change.
+   *
+   * The GE mark is cleared with the character (`setChar`'s default `ge = false`), and extended
+   * attributes stay -- `setChar` never touches `fgs`/`bgs`/`grs` (see its own doc comment: SFE
+   * calls `setExtended` right after it for exactly this reason). DBCS is not modeled here, so
+   * x3270's SO/SI and DBCS-half handling has nothing to apply to. The cursor does not move.
+   */
+  cut(rect: { top: number; left: number; bottom: number; right: number }): CutOutcome {
+    if (!this.isConnected()) return { kind: 'refused', reason: 'not connected' };
+    if (this.transferring || this.oia.isInhibited() || this.typeahead.length > 0) {
+      this.emit('alarm');
+      return { kind: 'refused', reason: 'keyboard locked' };
+    }
+    const s = this.screen;
+    const top = Math.max(0, rect.top);
+    const left = Math.max(0, rect.left);
+    const bottom = Math.min(s.rows - 1, rect.bottom);
+    const right = Math.min(s.cols - 1, rect.right);
+    let blanked = 0;
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const addr = row * s.cols + col;
+        if (s.isFieldAttribute(addr)) continue;
+        const field = s.fieldAt(addr);
+        if (field !== null && field.protected) continue;
+        s.setChar(addr, EBCDIC_SPACE);
+        if (field !== null) s.setMDT(field.attrAddr);
+        blanked += 1;
+      }
+    }
+    return { kind: 'cut', blanked };
   }
 
   /**
