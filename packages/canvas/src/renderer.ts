@@ -310,6 +310,15 @@ let messageText: string | undefined;
  * touch it, which `test/renderer-imports.test.ts` pins and the browser harness measures in pixels.
  */
 let notice: string | null = null;
+/**
+ * True while `notice` IS ON SCREEN: set where `paint` draws it, reset by `showNotice` (a new notice
+ * has not been drawn yet) and by `paintMessage` (a message now covers it). `dismissNotice` refuses
+ * while it is false, so A NOTICE IS NEVER DISMISSED BEFORE THE OPERATOR HAS SEEN IT. Review finding,
+ * 2026-12-27: a Cut pressed under a "copy failed" message stores its notice without drawing it
+ * (`showNotice`), and the keystroke that then lifts the message ran `dismissNotice` FIRST and threw
+ * the notice away unseen. Now that keystroke's own repaint shows it, and the next one clears it.
+ */
+let noticeDrawn = false;
 
 /**
  * The tinted atlases, one per color, for the CURRENT atlas only -- `onAtlas` resets it. See
@@ -427,6 +436,7 @@ function paint(list: DrawList): void {
   // draws it again. Over the drawing's last row when the list has no OIA (`noticeBand`).
   if (notice !== null) {
     drawNotice(real as unknown as NoticeCtx, notice, noticeBand(list, atlas.geometry.cellHeight, scale, at));
+    noticeDrawn = true;
   }
 
   // THE KEYPAD'S BLIT AND ITS PRESS HIGHLIGHT WERE HERE AND ARE GONE, 2026-10-06. Neither front
@@ -524,6 +534,8 @@ function paintMessage(message: string): void {
   if (canvas === null || real === null) return;
   errored = true;
   messageText = message;
+  // A message covers the whole canvas, a notice included: it is no longer seen (`noticeDrawn`).
+  noticeDrawn = false;
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
   real.fillStyle = '#000';
@@ -591,17 +603,21 @@ window.tn3270.onCopyFailed?.((message) => {
 function showNotice(message: string): void {
   if (errored && !noticeOnly) return;
   notice = message;
+  noticeDrawn = false;
   if (!errored && last !== undefined) paint(last);
 }
 
 /**
- * Take the status-line notice down and repaint, if there is one. The operator's next keystroke
+ * Take the status-line notice down and repaint, if there is one AND IT HAS BEEN DRAWN (`noticeDrawn`).
+ * The operator's next keystroke
  * (not a bare modifier) and next press on the canvas call this, FIRST, before anything they do --
  * so a key that then raises a new notice (Cut pressed again, unconfirmed again) shows the new one.
  * Not while a message is up: `paint` would draw over it.
  */
 function dismissNotice(): void {
-  if (notice === null) return;
+  // NOT ONE THE OPERATOR HAS NOT SEEN: under a copy notice it is pending, and whatever lifts that
+  // notice (this same keystroke or press, further down its handler) repaints and shows it.
+  if (notice === null || !noticeDrawn) return;
   notice = null;
   if (!errored && last !== undefined) paint(last);
 }

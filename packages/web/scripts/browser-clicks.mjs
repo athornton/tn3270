@@ -774,6 +774,21 @@ const TRANSFER_CHECKS = [
       + 'cut warning sent as `error` again (inbound ["error","frame"], null after the frame; this '
       + 'check only)',
   },
+  /*
+    A NOTICE RAISED UNDER A "COPY FAILED" MESSAGE IS NOT DISMISSED UNSEEN, 2026-12-27 (review
+    finding). The Cut's notice is stored but not drawn while the message covers the canvas, and the
+    keystroke that lifts the message used to dismiss it first.
+  */
+  {
+    name: 'webCutNoticeUnderCopyFailed',
+    kind: 'live',
+    what: 'with the prefetch stashed and the clipboard refusing once, Ctrl+Shift+C paints "copy '
+      + 'failed"; a Cut then stores "copied, not cut: press Cut again" UNDRAWN (no amber); the first '
+      + 'Escape (Unselect) lifts the message and SHOWS the notice (global set, amber on the OIA row); '
+      + 'the second Escape clears it',
+    mutant: 'renderer.ts  dismissNotice without its `|| !noticeDrawn` guard (the first Escape '
+      + 'discards the notice unseen: null, 0 amber)',
+  },
   {
     name: 'webNativeCopy',
     kind: 'injected',
@@ -4199,6 +4214,82 @@ async function runTransferPhase(url) {
             : `first ${JSON.stringify(cut.first)}, after the frame ${JSON.stringify(cut.afterFrame)}, `
               + `after Shift ${JSON.stringify(cut.afterShift)}, after Escape ${JSON.stringify(cut.afterKey)}; `
               + `the gateway logged ${JSON.stringify(logsSince(cutMark))}; ${extent}`);
+      }
+
+      // ===== webCutNoticeUnderCopyFailed =======================================================
+      //
+      // `webCopyRetry`'s refusal (prefetch stashed, `writeText` rejecting once) puts a "copy failed"
+      // message over the canvas; a Cut with nothing cached then stores its notice WITHOUT drawing it.
+      // Escape with a selection is Unselect, which repaints locally (no gateway traffic), so the
+      // first Escape lifts the message and must SHOW the notice; the second, with nothing selected,
+      // is unclaimed and must clear it. Read on the canvas as well as the global.
+      let under = { problem: '' };
+      try {
+        await cdp.eval('window.__tn3270Probe.stashSelection = true; window.__tn3270Probe.stashed = [];');
+        const dragged = await dragCells(0, 0, 1, 11);
+        if (dragged !== '') {
+          under = { problem: dragged };
+        } else {
+          await cdp.eval(`(() => {
+            const clip = navigator.clipboard;
+            const realWrite = clip.writeText.bind(clip);
+            window.__tn3270RealWriteText = realWrite;
+            clip.writeText = () => {
+              clip.writeText = realWrite;
+              return Promise.reject(new DOMException('refused once by the harness', 'NotAllowedError'));
+            };
+          })()`);
+          const textsBefore = await cdp.eval('window.__tn3270Probe.texts.length');
+          await press('C', 'KeyC', 67, CDP_CTRL | CDP_SHIFT);
+          let texts = [];
+          for (let waited = 0; waited < 6000; waited += 150) {
+            texts = JSON.parse(await cdp.eval(
+              `JSON.stringify(window.__tn3270Probe.texts.slice(${textsBefore}))`));
+            if (texts.some((t) => t.startsWith('copy failed'))) break;
+            await new Promise((r) => { setTimeout(r, 150); });
+          }
+          const failed = texts.some((t) => t.startsWith('copy failed'));
+          await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+          // The Cut's own fallback copy round-trips (and now succeeds); give it time to land.
+          await new Promise((r) => { setTimeout(r, 500); });
+          const hidden = await noticePixels();
+          await press('Escape', 'Escape', 27);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const shown = await noticePixels();
+          await press('Escape', 'Escape', 27);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const gone = await noticePixels();
+          under = { problem: '', failed, texts, hidden, shown, gone };
+        }
+      } finally {
+        await cdp.eval(`(() => {
+          const H = window.__tn3270Probe;
+          if (H.stashSelection || H.stashed.length > 0) H.releaseSelection();
+          if (window.__tn3270RealWriteText !== undefined) {
+            navigator.clipboard.writeText = window.__tn3270RealWriteText;
+          }
+        })()`);
+        // The released prefetch's answer, so it cannot land in the next check's drag.
+        await new Promise((r) => { setTimeout(r, 300); });
+      }
+      const underWhy = under.problem !== '' ? [under.problem] : [
+        under.failed ? '' : `the refused copy painted no "copy failed" message (painted ${JSON.stringify(under.texts)}) -- a HARNESS setup failure`,
+        under.hidden.notice === CUT_AGAIN && under.hidden.oia === 0 ? ''
+          : `under the message the Cut's notice should be stored and NOT drawn (${JSON.stringify(under.hidden)})`,
+        under.shown.notice === CUT_AGAIN && under.shown.oia > 0 && under.shown.above === 0 ? ''
+          : `the Escape that lifted the message did not SHOW the pending notice (${JSON.stringify(under.shown)}) `
+            + '-- check renderer.ts dismissNotice\'s `!noticeDrawn` guard',
+        under.gone.notice === null && under.gone.oia === 0 ? ''
+          : `the second Escape did not clear the notice (${JSON.stringify(under.gone)})`,
+      ].filter((w) => w !== '');
+      if (underWhy.length === 0) {
+        ok(check('webCutNoticeUnderCopyFailed'), 'a Cut under a "copy failed" message stored '
+          + `${JSON.stringify(under.hidden.notice)} undrawn (0 amber pixels); the first Escape lifted the `
+          + `message and showed it (${under.shown.oia} amber pixels on the OIA row, none above); the `
+          + `second cleared it (${JSON.stringify(under.gone.notice)}, ${under.gone.oia} amber)`);
+      } else {
+        no(check('webCutNoticeUnderCopyFailed'), `a notice under a message is lost: ${underWhy.join('; ')}`,
+          under.problem !== '' ? `${under.problem}; ${extent}` : `painted ${JSON.stringify(under.texts)}; ${extent}`);
       }
 
       // ===== webNativeCopy =====================================================================

@@ -586,6 +586,28 @@ describe('the renderer bundle', () => {
       expect(fnBody(code(), 'dismissNotice'), 'dismissNotice must clear it').toMatch(/notice\s*=\s*null/);
     });
 
+    /*
+      NEVER DISMISSED UNSEEN (review finding, 2026-12-27). Under a "copy failed" message a notice is
+      stored but not drawn; the keystroke that lifts the message runs `dismissNotice` FIRST, which
+      threw the notice away before anyone saw it. `noticeDrawn` is set where `paint` draws it,
+      reset by `showNotice` and by `paintMessage`, and `dismissNotice` returns while it is false.
+      `browser-clicks.mjs`'s `webCutNoticeUnderCopyFailed` is the screen-level witness.
+    */
+    it('is never dismissed before it was drawn: dismissNotice returns while !noticeDrawn', () => {
+      const c = code();
+      expect(fnBody(c, 'dismissNotice')).toMatch(
+        /^function\s+dismissNotice\s*\(\)\s*\{\s*if\s*\(\s*notice\s*===\s*null\s*\|\|\s*!noticeDrawn\s*\)\s*return;/,
+      );
+      expect(fnBody(c, 'paint'), 'paint must mark the notice drawn, right after drawing it').toMatch(
+        /drawNotice\([^;]*\);\s*noticeDrawn\s*=\s*true;/,
+      );
+      expect(fnBody(c, 'showNotice'), 'a new notice has not been drawn yet').toMatch(
+        /notice\s*=\s*message;\s*noticeDrawn\s*=\s*false;/,
+      );
+      expect(fnBody(c, 'paintMessage'), 'a message covers the notice').toMatch(/noticeDrawn\s*=\s*false;/);
+      expect([...c.matchAll(/noticeDrawn\s*=\s*true/g)].length, 'set ONLY where paint draws it').toBe(1);
+    });
+
     it('a real error supersedes it: onError clears `notice`', () => {
       const c = code();
       const start = c.search(/\.onError\(/);
