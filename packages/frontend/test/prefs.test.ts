@@ -141,6 +141,13 @@ describe('B2 Part 2a keys', () => {
     expect(argv).toEqual(['-nooverlaypaste', '-marginedpaste']);
     expect(argvToPrefs(argv, GUI_PREF_KEYS)).toEqual({ nooverlaypaste: true, marginedpaste: true });
   });
+  it('selecturl is a bare key for the GUI only (15d piece C2)', () => {
+    expect(key(GUI_PREF_KEYS, 'selecturl')).toEqual({ key: 'selecturl', flag: '-selecturl', type: 'bare' });
+    expect(key(TUI_PREF_KEYS, 'selecturl')).toBeUndefined();
+    const argv = prefsToArgv({ selecturl: true }, GUI_PREF_KEYS).argv;
+    expect(argv).toEqual(['-selecturl']);
+    expect(argvToPrefs(argv, GUI_PREF_KEYS)).toEqual({ selecturl: true });
+  });
   it('scale and appearance are the GUI\'s alone (B2 Part 2b): a terminal has no window to size', () => {
     expect(key(GUI_PREF_KEYS, 'scale')).toEqual({ key: 'scale', flag: '-scale', type: 'number' });
     expect(key(GUI_PREF_KEYS, 'appearance')).toEqual({ key: 'appearance', flag: '-appearance', type: 'string' });

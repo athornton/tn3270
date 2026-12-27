@@ -138,9 +138,37 @@ export function pasteAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+V' : 'Ctrl+Shift+V';
 }
 
+/**
+ * Cut and Select All (15d piece C2), split for Copy's reason: `Ctrl-X` and `Ctrl-A` are left to
+ * the 3270 keyboard as `Ctrl-C` is.
+ *
+ * ON LINUX AND WINDOWS THE RENDERER'S KEYDOWN ALSO CLAIMS THESE CHORDS (`canvas/src/keys.ts`), so
+ * both may fire for one keystroke -- unmeasured, for the reason the note above `copyAccelerator`
+ * gives. Harmless either way: the renderer clears the selection after the first Cut, so a second
+ * finds nothing selected and does nothing, and Select All twice selects the same screen. On macOS
+ * the menu consumes `Cmd-X`/`Cmd-A` before the page sees them.
+ *
+ * Unselect has no accelerator: `Escape` is the renderer's.
+ */
+export function cutAccelerator(platform: Platform): string {
+  return platform === 'darwin' ? 'Cmd+X' : 'Ctrl+Shift+X';
+}
+
+/** Select All's chord: see `cutAccelerator`. */
+export function selectAllAccelerator(platform: Platform): string {
+  return platform === 'darwin' ? 'Cmd+A' : 'Ctrl+Shift+A';
+}
+
 export interface MenuHandlers {
   readonly onCopy: () => void;
   readonly onPaste: () => void;
+  /**
+   * Edit -> Cut, Select All and Unselect (15d piece C2): the renderer's selection keys, since the
+   * selection lives there. Optional, like every handler added after the first four.
+   */
+  readonly onCut?: () => void;
+  readonly onSelectAll?: () => void;
+  readonly onUnselect?: () => void;
   /** Open the keypad window. OPEN, not toggle -- see the View menu below. */
   readonly onKeypad: () => void;
   /** Open the full-keyboard window. OPEN, not toggle, for the same reason. */
@@ -185,6 +213,8 @@ export interface MenuHandlers {
   readonly onOverlayPaste?: () => void;
   /** Options -> Margined Paste (x3270's marginedPaste), toggled. */
   readonly onMarginedPaste?: () => void;
+  /** Options -> Select URLs (x3270's selectUrl, 15d piece C2), toggled. */
+  readonly onSelectUrl?: () => void;
   /** Options -> Code Page (15c): switch to this page by canonical name. Live. */
   readonly onCodePage?: (name: string) => void;
   /**
@@ -613,6 +643,8 @@ export interface OptionsMenu {
   /** Edit -> Paste's modes (15d piece C1): x3270's overlayPaste and marginedPaste. */
   readonly overlayPaste: boolean;
   readonly marginedPaste: boolean;
+  /** x3270's selectUrl (15d piece C2): a double click on a URL opens it. */
+  readonly selectUrl: boolean;
   /** The current page's canonical name (`Session.currentCodePage().name`); marks the Code Page submenu. */
   readonly codePage: string;
 }
@@ -652,6 +684,7 @@ export function optionsMenuStates(o: OptionsMenu): ChoiceState[] {
     { id: 'cursor-color', checked: o.cursorColor, enabled: true, checkbox: true },
     { id: 'overlay-paste', checked: o.overlayPaste, enabled: true, checkbox: true },
     { id: 'margined-paste', checked: o.marginedPaste, enabled: true, checkbox: true },
+    { id: 'select-url', checked: o.selectUrl, enabled: true, checkbox: true },
     ...codePageMenuStates(o),
   ];
 }
@@ -730,6 +763,7 @@ function optionsMenu(o: OptionsMenu, handlers: MenuHandlers | undefined): MenuIt
       { label: 'Fixed Cursor Color', type: 'checkbox', ...state('cursor-color'), ...click(handlers?.onCursorColor) },
       { label: 'Overlay Paste', type: 'checkbox', ...state('overlay-paste'), ...click(handlers?.onOverlayPaste) },
       { label: 'Margined Paste', type: 'checkbox', ...state('margined-paste'), ...click(handlers?.onMarginedPaste) },
+      { label: 'Select URLs', type: 'checkbox', ...state('select-url'), ...click(handlers?.onSelectUrl) },
       { type: 'separator' },
       { label: 'Code Page', submenu: codePageItems(state, click, handlers?.onCodePage) },
     ],
@@ -745,6 +779,12 @@ export function buildMenuTemplate(
     label: 'Edit',
     submenu: [
       {
+        label: 'Cut',
+        id: 'cut',
+        accelerator: cutAccelerator(platform),
+        ...(handlers?.onCut !== undefined ? { click: handlers.onCut } : {}),
+      },
+      {
         label: 'Copy',
         id: 'copy',
         accelerator: copyAccelerator(platform),
@@ -758,6 +798,18 @@ export function buildMenuTemplate(
         id: 'paste',
         accelerator: pasteAccelerator(platform),
         ...(handlers !== undefined ? { click: handlers.onPaste } : {}),
+      },
+      { type: 'separator' },
+      {
+        label: 'Select All',
+        id: 'select-all',
+        accelerator: selectAllAccelerator(platform),
+        ...(handlers?.onSelectAll !== undefined ? { click: handlers.onSelectAll } : {}),
+      },
+      {
+        label: 'Unselect',
+        id: 'unselect',
+        ...(handlers?.onUnselect !== undefined ? { click: handlers.onUnselect } : {}),
       },
     ],
   };

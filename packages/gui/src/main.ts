@@ -44,7 +44,7 @@ import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
 import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
-import { handleMouseAction } from './mouseActions.js';
+import { handleCut, handleMouseAction, openUrl } from './mouseActions.js';
 import { handleInsertSelection, pasteFrom, type PasteDeps } from './insertSelection.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
@@ -312,6 +312,15 @@ const SEAM = Object.freeze({
    * EMPTY MEANS ABSENT. Malformed JSON is refused by name (`parseConnectSeam`).
    */
   connect: process.env['TN3270_GUI_CONNECT'] ?? '',
+  /**
+   * A THIRTEENTH TEST SEAM: `TN3270_GUI_OPEN_LOG=1` replaces Select URL's `shell.openExternal`
+   * with one `open-seam: <url>` line (15d piece C2), so a harness can assert the EXACT URL a double
+   * click would open without launching a browser. The URL is printed IN FULL only here: the
+   * normal `open:` line gives its length, for the `copy` line's reason. Everything before the
+   * call -- the click, `resolveClick`'s URL pass, `handleMouseAction`, the scheme re-check -- runs
+   * as it does without the seam. Only `1` turns it on.
+   */
+  openLog: process.env['TN3270_GUI_OPEN_LOG'] === '1',
 });
 
 /**
@@ -1161,6 +1170,9 @@ async function startSession(
   // Edit -> Paste's modes (15d piece C1): x3270's defaults, overlay on (`Common/glue.c:482`) and
   // margined off, unless a flag or the saved file said otherwise; Options flips them.
   let pasteModes: PasteModes = { overlay: args.noOverlayPaste !== true, margined: args.marginedPaste === true };
+  // Options -> Select URLs (15d piece C2): OFF unless `-selecturl` or the saved file turned it on,
+  // unlike x3270's default; `handleMouseAction` reads it per click, so a toggle applies at once.
+  let selectUrl = args.selectUrl === true;
   // THE VIEW MENU'S STATE (B2 Part 2b). `chosenScale` undefined is Fit. `appearance` is read back
   // from `nativeTheme`, which the startup argv set before this session existed.
   let chosenScale = args.scale;
@@ -2090,7 +2102,7 @@ async function startSession(
       ...(args.mono !== true && g !== undefined ? { colorModeChoice: isColorModel(g) } : {}),
       connected: session.isConnected() || session.isConnecting(),
       highlightBold, cursorColor, overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
-      codePage: session.currentCodePage().name,
+      selectUrl, codePage: session.currentCodePage().name,
     };
   };
   // A FUNCTION DECLARATION, hoisted, because `fit` and the window's 'resize' call it and a `const`
@@ -2424,6 +2436,7 @@ async function startSession(
       // The paste modes change nothing on screen, so no restyle: only the menu's checked state.
       onOverlayPaste: ifLive(() => { pasteModes = { ...pasteModes, overlay: !pasteModes.overlay }; refreshOptionsMenu(); }),
       onMarginedPaste: ifLive(() => { pasteModes = { ...pasteModes, margined: !pasteModes.margined }; refreshOptionsMenu(); }),
+      onSelectUrl: ifLive(() => { selectUrl = !selectUrl; refreshOptionsMenu(); }),
       // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
       // switching the font when the step does. AT AN END NOTHING HAPPENS, not even a resize. The
       // item is disabled then, but the keys seam's `click()` runs a disabled item's handler anyway,
@@ -2470,7 +2483,7 @@ async function startSession(
             {
               scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont,
               codepage: session.currentCodePage().name,
-              overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
+              overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined, selectUrl,
             },
             // The expansion inputs the host list was read with (`hostsFilePath` above).
             { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
@@ -2512,6 +2525,24 @@ async function startSession(
         // what is selected on it. The global returns false when nothing is selected, which is not
         // an error worth reporting: the operator pressed Copy with no selection.
         void win.webContents.executeJavaScript('window.__tn3270Copy && window.__tn3270Copy()');
+      }),
+      /*
+        EDIT -> CUT, SELECT ALL AND UNSELECT (15d piece C2): through the renderer for Copy's reason,
+        the selection lives there, and gated on the transfer window's focus as Copy is. Cut there
+        is the key's own path: the `copy` it sends, then `cut` (the arm in the action listener),
+        then the selection cleared. Nothing selected is no error: each simply does nothing.
+      */
+      onCut: ifLive(() => {
+        if (transferHasFocus()) return;
+        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('cut')");
+      }),
+      onSelectAll: ifLive(() => {
+        if (transferHasFocus()) return;
+        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('all')");
+      }),
+      onUnselect: ifLive(() => {
+        if (transferHasFocus()) return;
+        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('none')");
       }),
       /**
        * ASYNC, BECAUSE ELECTRON 44's CLIPBOARD IS PROMISE-BASED AND THERE IS NO SYNC ALTERNATIVE.
@@ -2780,6 +2811,14 @@ async function startSession(
       process.stdout.write(`copy: ${text.length} chars\n`);
       return;
     }
+    // `cut` (15d piece C2), Cut's blanking half, NOT OPTIONAL: `applyAction` throws on it.
+    // `handleCut` (`mouseActions.ts`) has the rules: the shape check, the warning then the frame.
+    if (handleCut(action, {
+      session,
+      warn: (m) => { win.webContents.send('error-message', m); },
+      send,
+      report: (l) => { process.stdout.write(`${l}\n`); },
+    })) return;
     /*
       `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), AND `lightpen` (15d piece B),
       and these arms are not optional: `applyAction` throws on all three. The arms themselves
@@ -2828,6 +2867,18 @@ async function startSession(
         }
         : undefined,
       report: (l) => { process.stdout.write(`${l}\n`); },
+      selectUrl: () => selectUrl,
+      // SELECT URL'S OPEN (15d piece C2), in main and never the renderer: the `select` answer
+      // above carries no url. `openUrl` (`mouseActions.ts`) re-checks the scheme and logs a length.
+      open: (url) => {
+        openUrl(url, {
+          openLog: SEAM.openLog,
+          openExternal: (u) => shell.openExternal(u),
+          warn: (m) => { win.webContents.send('error-message', m); },
+          report: (l) => { process.stdout.write(`${l}\n`); },
+          explain: (err) => explain(err),
+        });
+      },
     })) return;
     /*
       `insertSelection` (15d piece C1): x3270's insert-selection, raised by `renderer.ts` on
@@ -2894,9 +2945,6 @@ async function startSession(
       keypad and keyboard windows, whose keystrokes `forwardKeys` forwards unfiltered, and a child
       window's Select All or Shift-arrow has nothing to act on. `applyAction` throws on it. Nothing
       is logged, for `requestCopy`'s reason.
-
-      `cut`, Cut's blanking half, has NO arm here yet: it reaches `applyGuarded` below, which
-      catches `applyAction`'s throw and reports `action dropped: cut: ...` rather than freezing.
     */
     if (action.kind === 'selectionKey') return;
     /*
@@ -2904,10 +2952,8 @@ async function startSession(
       LIKE. 2026-10-26.
 
       `paste` is the ONE kind `applyAction` throws on that this front end deliberately does not
-      intercept (`cut` is not intercepted either, but only until 15d piece C2's GUI task gives it
-      its arm -- see the `selectionKey` note above; WHOEVER ADDS THAT ARM, DELETE THIS
-      PARENTHESIS), so a reader who has just read the arms above -- `quit`, `toggleKeypad`,
-      `toggleKeyboard`, `geometryMenu`, `copy`, the mouse kinds (`click`, `selected`, `lightpen`),
+      intercept, so a reader who has just read the arms above -- `quit`, `toggleKeypad`,
+      `toggleKeyboard`, `geometryMenu`, `copy`, `cut`, the mouse kinds (`click`, `selected`, `lightpen`),
       `insertSelection`, `requestCopy` and `selectionKey` -- will notice the gap and reach for one
       more. (`transferForm` is the remaining one and it is BELOW this comment, so a reader counting
       upward from here finds one fewer than the listener has.)

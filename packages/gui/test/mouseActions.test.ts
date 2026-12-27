@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { Screen, Keyboard, Oia, cp037, type LightpenOutcome } from '@tn3270/core';
+import { Screen, Keyboard, Oia, cp037, type CutOutcome, type LightpenOutcome } from '@tn3270/core';
 import {
   DEFAULT_CHAR_CLASS, newClickState, parseCharClass, type ClickSession, type LightpenSession,
 } from '@tn3270/frontend';
-import { handleMouseAction, type MouseDeps } from '../src/mouseActions.js';
+import { handleCut, handleMouseAction, openUrl, type MouseDeps, type OpenUrlDeps } from '../src/mouseActions.js';
 
 /**
  * 24x80, "OPTION ===>" at 1..11 on row 0, the cursor at 500, 3270 mode switchable. Its
@@ -41,6 +41,8 @@ function deps(over: Partial<MouseDeps> = {}): MouseDeps & { calls: string[]; ses
     select: (r, gen) => { calls.push(`select ${r.top},${r.left}-${r.bottom},${r.right} gen=${gen}`); },
     primary: (t) => { calls.push(`primary ${JSON.stringify(t)}`); },
     report: (l) => { calls.push(`log ${l}`); },
+    selectUrl: () => false,
+    open: (url) => { calls.push(`open ${url}`); },
     calls,
     ...over,
   } as MouseDeps & { calls: string[]; session: Stub };
@@ -204,5 +206,144 @@ describe('handleMouseAction', () => {
       'log action dropped: selected: selected rect right must be an integer',
       'log action dropped: selected: selected needs a rect object',
     ]);
+  });
+});
+
+describe('handleMouseAction: Select URL (15d piece C2)', () => {
+  /** `https://example.com/x` on row 2 from col 1 (addresses 161..181), in the stub's one field. */
+  function withUrl(over: Partial<MouseDeps> = {}) {
+    const d = deps(over);
+    [...cp037.encode('https://example.com/x')].forEach((b, i) => { d.session.screen.setChar(161 + i, b); });
+    return d;
+  }
+
+  it('with selectUrl on, a double click on the URL answers select and then calls open ONCE with that url', () => {
+    const d = withUrl({ selectUrl: () => true });
+    handleMouseAction(click(2, 12, 2, 5), d);
+    expect(d.calls).toEqual([
+      'log click 2 at (2,12): selected 2,1-2,21', 'send', 'select 2,1-2,21 gen=5', 'open https://example.com/x',
+    ]);
+  });
+
+  it('with selectUrl off, the same click selects a word and never calls open', () => {
+    const d = withUrl();
+    handleMouseAction(click(2, 12, 2, 5), d);
+    // Just `example`, the word under the pointer, and no open.
+    expect(d.calls).toEqual(['log click 2 at (2,12): selected 2,9-2,15', 'send', 'select 2,9-2,15 gen=5']);
+  });
+
+  it('a selected outcome with no url (a plain word, selectUrl on) never calls open', () => {
+    const d = withUrl({ selectUrl: () => true });
+    handleMouseAction(click(0, 3, 2), d);
+    expect(d.calls).toEqual(['log click 2 at (0,3): selected 0,1-0,6', 'send', 'select 0,1-0,6 gen=7']);
+  });
+
+  it('reads the getter on EVERY click, so the Options toggle takes effect at once', () => {
+    let on = false;
+    const d = withUrl({ selectUrl: () => on });
+    handleMouseAction(click(2, 12, 2, 1), d);
+    on = true;
+    handleMouseAction(click(2, 12, 2, 2), d);
+    on = false;
+    handleMouseAction(click(2, 12, 2, 3), d);
+    expect(d.calls.filter((c) => c.startsWith('open'))).toEqual(['open https://example.com/x']);
+  });
+
+  it('a click 1 or 3 on the URL never opens it, even with selectUrl on', () => {
+    const d = withUrl({ selectUrl: () => true });
+    handleMouseAction(click(2, 12, 1), d);
+    handleMouseAction(click(2, 12, 3), d);
+    expect(d.calls.filter((c) => c.startsWith('open'))).toEqual([]);
+  });
+});
+
+describe('openUrl (15d piece C2): main\'s open dep', () => {
+  function od(over: Partial<OpenUrlDeps> = {}) {
+    const calls: string[] = [];
+    const d: OpenUrlDeps = {
+      openLog: false,
+      openExternal: (u) => { calls.push(`external ${u}`); return Promise.resolve(); },
+      warn: (m) => { calls.push(`warn ${m}`); },
+      report: (l) => { calls.push(`log ${l}`); },
+      explain: (err) => String(err instanceof Error ? err.message : err),
+      ...over,
+    };
+    return { d, calls };
+  }
+
+  it('opens an http(s) URL and logs its LENGTH, never its text', () => {
+    const { d, calls } = od();
+    openUrl('https://example.com/secret', d);
+    expect(calls).toEqual(['log open: 26 chars', 'external https://example.com/secret']);
+    const { d: d2, calls: c2 } = od();
+    openUrl('HTTP://EXAMPLE.COM/', d2);
+    expect(c2).toEqual(['log open: 19 chars', 'external HTTP://EXAMPLE.COM/']);
+  });
+
+  it('RE-CHECKS THE SCHEME: anything but http:// or https:// is never opened, nor logged', () => {
+    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'ftp://x.example/', 'mailto:a@b', ' https://x/', 'https:/x']) {
+      const { d, calls } = od({ openLog: true });
+      openUrl(url, d);
+      expect(calls, url).toEqual([]);
+      const { d: d2, calls: c2 } = od();
+      openUrl(url, d2);
+      expect(c2, url).toEqual([]);
+    }
+  });
+
+  it('the seam prints the URL in full and opens nothing', () => {
+    const { d, calls } = od({ openLog: true });
+    openUrl('https://example.com/x', d);
+    expect(calls).toEqual(['log open-seam: https://example.com/x']);
+  });
+
+  it('a failed open is shown and reported, never rejected', async () => {
+    const { d, calls } = od({ openExternal: () => Promise.reject(new Error('no handler')) });
+    openUrl('https://example.com/x', d);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual(['log open: 21 chars', 'warn could not open URL', 'log open: failed: no handler']);
+  });
+});
+
+describe('handleCut (15d piece C2): the GUI\'s cut arm', () => {
+  function cd(outcome: CutOutcome) {
+    const calls: string[] = [];
+    const deps = {
+      session: { cut: (r: { top: number; left: number; bottom: number; right: number }) => {
+        calls.push(`cut ${r.top},${r.left}-${r.bottom},${r.right}`); return outcome;
+      } },
+      warn: (m: string) => { calls.push(`warn ${m}`); },
+      send: () => { calls.push('send'); },
+      report: (l: string) => { calls.push(`log ${l}`); },
+    };
+    return { deps, calls };
+  }
+  const rect = { top: 1, left: 2, bottom: 3, right: 4 };
+
+  it('leaves every other kind to main', () => {
+    const { deps, calls } = cd({ kind: 'cut', blanked: 0 });
+    expect(handleCut({ kind: 'copy' }, deps)).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('a cut that blanked: Session.cut over the rect, the repaint, and `cut: blanked`, no warning', () => {
+    const { deps, calls } = cd({ kind: 'cut', blanked: 12 });
+    expect(handleCut({ kind: 'cut', rect } as { kind: string }, deps)).toBe(true);
+    expect(calls).toEqual(['cut 1,2-3,4', 'send', 'log cut: blanked']);
+  });
+
+  it('a refused cut: the warning FIRST, then the frame, then `cut: refused`', () => {
+    const { deps, calls } = cd({ kind: 'refused', reason: 'keyboard locked' });
+    handleCut({ kind: 'cut', rect } as { kind: string }, deps);
+    expect(calls).toEqual(['cut 1,2-3,4', 'warn copied, not cut: keyboard locked', 'send', 'log cut: refused']);
+  });
+
+  it('a malformed rect is reported and dropped, never thrown, and Session.cut never runs', () => {
+    for (const bad of [{ kind: 'cut' }, { kind: 'cut', rect: { top: 0.5, left: 0, bottom: 1, right: 1 } }]) {
+      const { deps, calls } = cd({ kind: 'cut', blanked: 0 });
+      expect(handleCut(bad, deps)).toBe(true);
+      expect(calls.length).toBe(1);
+      expect(calls[0]).toMatch(/^log action dropped: cut: /);
+    }
   });
 });
