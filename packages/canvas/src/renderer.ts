@@ -9,7 +9,11 @@ import { blit, bestScale, center, tintKey, type Ctx2D } from './blit.js';
 // `@tn3270/core`, and a browser has no bundler to resolve a bare specifier.
 // `renderer-imports.test.ts` walks this file's built graph to catch exactly that. `selection.ts`
 // itself is safe here -- its only workspace import is an `import type`, which erases.
-import { normalizeRect, movedPastThreshold, type CellAddr, type CellRect } from './selection.js';
+import {
+  normalizeRect, movedPastThreshold, extendRect, growRect, allRect, type CellAddr, type CellRect,
+} from './selection.js';
+// TYPE-ONLY, so it erases: the bare specifier never reaches the built file, which is the rule above.
+import type { SelectionOp } from '@tn3270/frontend';
 // The same rule as `selection.js` above, and served from `BROWSER_MODULES` for the same reason.
 // `copyCache.ts`'s only import is `import type { CellRect }`, which erases.
 import { createCopyCache } from './copyCache.js';
@@ -78,8 +82,13 @@ declare global {
       onCopyFailed?(fn: (message: string) => void): void;
       /** OPTIONAL: the host's alarm with `-visualbell`/the gateway's flash choice. See `flash()` below. */
       onFlash?(fn: () => void): void;
-      /** OPTIONAL: a double or triple click's word or line, from main or the gateway. See bridgecore.ts. */
-      onSelect?(fn: (rect: CellRect, gen: number) => void): void;
+      /**
+       * OPTIONAL: a double or triple click's word or line, from main or the gateway. See bridgecore.ts.
+       * `url` (15d piece C2) is set when the click was a Select URL: the browser opens it here, and in
+       * the GUI main opens it itself, so this file ignores it on `file:`. OPTIONAL so a bridge that
+       * never sends it still typechecks.
+       */
+      onSelect?(fn: (rect: CellRect, gen: number, url?: string) => void): void;
     };
   }
 }
@@ -158,6 +167,19 @@ let pressGen = 0;
  */
 let pressCleared = false;
 /**
+ * The right-button extend in progress (15d piece C2), or `null`: x3270's `<Btn3Down>: StartExtend`
+ * then `<Btn3Motion>: MoveSelect` (x3270/fb-x3270). `base` is the selection as it was AT THE PRESS
+ * (null when there was none) and `cursor` the cursor cell then, so every move re-derives the
+ * rectangle from the press-time state with `extendRect` rather than compounding on the last move.
+ * `cursor` is read only when `base` is null.
+ *
+ * SEPARATE FROM `press`, which is the PRIMARY button's and feeds the click count: a right press is
+ * never a click. Ended by the right `mouseup`, by `release()` (a `blur`), and by `clearSelection()`
+ * -- a frame mid-extend changed the cells, so moving on must not resurrect a rectangle over them,
+ * which is the rule `dragging` follows for the left drag.
+ */
+let right: { base: CellRect | null; cursor: CellAddr } | null = null;
+/**
  * The selection's prefetched text, 2026-11-02 -- see `copyCache.ts`. Invalidated exactly where the
  * selection dies, which is `clearSelection()` below and a new press on the screen, so a frame from
  * the host (whose `onFrame` calls `clearSelection()`) can never leave text for a vanished screen.
@@ -191,6 +213,7 @@ function clearSelection(): void {
   dragging = false;
   moved = false;
   copyCache.invalidate();
+  right = null;
   // NOT `press`: a frame clears the selection, but the button is still down -- see `press`.
 }
 
@@ -564,6 +587,12 @@ window.addEventListener('keydown', (e) => {
   // (`file:`) it is claimed and prevented, and then sent by its own arm below, ABOVE
   // `clearSelection()`. `test/renderer-imports.test.ts` pins this line above the `preventDefault()`.
   if (action.kind === 'insertSelection' && isBrowserPage(location.protocol)) return;
+  // ESCAPE WITH NOTHING SELECTED IS NOT OURS (15d piece C2). `actionForKey` raises Unselect for it
+  // knowing nothing of the selection; with none there is nothing to do, and claiming it would take
+  // the browser's own Escape (leaving full screen, closing a dialog) for nothing. So it returns
+  // UNCLAIMED, here, BEFORE `preventDefault()`. A real error or no frame yet has no selection either
+  // (`onError` clears it), so both fall out here too. `test/renderer-imports.test.ts` pins the order.
+  if (action.kind === 'selectionKey' && action.op === 'none' && selectedRect() === null) return;
   // preventDefault only for keys we CLAIMED, so shortcuts we do not use keep working and
   // Tab does not move focus out of the canvas.
   e.preventDefault();
@@ -605,8 +634,15 @@ window.addEventListener('keydown', (e) => {
   // Sent here, ABOVE `clearSelection()`, for the same order-is-the-behavior reason as the copy arm;
   // `test/renderer-imports.test.ts` pins it.
   if (action.kind === 'insertSelection') { window.tn3270.sendAction(action); return; }
+  // THE SELECTION KEYS (15d piece C2) -- Select All, Unselect, Shift-arrow growth and Cut -- are an
+  // INTENT like `requestCopy`: the renderer owns the selection, so `selectionKey` consumes the kind
+  // and only Cut's `cut` reaches `sendAction`. ABOVE `clearSelection()` for the copy arm's reason:
+  // every one of them reads or keeps the selection, and clearing first would leave growth nothing
+  // to grow and Cut nothing to copy. `test/renderer-imports.test.ts` pins it.
+  if (action.kind === 'selectionKey') { selectionKey(action.op); return; }
   // ANY OTHER KEYSTROKE THAT DOES SOMETHING INVALIDATES THE SELECTION, for the reason above
-  // (the two arms above are the exemptions: copy reads the selection, insert-selection leaves it).
+  // (the three arms above are the exemptions: copy reads the selection, insert-selection leaves it,
+  // and the selection keys are about it).
   //
   // AFTER the `action === null` return above, so a key we did NOT claim leaves the selection alone:
   // the Copy accelerator itself arrives as a keystroke, and clearing on unclaimed keys would wipe
@@ -735,7 +771,8 @@ function copiedFromCache(): void {
  * `cols * cellWidth` by construction.
  */
 function cellAt(offsetX: number, offsetY: number, list: DrawList): CellAddr | null {
-  if (atlas === undefined) return null;
+  const size = screenSize(list);
+  if (atlas === undefined || size === null) return null;
   const g = atlas.geometry;
   const within = { width: window.innerWidth, height: window.innerHeight };
   const scale = bestScale(list, within);
@@ -743,24 +780,53 @@ function cellAt(offsetX: number, offsetY: number, list: DrawList): CellAddr | nu
   const x = (offsetX - at.x) / scale;
   const y = (offsetY - at.y) / scale;
   if (x < 0 || y < 0) return null;
-  // THE OIA IS STILL EXCLUDED, which is why this is not simply `list.height`: copying the
-  // operator status line as if it were host data would be a lie about what is on the screen.
-  // The keypad was a THIRD term here until 2026-10-06, so a selection drag could not run onto
-  // it; it left the canvas, and a `?? list.keypad?.y` that can never fire is a reader trap.
-  // `select.mjs` is what proves this simplification did not move the bound.
-  const screenBottom = list.oia?.y ?? list.height;
-  const cols = Math.floor(list.width / g.cellWidth);
-  const rows = Math.floor(screenBottom / g.cellHeight);
   const col = Math.floor(x / g.cellWidth);
   const row = Math.floor(y / g.cellHeight);
-  if (col >= cols || row >= rows) return null;
+  if (col >= size.cols || row >= size.rows) return null;
   return { row, col };
 }
 
+/**
+ * The SCREEN's size in cells, or `null` before an atlas. THE ONE COPY of the bound `cellAt`,
+ * `__tn3270CellCenter` and the selection keys (Select All, growth's edges) share, so a selection
+ * can never reach a cell a press could not. 15d piece C2.
+ *
+ * THE OIA IS STILL EXCLUDED, which is why the rows are not simply `list.height`: copying the
+ * operator status line as if it were host data would be a lie about what is on the screen.
+ * The keypad was a THIRD term here until 2026-10-06, so a selection drag could not run onto
+ * it; it left the canvas, and a `?? list.keypad?.y` that can never fire is a reader trap.
+ * `select.mjs` is what proves this simplification did not move the bound.
+ */
+function screenSize(list: DrawList): { rows: number; cols: number } | null {
+  if (atlas === undefined) return null;
+  const g = atlas.geometry;
+  const screenBottom = list.oia?.y ?? list.height;
+  return { rows: Math.floor(screenBottom / g.cellHeight), cols: Math.floor(list.width / g.cellWidth) };
+}
+
+/**
+ * The cell the cursor is in, or `null` (no atlas, or no cell carries `cursor` -- a cursor address
+ * off the screen). `drawList` marks exactly one SCREEN cell (the OIA's cells are all `cursor:
+ * false`) and lays each out at `col * cellWidth`, `row * cellHeight`, so the division recovers it.
+ * The same atlas-dependence as `cellAt`: between a font switch's atlas and its fresh frame `last`
+ * is laid out in the old cell size, and both are wrong together until that frame lands.
+ */
+function cursorCell(list: DrawList): CellAddr | null {
+  if (atlas === undefined) return null;
+  const g = atlas.geometry;
+  const c = list.cells.find((cell) => cell.cursor);
+  if (c === undefined) return null;
+  return { row: Math.round(c.y / g.cellHeight), col: Math.round(c.x / g.cellWidth) };
+}
+
 canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 2) { rightPress(e); return; }
   if (e.button !== 0) return;
   // Before the early returns: a refused press must not leave an older `press` for its release.
   press = null;
+  // A LEFT PRESS ENDS A RIGHT EXTEND: one gesture at a time, and the press below replaces the
+  // selection the extend was building anyway.
+  right = null;
   // Read the module state ONCE: everything below must agree about which frame was clicked.
   const list = last;
   // A COPY NOTICE DOES NOT BLOCK A PRESS, A REAL ERROR DOES: the notice changed nothing on the
@@ -839,13 +905,55 @@ canvas.addEventListener('mousedown', (e) => {
   paint(list);
 });
 
-// macOS: Ctrl-click is a secondary click, and Chromium fires `contextmenu` for it, so a Ctrl-Shift
-// press would open a menu over the light pen's selection. This suppresses ANY Ctrl+Shift context
-// menu on the canvas, from any button (a Ctrl-Shift right-click too); one without both modifiers is
-// untouched. Measured by hand on macOS 2026-12-24: with this, no menu opens in the GUI, Chrome or
-// Safari. Firefox shows its own menu and never delivers the press, which no listener here can
-// change. The only `contextmenu` listener in the renderer and the GUI.
-canvas.addEventListener('contextmenu', (e) => { if (e.ctrlKey && e.shiftKey) e.preventDefault(); });
+/**
+ * The RIGHT press: x3270's `<Btn3Down>: StartExtend` (15d piece C2), in BOTH front ends by the
+ * user's decision. The selection grows to the pressed cell, each axis by `extendRect`'s nearer-end
+ * rule, from the selection as it is or, with none, from the cursor cell. The `mousemove` listener
+ * keeps extending while the button is held, and the right `mouseup` prefetches and announces it,
+ * as a finished left drag does.
+ *
+ * THE SAME REFUSALS AS A LEFT PRESS: a real error, no frame yet, or a press off the screen region.
+ * A copy notice is lifted (`showSelection` repaints over it). Also refused while a LEFT press is in
+ * progress, which owns the gesture until its release.
+ *
+ * NOT A CLICK: `clicks.press` is never called and `pressCleared` is not touched, so x3270's count
+ * goes on as if the right button had not been pressed, as `StartExtend` leaves `num_clicks` alone.
+ *
+ * BUT IT BUMPS `pressGen`, deliberately: a double click's `onSelect` answer that is still in flight
+ * would otherwise land after this press and REPLACE the extended selection with the word. This press
+ * is newer than that click, so its answer is the stale one -- which is exactly what `pressGen` is
+ * for. Nothing else reads it: a left click carries the CURRENT value when it is sent, so the next
+ * left press simply bumps from here.
+ */
+function rightPress(e: MouseEvent): void {
+  const list = last;
+  if ((errored && !noticeOnly) || list === undefined || press !== null) return;
+  const cell = cellAt(e.offsetX, e.offsetY, list);
+  if (cell === null) return;
+  const base = selectedRect();
+  const cursor = cursorCell(list);
+  if (base === null && cursor === null) return;
+  pressGen += 1;
+  // `cursor ?? cell` only satisfies the type: `extendRect` reads the cursor only when `base` is null,
+  // and then `cursor` is non-null by the return above.
+  right = { base, cursor: cursor ?? cell };
+  showSelection(extendRect(base, cell, right.cursor));
+}
+
+/*
+  THE CONTEXT MENU IS SUPPRESSED ON THE SCREEN CANVAS, ALWAYS (15d piece C2): the right button now
+  extends the selection in both front ends (user decision, `rightPress` above), and a menu opening
+  over the cells being extended -- on the press in Linux and macOS browsers -- would take the pointer
+  and the release. This subsumes the Ctrl-Shift case it used to be limited to: a macOS Ctrl-click is
+  a secondary click, and Chromium fires `contextmenu` for it, which would have opened a menu over
+  the light pen's selection. MEASURED by hand on macOS 2026-12-24 for that case: with the prevent,
+  no menu opens in the GUI, Chrome or Safari; Firefox shows its own menu and never delivers the
+  press, which no listener here can change. (Firefox forces its menu whenever Shift is held, which
+  is likely the cause; a plain right-click there is unmeasured.) Only the canvas:
+  the page around it (the web overlay, the transfer form) keeps its menu. The only `contextmenu`
+  listener in the renderer and the GUI.
+*/
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); });
 
 /**
  * End a drag, and the press with it.
@@ -868,6 +976,9 @@ canvas.addEventListener('contextmenu', (e) => { if (e.ctrlKey && e.shiftKey) e.p
 function release(): void {
   dragging = false;
   press = null;
+  // The right extend too (15d piece C2): a `blur` mid-extend must not leave every later move
+  // extending with no button held. Its selection survives, as the left drag's does.
+  right = null;
 }
 
 /**
@@ -919,6 +1030,14 @@ function prefetchSelection(): void {
 // interval needs. `pressCleared` is consumed whatever the outcome, as x3270 clears
 // `click_unselected` at the end of `SelectUp`.
 window.addEventListener('mouseup', (e) => {
+  // THE RIGHT RELEASE ENDS AN EXTEND and finishes it as a left drag is finished (15d piece C2).
+  // `right` is null when a frame, a blur or a left press already ended it: nothing to announce.
+  if (e.button === 2) {
+    const r = right;
+    right = null;
+    if (r !== null) { prefetchSelection(); announceSelected(); }
+    return;
+  }
   if (e.button !== 0) return;
   const p = press;
   const ended = dragging;
@@ -975,6 +1094,35 @@ canvas.addEventListener('mouseup', (e) => {
   window.tn3270.sendAction({ kind: 'insertSelection', margin: r.margin });
 });
 
+/**
+ * Make `rect` the selection and draw it, WITHOUT prefetching or announcing it: a right extend in
+ * progress is not finished yet. The left drag's `mousedown` sets its own state; everything that
+ * selects a whole rectangle at once goes through here. 15d piece C2.
+ *
+ * A COPY NOTICE IS LIFTED, as a press or a new atlas lifts it: the screen is repainted over it, and
+ * `errored` left set under a visible screen would refuse the next click and prefetch. Every caller
+ * has already refused a REAL error.
+ */
+function showSelection(rect: CellRect): void {
+  anchor = { row: rect.top, col: rect.left };
+  focus = { row: rect.bottom, col: rect.right };
+  moved = true;
+  copyCache.invalidate();
+  errored = false;
+  noticeOnly = false;
+  if (last !== undefined) paint(last);
+}
+
+/**
+ * A FINISHED selection of `rect`: drawn, prefetched and announced, exactly as a finished drag is.
+ * `onSelect`'s answer, Select All and Shift-arrow growth. 15d piece C2, factored out of `onSelect`.
+ */
+function setSelection(rect: CellRect): void {
+  showSelection(rect);
+  prefetchSelection();
+  announceSelected();
+}
+
 /** A finished selection, for PRIMARY on the Linux GUI. Every other front end ignores the action. */
 function announceSelected(): void {
   const rect = selectedRect();
@@ -993,20 +1141,43 @@ function announceSelected(): void {
  * missing `onSelect`, never a TDZ.) OPTIONAL, like `onFlash`, so a bridge without it still loads
  * the page and simply never selects a word.
  */
-window.tn3270.onSelect?.((rect, forGen) => {
+window.tn3270.onSelect?.((rect, forGen, url) => {
   if (forGen !== pressGen || (errored && !noticeOnly) || last === undefined) return;
-  anchor = { row: rect.top, col: rect.left };
-  focus = { row: rect.bottom, col: rect.right };
-  moved = true;
-  copyCache.invalidate();
-  // A COPY NOTICE IS LIFTED, as a press or a new atlas lifts it: the screen is repainted over it,
-  // and `errored` left set under a visible screen would refuse the next click and prefetch.
-  errored = false;
-  noticeOnly = false;
-  paint(last);
-  prefetchSelection();
-  announceSelected();
+  setSelection(rect);
+  // SELECT URL, IN THE BROWSER ONLY (15d piece C2). In the GUI main opens the URL itself, so one
+  // arriving on `file:` is ignored. AFTER the guards above, so a stale answer opens nothing.
+  if (url !== undefined && isBrowserPage(location.protocol)) openUrl(url);
 });
+
+/**
+ * Open a Select URL's URL in a new tab, or say it was blocked.
+ *
+ * NOT `window.open(url, '_blank', 'noopener')`, whose `null` would mean nothing: the HTML standard's
+ * window open steps RETURN NULL WHENEVER `noopener` IS SET (steps 17-18 of "window open steps",
+ * html.spec.whatwg.org), opened or not, so a blocked popup could not be told from an opened one.
+ * Without it the return is the new window's `WindowProxy`, or `null` when the browser failed to open
+ * one -- "for example because it was blocked by a browser popup blocker" (MDN, `Window.open`). The
+ * opener is then severed by hand: the `opener` setter, given null, sets the new browsing context's
+ * opener to null (HTML standard, `dom-opener`), so the opened page cannot reach or navigate this one.
+ * It is still the initial same-origin `about:blank` at this moment, so the setter is allowed.
+ *
+ * THIS RUNS FROM A SOCKET MESSAGE, not an input event, so it relies on the click's TRANSIENT USER
+ * ACTIVATION still being live when the answer lands (Chromium's lasts a few seconds). A slow answer,
+ * or a browser that requires the call inside the event itself, gets the notice -- which names the
+ * URL, so the operator can still copy it by hand.
+ *
+ * THE NOTICE IS A COPY NOTICE'S KIND (`noticeOnly`), painted by the same painter as `onCopyFailed`:
+ * nothing on the screen changed, so a press dismisses it and the selection it covers survives.
+ */
+function openUrl(url: string): void {
+  const w = window.open(url, '_blank');
+  if (w === null) {
+    noticeOnly = true;
+    paintMessage(`popup blocked: ${url}`);
+  } else {
+    w.opener = null;
+  }
+}
 window.addEventListener('blur', release);
 
 /**
@@ -1019,6 +1190,23 @@ window.addEventListener('blur', release);
  * keep the selection the operator was building.
  */
 window.addEventListener('mousemove', (e) => {
+  // THE RIGHT EXTEND (15d piece C2), re-derived from the press-time state on every move, so moving
+  // back shrinks it again as x3270's `MoveSelect` does. Off the screen region it holds, as a left
+  // drag does; it repaints only when the rectangle changed. A left press cannot be in progress here:
+  // `rightPress` refuses during one, and a left press ends the extend.
+  const r = right;
+  if (r !== null) {
+    const list = last;
+    if (list === undefined) return;
+    const cell = cellAt(e.offsetX, e.offsetY, list);
+    if (cell === null) return;
+    const next = extendRect(r.base, cell, r.cursor);
+    const now = selectedRect();
+    if (now !== null && now.top === next.top && now.left === next.left
+      && now.bottom === next.bottom && now.right === next.right) return;
+    showSelection(next);
+    return;
+  }
   const p = press;
   if (p === null) return;
   // THE THRESHOLD FIRST, BEFORE EVERY RETURN BELOW, because each would skip it: the same-cell
@@ -1146,6 +1334,64 @@ function copyByChord(): void {
 }
 
 /**
+ * A selection key (15d piece C2): the keydown listener's `selectionKey` arm and
+ * `__tn3270SelectionKey` (the GUI's Edit menu) both end here, so the menu does what the key does.
+ *
+ * THE SAME REFUSALS AS A PRESS: nothing while a real error is up or before any frame. A copy notice
+ * is lifted by whatever repaints.
+ *
+ * `none` (Escape, x3270's Unselect): with nothing selected nothing happens -- the keydown listener
+ * has already returned that key UNCLAIMED before reaching here. `all`: the whole screen, not the OIA.
+ * `up`/`down`/`left`/`right` (Shift-arrows, x3270's KybdSelect): one cell, from the cursor cell when
+ * nothing is selected; `growRect`'s null (nothing selected and at an edge) changes nothing.
+ *
+ * `cut` (x3270's Cut): COPY FIRST, THEN BLANK, on the one ordered channel. `copyByChord` reads the
+ * selection SYNCHRONOUSLY on both its paths -- the cached path's `execCommand('copy')` dispatches the
+ * `copy` event and `forwardCopy` sets the cached text before `execCommand` returns, and the fallback
+ * `copySelection()` sends `{kind:'copy', rect}` before `cut` -- so the copy has taken what it needs
+ * before the `clearSelection()` below invalidates the cache. `cut` itself ONLY blanks
+ * (`Session.cut`), in main or the gateway.
+ *
+ * THE `clearSelection()` AFTER THE SEND IS A REQUIRED GUARD, NOT TIDINESS. On Linux and Windows the
+ * GUI's Edit-menu accelerator Ctrl+Shift+X will probably fire ALONGSIDE this keydown (see the
+ * comment above `copyAccelerator` in `gui/src/menu.ts`: unmeasurable here, and the analogous paste
+ * chord was measured to fire both). A second cut while the first's cells are being blanked would
+ * copy those BLANKS over the clipboard that just received the text. With the selection cleared, the
+ * second one finds nothing selected and does nothing. The frame the blanking produces would clear it
+ * anyway; this makes it not wait for that frame. Pinned in `test/renderer-imports.test.ts`.
+ */
+function selectionKey(op: SelectionOp): void {
+  const list = last;
+  if ((errored && !noticeOnly) || list === undefined) return;
+  const size = screenSize(list);
+  if (size === null) return;
+  if (op === 'none') {
+    if (selectedRect() === null) return;
+    clearSelection();
+    errored = false;
+    noticeOnly = false;
+    paint(list);
+    return;
+  }
+  if (op === 'all') { setSelection(allRect(size.rows, size.cols)); return; }
+  if (op === 'cut') {
+    const rect = selectedRect();
+    if (rect === null) return;
+    copyByChord();
+    window.tn3270.sendAction({ kind: 'cut', rect });
+    clearSelection();
+    errored = false;
+    noticeOnly = false;
+    paint(list);
+    return;
+  }
+  const cursor = cursorCell(list);
+  if (cursor === null) return;
+  const next = growRect(selectedRect(), op, cursor, size.rows, size.cols);
+  if (next !== null) setSelection(next);
+}
+
+/**
  * The global, unchanged in NAME, SIGNATURE and BEHAVIOR.
  *
  * A `window` GLOBAL, NOT A FIFTH BRIDGE FUNCTION -- `bridgecore.ts` records that a fifth function
@@ -1181,6 +1427,24 @@ function copyByChord(): void {
 (window as unknown as { __tn3270Copy: () => boolean }).__tn3270Copy = (): boolean => copySelection();
 
 /**
+ * The selection keys' global, beside `__tn3270Copy` and for its reason (15d piece C2): main's Edit
+ * menu (Select All, Unselect, Cut) calls it through `executeJavaScript`, as Edit > Copy calls
+ * `__tn3270Copy`, and a `window` global is not a fifth bridge function. It does exactly what the key
+ * does -- `selectionKey` is that arm's body -- less the claim question, which a menu has no browser
+ * default to lose: an Unselect with nothing selected simply does nothing.
+ */
+(window as unknown as { __tn3270SelectionKey: (op: SelectionOp) => void }).__tn3270SelectionKey =
+  (op: SelectionOp): void => { selectionKey(op); };
+
+/**
+ * TEST SEAM: the current selection's rectangle, or `null` -- `selectedRect()`, the one predicate.
+ * Like `__tn3270CellCenter` below, a probe and not a control: the GUI harness drives the real keys
+ * and buttons and reads the result here, rather than setting a selection it then claims to test.
+ */
+(window as unknown as { __tn3270SelectedRect: () => CellRect | null }).__tn3270SelectedRect =
+  (): CellRect | null => selectedRect();
+
+/**
  * TEST SEAM: the viewport-pixel center of a SCREEN CELL, or `null`.
  *
  * The twin of the now-deleted `__tn3270ButtonCenter` (see the note below), and it exists for the
@@ -1199,19 +1463,15 @@ function copyByChord(): void {
 }).__tn3270CellCenter = (row, col) => {
   const list = last;
   if (list === undefined || atlas === undefined) return null;
+  const size = screenSize(list);
+  if (size === null) return null;
   const g = atlas.geometry;
   const within = { width: window.innerWidth, height: window.innerHeight };
   const scale = bestScale(list, within);
   const at = center(list, within, scale);
-  // THE OIA IS STILL EXCLUDED, which is why this is not simply `list.height`: copying the
-  // operator status line as if it were host data would be a lie about what is on the screen.
-  // The keypad was a THIRD term here until 2026-10-06, so a selection drag could not run onto
-  // it; it left the canvas, and a `?? list.keypad?.y` that can never fire is a reader trap.
-  // `select.mjs` is what proves this simplification did not move the bound.
-  const screenBottom = list.oia?.y ?? list.height;
+  // The bound is `screenSize`'s, which `cellAt` shares: the OIA is excluded there.
   if (row < 0 || col < 0) return null;
-  if (col >= Math.floor(list.width / g.cellWidth)) return null;
-  if (row >= Math.floor(screenBottom / g.cellHeight)) return null;
+  if (col >= size.cols || row >= size.rows) return null;
   return {
     x: at.x + (col + 0.5) * g.cellWidth * scale,
     y: at.y + (row + 0.5) * g.cellHeight * scale,

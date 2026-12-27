@@ -272,6 +272,120 @@ describe('the renderer bundle', () => {
   });
 
   /*
+    THE SELECTION KEYS ARE HANDLED WITH THE SELECTION STILL IN HAND. 15d piece C2.
+
+    Select All, Unselect, Shift-arrow growth and Cut are a renderer-side intent (`selectionKey`),
+    and every one reads or keeps the selection -- so, like `requestCopy`, the arm must come BEFORE
+    the keydown listener's `clearSelection()`. Below it everything still compiles: growth starts
+    over from the cursor every press and Cut finds nothing to copy or blank. Matched on the whole
+    arm, comments stripped as above, inside the listener, then ordered against its first
+    `clearSelection()`.
+  */
+  it('handles selectionKey BEFORE clearSelection, so growth and Cut see the selection', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const listener = code.slice(start);
+    const arm = listener.search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]selectionKey['"]\s*\)\s*\{\s*selectionKey\(\s*action\.op\s*\);\s*return;\s*\}/,
+    );
+    expect(
+      arm,
+      'the keydown listener must hand `selectionKey` to `selectionKey(action.op)` and return: the '
+      + 'gateway refuses the kind at decode and `applyAction` throws on it.',
+    ).toBeGreaterThan(-1);
+    expect(
+      listener.indexOf('clearSelection()'),
+      'and that arm must come BEFORE the listener\'s `clearSelection()`, or Shift-arrows and Cut '
+      + 'find the selection already gone.',
+    ).toBeGreaterThan(arm);
+  });
+
+  /*
+    ESCAPE WITH NOTHING SELECTED STAYS THE BROWSER'S. 15d piece C2.
+
+    `actionForKey` raises Unselect for Escape without knowing the selection. With none, the key must
+    return UNCLAIMED, BEFORE `e.preventDefault()`, or the page swallows the browser's own Escape
+    (leaving full screen) to do nothing. Matched on the whole guard -- kind, op and the
+    `selectedRect() === null` test -- so a guard that lost its selection test (and so never claimed
+    Escape at all) fails as surely as one moved below the prevent.
+  */
+  it('returns Escape unclaimed with nothing selected, BEFORE preventDefault', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const listener = code.slice(start);
+    const guard = listener.search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]selectionKey['"]\s*&&\s*action\.op\s*===\s*['"]none['"]\s*&&\s*selectedRect\(\)\s*===\s*null\s*\)\s*return;/,
+    );
+    expect(
+      guard,
+      'the keydown listener must return on Unselect when nothing is selected: the key is the '
+      + 'browser\'s then.',
+    ).toBeGreaterThan(-1);
+    expect(
+      listener.indexOf('e.preventDefault()'),
+      'and that return must come BEFORE `e.preventDefault()`, or Escape is swallowed for nothing.',
+    ).toBeGreaterThan(guard);
+  });
+
+  /*
+    THE RIGHT BUTTON EXTENDS, SO THE SCREEN CANVAS NEVER OPENS A CONTEXT MENU. 15d piece C2.
+
+    It used to be suppressed only for Ctrl-Shift (the macOS light pen). With the right button now
+    extending the selection in both front ends, a menu opening on the press would take the pointer
+    and the release. Matched on the whole listener, comments stripped, so a condition reintroduced
+    in front of the prevent fails.
+  */
+  it('suppresses the canvas context menu unconditionally', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    expect(
+      /canvas\.addEventListener\(\s*['"]contextmenu['"]\s*,\s*\(e\)\s*=>\s*\{\s*e\.preventDefault\(\);\s*\}\s*\)/.test(code),
+      'renderer.js must prevent the canvas\'s `contextmenu` with no condition: the right button '
+      + 'extends the selection, and a menu would open over it.',
+    ).toBe(true);
+  });
+
+  /*
+    CUT CLEARS THE SELECTION RIGHT AFTER IT SENDS `cut`. 15d piece C2.
+
+    A REQUIRED GUARD (see `selectionKey`'s docstring in `renderer.ts`): on Linux and Windows the
+    GUI's Ctrl+Shift+X accelerator probably fires alongside the keydown, and a second cut while the
+    first's cells are being blanked would copy BLANKS over the clipboard. Clearing makes the second
+    find nothing selected. Delete the `clearSelection()` and everything still typechecks while the
+    double fire destroys the copied text. Scoped to the `cut` arm: the `clearSelection()` must fall
+    between its `sendAction({kind: 'cut', ...})` and the arm's `return;`.
+  */
+  it('clears the selection in the cut arm, after sending cut', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const fn = code.search(/function\s+selectionKey\s*\(/);
+    expect(fn, 'renderer.js must declare `selectionKey`').toBeGreaterThan(-1);
+    const body = code.slice(fn);
+    const send = body.search(/window\.tn3270\.sendAction\(\s*\{\s*kind:\s*['"]cut['"]\s*,\s*rect\s*\}\s*\)/);
+    expect(send, '`selectionKey` must send `{kind: \'cut\', rect}`').toBeGreaterThan(-1);
+    const ret = body.indexOf('return;', send);
+    const clear = body.indexOf('clearSelection()', send);
+    expect(ret, 'the cut arm must end in a `return;`').toBeGreaterThan(send);
+    expect(
+      clear > send && clear < ret,
+      'the cut arm must call `clearSelection()` after `sendAction({kind:\'cut\'})` and before its '
+      + '`return;`: a second, doubled Cut must find nothing selected, or it copies the blanks.',
+    ).toBe(true);
+  });
+
+  /*
     THE BLINK TICK MUST NOT REPAINT OVER AN ERROR OR A COPY NOTICE, 2026-11-17 review finding.
 
     `paint(last)` draws the SCREEN; `onError`/`onCopyFailed` draw their message over the canvas
