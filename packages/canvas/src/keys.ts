@@ -1,4 +1,4 @@
-import type { Action } from '@tn3270/frontend';
+import type { Action, SelectionOp } from '@tn3270/frontend';
 
 /**
  * Chromium `KeyboardEvent` to a named 3270 action.
@@ -101,7 +101,24 @@ const NAMED: Readonly<Record<string, Action>> = Object.freeze({
   End: { kind: 'eraseEOF' },
   // x3270's Toggle(insertMode), fb-x3270:210.
   Insert: { kind: 'toggleInsert' },
+  // UNSELECT (15d piece C2). x3270 binds this Alt-U/Meta-U (fb-x3270:324-325), moved to Escape
+  // because Option-U is a dead key on a Mac keyboard (it composes an accent) and so never
+  // reaches the page as a plain keystroke there.
+  Escape: { kind: 'selectionKey', op: 'none' },
 });
+
+/**
+ * Shift-arrow growth (15d piece C2), x3270's `KybdSelect` (fb-x3270:211-214: `Shift<Key>Up:
+ * KybdSelect(Up,PRIMARY)` and the same for Down/Left/Right).
+ *
+ * A `Map`, NOT a plain object indexed by `e.key`: `e.key` is a string this function does not
+ * control, and a plain `{ArrowUp: ...}[key]` lookup answers from `Object.prototype` for a key
+ * like `'constructor'` -- an inherited, non-`undefined` value the `named !== undefined` style
+ * check elsewhere in this file would wrongly accept. A `Map` has no prototype chain to leak.
+ */
+const ARROW_OPS: ReadonlyMap<string, SelectionOp> = new Map([
+  ['ArrowUp', 'up'], ['ArrowDown', 'down'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'],
+]);
 
 /**
  * Modifier keys arrive as key events in their own right and mean nothing alone.
@@ -242,6 +259,37 @@ export function actionForKey(e: KeyLike): Action | null {
     return { kind: 'requestCopy' };
   }
 
+  /**
+   * SELECT ALL AND CUT (15d piece C2), on `Ctrl-Shift-A`/`Ctrl-Shift-X` and their Cmd-Shift
+   * pair -- the copy branch's own rule, over `KeyA`/`KeyX` instead of `KeyC`, and for the same
+   * reasons: `e.code` because `e.key` is the shifted, layout-dependent form; the `!altKey` and
+   * `ctrlKey !== metaKey` guards so an AltGr chord and a triple-modifier chord both fall through
+   * to the window rather than being half-claimed here.
+   *
+   * SHIFTED, EXACTLY AS COPY IS, because the unshifted chords are already taken: x3270 binds
+   * plain `Ctrl-A` to `SelectAll` (fb-x3270:326) and plain `Ctrl-X` to `Cut` (:333), but `Ctrl-A`
+   * is c3270's Attn (Common/fb-c3270:83, the `CTRL` table below) and `Ctrl-X` stays unbound --
+   * this project's own choice, kept rather than reassigned. So both move to the shifted form,
+   * matching this file's own Ctrl-Shift-C convention for the identical collision.
+   *
+   * PLUS A PLAIN `Cmd-A`/`Cmd-X`, metaKey alone with no Shift, Ctrl or Alt -- for a macOS
+   * BROWSER, which draws no app menu to carry an accelerator. In the Electron GUI the Edit
+   * menu's own Cmd-X/Cmd-A accelerators (Task 7) intercept those keys before the page ever sees
+   * them, so this half of the branch only matters there in a browser tab. On Linux and Windows
+   * the GUI's menu accelerators are `Ctrl+Shift+X`/`Ctrl+Shift+A`, which may fire ALONGSIDE this
+   * keydown handler -- unmeasured here, see the note above `copyAccelerator` in
+   * `gui/src/menu.ts` for why -- so the renderer (Task 6) makes a doubled Cut harmless by
+   * clearing the selection right after the first one.
+   */
+  if (e.shiftKey && !e.altKey && e.ctrlKey !== e.metaKey) {
+    if (e.code === 'KeyX') return { kind: 'selectionKey', op: 'cut' };
+    if (e.code === 'KeyA') return { kind: 'selectionKey', op: 'all' };
+  }
+  if (e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+    if (e.code === 'KeyX') return { kind: 'selectionKey', op: 'cut' };
+    if (e.code === 'KeyA') return { kind: 'selectionKey', op: 'all' };
+  }
+
   if (e.ctrlKey && !e.altKey && !e.metaKey) {
     // Case-folded so that Ctrl-Shift-R, Ctrl-Shift-U and every other entry here reach their
     // unshifted meaning -- caps lock, or a held shift, must not make a chord inert. `Ctrl-Shift-C`
@@ -289,6 +337,15 @@ export function actionForKey(e: KeyLike): Action | null {
   // misses both branches above. A genuine Ctrl-Alt chord has no AltGraph state and still
   // returns null, which is what keeps Ctrl-Alt-K with the window manager.
   if (e.metaKey || e.altKey) return layoutCharacter(e);
+
+  // Shift-arrow growth (15d piece C2). AFTER the Ctrl/Alt/Meta returns above, so Ctrl-Shift-,
+  // Alt-Shift- and Cmd-Shift-arrow keep whatever those chords meant before this branch existed
+  // (nothing, today) rather than being reinterpreted here. `e.shiftKey` gates it, so a plain
+  // arrow still falls through to NAMED and moves the cursor.
+  if (e.shiftKey) {
+    const op = ARROW_OPS.get(e.key);
+    if (op !== undefined) return { kind: 'selectionKey', op };
+  }
 
   if (e.key === 'Tab') return e.shiftKey ? { kind: 'backTab' } : { kind: 'tab' };
   // macOS names the Insert key Help (Apple keyboards put Help in that position), so Chromium

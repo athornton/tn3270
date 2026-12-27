@@ -96,8 +96,9 @@ describe('BINDING_INTENT', () => {
     // The TUI overlay shows `TERMINAL_BINDINGS`' names and the canvas tooltips read this table, so
     // the same key must not be "End" in one and "Select" in the other. A row with a sequence must
     // match that sequence's row; a sequence-less row the terminal binds (the arrows, Home) must
-    // match SOME row with its action. Canvas-only rows (Ctrl-B, Alt-M, Ctrl-Shift-C) bind nothing
-    // in the terminal and are skipped -- which is what their missing `terminal` already says.
+    // match SOME row with its action. Canvas-only rows (Ctrl-B, Alt-M, Ctrl-Shift-C, Ctrl-Shift-A,
+    // Ctrl-Shift-X, Escape, Shift-Up) bind nothing in the terminal and are skipped -- which is
+    // what their missing `terminal` already says.
     for (const b of BINDING_INTENT) {
       if (b.terminal !== undefined) {
         const row = TERMINAL_BINDINGS.find((t) => t.sequence === b.terminal);
