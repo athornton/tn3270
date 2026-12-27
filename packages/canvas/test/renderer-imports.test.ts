@@ -386,6 +386,44 @@ describe('the renderer bundle', () => {
   });
 
   /*
+    IN THE BROWSER, CUT BLANKS ONLY AFTER A CONFIRMED COPY. 15d piece C2, the user's rule that Cut
+    must never lose text.
+
+    The browser's fallback copy is asynchronous and can fail after the fact on a plain-`http` page,
+    so `cut` may be sent only when `copyByChord()` reported its synchronous cached path. Pinned
+    STRUCTURALLY inside `selectionKey`: the value of `copyByChord()` is kept in a variable, a guard
+    `if (isBrowserPage(location.protocol) && !<that variable>) { ... return; }` follows it, and the
+    `cut` send comes only AFTER that guard. Sending unconditionally -- dropping the guard, ignoring the
+    result, or sending above the guard -- fails one of the three. The guard's body must paint the
+    notice and must not send `cut` itself.
+  */
+  it('sends a browser cut only after copyByChord confirmed the copy', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const fn = code.search(/function\s+selectionKey\s*\(/);
+    expect(fn, 'renderer.js must declare `selectionKey`').toBeGreaterThan(-1);
+    const body = code.slice(fn);
+    const kept = /const\s+(\w+)\s*=\s*copyByChord\(\);/.exec(body);
+    expect(kept, 'the cut arm must keep `copyByChord()`\'s result in a const').not.toBeNull();
+    const name = kept![1]!;
+    const guard = new RegExp(
+      String.raw`if\s*\(\s*isBrowserPage\(\s*location\.protocol\s*\)\s*&&\s*!${name}\s*\)\s*\{([\s\S]*?)return;\s*\}`,
+    ).exec(body.slice(kept!.index));
+    expect(
+      guard,
+      `the cut arm must return when \`isBrowserPage(location.protocol) && !${name}\`: an unconfirmed `
+      + 'browser copy may still fail, and blanking then loses the operator\'s text.',
+    ).not.toBeNull();
+    expect(guard![1], 'the unconfirmed branch must paint the notice').toMatch(/paintMessage\(\s*CUT_NOT_CONFIRMED\s*\)/);
+    expect(guard![1], 'and must not send `cut`').not.toMatch(/kind:\s*['"]cut['"]/);
+    const guardEnd = kept!.index + guard!.index + guard![0].length;
+    const send = body.search(/window\.tn3270\.sendAction\(\s*\{\s*kind:\s*['"]cut['"]/);
+    expect(send, 'and the `cut` send must come AFTER that guard').toBeGreaterThanOrEqual(guardEnd);
+  });
+
+  /*
     THE BLINK TICK MUST NOT REPAINT OVER AN ERROR OR A COPY NOTICE, 2026-11-17 review finding.
 
     `paint(last)` draws the SCREEN; `onError`/`onCopyFailed` draw their message over the canvas

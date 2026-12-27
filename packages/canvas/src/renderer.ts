@@ -200,6 +200,13 @@ const copyCache = createCopyCache();
  * about: a `let` does not hoist the way the function declarations that read it do.
  */
 let copyHandled = false;
+/**
+ * The notice a browser Cut paints when its copy could not be CONFIRMED, so nothing was blanked (see
+ * `selectionKey`'s `cut` arm). A named constant so the browser harness (`web/scripts/
+ * browser-clicks.mjs`) can assert this exact text. `paintMessage` wraps it, never truncates it.
+ * 15d piece C2.
+ */
+const CUT_NOT_CONFIRMED = 'copied, not cut: press Cut again';
 
 /**
  * Forget the selection. One function and not two assignments at four call sites, so a later edit
@@ -616,7 +623,8 @@ window.addEventListener('keydown', (e) => {
     `clearSelection()` STILL COMPILES AND STILL TYPECHECKS while silently breaking the gesture,
     which is why `test/renderer-imports.test.ts` pins the order in the built artifact.
 
-    NO RESULT IS KEPT, unlike the global's boolean: `copyByChord` returns nothing. A chord pressed
+    NO RESULT IS KEPT, unlike the global's boolean: `copyByChord`'s return (whether the cached path
+    took the copy, which only Cut needs) is dropped. A chord pressed
     with nothing selected is not worth a message -- the menu item needs to tell that
     from "copied" because a harness asserts on it; a keystroke has nobody to tell.
 
@@ -1323,14 +1331,20 @@ function cachedSelection(): string | undefined {
  * refuses the clipboard write -- Firefox and Safari are unmeasured -- leaves `copyHandled` true, so
  * this returns without falling back and that copy is lost SILENTLY. The live pass is what will
  * tell; if it happens, the fix belongs here, not in `forwardCopy`.
+ *
+ * RETURNS TRUE ONLY WHEN THE CACHED PATH TOOK THE COPY -- the text was set synchronously, inside
+ * this call -- and false when it fell back (or found nothing to copy). The fallback's result is
+ * not known here: it arrives later, and on a plain-`http` page it may be a failure. Read by the
+ * browser's Cut, which must not blank what it cannot be sure it copied; the chord ignores it.
  */
-function copyByChord(): void {
+function copyByChord(): boolean {
   if (cachedSelection() !== undefined) {
     copyHandled = false;
     try { document.execCommand('copy'); } catch { /* fall through to the fallback */ }
-    if (copyHandled) return;
+    if (copyHandled) return true;
   }
   copySelection();
+  return false;
 }
 
 /**
@@ -1351,6 +1365,18 @@ function copyByChord(): void {
  * `copySelection()` sends `{kind:'copy', rect}` before `cut` -- so the copy has taken what it needs
  * before the `clearSelection()` below invalidates the cache. `cut` itself ONLY blanks
  * (`Session.cut`), in main or the gateway.
+ *
+ * CUT MUST NEVER LOSE TEXT, SO IN THE BROWSER IT BLANKS ONLY AFTER A CONFIRMED COPY (user rule).
+ * The browser's copy is confirmed only on `copyByChord`'s cached path, which sets the text inside
+ * the keystroke. Its fallback is asynchronous, and on a plain-`http` page the clipboard write can
+ * FAIL AFTER THE FACT (`onCopyFailed`) -- by which time a `cut` sent alongside would already have
+ * blanked the cells, and the operator's text would be on neither the screen nor the clipboard. So
+ * without the cached path the copy still runs (the clipboard gets the text if it can), but `cut` is
+ * NOT sent, the selection is KEPT (so the prefetch in flight can land and a second press takes the
+ * cached path), and `CUT_NOT_CONFIRMED` is painted as a notice, the screen still under it. In the
+ * GUI (`file:`) nothing is withheld: its cache is never filled, so `copyByChord` always falls back,
+ * and main's `clipboard.writeText` is synchronous in main and cannot fail after the fact -- the GUI
+ * always copies, cuts and clears. Pinned in `test/renderer-imports.test.ts`.
  *
  * THE `clearSelection()` AFTER THE SEND IS A REQUIRED GUARD, NOT TIDINESS. On Linux and Windows the
  * GUI's Edit-menu accelerator Ctrl+Shift+X will probably fire ALONGSIDE this keydown (see the
@@ -1377,7 +1403,12 @@ function selectionKey(op: SelectionOp): void {
   if (op === 'cut') {
     const rect = selectedRect();
     if (rect === null) return;
-    copyByChord();
+    const confirmed = copyByChord();
+    if (isBrowserPage(location.protocol) && !confirmed) {
+      noticeOnly = true;
+      paintMessage(CUT_NOT_CONFIRMED);
+      return;
+    }
     window.tn3270.sendAction({ kind: 'cut', rect });
     clearSelection();
     errored = false;
