@@ -1580,15 +1580,25 @@ listed the data sets and logged off.
 and the probe's `ScreenText` after it recorded it. The file was scratch in `/tmp` and was scrubbed;
 the probe that followed had no `ScreenText` until the menu. Nothing committed holds it.
 
-### Owed
+### macOS, by hand by the user — 2026-12-27
 
-- **macOS, by hand by the user:** in the GUI, Cmd-X, Cmd-A, Edit → Cut / Select All / Unselect, the
-  right button extending a selection, and Select URL opening the default browser. In Chrome, Firefox
-  and Safari through the gateway: Ctrl-Shift-X / Cmd-X, Ctrl-Shift-A / Cmd-A and Escape reach the page
-  (or the browser takes them); a right press extends without a context menu; and with `-selecturl`,
-  whether the browser lets `window.open` through after the gateway's round trip or shows
-  `popup blocked: <url>`. Electron cannot answer that last one: an open with no gesture at all also
-  went through there (`browser-clicks.mjs`'s `webSelectUrl` notes).
+On `selection-extras` at `b40ddb0`, pulled to the user's Mac.
+
+- **GUI:** Cmd-X, Cmd-A, Edit → Cut / Select All / Unselect, Escape, and the right button extending a
+  selection all worked. With Options → Select URLs on, a DOUBLE click on a URL opened it in the
+  default browser; the first report, "nothing happens", was a dragged selection, which is not how
+  Select URL is invoked (x3270's isn't either). Only a lowercase `http://`/`https://` prefix counts,
+  as in x3270 (`x3270/select.c:1828-1832`), so a URL CMS has echoed in uppercase does not open.
+- **Chrome and Firefox through the gateway:** the chords, Escape and the right button behaved as in
+  the GUI, and a double-clicked URL opened.
+- **Safari through the gateway:** the double click showed `popup blocked: <url>`. The page learns the
+  URL only from the gateway's `select` answer, and by then Safari no longer treats the open as part
+  of the click. Chrome and Firefox let it through. Safari's limit, not fixable in the page without
+  the screen text, which the page does not have; the workaround is allowing pop-ups for the
+  gateway's address.
+- **Firefox, Shift with the right button:** the extend works and Firefox shows its context menu as
+  well. Firefox always shows it on Shift-right-click and lets no page suppress it
+  (`dom.event.contextmenu.shift_suppresses_event`, on by default); a plain right press shows none.
 
 ## 15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23
 
