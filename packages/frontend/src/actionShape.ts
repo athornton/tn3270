@@ -97,6 +97,10 @@ export function checkMouseAction(action: { readonly kind: string }): void {
     // and a fractional one computes fractional addresses. The gateway ACCEPTS this kind, so this
     // check, which `decodeClientMessage` runs, is what bounds it there.
     checkRect((action as { rect?: unknown }).rect, 'cut');
+    // `text`, when present, is compared with a copy of the rect (`applyCut`): only a string may
+    // get in. OPTIONAL here, which the GUI needs; the gateway requires it (`web/src/protocol.ts`).
+    const text = (action as { text?: unknown }).text;
+    if (text !== undefined && typeof text !== 'string') throw new Error('cut text must be a string');
   }
   if (action.kind === 'selectionKey') {
     // The renderer dispatches on `op`, so an unknown one would be an inert key. The gateway never

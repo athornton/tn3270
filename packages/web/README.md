@@ -58,7 +58,9 @@ suppresses the browser's context menu over the screen (the page around it keeps 
 Shift-arrows extend too, `Ctrl-Shift-A` (`Cmd-A` on a Mac) selects the whole screen, `Escape`
 unselects (with nothing selected it stays the browser's), and `Ctrl-Shift-X` (`Cmd-X`) cuts: it
 copies, then blanks the unprotected cells, but only once the copy is certain, and otherwise says
-`copied, not cut: press Cut again` (the root README's *Copy and paste*). **The middle button and `Shift-Insert` are left to the browser**: where it
+`copied, not cut: press Cut again`; if the host changed what was copied before the gateway got the
+cut, it blanks nothing and says `copied, not cut: screen changed` (the root README's *Copy and
+paste*). **The middle button and `Shift-Insert` are left to the browser**: where it
 raises a `paste` event for them the page pastes it as any other (with Electron 44 as the browser,
 measured, the middle click carried the clipboard, not PRIMARY; real browsers are unmeasured), and
 the gateway refuses the GUI's own `insertSelection` action, since a page cannot read PRIMARY. **A primary-button press with Ctrl and Shift held is the light pen**, as in

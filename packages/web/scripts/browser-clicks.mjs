@@ -789,6 +789,22 @@ const TRANSFER_CHECKS = [
     mutant: 'renderer.ts  dismissNotice without its `|| !noticeDrawn` guard (the first Escape '
       + 'discards the notice unseen: null, 0 amber)',
   },
+  /*
+    A CONFIRMED CUT TAKES DOWN A STALE "press Cut again", 2026-12-27 (15d C2 review). The notice is
+    drawn, a "copy failed" message then covers it (undrawn), the prefetch lands, and Cut again is
+    confirmed and sends `cut` -- whose own repaint used to draw "press Cut again" over the cut it
+    denies, and in a connected session (no gateway notice behind it) left it there.
+  */
+  {
+    name: 'webCutStaleNotice',
+    kind: 'live',
+    what: 'prefetch stashed: Cut shows "copied, not cut: press Cut again"; the fallback copy is '
+      + 'refused ("copy failed" covers the notice); the prefetch is released and Cut again sends '
+      + '`cut` carrying the copied text -- with that frame HELD, the notice is null and there is no '
+      + 'amber; released, the gateway\'s "copied, not cut: not connected" is the notice',
+    mutant: "renderer.ts  selectionKey's `if (notice === CUT_NOT_CONFIRMED) notice = null;` removed "
+      + '(the held-cut read finds "press Cut again", amber on the OIA row)',
+  },
   {
     name: 'webNativeCopy',
     kind: 'injected',
@@ -952,12 +968,29 @@ const TRANSFER_CHECKS = [
     name: 'webCut',
     kind: 'live',
     what: 'a drag of (0,31)-(0,36), its prefetch answered, then a real Ctrl+Shift+X: the copy is '
-      + 'confirmed, so `cut` is sent; the replayed session refuses it with the notice "copied, not cut: '
+      + 'confirmed, so `cut` is sent carrying text "ABCDEF"; the replayed session refuses it with the notice "copied, not cut: '
       + 'not connected" (amber on the OIA row, still up after the frame behind it), the REAL OS '
       + 'clipboard holds "ABCDEF" over a sentinel, and the selection is gone. webCutNotice covers the '
       + 'notice; the clipboard half is this check\'s',
     mutant: "NOT MEASURED: renderer.ts  selectionKey('cut') without its copyByChord() (the clipboard "
       + 'keeps the sentinel and nothing is confirmed)',
+  },
+  {
+    name: 'webCutEmpty',
+    kind: 'live',
+    what: 'a drag over the NON-DISPLAY field (1,1)-(1,23), whose copy is \'\' (hidden cells copy as '
+      + 'spaces, trimmed): Ctrl+Shift+X is confirmed and sends `cut` with text "" (not "press Cut '
+      + 'again"), and the replay answers "copied, not cut: not connected"',
+    mutant: "renderer.ts  selectionKey's `copyCache.answeredEmpty(rect) ? '' :` removed (the notice "
+      + 'is "press Cut again" and no cut is sent)',
+  },
+  {
+    name: 'webSelectAllMidDrag',
+    kind: 'live',
+    what: 'a left drag (0,31)->(0,33) still HELD, then Ctrl+Shift+A, then the drag moves to (1,36) '
+      + 'and releases: the selection is still 0,0,23,79',
+    mutant: 'renderer.ts  setSelection without `dragging = false` (the move overwrites Select All '
+      + 'with 0,31,1,36)',
   },
   {
     name: 'webSelectUrlOff',
@@ -1189,6 +1222,7 @@ const PROBE_SOURCE = `
 (() => {
   const H = {
     sent: [], hold: false, holdSelection: false, stashSelection: false, stashed: [], sock: null,
+    stashCut: false, stashedCut: [],
     warns: [], keys: [], texts: [], drawsSinceText: 0, lastDrawAt: 0, inbound: [],
   };
   window.__tn3270Probe = H;
@@ -1275,7 +1309,16 @@ const PROBE_SOURCE = `
       // \`webCopyRetry\`: KEPT, not dropped, so the SAME frame -- same seq, same rect, the waiter
       // the page registered for it -- can be sent late by \`releaseSelection\`.
       if (H.stashSelection && text.includes('"kind":"selection"')) { H.stashed.push(data); return; }
+      // \`webCutStaleNotice\`: the cut frame KEPT, so the page's state between sending it and the
+      // gateway's answer can be read without racing that answer; \`releaseCut\` sends it.
+      if (H.stashCut && text.includes('"kind":"cut"')) { H.stashedCut.push(data); return; }
       realSend(data);
+    };
+    H.releaseCut = () => {
+      H.stashCut = false;
+      const out = H.stashedCut.splice(0);
+      for (const d of out) realSend(d);
+      return out.length;
     };
     H.releaseSelection = () => {
       H.stashSelection = false;
@@ -4376,6 +4419,104 @@ async function runTransferPhase(url) {
           under.problem !== '' ? `${under.problem}; ${extent}` : `painted ${JSON.stringify(under.texts)}; ${extent}`);
       }
 
+      // ===== webCutStaleNotice ==================================================================
+      //
+      // The review's sequence (15d C2): prefetch STASHED, so Cut is unconfirmed and DRAWS "press
+      // Cut again"; its fallback copy is REFUSED once, so "copy failed" covers that notice
+      // (`noticeDrawn` false); the prefetch is released and lands; Cut again is CONFIRMED and sends
+      // `cut`, which is HELD here (`stashCut`) so the page is read before the gateway's own notice
+      // can replace anything. Then released: under `--replay` the answer is "not connected".
+      let stale = { problem: '' };
+      try {
+        await cdp.eval('window.__tn3270Probe.stashSelection = true; window.__tn3270Probe.stashed = [];');
+        const dragged = await dragCells(0, 0, 1, 11);
+        if (dragged !== '') {
+          stale = { problem: dragged };
+        } else {
+          await cdp.eval(`(() => {
+            const clip = navigator.clipboard;
+            const realWrite = clip.writeText.bind(clip);
+            window.__tn3270RealWriteText = realWrite;
+            clip.writeText = () => {
+              clip.writeText = realWrite;
+              return Promise.reject(new DOMException('refused once by the harness', 'NotAllowedError'));
+            };
+          })()`);
+          const textsBefore = await cdp.eval('window.__tn3270Probe.texts.length');
+          await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+          let texts = [];
+          for (let waited = 0; waited < 6000; waited += 150) {
+            texts = JSON.parse(await cdp.eval(
+              `JSON.stringify(window.__tn3270Probe.texts.slice(${textsBefore}))`));
+            if (texts.some((t) => t.startsWith('copy failed'))) break;
+            await new Promise((r) => { setTimeout(r, 150); });
+          }
+          const drewNotice = texts.includes(CUT_AGAIN);
+          const failed = texts.some((t) => t.startsWith('copy failed'));
+          const releaseMark = serverOut.length;
+          const released = await cdp.eval('window.__tn3270Probe.releaseSelection()');
+          await waitForLog(releaseMark, (l) => l.startsWith('selection: '), 3000);
+          await new Promise((r) => { setTimeout(r, 200); });
+          await cdp.eval('window.__tn3270Probe.stashCut = true; window.__tn3270Probe.stashedCut = [];');
+          await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+          await new Promise((r) => { setTimeout(r, 300); });
+          const held = await noticePixels();
+          const heldFrames = JSON.parse(await cdp.eval('JSON.stringify(window.__tn3270Probe.stashedCut)'));
+          const inboundMark = await cdp.eval('window.__tn3270Probe.inbound.length');
+          const cutMark2 = serverOut.length;
+          const sentCut = await cdp.eval('window.__tn3270Probe.releaseCut()');
+          await waitForLog(cutMark2, (l) => l.startsWith('action: {"kind":"cut"'), 3000);
+          let inbound = [];
+          for (let waited = 0; waited < 4000; waited += 100) {
+            inbound = JSON.parse(await cdp.eval(
+              `JSON.stringify(window.__tn3270Probe.inbound.slice(${inboundMark}))`));
+            const n = inbound.indexOf('notice');
+            if (n >= 0 && inbound.indexOf('frame', n) > n) break;
+            await new Promise((r) => { setTimeout(r, 100); });
+          }
+          await new Promise((r) => { setTimeout(r, 400); });
+          const after = await noticePixels();
+          await press('Escape', 'Escape', 27);
+          await new Promise((r) => { setTimeout(r, 200); });
+          stale = { problem: '', drewNotice, failed, texts, released, held, heldFrames, sentCut, inbound, after };
+        }
+      } finally {
+        await cdp.eval(`(() => {
+          const H = window.__tn3270Probe;
+          if (H.stashSelection || H.stashed.length > 0) H.releaseSelection();
+          if (H.stashCut || H.stashedCut.length > 0) H.releaseCut();
+          if (window.__tn3270RealWriteText !== undefined) {
+            navigator.clipboard.writeText = window.__tn3270RealWriteText;
+          }
+        })()`);
+        await new Promise((r) => { setTimeout(r, 300); });
+      }
+      const heldCut = stale.problem === '' && stale.heldFrames.length === 1
+        ? JSON.parse(stale.heldFrames[0]).action : undefined;
+      const staleWhy = stale.problem !== '' ? [stale.problem] : [
+        stale.drewNotice ? '' : `the first Cut never drew ${JSON.stringify(CUT_AGAIN)} (painted ${JSON.stringify(stale.texts)}) -- a HARNESS setup failure`,
+        stale.failed ? '' : `the refused copy painted no "copy failed" message (painted ${JSON.stringify(stale.texts)}) -- a HARNESS setup failure`,
+        stale.released === 1 ? '' : `the stashed prefetch was not released (${stale.released} frame(s))`,
+        heldCut !== undefined ? '' : `the confirmed Cut sent ${stale.heldFrames.length} cut frame(s), want 1`,
+        heldCut === undefined || typeof heldCut.text === 'string' ? ''
+          : `the browser's cut carries no text (${JSON.stringify(heldCut)}) -- the gateway cannot check the screen`,
+        stale.held.notice === null && stale.held.oia === 0 ? ''
+          : `with the cut sent and not yet answered the notice is ${JSON.stringify(stale.held)}: a stale `
+            + `${JSON.stringify(CUT_AGAIN)} drawn over a cut that went through -- check selectionKey's cut arm`,
+        stale.after.notice === CUT_REFUSED && stale.after.oia > 0 ? ''
+          : `after the gateway answered the notice is ${JSON.stringify(stale.after)}, want ${JSON.stringify(CUT_REFUSED)}`,
+      ].filter((w) => w !== '');
+      if (staleWhy.length === 0) {
+        ok(check('webCutStaleNotice'), `a drawn ${JSON.stringify(CUT_AGAIN)} covered by "copy failed", then a `
+          + `confirmed Cut: with its cut frame held (text ${JSON.stringify(heldCut.text)}) the notice was `
+          + `${JSON.stringify(stale.held.notice)} with ${stale.held.oia} amber pixels; released, the wire brought `
+          + `${JSON.stringify(stale.inbound)} and the notice is ${JSON.stringify(stale.after.notice)}`);
+      } else {
+        no(check('webCutStaleNotice'), `a confirmed Cut left a stale notice: ${staleWhy.join('; ')}`,
+          stale.problem !== '' ? `${stale.problem}; ${extent}`
+            : `painted ${JSON.stringify(stale.texts)}, held ${JSON.stringify(stale.heldFrames)}; ${extent}`);
+      }
+
       // ===== webNativeCopy =====================================================================
       //
       // ITS OWN FRESH DRAG OF webCopy's RECTANGLE, since 2026-11-03. It used to run against the
@@ -5202,6 +5343,9 @@ async function runTransferPhase(url) {
               written === '' ? '' : `the HARNESS could not put its sentinel on the clipboard: ${written}`,
               cutLogs.some((l) => l.startsWith('action: {"kind":"cut"')) ? ''
                 : 'the confirmed Cut sent no `cut` (the gateway logged none)',
+              // 15d C2 review: the cut carries what was copied, so the gateway can refuse a changed screen.
+              cutLogs.some((l) => l.startsWith('action: {"kind":"cut"') && l.includes('"text":"ABCDEF"')) ? ''
+                : `the cut does not carry the copied text "ABCDEF" (${JSON.stringify(cutLogs.filter((l) => l.startsWith('action: ')))})`,
               clip === 'ABCDEF' ? '' : `the clipboard holds ${JSON.stringify(clip)}, not "ABCDEF"`
                 + (clip === sentinel ? ' (the sentinel: nothing was copied)' : ''),
               pixels.notice === CUT_REFUSED_X && pixels.oia > 0 && pixels.above === 0 ? ''
@@ -5217,6 +5361,81 @@ async function runTransferPhase(url) {
           } else {
             no(check('webCut'), `a refused Cut lost its copy or its notice: ${why.join('; ')}`,
               `inbound ${JSON.stringify(r.inbound)}, the gateway logged ${JSON.stringify(r.cutLogs)}`);
+          }
+        }
+
+        // ===== webCutEmpty =======================================================================
+        //
+        // 15d C2 review: a selection that copies as '' -- here the NON-DISPLAY field, whose cells copy
+        // as spaces and trim away -- has nothing to lose, so its Cut is confirmed and sends `cut` with
+        // text "" rather than asking for "press Cut again" forever. The replay refuses the blanking.
+        {
+          const why = [...page.setup];
+          let r = {};
+          if (why.length === 0) {
+            const mark = page.mark();
+            const dragged = await drag(1, 1, 1, 23);
+            if (dragged !== '') why.push(dragged);
+            const selLogs = await page.waitLog(mark, (l) => l.startsWith('selection: '));
+            await sleep(150);
+            const cutMark = page.mark();
+            await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+            const cutLogs = await page.waitLog(cutMark, (l) => l.startsWith('action: {"kind":"cut"'));
+            await sleep(400);
+            const notice = await cdp.eval('window.__tn3270Notice()');
+            r = { selLogs, cutLogs, notice };
+            await ESCAPE();
+            await sleep(150);
+            why.push(...[
+              selLogs.some((l) => l === 'selection: sent 0 chars to the browser') ? ''
+                : `the hidden field's prefetch was not '' (${JSON.stringify(selLogs.filter((l) => l.startsWith('selection: ')))}) -- a HARNESS setup failure, or hidden cells leak`,
+              cutLogs.some((l) => l.startsWith('action: {"kind":"cut"') && l.includes('"text":""')) ? ''
+                : `the empty copy's Cut sent no \`cut\` with text "" (${JSON.stringify(cutLogs.filter((l) => l.startsWith('action: ')))})`,
+              notice === CUT_REFUSED_X ? '' : `the notice is ${JSON.stringify(notice)}, want ${JSON.stringify(CUT_REFUSED_X)}`,
+            ].filter((w) => w !== ''));
+          }
+          if (why.length === 0) {
+            ok(check('webCutEmpty'), `a Cut over the hidden field (prefetch '') sent cut with text "" and the `
+              + `notice is ${JSON.stringify(r.notice)}`);
+          } else {
+            no(check('webCutEmpty'), `an empty copy cannot be Cut: ${why.join('; ')}`);
+          }
+        }
+
+        // ===== webSelectAllMidDrag ================================================================
+        //
+        // 15d C2 review: Select All during a HELD left drag replaces the drag, so the drag's next move
+        // must not overwrite it.
+        {
+          const why = [...page.setup];
+          let after = 'none'; let mid = 'none';
+          if (why.length === 0) {
+            const a = await center(0, 31);
+            const b = await center(0, 33);
+            const c = await center(1, 36);
+            await mouse('mousePressed', a, 'left', 1);
+            await mouse('mouseMoved', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 'left', 1);
+            await mouse('mouseMoved', b, 'left', 1);
+            await sleep(100);
+            await press('A', 'KeyA', 65, CDP_CTRL | CDP_SHIFT);
+            await sleep(150);
+            mid = await rectNow();
+            await mouse('mouseMoved', { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 }, 'left', 1);
+            await mouse('mouseMoved', c, 'left', 1);
+            await mouse('mouseReleased', c, 'left', 0);
+            await sleep(250);
+            after = await rectNow();
+            await ESCAPE();
+            await sleep(150);
+            why.push(...[
+              mid === '0,0,23,79' ? '' : `Ctrl+Shift+A mid-drag left ${mid}, want 0,0,23,79`,
+              after === '0,0,23,79' ? '' : `the held drag's next move overwrote Select All: ${after} -- check renderer.ts setSelection ends \`dragging\``,
+            ].filter((w) => w !== ''));
+          }
+          if (why.length === 0) {
+            ok(check('webSelectAllMidDrag'), `Select All during a held drag left ${mid}, and after the drag moved and released, ${after}`);
+          } else {
+            no(check('webSelectAllMidDrag'), `a held drag overrides Select All: ${why.join('; ')}`);
           }
         }
 

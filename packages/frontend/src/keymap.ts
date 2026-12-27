@@ -265,8 +265,15 @@ export type Action =
    * they are blanked. It only blanks, in the GUI and the gateway alike. `applyAction` throws on it
    * because the refusal is a warning only the front end can show. The rect is spelled inline for
    * `copy`'s reason.
+   *
+   * `text` IS WHAT THE BROWSER CONFIRMED IT COPIED (15d piece C2 review), and the gateway REQUIRES
+   * it (`web/src/protocol.ts`): the browser's copy came from text prefetched earlier, so a host
+   * write landing before the gateway reads this frame would otherwise be blanked unseen and
+   * uncopied. `applyCut` refuses (`screen changed`) unless a copy of `rect` NOW is exactly this.
+   * OPTIONAL HERE because the GUI's renderer omits it, and honestly: there main copies and cuts the
+   * same current screen on one channel, so main has nothing to compare it with.
    */
-  | { kind: 'cut'; rect: { top: number; left: number; bottom: number; right: number } }
+  | { kind: 'cut'; rect: { top: number; left: number; bottom: number; right: number }; text?: string }
   /**
    * PASTE, 2026-10-23, AND IT IS DELIBERATELY NOT `type` (`KeyAction`'s member, reused above) --
    * BUT NOT FOR THE REASON THE PLAN GAVE.

@@ -1240,6 +1240,11 @@ function setSelection(rect: CellRect): void {
   // All or a Shift-arrow made while the button was held. Here and not in `showSelection`, which the
   // extend itself uses on every move.
   right = null;
+  // AND ANY HELD LEFT DRAG, for the same reason (15d C2 review): a Select All, a Shift-arrow or a
+  // double-click's answer made while the left button is down replaces the drag, so its next move
+  // must not overwrite the selection. `press` is left alone: the release still ends the press,
+  // and finds `dragging` false, so it neither re-prefetches nor re-announces.
+  dragging = false;
   showSelection(rect);
   prefetchSelection();
   announceSelected();
@@ -1460,23 +1465,26 @@ function cachedSelection(): string | undefined {
  * this returns without falling back and that copy is lost SILENTLY. The live pass is what will
  * tell; if it happens, the fix belongs here, not in `forwardCopy`.
  *
- * RETURNS TRUE ONLY WHEN THE TEXT WAS CONFIRMED WRITTEN -- `forwardCopy` set it with `setData` and
- * canceled the event, inside this call (`copyConfirmed`, from its `onCopied`) -- and false otherwise:
+ * RETURNS THE TEXT ONLY WHEN IT WAS CONFIRMED WRITTEN -- `forwardCopy` set it with `setData` and
+ * canceled the event, inside this call (`copyConfirmed`, from its `onCopied`) -- and `undefined`
+ * otherwise (the text, not `true`, since the 15d C2 review: the browser's `cut` carries it, so the
+ * gateway can refuse to blank a screen that no longer says it):
  * when it fell back here, when nothing was selected, and when the listener took the event
  * (`copyHandled`) but itself fell back because there was no `clipboardData` or no text. A fallback's
  * result is not known here: it arrives later, and on a plain-`http` page it may be a failure. Read
  * by the browser's Cut, which must not blank what it cannot be sure it copied; the chord ignores it.
  * `copyHandled` keeps its own meaning -- "do not run a SECOND fallback" -- for both.
  */
-function copyByChord(): boolean {
-  if (cachedSelection() !== undefined) {
+function copyByChord(): string | undefined {
+  const cached = cachedSelection();
+  if (cached !== undefined) {
     copyHandled = false;
     copyConfirmed = false;
     try { document.execCommand('copy'); } catch { /* fall through to the fallback */ }
-    if (copyHandled) return copyConfirmed;
+    if (copyHandled) return copyConfirmed ? cached : undefined;
   }
   copySelection();
-  return false;
+  return undefined;
 }
 
 /**
@@ -1506,7 +1514,10 @@ function copyByChord(): boolean {
  * without the cached path the copy still runs (the clipboard gets the text if it can), but `cut` is
  * NOT sent, the selection is KEPT (so the prefetch in flight can land and a second press takes the
  * cached path), and `CUT_NOT_CONFIRMED` goes on the status line (`showNotice`), the screen and the
- * selection still drawn under it. In the
+ * selection still drawn under it. A prefetch answered with '' also confirms (15d C2 review: nothing
+ * to lose), with no copy made. A confirmed browser `cut` CARRIES THE TEXT COPIED (`text`), and the
+ * gateway blanks only if the screen still copies as exactly that (`applyCut`'s `screen changed`):
+ * the prefetch is older than the keystroke, and a host write can land in between. In the
  * GUI (`file:`) nothing is withheld: its cache is never filled, so `copyByChord` always falls back,
  * and main's `clipboard.writeText` is synchronous in main and cannot fail after the fact -- the GUI
  * always copies, cuts and clears. Pinned in `test/renderer-imports.test.ts`.
@@ -1536,15 +1547,27 @@ function selectionKey(op: SelectionOp): void {
   if (op === 'cut') {
     const rect = selectedRect();
     if (rect === null) return;
-    const confirmed = copyByChord();
-    if (isBrowserPage(location.protocol) && !confirmed) {
+    // AN EMPTY COPY IS CONFIRMED (15d C2 review): a selection that copies as '' -- blanks, or
+    // hidden cells, which copy as spaces and trim away -- loses nothing when blanked, and the GUI
+    // cuts it too (its copy of '' leaves the clipboard alone, as the gateway's does). The cache does
+    // not hold '', so without this every press here said "press Cut again". No copy is made.
+    const copied = copyCache.answeredEmpty(rect) ? '' : copyByChord();
+    if (isBrowserPage(location.protocol) && copied === undefined) {
       // ASK AGAIN unless an answer is still coming: a rejected or never-made prefetch would
       // otherwise leave every later press unconfirmed, and "press Cut again" a loop.
       if (!copyCache.pending(rect)) prefetchSelection();
       showNotice(CUT_NOT_CONFIRMED);
       return;
     }
-    window.tn3270.sendAction({ kind: 'cut', rect });
+    // A PENDING "press Cut again" IS NOW FALSE, so it goes (15d C2 review). It is normally gone
+    // already -- this keystroke's `dismissNotice` took it down -- but not when it was never drawn,
+    // or was covered by a "copy failed" message since (`noticeDrawn` false): `paint` below would
+    // then draw it over the cut it denies. ONLY THIS NOTICE: any other is still a true report of
+    // something that happened, unseen, and the gateway's own answer to this cut replaces it anyway.
+    if (notice === CUT_NOT_CONFIRMED) notice = null;
+    // `text` ONLY WHEN THE BROWSER COPIED IT: the gateway refuses to blank unless the screen still
+    // says it. The GUI's renderer has none to send (main copies, and cuts, the current screen).
+    window.tn3270.sendAction(copied === undefined ? { kind: 'cut', rect } : { kind: 'cut', rect, text: copied });
     clearSelection();
     errored = false;
     noticeOnly = false;

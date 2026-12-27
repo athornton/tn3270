@@ -206,10 +206,21 @@ describe('decodeClientMessage', () => {
       .toThrow('selectionKey is not accepted from a client: the browser holds the selection');
   });
 
-  it('ACCEPTS a well-formed cut, its rect intact (15d piece C2)', () => {
+  it.each(['ABC', '', 'A\nB'])('ACCEPTS a well-formed cut, its rect and text %j intact (15d piece C2)', (text) => {
     const rect = { top: 0, left: 1, bottom: 2, right: 3 };
-    expect(decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect } })))
-      .toEqual({ kind: 'action', action: { kind: 'cut', rect } });
+    expect(decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect, text } })))
+      .toEqual({ kind: 'action', action: { kind: 'cut', rect, text } });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['a number', 7],
+    ['null', null],
+    ['an array', ['A']],
+  ])('REFUSES a cut whose text is %s: the gateway checks the screen against it (15d C2 review)', (_what, text) => {
+    const rect = { top: 0, left: 1, bottom: 2, right: 3 };
+    const action = text === undefined ? { kind: 'cut', rect } : { kind: 'cut', rect, text };
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action }))).toThrow('cut text must be a string');
   });
 
   it.each([

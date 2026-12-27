@@ -196,3 +196,24 @@ All from `x3270/select.c` unless noted. The bindings are in `x3270/fb-x3270:195-
   - Parity rows `select-extend`, `cut` and `select-url` to `ours`, citing the live witness.
   - The READMEs and a changelog fragment.
   - A C2 section in `docs/live-testing.md`.
+
+## As built (2026-12-27)
+
+What shipped differs from the text above in these ways. The text above is kept as the design.
+
+- **A stale rectangle is clamped, not dropped.** `Session.cut` clamps the rectangle to the screen,
+  as `extractText` does, so the copy and the blanking cover the same cells.
+- **Refusals are status-line notices**, a `{kind:'notice'}` frame from the gateway and
+  `status-notice` in the GUI, not a status frame: `copied, not cut: keyboard locked`,
+  `... not connected`, and in the browser `... press Cut again` and `... screen changed`.
+- **The browser's `cut` carries the text it copied** (`{kind:'cut', rect, text}`, `text` required
+  by the gateway, optional in the GUI, whose main copies and cuts the same screen). The gateway
+  blanks only if a copy of the rectangle now gives exactly that text (`applyCut`'s check, through
+  the function its `copy` arm uses); otherwise a host write has landed since the prefetch, and it
+  blanks nothing and says `copied, not cut: screen changed`.
+- **An empty copy confirms a browser Cut.** A selection that copies as '' (blanks, or hidden cells,
+  which copy as blanks) has nothing to lose, so it is cut at once with `text: ''`, as the GUI cuts
+  it.
+- **A confirmed Cut takes down a pending `press Cut again`**, and a finished selection (Select All,
+  a Shift-arrow, a double- or triple-click's answer) ends a held left drag as well as a right
+  extend.

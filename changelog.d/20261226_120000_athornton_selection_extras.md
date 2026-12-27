@@ -20,7 +20,9 @@
   the keyboard is locked, a transfer is running or keystrokes are queued: the text is still
   copied, the alarm sounds, and the status line says `copied, not cut: keyboard locked`. In the
   browser it blanks only once the copy is certain, and otherwise says
-  `copied, not cut: press Cut again`.
+  `copied, not cut: press Cut again`; a selection that copies as nothing is cut at once, and if
+  the host changed what was copied before the cut reached the gateway it blanks nothing and says
+  `copied, not cut: screen changed`.
 - **Select URL**, behind **`-selecturl`** (the GUI and the web gateway) and, in the GUI, Options →
   Select URLs, saved by Save Changed Options. A double click on an `http://` or `https://` URL
   selects the whole URL and opens it in your web browser. It is off by default, where x3270's is

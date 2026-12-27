@@ -136,7 +136,9 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   // connected, so `applyCut` answers `copied, not cut: not connected` -- a `notice`, then the
   // repaint's frame, which `settle` discards. `ANSWERS` records the `notice`; the case
   // `a cut under --replay` below pins its text and the frame after it.
-  cut: { rect: { top: 0, left: 0, bottom: 0, right: 3 } },
+  // `text` is what a copy of the rect gives on this fixture (` MENU`, see `selection` below), so
+  // the screen check passes and the refusal is the session's.
+  cut: { rect: { top: 0, left: 0, bottom: 0, right: 11 }, text: ' MENU' },
 };
 
 /**
@@ -560,11 +562,25 @@ describe('the gateway end to end', () => {
     ws.send(JSON.stringify({ kind: 'hello' }));
     for (let i = 0; i < 4; i += 1) await io.next('hello');
     await io.settle();
-    ws.send(JSON.stringify({
-      kind: 'action', action: { kind: 'cut', rect: { top: 1, left: 0, bottom: 2, right: 9 } },
-    }));
+    // THE TEXT IS WHAT A COPY OF THE RECT GIVES NOW (the `selection` case below reads the same
+    // rect), so the screen check passes and the refusal is the session's own.
+    const rect = { top: 0, left: 0, bottom: 1, right: 11 };
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect, text: ' MENU\n OPTION ===>' } }));
     expect(await io.next('the cut')).toEqual({ kind: 'notice', message: 'copied, not cut: not connected' });
     expect((await io.next('the repaint after the cut'))['kind']).toBe('frame');
+    await io.settle();
+    // 15d C2 review: TEXT THE SCREEN NO LONGER SAYS is refused before `Session.cut` is asked -- the
+    // check runs first, so even this never-connected session answers `screen changed` -- and the
+    // repaint still follows.
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect, text: ' MENU\n OPTION ==>' } }));
+    expect(await io.next('the changed-screen cut')).toEqual({ kind: 'notice', message: 'copied, not cut: screen changed' });
+    expect((await io.next('the repaint after the changed-screen cut'))['kind']).toBe('frame');
+    await io.settle();
+    // A cut WITHOUT its text is refused at decode, not blanked unchecked, with the session intact.
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect } }));
+    const untexted = await io.next('the cut without text');
+    expect(untexted['kind']).toBe('error');
+    expect(String(untexted['message'])).toContain('cut text must be a string');
     await io.settle();
     // A MALFORMED cut is refused at decode, with the session intact.
     ws.send(JSON.stringify({ kind: 'action', action: { kind: 'cut' } }));

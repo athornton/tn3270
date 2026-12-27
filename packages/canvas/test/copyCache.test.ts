@@ -148,6 +148,33 @@ describe('copyCache, the prefetched text a copy event hands over synchronously',
     expect(c.take(R)).toBeUndefined();
   });
 
+  // 15d piece C2 review: a '' answer is not cached, but the browser's Cut must know it came, or a
+  // blank (or hidden) selection can never be Cut and "press Cut again" repeats forever.
+  it('says the current request for exactly this rect was answered empty, until anything replaces it', () => {
+    const c = createCopyCache();
+    expect(c.answeredEmpty(R)).toBe(false);
+    const g = c.begin(R);
+    expect(c.answeredEmpty(R), 'not before the answer').toBe(false);
+    c.accept(g, '');
+    expect(c.answeredEmpty(R)).toBe(true);
+    expect(c.answeredEmpty(OTHER), 'only for its rect').toBe(false);
+    c.invalidate();
+    expect(c.answeredEmpty(R), 'not after an invalidate').toBe(false);
+    c.accept(c.begin(R), '');
+    c.begin(R);
+    expect(c.answeredEmpty(R), 'not after a new request').toBe(false);
+    c.accept(c.begin(R), 'TEXT');
+    expect(c.answeredEmpty(R), 'not for a non-empty answer').toBe(false);
+  });
+
+  it('ignores a stale empty answer', () => {
+    const c = createCopyCache();
+    const old = c.begin(R);
+    c.begin(R);
+    c.accept(old, '');
+    expect(c.answeredEmpty(R)).toBe(false);
+  });
+
   it('ignores a stale answer or rejection: the newer request stays pending', () => {
     const c = createCopyCache();
     const old = c.begin(R);

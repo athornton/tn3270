@@ -697,7 +697,10 @@ items, and the browser's own Edit > Cut is not handled. **Cut blanks only once t
 certain**: when the selection's text had already arrived from the gateway and the copy wrote it
 inside the keystroke. Otherwise the copy is still attempted, nothing is blanked, the selection
 stays, and the status line says `copied, not cut: press Cut again`; press it again once the text
-has arrived. **Select URL** (`-selecturl` on the gateway, for every session) opens the URL with
+has arrived. A selection that copies as nothing (blanks, or a hidden field) has nothing to lose and
+is cut at once. The gateway blanks only if the screen still shows what was copied: if the host
+wrote over the selection in the meantime it blanks nothing and says
+`copied, not cut: screen changed`. **Select URL** (`-selecturl` on the gateway, for every session) opens the URL with
 `window.open` after the gateway answers the double click, so it relies on the click still counting
 as a user gesture by then. If the browser blocks the popup, the status line says
 `popup blocked: <url>` and the URL stays selected for you to copy. All of this is measured only with

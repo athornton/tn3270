@@ -441,7 +441,16 @@ export function decodeClientMessage(text: string): ClientMessage {
       after the selection's `copy`, and `main.ts` intercepts it with `applyCut` before
       `applyAction` (which throws on it) -- the rule's other branch, in the same commit. Its rect
       is shape-checked by `checkMouseAction` below.
+
+      ITS `text` IS REQUIRED HERE (15d piece C2 review), though `checkMouseAction` leaves it
+      optional for the GUI: it is what the browser confirmed it copied, and `main.ts`'s `applyCut`
+      blanks only if a copy of the rect NOW is exactly that -- otherwise a host write between the
+      copy and this frame is blanked unseen. Every browser renderer sends it, so a cut without it
+      is a hand-built frame, refused rather than blanked unchecked. A string, '' included (a blank
+      or hidden selection): it is compared, never iterated. Checked AFTER `checkMouseAction`
+      below, so a malformed rect is reported as one.
     */
+
     if (aKind === 'selectionKey') {
       throw new Error('selectionKey is not accepted from a client: the browser holds the selection');
     }
@@ -622,6 +631,11 @@ export function decodeClientMessage(text: string): ClientMessage {
       `row` and `col` go through `checkMouseAction` for `click`'s reason: they become an address.
     */
     checkMouseAction(action as { kind: string });
+    // `cut`'s `text`, required here (see the `cut` note above): `checkMouseAction` refused a
+    // non-string one already, and leaves a missing one to this.
+    if (aKind === 'cut' && typeof (action as { text?: unknown }).text !== 'string') {
+      throw new Error('cut text must be a string');
+    }
     /*
       `toggleKeyboard` IS ACCEPTED TOO, 2026-10-22, AND BY THE SAME RULE -- stated rather than left
       to the default, because "accepted because nothing refuses it" is how a kind ends up in

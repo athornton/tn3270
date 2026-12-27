@@ -119,7 +119,7 @@ export { applyPaste } from './pasteAction.js';
 export type { PasteOutcome } from './pasteAction.js';
 // Cut's blanking half (15d piece C2): `Session.cut` and the warning when it refused, one copy of
 // the wording for the GUI and the gateway, as `applyPaste` is. `applyAction` refuses the kind.
-export { applyCut } from './cutAction.js';
+export { applyCut, type CutCheck } from './cutAction.js';
 
 // Which key means which action, in words. Documentation with a test rather than a code
 // generator: each front end satisfies it in its own encoding, and bindings.test.ts checks

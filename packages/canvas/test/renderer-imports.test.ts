@@ -375,7 +375,7 @@ describe('the renderer bundle', () => {
     const fn = code.search(/function\s+selectionKey\s*\(/);
     expect(fn, 'renderer.js must declare `selectionKey`').toBeGreaterThan(-1);
     const body = code.slice(fn);
-    const send = body.search(/window\.tn3270\.sendAction\(\s*\{\s*kind:\s*['"]cut['"]\s*,\s*rect\s*\}\s*\)/);
+    const send = body.search(/window\.tn3270\.sendAction\([^;]*\{\s*kind:\s*['"]cut['"]\s*,\s*rect\s*[,}][^;]*\);/);
     expect(send, '`selectionKey` must send `{kind: \'cut\', rect}`').toBeGreaterThan(-1);
     const ret = body.indexOf('return;', send);
     const clear = body.indexOf('clearSelection()', send);
@@ -408,23 +408,73 @@ describe('the renderer bundle', () => {
     const fn = code.search(/function\s+selectionKey\s*\(/);
     expect(fn, 'renderer.js must declare `selectionKey`').toBeGreaterThan(-1);
     const body = code.slice(fn);
-    const kept = /const\s+(\w+)\s*=\s*copyByChord\(\);/.exec(body);
+    // 15d C2 review: `copyByChord()` returns the confirmed TEXT (or undefined), and an empty
+    // answer (`copyCache.answeredEmpty`) counts as a confirmed '' -- see the next test.
+    const kept = /const\s+(\w+)\s*=\s*copyCache\.answeredEmpty\(\s*rect\s*\)\s*\?\s*''\s*:\s*copyByChord\(\);/.exec(body);
     expect(kept, 'the cut arm must keep `copyByChord()`\'s result in a const').not.toBeNull();
     const name = kept![1]!;
     const guard = new RegExp(
-      String.raw`if\s*\(\s*isBrowserPage\(\s*location\.protocol\s*\)\s*&&\s*!${name}\s*\)\s*\{([\s\S]*?)return;\s*\}`,
+      String.raw`if\s*\(\s*isBrowserPage\(\s*location\.protocol\s*\)\s*&&\s*${name}\s*===\s*undefined\s*\)\s*\{([\s\S]*?)return;\s*\}`,
     ).exec(body.slice(kept!.index));
     expect(
       guard,
-      `the cut arm must return when \`isBrowserPage(location.protocol) && !${name}\`: an unconfirmed `
+      `the cut arm must return when \`isBrowserPage(location.protocol) && ${name} === undefined\`: an unconfirmed `
       + 'browser copy may still fail, and blanking then loses the operator\'s text.',
     ).not.toBeNull();
     expect(guard![1], 'the unconfirmed branch must show the notice').toMatch(/showNotice\(\s*CUT_NOT_CONFIRMED\s*\)/);
     expect(guard![1], 'on the status line, not over the screen').not.toMatch(/paintMessage\(/);
     expect(guard![1], 'and must not send `cut`').not.toMatch(/kind:\s*['"]cut['"]/);
     const guardEnd = kept!.index + guard!.index + guard![0].length;
-    const send = body.search(/window\.tn3270\.sendAction\(\s*\{\s*kind:\s*['"]cut['"]/);
+    const send = body.search(/window\.tn3270\.sendAction\([^;]*kind:\s*['"]cut['"]/);
     expect(send, 'and the `cut` send must come AFTER that guard').toBeGreaterThanOrEqual(guardEnd);
+    // THE CUT CARRIES WHAT WAS COPIED (15d C2 review), so the gateway can refuse a changed screen:
+    // the send is `{kind:'cut', rect, text: <that const>}` whenever it is defined.
+    expect(body.slice(send, body.indexOf(';', send)), 'the cut must carry the copied text').toMatch(
+      new RegExp(String.raw`${name}\s*===\s*undefined\s*\?\s*\{\s*kind:\s*['"]cut['"],\s*rect\s*\}\s*:\s*\{\s*kind:\s*['"]cut['"],\s*rect,\s*text:\s*${name}\s*\}`),
+    );
+  });
+
+  /*
+    TWO MORE CUT RULES, 15d C2 review. (1) A CONFIRMED Cut takes down a pending
+    `CUT_NOT_CONFIRMED`: under a "copy failed" message that notice is stored undrawn, this press's
+    `dismissNotice` refuses it (`!noticeDrawn`), and the arm's `paint(list)` would draw "press Cut
+    again" over a cut that went through. Only that notice, and BEFORE the send and the repaint.
+    `browser-clicks.mjs`'s `webCutStaleNotice` is the screen-level witness. (2) An EMPTY answer
+    confirms: the cache does not hold '', so without the `answeredEmpty` branch a blank selection
+    could never be Cut (`browser-clicks.mjs`'s `webCutEmpty`).
+  */
+  /*
+    A FINISHED SELECTION ENDS ANY HELD DRAG, LEFT OR RIGHT (15d C2 review). `setSelection` -- Select
+    All, Shift-arrows, a double- or triple-click's answer -- replaces whatever the mouse was
+    building, so the drag's next `mousemove` must not overwrite it: `right = null` and
+    `dragging = false` both, before the selection is shown. `browser-clicks.mjs`'s
+    `webSelectAllMidDrag` is the screen-level witness.
+  */
+  it('setSelection ends a held left drag and a right extend before it shows the selection', () => {
+    const code = readFileSync(join(distDir, 'renderer.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const at = code.search(/function\s+setSelection\s*\(/);
+    expect(at, 'renderer.js must declare `setSelection`').toBeGreaterThan(-1);
+    const body = code.slice(at, code.indexOf('\n}', at));
+    const show = body.search(/showSelection\(/);
+    for (const end of [/right\s*=\s*null;/, /dragging\s*=\s*false;/]) {
+      const i = body.search(end);
+      expect(i, `setSelection must set ${end.source}`).toBeGreaterThan(-1);
+      expect(i, `and before showSelection`).toBeLessThan(show);
+    }
+  });
+
+  it('a confirmed cut clears a pending CUT_NOT_CONFIRMED before it sends and repaints', () => {
+    const code = readFileSync(join(distDir, 'renderer.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const body = code.slice(code.search(/function\s+selectionKey\s*\(/));
+    const guard = body.search(/showNotice\(\s*CUT_NOT_CONFIRMED\s*\)/);
+    const clear = body.search(/if\s*\(\s*notice\s*===\s*CUT_NOT_CONFIRMED\s*\)\s*notice\s*=\s*null;/);
+    const send = body.search(/window\.tn3270\.sendAction\([^;]*kind:\s*['"]cut['"]/);
+    expect(clear, 'the confirmed arm must clear exactly `CUT_NOT_CONFIRMED`').toBeGreaterThan(guard);
+    expect(send, 'before the cut is sent (and so before the arm\'s paint)').toBeGreaterThan(clear);
   });
 
   /*
@@ -460,8 +510,8 @@ describe('the renderer bundle', () => {
     expect(body, 'copyByChord must reset `copyConfirmed` before execCommand').toMatch(
       /copyConfirmed\s*=\s*false;[\s\S]*execCommand\(/,
     );
-    expect(body, 'and return it from the handled branch').toMatch(
-      /if\s*\(\s*copyHandled\s*\)\s*return\s+copyConfirmed\s*;/,
+    expect(body, 'and return the text only when it is set, from the handled branch').toMatch(
+      /if\s*\(\s*copyHandled\s*\)\s*return\s+copyConfirmed\s*\?\s*cached\s*:\s*undefined\s*;/,
     );
     expect(body, 'never `copyHandled`, which is set before the write is known').not.toMatch(
       /return\s+copyHandled\b/,

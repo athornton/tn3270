@@ -36,6 +36,17 @@ import { applyPick, geometryChoices } from './geometryChoices.js';
  * every keystroke -- including a password -- crosses the network in the clear, which is why
  * startup says so out loud rather than burying it in a doc.
  */
+/**
+ * The text a copy of `rect` gives on `session`'s screen NOW: `resolve` (no bold highlighting, which
+ * changes colors and not text) and `extractText`, which honors `hidden` and trims each line. ONE
+ * FUNCTION for the `selection` prefetch, the `copy` arm and the `cut` arm's screen check (15d
+ * piece C2 review), so what Cut compares against is exactly what the browser was given.
+ */
+function copyOf(session: Session, rect: { top: number; left: number; bottom: number; right: number }): string {
+  const snapshot = session.screen.snapshot();
+  return extractText(resolve(snapshot), snapshot.cols, rect);
+}
+
 export function buildServer(args: WebArgs) {
   // `-efont`'s atlas, or the default font's. ONE per gateway: every browser gets this atlas in its
   // `atlas` message, and `blank`, `cell` and every frame's `drawList` below all derive from it, so
@@ -522,8 +533,7 @@ export function buildServer(args: WebArgs) {
         return;
       }
       if (msg.kind === 'selection') {
-        const snapshot = session.screen.snapshot();
-        const text = extractText(resolve(snapshot), snapshot.cols, msg.rect);
+        const text = copyOf(session, msg.rect);
         conn.sendBinary(encodeServerMessage({ kind: 'selectionText', seq: msg.seq, text }));
         process.stdout.write(`selection: sent ${text.length} chars to the browser\n`);
         return;
@@ -676,8 +686,7 @@ export function buildServer(args: WebArgs) {
         RANGE is deliberately not checked anywhere: `extractText` clamps a rect to the grid.
       */
       if (msg.action.kind === 'copy') {
-        const snapshot = session.screen.snapshot();
-        const text = extractText(resolve(snapshot), snapshot.cols, msg.action.rect);
+        const text = copyOf(session, msg.action.rect);
         if (text !== '') {
           conn.sendBinary(encodeServerMessage({ kind: 'copyText', text }));
         }
@@ -831,8 +840,16 @@ export function buildServer(args: WebArgs) {
         the `copy` arm above extracted the cells synchronously before this frame was read, so the
         text left in its `copyText` before anything here blanks it. `applyCut` holds the wording, one copy for every front end.
 
+        AND ONLY THE SCREEN THE OPERATOR COPIED (15d piece C2 review). The browser's copy is usually
+        the PREFETCHED text, taken when the selection was made, so an unsolicited host write can land
+        between that copy and this frame; blanking then would put the new text on neither the screen
+        nor the clipboard. The frame carries the text copied (`text`, required at decode), and
+        `applyCut` compares it with `copyOf(rect)` -- the very function the `copy` and `selection`
+        arms use, so trimming and hidden cells agree -- refusing with `copied, not cut: screen
+        changed` before anything is blanked.
+
         THE WARNING TRAVELS AS A `notice`, for `paste`'s reasons above: `copied, not cut: not
-        connected` or `copied, not cut: keyboard locked`. Under `--replay` the session is never
+        connected`, `... keyboard locked` or `... screen changed`. Under `--replay` the session is never
         connected, so every cut there answers with the first.
 
         THE REPAINT IS UNCONDITIONAL, also for `paste`'s reasons: `Session.cut` emits no `screen`
@@ -840,7 +857,11 @@ export function buildServer(args: WebArgs) {
         frame does not dismiss the notice.
       */
       if (msg.action.kind === 'cut') {
-        const outcome = applyCut(session, msg.action.rect);
+        // `text` is required at decode; `applyCut` refuses an undefined one anyway (`CutCheck`).
+        const live = session;
+        const outcome = applyCut(live, msg.action.rect, {
+          text: msg.action.text, copyNow: (rect) => copyOf(live, rect),
+        });
         if (outcome.warning !== undefined) {
           conn.sendBinary(encodeServerMessage({ kind: 'notice', message: outcome.warning }));
         }

@@ -45,6 +45,13 @@ export interface CopyCache {
    * otherwise a rejected prefetch would leave "press Cut again" failing forever.
    */
   pending(rect: CellRect): boolean;
+  /**
+   * True when the CURRENT request, for exactly `rect`, was answered with '' -- which `accept` does
+   * not cache, so `take` cannot say it. 15d piece C2 review: the browser's Cut reads it, because a
+   * selection that copies as '' (blanks, or hidden cells, which copy as spaces and trim away) has
+   * nothing a Cut could lose; without this every press said "press Cut again" forever.
+   */
+  answeredEmpty(rect: CellRect): boolean;
 }
 
 export function createCopyCache(): CopyCache {
@@ -52,6 +59,7 @@ export function createCopyCache(): CopyCache {
   let asked: CellRect | undefined;
   let text: string | undefined;
   let inFlight = false;
+  let empty = false;
   const same = (a: CellRect, b: CellRect): boolean =>
     a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
   return {
@@ -60,6 +68,7 @@ export function createCopyCache(): CopyCache {
       asked = { ...rect };
       text = undefined;
       inFlight = true;
+      empty = false;
       return gen;
     },
     accept(g, t) {
@@ -70,7 +79,7 @@ export function createCopyCache(): CopyCache {
       if (g !== gen) return;
       // ANSWERED, even with '' (which is not cached): nothing more is coming for this request.
       inFlight = false;
-      if (t === '') return;
+      if (t === '') { empty = true; return; }
       text = t;
     },
     invalidate() {
@@ -78,6 +87,7 @@ export function createCopyCache(): CopyCache {
       asked = undefined;
       text = undefined;
       inFlight = false;
+      empty = false;
     },
     take(rect) {
       if (asked === undefined || text === undefined || !same(asked, rect)) return undefined;
@@ -88,6 +98,9 @@ export function createCopyCache(): CopyCache {
     },
     pending(rect) {
       return inFlight && asked !== undefined && same(asked, rect);
+    },
+    answeredEmpty(rect) {
+      return empty && asked !== undefined && same(asked, rect);
     },
   };
 }

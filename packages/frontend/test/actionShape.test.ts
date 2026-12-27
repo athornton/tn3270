@@ -83,6 +83,17 @@ describe('checkMouseAction: cut (15d piece C2)', () => {
   ])('refuses a malformed cut rect %j', (rect, msg) => {
     expect(() => { checkMouseAction({ kind: 'cut', rect } as never); }).toThrow(msg);
   });
+  it('passes a cut with a string text, empty included, and one with none (the GUI)', () => {
+    const rect = { top: 0, left: 0, bottom: 0, right: 3 };
+    for (const text of ['ABCD', '', 'A\nB']) {
+      expect(() => { checkMouseAction({ kind: 'cut', rect, text } as never); }).not.toThrow();
+    }
+    expect(() => { checkMouseAction({ kind: 'cut', rect } as never); }).not.toThrow();
+  });
+  it.each([[7], [null], [['A']], [{}]])('refuses a cut whose text is %j', (text) => {
+    const rect = { top: 0, left: 0, bottom: 0, right: 3 };
+    expect(() => { checkMouseAction({ kind: 'cut', rect, text } as never); }).toThrow('cut text must be a string');
+  });
 });
 
 describe('checkMouseAction: selectionKey (15d piece C2)', () => {
