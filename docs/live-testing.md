@@ -1511,6 +1511,58 @@ Nothing on macOS.
 
 Windows: unit tests and CI only.
 
+## 15d piece C2: Cut, Select URL and a locked-keyboard Cut against VM/370, from the GUI — 2026-12-27
+
+**Run 2026-12-27 by Claude,** on `selection-extras` at `1565f5a`, built with `npm run build`. No
+product source changed for the run. The host was VM/370 CE on `127.0.0.1:3270` as CMSUSER,
+plaintext with `-insecure`. The GUI ran under Xvfb `:99` as Electron `--no-sandbox --disable-gpu
+--user-data-dir=/tmp/c2live/ud-<run> -insecure -model 3278-2-E`. The driver was a scratch script,
+`/tmp/c2live/gui.py`, not committed: it reuses `live-transfer.py`'s `vm_logon` and `typed`, takes the
+password from `TN3270_PASSWORD`, and drives the selection through the `TN3270_GUI_SELX` seam
+(`select.mjs`'s seam) after the keys, with `TN3270_GUI_OPEN_LOG=1` so an open prints
+`open-seam: <url>` instead of launching a browser. The Enter and the logoff are `TN3270_GUI_TRANSFER`
+`host:` steps. The logs were checked: no password appears in any of them. The predictions were
+written to `/tmp/c2live/PREDICTION-vm.txt` before the first GUI run.
+
+**What CMS says to the blanked command, measured first from the CLI:** `QUERY      A` (the command
+`QUERY DISK A` with `DISK` blanked) is echoed and answered `DEV A DOES NOT EXIST`, then
+`Ready(00040);`. `QUERY DISK A` itself answers with the disk table, so that reply tells the two apart.
+
+| run | steps | prediction | result |
+|---|---|---|---|
+| Cut on the command line | type `query disk a`; drag (22,6)-(22,9); Ctrl-Shift-X; Enter | clipboard `disk`; the command field's MDT set; CMS answers `DEV A DOES NOT EXIST` | `cut: blanked`, `clipboard="disk" primary="disk" mdt=[1759] notice=none`; `host -> saw "DOES NOT EXIST"` |
+| Cut over protected output | `cp query time`; drag (0,0)-(0,40) over CMS's echo line; Ctrl-Shift-X | clipboard holds the text; row 0 unchanged | `clipboard="cp query time"`, `row0="cp query time"`, notice none |
+| control for the row above | the same drag, no Cut | — | `mdt=[1759]` here too: CMS writes the command field with MDT on, so the Cut did not set it |
+| Cut with the keyboard locked | type `query disk a`; Up to protected row 21; type `x` (operator error, `X Protected`); drag `disk`; Ctrl-Shift-X | clipboard `disk`; refused with the alarm; notice `copied, not cut: keyboard locked`, drawn | `cut: refused`, `events=notice,frame`, `clipboard="disk"`, `notice="copied, not cut: keyboard locked" amber=9388` |
+| Select URL on | `-selecturl`; type `https://example.com/x`; double click (22,10) | exactly one `open-seam: https://example.com/x` | one `open-seam: https://example.com/x`; PRIMARY `https://example.com/x` |
+| Select URL off | the same without `-selecturl` | no open | no `open-seam:` line; PRIMARY `example`, the word under the click |
+
+**Every result matched its prediction.**
+
+- **The locked keyboard is an operator error, not a busy host.** The plan said to Cut during a
+  long-running command, but this host answers in milliseconds, too fast to Cut inside reliably. An
+  operator-error lock stays until Reset, and `Session.cut` treats it like any other inhibit.
+- **`cut: blanked` is printed for the protected-output Cut too,** where nothing was blanked:
+  `handleCut`'s log line (`gui/src/mouseActions.ts:178`) says whether the Cut was refused, not how
+  many cells it blanked. Row 0 being unchanged is the evidence.
+- **The locked run left CMSUSER logged on,** as planned: it has no logoff, because the operator
+  error refuses typing. The logoff run after it then timed out: the reconnect landed on `CP READ`,
+  which its needles do not list after the Enter. Two runs later than planned, a CLI logon answered
+  `RECONNECTED AT ... CP READ` and `#CP LOGOFF` reached `LOGOFF AT`. Every other run logged itself
+  off.
+
+### Owed
+
+- **TK5 ISPF:** cut a field's value in a panel and press Enter; the panel sees it blanked. Not run:
+  TK5 was not answering on `127.0.0.1:3271` on 2026-12-27.
+- **macOS, by hand by the user:** in the GUI, Cmd-X, Cmd-A, Edit → Cut / Select All / Unselect, the
+  right button extending a selection, and Select URL opening the default browser. In Chrome, Firefox
+  and Safari through the gateway: Ctrl-Shift-X / Cmd-X, Ctrl-Shift-A / Cmd-A and Escape reach the page
+  (or the browser takes them); a right press extends without a context menu; and with `-selecturl`,
+  whether the browser lets `window.open` through after the gateway's round trip or shows
+  `popup blocked: <url>`. Electron cannot answer that last one: an open with no gesture at all also
+  went through there (`browser-clicks.mjs`'s `webSelectUrl` notes).
+
 ## 15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23
 
 **Run 2026-12-23 by Claude, at the user's request,** on `mouse-clicks`: the product code was
