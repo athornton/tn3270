@@ -315,6 +315,9 @@ describe('handleCut (15d piece C2): the GUI\'s cut arm', () => {
       warn: (m: string) => { calls.push(`warn ${m}`); },
       send: () => { calls.push('send'); },
       report: (l: string) => { calls.push(`log ${l}`); },
+      // By default main copied this rect as 'TEXT' and the screen still says it.
+      lastCopy: (): { rect: typeof rect; text: string } | undefined => ({ rect: { ...rect }, text: 'TEXT' }),
+      copyNow: (_r: typeof rect): string => 'TEXT',
     };
     return { deps, calls };
   }
@@ -345,5 +348,41 @@ describe('handleCut (15d piece C2): the GUI\'s cut arm', () => {
       expect(calls.length).toBe(1);
       expect(calls[0]).toMatch(/^log action dropped: cut: /);
     }
+  });
+
+  describe('the screen check (15d C2 review)', () => {
+    it('compares main\'s last copy of this rect with a copy of it now', () => {
+      const { deps, calls } = cd({ kind: 'cut', blanked: 4 });
+      const asked: unknown[] = [];
+      deps.copyNow = (r) => { asked.push(r); return 'TEXT'; };
+      handleCut({ kind: 'cut', rect } as { kind: string }, deps);
+      expect(asked).toEqual([rect]);
+      expect(calls).toEqual(['cut 1,2-3,4', 'send', 'log cut: blanked']);
+    });
+
+    it('host data between the copy and the cut: refused, nothing blanked, the frame still sent', () => {
+      const { deps, calls } = cd({ kind: 'cut', blanked: 4 });
+      deps.copyNow = () => 'NEW HOST TEXT';
+      handleCut({ kind: 'cut', rect } as { kind: string }, deps);
+      expect(calls).toEqual(['warn copied, not cut: screen changed', 'send', 'log cut: refused']);
+    });
+
+    it.each([
+      ['no copy at all', undefined],
+      ['a copy of another rect', { rect: { top: 0, left: 2, bottom: 3, right: 4 }, text: 'TEXT' }],
+    ])('refuses when main remembers no copy of this rect: %s', (_what, last) => {
+      const { deps, calls } = cd({ kind: 'cut', blanked: 4 });
+      deps.lastCopy = () => last;
+      handleCut({ kind: 'cut', rect } as { kind: string }, deps);
+      expect(calls).toEqual(['warn copied, not cut: screen changed', 'send', 'log cut: refused']);
+    });
+
+    it('an empty copy that is still empty is cut (a blank or hidden selection)', () => {
+      const { deps, calls } = cd({ kind: 'cut', blanked: 4 });
+      deps.lastCopy = () => ({ rect: { ...rect }, text: '' });
+      deps.copyNow = () => '';
+      handleCut({ kind: 'cut', rect } as { kind: string }, deps);
+      expect(calls).toEqual(['cut 1,2-3,4', 'send', 'log cut: blanked']);
+    });
   });
 });

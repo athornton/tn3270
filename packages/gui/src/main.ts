@@ -2674,6 +2674,18 @@ async function startSession(
    * the raw line.
    */
   const logActions = SEAM.keys !== '' && SEAM.replay !== '';
+  /**
+   * The renderer's LAST `copy`, as `{rect, text}` (15d C2 review): `handleCut` blanks only if a
+   * copy of the cut's rect now still gives this text. `copy` and `cut` are two IPC messages, and
+   * host data handled between them would otherwise be blanked unseen and uncopied -- the copy held
+   * the old screen. The renderer's Cut always sends its `copy` first, for the same rect.
+   */
+  let lastCopy: { rect: { top: number; left: number; bottom: number; right: number }; text: string } | undefined;
+  /** What a copy of `rect` gives NOW: the `copy` arm's extraction, and `handleCut`'s check. */
+  const copyOf = (rect: { top: number; left: number; bottom: number; right: number }): string => {
+    const snapshot = session.screen.snapshot();
+    return extractText(resolve(snapshot), snapshot.cols, rect);
+  };
 
   ipcMain.on('action', (_e, raw: unknown) => {
     // THE SHAPE FIRST (two-branch rule, memory: validate the fields too): `action.kind` on a
@@ -2810,8 +2822,8 @@ async function startSession(
      * whatever the operator had copied from somewhere else; doing nothing is the lesser surprise.
      */
     if (action.kind === 'copy') {
-      const snapshot = session.screen.snapshot();
-      const text = extractText(resolve(snapshot), snapshot.cols, action.rect);
+      const text = copyOf(action.rect);
+      lastCopy = { rect: { ...action.rect }, text };
       if (text !== '') clipboard.writeText(text);
       // THE LENGTH AND NEVER THE TEXT. The action log above is gated behind `--log-actions`
       // precisely because a `type` action carries typed characters; this line is UNGATED and runs
@@ -2825,6 +2837,8 @@ async function startSession(
     // The warning is a status-line notice (`status-notice`), not an error: nothing was lost.
     if (handleCut(action, {
       session,
+      lastCopy: () => lastCopy,
+      copyNow: copyOf,
       warn: (m) => { win.webContents.send('status-notice', m); },
       send,
       report: (l) => { process.stdout.write(`${l}\n`); },

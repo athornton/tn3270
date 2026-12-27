@@ -143,9 +143,15 @@ export function openUrl(url: string, deps: OpenUrlDeps): void {
   });
 }
 
+type CutRect = { top: number; left: number; bottom: number; right: number };
+
 /** What `handleCut` needs of main.ts. */
 export interface CutDeps {
   readonly session: Pick<Session, 'cut'>;
+  /** The renderer's last `copy` as main extracted it, or undefined (main's `lastCopy`). */
+  readonly lastCopy: () => { readonly rect: CutRect; readonly text: string } | undefined;
+  /** A copy of `rect` NOW, by the function main's `copy` arm uses. */
+  readonly copyNow: (rect: CutRect) => string;
   /** Show `applyCut`'s warning on the status line (main: the `status-notice` send paste uses). */
   readonly warn: (message: string) => void;
   /** main.ts's `send`: the repaint. */
@@ -167,12 +173,22 @@ export interface CutDeps {
  * arm's: `applyCut`'s `copied, not cut: ...` to the status line, then `send()` UNCONDITIONALLY,
  * because `Session.cut` emits no `screen` event and a cut that blanked would otherwise show
  * nothing. The line says `blanked` or `refused` and carries NO SCREEN TEXT.
+ *
+ * AND ONLY THE SCREEN MAIN COPIED (15d C2 review): `applyCut` compares main's last copy of this rect
+ * (`lastCopy`) with a copy of it now (`copyNow`), refusing `copied, not cut: screen changed`.
  */
 export function handleCut(action: { readonly kind: string }, deps: CutDeps): boolean {
   if (action.kind !== 'cut') return false;
   if (!applyGuarded(checkMouseAction, action, deps.report)) return true;
   const rect = (action as unknown as { rect: { top: number; left: number; bottom: number; right: number } }).rect;
-  const r = applyCut(deps.session, rect);
+  // THE SCREEN CHECK (15d C2 review), the gateway's, with the text from main's own copy: the
+  // renderer's Cut sends `copy` then `cut` for the same rect, and host data handled between the two
+  // would otherwise be blanked unseen. No copy of THIS rect remembered means undefined, which
+  // `applyCut` refuses (`screen changed`): no path cuts without copying first.
+  const last = deps.lastCopy();
+  const same = last !== undefined && last.rect.top === rect.top && last.rect.left === rect.left
+    && last.rect.bottom === rect.bottom && last.rect.right === rect.right;
+  const r = applyCut(deps.session, rect, { text: same ? last.text : undefined, copyNow: deps.copyNow });
   if (r.warning !== undefined) deps.warn(r.warning);
   deps.send();
   deps.report(`cut: ${r.warning === undefined ? 'blanked' : 'refused'}`);
