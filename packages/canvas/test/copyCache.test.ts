@@ -121,4 +121,41 @@ describe('copyCache, the prefetched text a copy event hands over synchronously',
     c.accept(c.begin(R), '');
     expect(c.take(R)).toBeUndefined();
   });
+
+  // 15d piece C2: the browser's unconfirmed Cut refetches only when nothing is in flight.
+  it('is pending from begin until the answer, a rejection or an invalidate, and only for its rect', () => {
+    const c = createCopyCache();
+    expect(c.pending(R)).toBe(false);
+    const g1 = c.begin(R);
+    expect(c.pending(R)).toBe(true);
+    expect(c.pending(OTHER)).toBe(false);
+    c.accept(g1, 'TEXT');
+    expect(c.pending(R)).toBe(false);
+
+    const g2 = c.begin(R);
+    c.reject(g2);
+    expect(c.pending(R)).toBe(false);
+
+    c.begin(R);
+    c.invalidate();
+    expect(c.pending(R)).toBe(false);
+  });
+
+  it('ends pending on an empty answer, which it does not cache', () => {
+    const c = createCopyCache();
+    c.accept(c.begin(R), '');
+    expect(c.pending(R)).toBe(false);
+    expect(c.take(R)).toBeUndefined();
+  });
+
+  it('ignores a stale answer or rejection: the newer request stays pending', () => {
+    const c = createCopyCache();
+    const old = c.begin(R);
+    c.begin(R);
+    c.reject(old);
+    expect(c.pending(R)).toBe(true);
+    c.accept(old, 'OLD');
+    expect(c.pending(R)).toBe(true);
+    expect(c.take(R)).toBeUndefined();
+  });
 });

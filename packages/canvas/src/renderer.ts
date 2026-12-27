@@ -201,6 +201,15 @@ const copyCache = createCopyCache();
  */
 let copyHandled = false;
 /**
+ * Set by `forwardCopy`'s `onCopied`, which runs ONLY after its listener set the cached text with
+ * `setData` and called `preventDefault` -- the synchronous write itself. Read only by `copyByChord`,
+ * whose return it is. 15d piece C2 review: `copyHandled` is NOT that signal, because `forwardCopy`
+ * sets it BEFORE checking `clipboardData` and the text, and a listener that then finds no
+ * `clipboardData` (or `''`) takes the async fallback with `copyHandled` already true. Declared here
+ * for `copyHandled`'s TDZ reason.
+ */
+let copyConfirmed = false;
+/**
  * The notice a browser Cut paints when its copy could not be CONFIRMED, so nothing was blanked (see
  * `selectionKey`'s `cut` arm). A named constant so the browser harness (`web/scripts/
  * browser-clicks.mjs`) can assert this exact text. `paintMessage` wraps it, never truncates it.
@@ -623,10 +632,10 @@ window.addEventListener('keydown', (e) => {
     `clearSelection()` STILL COMPILES AND STILL TYPECHECKS while silently breaking the gesture,
     which is why `test/renderer-imports.test.ts` pins the order in the built artifact.
 
-    NO RESULT IS KEPT, unlike the global's boolean: `copyByChord`'s return (whether the cached path
-    took the copy, which only Cut needs) is dropped. A chord pressed
-    with nothing selected is not worth a message -- the menu item needs to tell that
-    from "copied" because a harness asserts on it; a keystroke has nobody to tell.
+    NO RESULT IS KEPT, unlike the global's boolean: `copyByChord`'s return (whether the copy was
+    confirmed written, which only Cut needs) is dropped. A chord pressed with nothing selected is
+    not worth a message -- the menu item needs to tell that from "copied" because a harness asserts
+    on it; a keystroke has nobody to tell.
 
     A FRONT END THAT FORGOT THIS ARM FAILS LOUDLY RATHER THAN BEING SILENTLY INERT, which is why
     the kind has no handler downstream: `applyAction` THROWS on `requestCopy` and the web gateway
@@ -697,7 +706,7 @@ forwardCopy({
   cached: cachedSelection,
   copySelection,
   onHandled: () => { copyHandled = true; },
-  onCopied: copiedFromCache,
+  onCopied: () => { copyConfirmed = true; copiedFromCache(); },
 });
 
 /**
@@ -1015,7 +1024,8 @@ function prefetchSelection(): void {
   const gen = copyCache.begin(rect);
   fetchSelection.call(window.tn3270, rect)
     .then((text) => { copyCache.accept(gen, text); })
-    .catch(() => { /* the cache stays empty; every gesture falls back */ });
+    // `reject` ends `pending`, so the browser's unconfirmed Cut knows to ask again (15d piece C2).
+    .catch(() => { copyCache.reject(gen); /* the cache stays empty; every gesture falls back */ });
 }
 
 // PRIMARY BUTTON ONLY, FIRST: a right- or middle-button release must not end a left press.
@@ -1126,6 +1136,10 @@ function showSelection(rect: CellRect): void {
  * `onSelect`'s answer, Select All and Shift-arrow growth. 15d piece C2, factored out of `onSelect`.
  */
 function setSelection(rect: CellRect): void {
+  // A FINISHED selection ends any right extend, so the extend's next move cannot overwrite a Select
+  // All or a Shift-arrow made while the button was held. Here and not in `showSelection`, which the
+  // extend itself uses on every move.
+  right = null;
   showSelection(rect);
   prefetchSelection();
   announceSelected();
@@ -1178,6 +1192,8 @@ window.tn3270.onSelect?.((rect, forGen, url) => {
  * nothing on the screen changed, so a press dismisses it and the selection it covers survives.
  */
 function openUrl(url: string): void {
+  // Defense in depth: the gateway sends only http(s), but a `javascript:` URL would run as this page.
+  if (!/^https?:\/\//i.test(url)) return;
   const w = window.open(url, '_blank');
   if (w === null) {
     noticeOnly = true;
@@ -1204,6 +1220,16 @@ window.addEventListener('mousemove', (e) => {
   // `rightPress` refuses during one, and a left press ends the extend.
   const r = right;
   if (r !== null) {
+    // A RELEASE WE NEVER SAW (outside the window, with no `blur` -- capture does not always follow):
+    // no right button is held any more, so the extend ends here, FINISHED as the release would have
+    // finished it, prefetched and announced -- the operator let go, and the rectangle on screen is
+    // the one they chose. The left drag is not changed by this.
+    if ((e.buttons & 2) === 0) {
+      right = null;
+      prefetchSelection();
+      announceSelected();
+      return;
+    }
     const list = last;
     if (list === undefined) return;
     const cell = cellAt(e.offsetX, e.offsetY, list);
@@ -1332,16 +1358,20 @@ function cachedSelection(): string | undefined {
  * this returns without falling back and that copy is lost SILENTLY. The live pass is what will
  * tell; if it happens, the fix belongs here, not in `forwardCopy`.
  *
- * RETURNS TRUE ONLY WHEN THE CACHED PATH TOOK THE COPY -- the text was set synchronously, inside
- * this call -- and false when it fell back (or found nothing to copy). The fallback's result is
- * not known here: it arrives later, and on a plain-`http` page it may be a failure. Read by the
- * browser's Cut, which must not blank what it cannot be sure it copied; the chord ignores it.
+ * RETURNS TRUE ONLY WHEN THE TEXT WAS CONFIRMED WRITTEN -- `forwardCopy` set it with `setData` and
+ * canceled the event, inside this call (`copyConfirmed`, from its `onCopied`) -- and false otherwise:
+ * when it fell back here, when nothing was selected, and when the listener took the event
+ * (`copyHandled`) but itself fell back because there was no `clipboardData` or no text. A fallback's
+ * result is not known here: it arrives later, and on a plain-`http` page it may be a failure. Read
+ * by the browser's Cut, which must not blank what it cannot be sure it copied; the chord ignores it.
+ * `copyHandled` keeps its own meaning -- "do not run a SECOND fallback" -- for both.
  */
 function copyByChord(): boolean {
   if (cachedSelection() !== undefined) {
     copyHandled = false;
+    copyConfirmed = false;
     try { document.execCommand('copy'); } catch { /* fall through to the fallback */ }
-    if (copyHandled) return true;
+    if (copyHandled) return copyConfirmed;
   }
   copySelection();
   return false;
@@ -1405,6 +1435,9 @@ function selectionKey(op: SelectionOp): void {
     if (rect === null) return;
     const confirmed = copyByChord();
     if (isBrowserPage(location.protocol) && !confirmed) {
+      // ASK AGAIN unless an answer is still coming: a rejected or never-made prefetch would
+      // otherwise leave every later press unconfirmed, and "press Cut again" a loop.
+      if (!copyCache.pending(rect)) prefetchSelection();
       noticeOnly = true;
       paintMessage(CUT_NOT_CONFIRMED);
       return;

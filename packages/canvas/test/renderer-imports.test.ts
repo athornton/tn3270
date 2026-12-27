@@ -390,7 +390,7 @@ describe('the renderer bundle', () => {
     must never lose text.
 
     The browser's fallback copy is asynchronous and can fail after the fact on a plain-`http` page,
-    so `cut` may be sent only when `copyByChord()` reported its synchronous cached path. Pinned
+    so `cut` may be sent only when `copyByChord()` reported a confirmed write (next test). Pinned
     STRUCTURALLY inside `selectionKey`: the value of `copyByChord()` is kept in a variable, a guard
     `if (isBrowserPage(location.protocol) && !<that variable>) { ... return; }` follows it, and the
     `cut` send comes only AFTER that guard. Sending unconditionally -- dropping the guard, ignoring the
@@ -421,6 +421,47 @@ describe('the renderer bundle', () => {
     const guardEnd = kept!.index + guard!.index + guard![0].length;
     const send = body.search(/window\.tn3270\.sendAction\(\s*\{\s*kind:\s*['"]cut['"]/);
     expect(send, 'and the `cut` send must come AFTER that guard').toBeGreaterThanOrEqual(guardEnd);
+  });
+
+  /*
+    THE CONFIRMATION IS THE WRITE ITSELF, NOT THE LISTENER TAKING THE EVENT. 15d piece C2 review.
+
+    `forwardCopy` calls `onHandled` (`copyHandled`) BEFORE it checks `clipboardData` and the text,
+    and falls back to the async copy when either is missing -- so a `copyByChord` that returned
+    `copyHandled` would confirm a copy that can still fail, and the browser's Cut would blank after
+    it. `onCopied` runs only after `setData` and `preventDefault`. Pinned on both ends: the
+    `forwardCopy` call's `onCopied` sets `copyConfirmed = true`, and `copyByChord` returns
+    `copyConfirmed` from its `copyHandled` branch, never `copyHandled`. And `copyConfirmed = true`
+    appears exactly once, so setting it in `onHandled` too (a mutant that survived the first draft
+    of this pin) fails.
+  */
+  it('confirms a copy on onCopied (the write), not on onHandled', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    expect(
+      /forwardCopy\(\{[\s\S]{0,600}?onCopied:\s*\(\)\s*=>\s*\{\s*copyConfirmed\s*=\s*true;/.test(code),
+      'forwardCopy\'s `onCopied` must set `copyConfirmed = true`: it is the only callback that runs '
+      + 'after the text was actually set on the clipboard event.',
+    ).toBe(true);
+    expect(
+      [...code.matchAll(/copyConfirmed\s*=\s*true/g)].length,
+      '`copyConfirmed = true` must appear ONLY in `onCopied`: set anywhere else (`onHandled`, say) '
+      + 'it confirms a copy whose write is not yet known.',
+    ).toBe(1);
+    const fn = code.search(/function\s+copyByChord\s*\(/);
+    expect(fn, 'renderer.js must declare `copyByChord`').toBeGreaterThan(-1);
+    const body = code.slice(fn, code.indexOf('\n}', fn));
+    expect(body, 'copyByChord must reset `copyConfirmed` before execCommand').toMatch(
+      /copyConfirmed\s*=\s*false;[\s\S]*execCommand\(/,
+    );
+    expect(body, 'and return it from the handled branch').toMatch(
+      /if\s*\(\s*copyHandled\s*\)\s*return\s+copyConfirmed\s*;/,
+    );
+    expect(body, 'never `copyHandled`, which is set before the write is known').not.toMatch(
+      /return\s+copyHandled\b/,
+    );
   });
 
   /*
