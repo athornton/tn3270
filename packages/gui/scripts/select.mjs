@@ -35,11 +35,15 @@
  * and cases against a LOCAL fake host (`startHost`, 127.0.0.1, port 0), the only way to see
  * click 1 move the cursor or the light pen (15d piece B, a Ctrl-Shift press) send an AID. Their
  * own comments, below, say what each asserts and why.
+ *
+ * THE SELECTION-EXTRAS CASES (15d piece C2) come last, through `TN3270_GUI_SELX`: the right-button
+ * extend, Shift-arrows, Select All, Unselect, Cut (refused on a replay, blanking on a fake host) and
+ * Select URL, each by its key and by its Edit/Options menu item. `SELX_CASES` says what each asserts.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LIGHTPEN_SCREEN, startHost } from '../../../scripts/smoke-lib.mjs';
+import { CUT_SCREEN, LIGHTPEN_SCREEN, startHost } from '../../../scripts/smoke-lib.mjs';
 import { electron, ensureDisplay, guiEnv, guiMain, guiMainLabel, staleness } from './xvfb.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,6 +67,8 @@ console.log(`entry: ${guiMainLabel()}`);
 const trace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-ispf-like.trace');
 /** A non-display field holding SECRET at row 0, columns 1-6 (the trace's own header says how). */
 const hiddenTrace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-hidden-field.trace');
+/** Select URL's screen: row 0 `SEE https://example.com/x NOW` then `ABCDEF`; a hidden URL on row 1. */
+const selxTrace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-selection-extras.trace');
 
 /**
  * The client's argv, as one constant so the guard test has a single thing to pin.
@@ -132,7 +138,7 @@ for (const kase of CASES) {
   const env = guiEnv({
     TN3270_GUI_REPLAY: trace,
     TN3270_GUI_SELECT: kase.select,
-    TN3270_GUI_CLICK: '', TN3270_GUI_MIDDLE: '',
+    TN3270_GUI_CLICK: '', TN3270_GUI_MIDDLE: '', TN3270_GUI_SELX: '',
   });
   const r = spawnSync(electron, [main, ...ARGV, '127.0.0.1:1'],
     // SIGKILL ON TIMEOUT: a frozen Electron main never runs its SIGTERM handler, so the default
@@ -274,7 +280,7 @@ function judgeClick(out, kase) {
 
 let clickFailures = 0;
 for (const kase of CLICK_CASES) {
-  const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '', TN3270_GUI_MIDDLE: '' });
+  const env = guiEnv({ TN3270_GUI_REPLAY: kase.trace, TN3270_GUI_CLICK: kase.click, TN3270_GUI_SELECT: '', TN3270_GUI_MIDDLE: '', TN3270_GUI_SELX: '' });
   const r = spawnSync(electron, [main, ...ARGV, ...(kase.argv ?? []), '127.0.0.1:1'],
     { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
   // `CASES`'s SIGKILL and three ordered bails, for their reasons.
@@ -389,7 +395,7 @@ async function hostCase(kase) {
         TN3270_GUI_REPLAY: '', TN3270_GUI_SELECT: '', TN3270_GUI_SHOT: '', TN3270_GUI_CLICKS: '',
         TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
         TN3270_GUI_KEYS: 'wait:HELLO TN3270', TN3270_GUI_WAIT_MS: '10000',
-        TN3270_GUI_CLICK: kase.click, TN3270_GUI_MIDDLE: '',
+        TN3270_GUI_CLICK: kase.click, TN3270_GUI_MIDDLE: '', TN3270_GUI_SELX: '',
       }),
     });
     let out = '';
@@ -437,4 +443,213 @@ for (const kase of HOST_CASES) {
 
 const clickTotal = CLICK_CASES.length + HOST_CASES.length;
 console.log(`${clickTotal - clickFailures}/${clickTotal} click cases passed`);
-process.exit(failures === 0 && clickFailures === 0 ? 0 : 1);
+
+/**
+ * ## THE SELECTION EXTRAS: `TN3270_GUI_SELX` (15d piece C2)
+ *
+ * Each case is a step list for main's `maybeSelectionExtras` and the report it must produce. The
+ * seam seeds CLIPBOARD and PRIMARY with `SENTINEL`/`PRIMARY_SENTINEL` first, so a case that copies
+ * nothing asserts the sentinel, and prints `selx: events=...` (what the page received, in order)
+ * then `selx: rect=... clipboard=... primary=... row0=... mdt=[...] notice=... amber=N`.
+ *
+ * WHAT IS COMPARED: `rect`, `clipboard`, `row0`, `mdt` and `notice` exactly in every case; `primary`
+ * exactly where the case gives one, on Linux (elsewhere it must be `(none)`); `amber` as > 0 where
+ * the case expects the notice DRAWN and 0 elsewhere; `events` where given; `logs` -- main's
+ * `cut:` and `open-seam:` lines -- EXACTLY, in order, in every case, so "no open-seam: line" is an
+ * assertion and not an omission.
+ *
+ * `TN3270_GUI_OPEN_LOG=1` IN EVERY CASE, Select URL off included: without it an open that should
+ * not happen would launch a real browser rather than print a line this can count.
+ *
+ * THE FIXTURE, worked from its header and read back by running: row 0 is a protected
+ * `SEE https://example.com/x NOW` at addresses 1-29 (the URL at columns 5-25), an unprotected
+ * attribute at 30, `ABCDEF` at 31-36 and a protected attribute at 37; row 1 a hidden unprotected
+ * field holding `https://hidden.example/`. It has no IC, so the cursor is address 0, which is
+ * where a Shift-arrow with nothing selected starts. A replay is never connected, so its Cut COPIES
+ * and refuses to blank: `copied, not cut: not connected`, the cells unchanged and no MDT. The
+ * blanking cut needs a host: `CUT_SCREEN` (`scripts/smoke-lib.mjs`), `CUTME` at (0,21)-(0,25) in
+ * an unprotected field whose attribute is address 20.
+ *
+ * THE NOTICE'S PIXELS ARE READ AFTER THE FRAME THAT FOLLOWS IT. Main's `handleCut` sends the
+ * `status-notice` and then a frame; the seam waits until the page has received a frame after the
+ * notice (its `events` probe, registered after the renderer's own listeners), then two animation
+ * frames, and only then samples. The replay cut cases assert `events=notice,frame`, so a report
+ * taken between the two would fail here rather than pass on the notice's own first paint.
+ *
+ * MUTATIONS, MEASURED 2026-12-27, each against the rest green: (a) the renderer's contextmenu
+ * listener without its `preventDefault` -- ALL STILL PASS, the right-press case included (Electron
+ * shows no menu without a handler, so the press reaches the extend either way; that listener's
+ * cover is not this harness); (b) `selectionKey('cut')` skipping its `copyByChord()` -- the four
+ * cut cases fail on the clipboard (the sentinel); (c) main's `open` dep a no-op -- the URL-on case
+ * fails on its `open-seam:` line; (d) `paint` not drawing the notice -- the two replay cut cases
+ * fail on `amber=0`, the global still set.
+ */
+const ROW0 = ' SEE https://example.com/x NOW ABCDEF';
+const HOST_ROW0 = ' HELLO TN3270';
+const NOT_CONNECTED = 'copied, not cut: not connected';
+const SELX_CASES = [
+  {
+    label: 'a right press extends the drag to its cell, and PRIMARY gets the extended text',
+    steps: 'drag:0:31:0:33,right:0:36',
+    want: { rect: '0,31,0,36', clipboard: SENTINEL, primary: 'ABCDEF', row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Shift+Right twice grows the drag by two cells',
+    steps: 'drag:0:31:0:33,key:Shift+Right,key:Shift+Right',
+    want: { rect: '0,31,0,35', clipboard: SENTINEL, primary: 'ABCDE', row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Shift+Right with nothing selected starts from the cursor (address 0)',
+    steps: 'key:Shift+Right',
+    want: { rect: '0,0,0,1', clipboard: SENTINEL, primary: ' S', row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Ctrl+Shift+A selects the whole screen, not the OIA',
+    steps: 'key:Ctrl+Shift+A',
+    want: { rect: '0,0,23,79', clipboard: SENTINEL, row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Edit -> Select All does the same',
+    steps: 'menu:select-all',
+    want: { rect: '0,0,23,79', clipboard: SENTINEL, row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Escape unselects',
+    steps: 'key:Ctrl+Shift+A,key:Escape',
+    want: { rect: 'none', clipboard: SENTINEL, row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Edit -> Unselect does the same',
+    steps: 'key:Ctrl+Shift+A,menu:unselect',
+    want: { rect: 'none', clipboard: SENTINEL, row0: ROW0, mdt: [], notice: null },
+  },
+  {
+    label: 'Ctrl+Shift+X on a replay copies, refuses to blank, and the notice is drawn after the frame',
+    steps: 'drag:0:31:0:36,key:Ctrl+Shift+X',
+    want: { rect: 'none', clipboard: 'ABCDEF', row0: ROW0, mdt: [], notice: NOT_CONNECTED, amber: true },
+    events: 'notice,frame', logs: ['cut: refused'],
+  },
+  {
+    label: 'Edit -> Cut on a replay does the same',
+    steps: 'drag:0:31:0:36,menu:cut',
+    want: { rect: 'none', clipboard: 'ABCDEF', row0: ROW0, mdt: [], notice: NOT_CONNECTED, amber: true },
+    events: 'notice,frame', logs: ['cut: refused'],
+  },
+  {
+    label: 'Ctrl+Shift+X against a host copies, blanks the field and sets its MDT',
+    host: true, steps: 'drag:0:21:0:25,key:Ctrl+Shift+X',
+    want: { rect: 'none', clipboard: 'CUTME', row0: HOST_ROW0, mdt: [20], notice: null },
+    events: 'frame', logs: ['cut: blanked'],
+  },
+  {
+    label: 'Edit -> Cut against a host does the same',
+    host: true, steps: 'drag:0:21:0:25,menu:cut',
+    want: { rect: 'none', clipboard: 'CUTME', row0: HOST_ROW0, mdt: [20], notice: null },
+    events: 'frame', logs: ['cut: blanked'],
+  },
+  {
+    label: 'Select URL off: a double click on the URL takes the word and opens nothing',
+    steps: 'dbl:0:15',
+    want: { rect: '0,13,0,19', clipboard: SENTINEL, primary: 'example', row0: ROW0, mdt: [], notice: null },
+    logs: [],
+  },
+  {
+    label: 'Select URL on: a double click on the URL takes all of it and opens it once',
+    steps: 'dbl:0:15', argv: ['-selecturl'],
+    want: { rect: '0,5,0,25', clipboard: SENTINEL, primary: 'https://example.com/x', row0: ROW0, mdt: [], notice: null },
+    logs: ['open-seam: https://example.com/x'],
+  },
+  {
+    label: 'Select URL on: a double click in a hidden field opens nothing',
+    steps: 'dbl:1:10', argv: ['-selecturl'],
+    want: { rect: '1,0,1,79', clipboard: SENTINEL, primary: PRIMARY_SENTINEL, row0: ROW0, mdt: [], notice: null },
+    logs: [],
+  },
+];
+
+/** A JSON string in the report: quotes and backslash escapes included, so a `"` inside cannot end it. */
+const JSTR = '"(?:[^"\\\\]|\\\\.)*"';
+const SELX_LINE = new RegExp(`^selx: rect=(\\S+) clipboard=(${JSTR}) primary=(${JSTR}|\\(none\\)) `
+  + `row0=(${JSTR}) mdt=(\\[[0-9,]*\\]) notice=(none|${JSTR}) amber=(-?\\d+)$`);
+
+/** Compares one run's output with a selx case; returns the failure lines, empty for a pass. */
+function judgeSelx(out, kase) {
+  const lines = out.split('\n');
+  const line = lines.find((l) => l.startsWith('selx: rect='));
+  if (line === undefined) {
+    return ['no selx: rect= line (seam never ran)', ...lines.filter((l) => l !== '').slice(-6)];
+  }
+  const m = SELX_LINE.exec(line.trim());
+  if (m === null) return [`unparsed: ${line.trim()}`];
+  const [, rect, clipboard, primary, row0, mdt, notice, amber] = m;
+  const w = kase.want;
+  const problems = [];
+  const eq = (name, got, want) => { if (got !== want) problems.push(`${name}: want ${want}, got ${got}`); };
+  eq('rect', rect, w.rect);
+  eq('clipboard', clipboard, JSON.stringify(w.clipboard));
+  if (!linux) eq('primary', primary, '(none)');
+  else if (w.primary !== undefined) eq('primary', primary, JSON.stringify(w.primary));
+  eq('row0', row0, JSON.stringify(w.row0));
+  eq('mdt', mdt, JSON.stringify(w.mdt));
+  eq('notice', notice, w.notice === null ? 'none' : JSON.stringify(w.notice));
+  if (w.amber === true ? !(Number(amber) > 0) : amber !== '0') {
+    problems.push(`amber: want ${w.amber === true ? '> 0 (the notice drawn on the OIA row)' : '0'}, got ${amber}`);
+  }
+  if (kase.events !== undefined) {
+    const ev = lines.find((l) => l.startsWith('selx: events='))?.slice('selx: events='.length).trim();
+    eq('events', ev, kase.events);
+  }
+  const gotLogs = lines.filter((l) => /^(cut|open-seam): /.test(l)).map((l) => l.trim());
+  const wantLogs = kase.logs ?? [];
+  if (JSON.stringify(gotLogs) !== JSON.stringify(wantLogs)) {
+    problems.push(`want log: ${JSON.stringify(wantLogs)}`, `got log:  ${JSON.stringify(gotLogs)}`);
+  }
+  return problems;
+}
+
+/**
+ * One selx case. ASYNC `spawn` for both kinds, for `hostCase`'s reason: the host lives in this
+ * process. A host case waits for `HELLO TN3270` through the keys seam, which also makes the run quit.
+ */
+async function selxCase(kase) {
+  const host = kase.host ? await startHost({ screen: CUT_SCREEN }) : undefined;
+  try {
+    const env = guiEnv({
+      TN3270_GUI_REPLAY: host === undefined ? selxTrace : '',
+      TN3270_GUI_KEYS: host === undefined ? '' : 'wait:HELLO TN3270', TN3270_GUI_WAIT_MS: '10000',
+      TN3270_GUI_SELECT: '', TN3270_GUI_CLICK: '', TN3270_GUI_MIDDLE: '', TN3270_GUI_SHOT: '',
+      TN3270_GUI_CLICKS: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
+      TN3270_GUI_SELX: kase.steps, TN3270_GUI_OPEN_LOG: '1',
+    });
+    const target = host === undefined ? '127.0.0.1:1' : `127.0.0.1:${host.port}`;
+    const child = spawn(electron, [main, ...ARGV, ...(kase.argv ?? []), target],
+      { stdio: ['ignore', 'pipe', 'pipe'], env });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    const exit = await new Promise((resolve) => {
+      const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ code: null, signal: 'timeout' }); }, 90_000);
+      child.on('exit', (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+      child.on('error', (e) => { clearTimeout(timer); resolve({ code: null, signal: `spawn error: ${e.message}` }); });
+    });
+    // `CASES`'s ordered bails: a signal before a status, so a crash cannot pass on intact stdout.
+    const problems = [];
+    if (exit.signal !== null) problems.push(`died on ${exit.signal}`);
+    else if (exit.code !== 0) problems.push(`exited ${exit.code}`);
+    if (host !== undefined && !out.includes('keys: saw "HELLO TN3270"')) {
+      problems.push('the host screen never painted (no keys: saw "HELLO TN3270")');
+    }
+    problems.push(...judgeSelx(out, kase));
+    console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${kase.label}`);
+    for (const p of problems) console.log(`       ${p}`);
+    return problems.length === 0;
+  } finally {
+    await host?.close();
+  }
+}
+let selxFailures = 0;
+for (const kase of SELX_CASES) {
+  if (!(await selxCase(kase))) selxFailures++;
+}
+console.log(`${SELX_CASES.length - selxFailures}/${SELX_CASES.length} selection-extras cases passed`);
+process.exit(failures === 0 && clickFailures === 0 && selxFailures === 0 ? 0 : 1);

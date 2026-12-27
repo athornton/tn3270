@@ -21,7 +21,8 @@ import {
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import {
-  drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT, FONT_NAMES, type FontName,
+  drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT, FONT_NAMES, NOTICE_BACKGROUND_RGB,
+  type FontName,
 } from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
 import {
@@ -321,6 +322,13 @@ const SEAM = Object.freeze({
    * as it does without the seam. Only `1` turns it on.
    */
   openLog: process.env['TN3270_GUI_OPEN_LOG'] === '1',
+  /**
+   * A FOURTEENTH TEST SEAM: `TN3270_GUI_SELX='drag:0:31:0:33,right:0:36'` runs selection-extras
+   * steps in order (15d piece C2) and prints ONE `selx:` line. Steps: `drag:r1:c1:r2:c2`,
+   * `right:r:c`, `key:CHORD`, `menu:ID`, `dbl:r:c`. See `maybeSelectionExtras` for the mechanism
+   * and the report. Runs after `TN3270_GUI_MIDDLE`. Replay or fake host only: it prints row 0.
+   */
+  selx: process.env['TN3270_GUI_SELX'] ?? '',
 });
 
 /**
@@ -3095,6 +3103,8 @@ async function startSession(
     await maybeClick(win, send);
     // After the click, so `TN3270_GUI_CLICK` can place the cursor a paste then starts from.
     await maybeMiddle(win, session);
+    // After the paste seam, which no case combines with it; a selection is cleared by any frame.
+    await maybeSelectionExtras(win, session);
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3111,6 +3121,7 @@ async function startSession(
     await maybeSelect(win);                // and after both, for the reason given there too
     await maybeClick(win, send);           // after the drag, as in the replay branch
     await maybeMiddle(win, session);       // after the click, as in the replay branch
+    await maybeSelectionExtras(win, session);   // after the paste, as in the replay branch
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3933,6 +3944,201 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
 }
 
 /**
+ * A FOURTEENTH TEST SEAM: `TN3270_GUI_SELX` drives the selection extras (15d piece C2) and reports
+ * what they left. `scripts/select.mjs` drives it.
+ *
+ * ## THE STEPS, COMMA-SEPARATED, IN ORDER
+ *
+ * Each through the same input path an operator's gesture takes, reusing the other seams' probes:
+ * `drag:r1:c1:r2:c2` is `maybeSelect`'s drag (press, a `button: 'left'` move, release, at
+ * `__tn3270CellCenter`s); `right:r:c` a right press and release at a cell (the renderer's
+ * right-button extend); `key:CHORD` the keys seam's `keyDown`/`char`/`keyUp` of a `parseKeySpec`
+ * chord (`char` only for a bare key, for that seam's reason), so the renderer's `keydown` and
+ * `actionForKey` run -- a `sendInputEvent`'d chord reaches no menu accelerator (`menu.ts`'s
+ * `copyAccelerator`), so Ctrl+Shift+X here is the renderer's arm and not Edit -> Cut; `menu:ID`
+ * the keys seam's `item.click()` on the application menu's item with that id; `dbl:r:c`
+ * `maybeClick`'s two press/release pairs at one cell, so the renderer's click counter, main's
+ * `resolveClick` and its URL pass run. EVERY spec is parsed before any step runs, and a bad one is
+ * reported (`selx: BAD STEP`) and ends the seam, as the other seams refuse a typo.
+ *
+ * CLIPBOARD AND PRIMARY ARE SEEDED FIRST, with `maybeClick`'s sentinels and in its order
+ * (CLIPBOARD, then PRIMARY: on Linux `clipboard.writeText` writes both), so "nothing was copied"
+ * is a value and not an empty string a broken path would also give.
+ *
+ * ## WHAT IT PRINTS
+ *
+ * `selx: rect=T,L,B,R|none clipboard="..." primary="..."|(none) row0="..." mdt=[...]
+ * notice="..."|none amber=N` -- `__tn3270SelectedRect()`; the clipboard and PRIMARY read back
+ * through Electron (`(none)` off Linux); row 0 of the session's resolved screen, trailing blanks
+ * trimmed; the attribute addresses of the fields whose MDT is set; `__tn3270Notice()`; and the
+ * count of the notice's amber (`NOTICE_BACKGROUND_RGB`) in the canvas's pixels at or below the OIA
+ * row's top edge, which is the only on-screen witness that the notice was DRAWN (the global alone
+ * passes against a `paint` that lost its `drawNotice`). The OIA edge is walked through
+ * `__tn3270CellCenter`, as `web/scripts/browser-clicks.mjs`'s `NOTICE_PIXELS_JS` does.
+ *
+ * ## THE REPORT WAITS FOR THE FRAME
+ *
+ * A probe on the preload's own `onFrame` and `onNotice` logs `frame` and `notice` in the page, in
+ * arrival order. It is registered after the renderer's listeners, so when it logs, the renderer's
+ * handler (which repaints synchronously) has already run. After each step, if a `notice` arrived
+ * during it, the seam waits (up to 3 s) until a `frame` has arrived AFTER that notice -- the frame
+ * `handleCut` sends after its `status-notice` -- and after the last step two animation frames,
+ * and only then samples. So a notice that the frame wiped, or that `paint` stopped drawing, is read
+ * after that frame. `selx: events=notice,frame|none` precedes the report: what the page received
+ * during the steps, so a harness can check the order it was read after.
+ *
+ * Prints row 0 and the clipboard, so a replay or a fake host only -- never a live one.
+ */
+async function maybeSelectionExtras(win: BrowserWindow, session: Session): Promise<void> {
+  if (SEAM.selx === '') return;
+  // `maybeSelect`'s settle, for its reason: the renderer needs a `last` frame to measure against.
+  await new Promise((r) => setTimeout(r, SEAM.keysMs));
+  type Step =
+    | { readonly kind: 'drag'; readonly cells: readonly [number, number, number, number] }
+    | { readonly kind: 'right'; readonly cell: readonly [number, number] }
+    | { readonly kind: 'dbl'; readonly cell: readonly [number, number] }
+    | { readonly kind: 'key'; readonly spec: KeySpec }
+    | { readonly kind: 'menu'; readonly id: string };
+  const ints = (fields: string[], n: number): number[] | undefined => {
+    const v = fields.map((f) => Number(f));
+    return v.length === n && v.every((x, i) => fields[i] !== '' && Number.isInteger(x) && x >= 0) ? v : undefined;
+  };
+  const steps: Step[] = [];
+  for (const raw of SEAM.selx.split(',')) {
+    const colon = raw.indexOf(':');
+    const kind = colon < 0 ? raw : raw.slice(0, colon);
+    const rest = colon < 0 ? '' : raw.slice(colon + 1);
+    let step: Step | undefined;
+    if (kind === 'drag') {
+      const v = ints(rest.split(':'), 4);
+      if (v !== undefined) step = { kind, cells: [v[0]!, v[1]!, v[2]!, v[3]!] };
+    } else if (kind === 'right' || kind === 'dbl') {
+      const v = ints(rest.split(':'), 2);
+      if (v !== undefined) step = kind === 'right' ? { kind, cell: [v[0]!, v[1]!] } : { kind, cell: [v[0]!, v[1]!] };
+    } else if (kind === 'key' && rest !== '') {
+      try { step = { kind, spec: parseKeySpec(rest) }; } catch { step = undefined; }
+    } else if (kind === 'menu' && rest.trim() !== '') {
+      step = { kind, id: rest };
+    }
+    if (step === undefined) {
+      process.stdout.write(`selx: BAD STEP ${JSON.stringify(raw)}\n`);
+      return;
+    }
+    steps.push(step);
+  }
+  const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+  const js = async <T>(code: string): Promise<T> => await win.webContents.executeJavaScript(code) as T;
+  const linux = process.platform === 'linux';
+  await clipboard.writeText(CLICK_SENTINEL);
+  if (linux) await clipboard.selection.writeText(PRIMARY_SENTINEL);
+  const center = async (row: number, col: number): Promise<{ x: number; y: number } | null> =>
+    js(`window.__tn3270CellCenter(${row}, ${col})`);
+  const events: string[] = [];
+  try {
+    // THE EVENT PROBE: see "THE REPORT WAITS FOR THE FRAME" above. Idempotent per page.
+    await js(`(() => {
+      if (window.__tn3270SelxEvents === undefined) {
+        const log = [];
+        window.__tn3270SelxEvents = log;
+        window.tn3270.onFrame(() => { log.push('frame'); });
+        window.tn3270.onNotice?.(() => { log.push('notice'); });
+      }
+      return true;
+    })()`);
+    for (const step of steps) {
+      const before = await js<number>('window.__tn3270SelxEvents.length');
+      if (step.kind === 'drag') {
+        const [top, left, bottom, right] = step.cells;
+        const from = await center(top, left);
+        const to = await center(bottom, right);
+        if (from === null || to === null) { process.stdout.write(`selx: NO CELL drag:${step.cells.join(':')}\n`); return; }
+        win.webContents.sendInputEvent({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
+        win.webContents.sendInputEvent({ type: 'mouseMove', x: to.x, y: to.y, button: 'left' });
+        win.webContents.sendInputEvent({ type: 'mouseUp', x: to.x, y: to.y, button: 'left', clickCount: 1 });
+        await pause(200);
+      } else if (step.kind === 'right' || step.kind === 'dbl') {
+        const at = await center(step.cell[0], step.cell[1]);
+        if (at === null) { process.stdout.write(`selx: NO CELL ${step.kind}:${step.cell.join(':')}\n`); return; }
+        const button = step.kind === 'right' ? 'right' : 'left';
+        const n = step.kind === 'right' ? 1 : 2;
+        for (let i = 1; i <= n; i++) {
+          if (i > 1) await pause(50);
+          win.webContents.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button, clickCount: i });
+          win.webContents.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button, clickCount: i });
+        }
+        // `maybeClick`'s round trip: `click` to main, `frame` and `select` back, `selected` again.
+        await pause(300);
+      } else if (step.kind === 'key') {
+        const { keyCode, modifiers } = step.spec;
+        const chord = { keyCode, ...(modifiers.length > 0 ? { modifiers: [...modifiers] } : {}) };
+        win.webContents.sendInputEvent({ type: 'keyDown', ...chord });
+        if (modifiers.length === 0) win.webContents.sendInputEvent({ type: 'char', ...chord });
+        win.webContents.sendInputEvent({ type: 'keyUp', ...chord });
+        await pause(300);
+      } else {
+        const item = Menu.getApplicationMenu()?.getMenuItemById(step.id);
+        if (item === null || item === undefined) {
+          process.stdout.write(`selx: NO MENU ITEM ${JSON.stringify(step.id)}\n`);
+          return;
+        }
+        item.click();
+        // The handler's own `executeJavaScript` into the page, and whatever that sends back.
+        await pause(500);
+      }
+      // A NOTICE IS FOLLOWED BY A FRAME on every path that raises one here (`handleCut`: warn, then
+      // `send()`); wait for that frame, so the report is read after the repaint and not between.
+      const deadline = Date.now() + 3000;
+      const frameAfterNotice = `(() => { const e = window.__tn3270SelxEvents.slice(${before});
+        const n = e.indexOf('notice'); return n < 0 || e.indexOf('frame', n) > n; })()`;
+      while (!await js<boolean>(frameAfterNotice) && Date.now() < deadline) await pause(50);
+      events.push(...await js<string[]>(`window.__tn3270SelxEvents.slice(${before})`));
+    }
+    // Two animation frames, so anything the last frame scheduled has been composited too.
+    await js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+  } catch (err) {
+    // `maybeSelect`'s hang: a rejection here would leave the process sitting.
+    await new Promise<void>((r) => {
+      process.stdout.write(`selx: PROBE FAILED ${explain(err)}\n`, () => { r(); });
+    });
+    app.exit(2);
+    return;
+  }
+  const page = await js<string>(`(() => {
+    const rect = window.__tn3270SelectedRect();
+    const notice = window.__tn3270Notice();
+    const c = document.querySelector('#screen');
+    const at = (r) => window.__tn3270CellCenter(r, 0);
+    let amber = -1;
+    if (c !== null && at(0) !== null && at(1) !== null) {
+      let r = 0;
+      while (at(r + 1) !== null) r += 1;
+      const oiaTop = Math.round(at(r).y + (at(1).y - at(0).y) / 2);
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const [R, G, B] = ${JSON.stringify(NOTICE_BACKGROUND_RGB)};
+      amber = 0;
+      for (let i = Math.max(0, oiaTop) * c.width * 4; i < d.length; i += 4) {
+        if (d[i] === R && d[i + 1] === G && d[i + 2] === B) amber += 1;
+      }
+    }
+    return JSON.stringify({ rect, notice, amber });
+  })()`);
+  const { rect, notice, amber } = JSON.parse(page) as {
+    rect: { top: number; left: number; bottom: number; right: number } | null;
+    notice: string | null; amber: number;
+  };
+  const primary = linux ? JSON.stringify(await clipboard.selection.readText()) : '(none)';
+  const text = await clipboard.readText();
+  const snapshot = session.screen.snapshot();
+  const row0 = resolve(snapshot, {}).slice(0, snapshot.cols).map((c) => c.text).join('').trimEnd();
+  const mdt = snapshot.fields.filter((f) => f.modified).map((f) => f.attrAddr);
+  const rectText = rect === null ? 'none' : `${rect.top},${rect.left},${rect.bottom},${rect.right}`;
+  process.stdout.write(`selx: events=${events.length === 0 ? 'none' : events.join(',')}\n`);
+  process.stdout.write(`selx: rect=${rectText} clipboard=${JSON.stringify(text)} primary=${primary} `
+    + `row0=${JSON.stringify(row0)} mdt=${JSON.stringify(mdt)} `
+    + `notice=${notice === null ? 'none' : JSON.stringify(notice)} amber=${amber}\n`);
+}
+
+/**
  * A SIXTH TEST SEAM: `TN3270_GUI_TRANSFER='localFile=/tmp/f,hostFile=A.B,submit'` drives the transfer
  * window, and reports what it did.
  *
@@ -4586,8 +4792,8 @@ async function quitIfKeysOnly(): Promise<void> {
   // prints its line and then SITS until the harness's 90s timeout -- which reads as a hung client
   // rather than as a seam nobody taught to quit.
   // `click` too, for `select`'s reason.
-  // `middle` too, for the same reason.
-  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.middle === '' && SEAM.click === '' && SEAM.select === '')
+  // `middle` too, for the same reason. And `selx`.
+  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.selx === '' && SEAM.middle === '' && SEAM.click === '' && SEAM.select === '')
     || SEAM.shot !== '') return;
   /**
    * A TRANSFER SCENARIO STILL RUNNING OUTRANKS THIS QUIT, and the measurement is at
