@@ -577,7 +577,10 @@ In every mode a form feed types a space, where outside a paste it would be Clear
 screen; a carriage return is dropped, so CRLF text does not gain a stray character per line; and
 any other control character is dropped, as x3270 drops it. If the paste stops early, or a field
 refuses a character, the status line says so and how much got in, counted over the whole text
-(`paste stopped: reached the last row after 23 of 25 characters`). The rules are checked against
+(`paste stopped: reached the last row after 23 of 25 characters`), in amber over the operator
+information area, in the GUI and the browser. The warning stays up through the host's repaints
+until your next key (a modifier alone does not count) or click on the screen, and it leaves the
+screen and any selection as they were. A long one is cut short at its end. The rules are checked against
 x3270's own code by `scripts/paste-s3270.mjs` (run by hand): every case it runs matches s3270 with
 overlay on and b3270 with it off (s3270 cannot turn either toggle; margined without overlay has no
 reference here and rests on the unit tests), apart from two keyboard differences that are not paste rules — core's

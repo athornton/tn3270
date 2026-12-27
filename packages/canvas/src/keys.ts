@@ -129,6 +129,15 @@ const MODIFIERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * True for a key that is ONLY a modifier (`MODIFIERS` above). The renderer's status-line notice
+ * (`statusNotice.ts`) is dismissed by the operator's next keystroke, and reaching for Shift or Ctrl
+ * on the way to a chord is not one: the notice must survive the first half of `Ctrl-Shift-X`.
+ */
+export function isBareModifier(key: string): boolean {
+  return MODIFIERS.has(key);
+}
+
+/**
  * The Ctrl chords a 3270 uses. Anything else with Ctrl held is dropped.
  *
  * `d`, `f` and `k` are c3270's own, from the keymap a terminal build reads:

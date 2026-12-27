@@ -1949,12 +1949,14 @@ async function startSession(
   /**
    * What both pastes -- Edit -> Paste (`onPaste`) and `insertSelection` -- hand `pasteFrom`
    * (`insertSelection.ts`): the modes READ LATE, as Options has them when the read resolves; the
-   * warning to the status line by the same `error-message` send `onPaste` always used.
+   * warning to the status line over `status-notice` (`preload.cts`'s `onNotice`), which the
+   * renderer draws over the OIA and keeps across the frame `pasteFrom` sends after it. It went over
+   * `error-message` until 2026-12-27, which blacked the screen out and was wiped by that frame.
    */
   const pasteDeps = (): PasteDeps => ({
     session,
     modes: () => pasteModes,
-    warn: (m) => { win.webContents.send('error-message', m); },
+    warn: (m) => { win.webContents.send('status-notice', m); },
     send,
     report: (l) => { process.stdout.write(`${l}\n`); },
   });
@@ -2348,11 +2350,10 @@ async function startSession(
        * the connection attempt to finish`; an oversize below the model) throws, and goes where
        * every other failure in this window goes.
        *
-       * THE RESET NOTICE IS NOT A FAILURE, AND STILL GOES THROUGH `fail()`: this window has no
-       * other channel. `error-message` is the only one the preload exposes (`preload.cts`); the
-       * renderer's softer notice painter is `onCopyFailed`, which only the web bridge provides.
-       * Adding a notice channel is a preload, renderer and bridge change for one line of text;
-       * the red painter at least shows it, and the next frame wipes it like any message.
+       * THE RESET NOTICE IS NOT A FAILURE, AND STILL GOES THROUGH `fail()`. A status-line notice
+       * channel exists since 2026-12-27 (`status-notice`, `preload.cts`'s `onNotice`), carrying
+       * paste and cut warnings; this one has not been moved to it, so the red painter still shows
+       * it and the next frame wipes it like any message.
        */
       onGeometry: ifLive((choice: GeometryChoice) => {
         const current = session.geometrySetting;
@@ -2813,9 +2814,10 @@ async function startSession(
     }
     // `cut` (15d piece C2), Cut's blanking half, NOT OPTIONAL: `applyAction` throws on it.
     // `handleCut` (`mouseActions.ts`) has the rules: the shape check, the warning then the frame.
+    // The warning is a status-line notice (`status-notice`), not an error: nothing was lost.
     if (handleCut(action, {
       session,
-      warn: (m) => { win.webContents.send('error-message', m); },
+      warn: (m) => { win.webContents.send('status-notice', m); },
       send,
       report: (l) => { process.stdout.write(`${l}\n`); },
     })) return;
@@ -2874,7 +2876,8 @@ async function startSession(
         openUrl(url, {
           openLog: SEAM.openLog,
           openExternal: (u) => shell.openExternal(u),
-          warn: (m) => { win.webContents.send('error-message', m); },
+          // A notice, not an error: the screen and the selection are as they were.
+          warn: (m) => { win.webContents.send('status-notice', m); },
           report: (l) => { process.stdout.write(`${l}\n`); },
           explain: (err) => explain(err),
         });

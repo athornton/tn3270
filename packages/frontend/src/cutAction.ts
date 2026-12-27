@@ -8,8 +8,9 @@ import type { Session } from '@tn3270/core';
  * truncates.
  *
  * IT DOES NOT REPAINT, AND THE CALLER MUST, for `applyPaste`'s reason: `Session.cut` is a local
- * edit and emits no `screen` event. Unconditionally, so a cut that blanked shows it and a refused
- * one's `error` is followed by the frame that dismisses it.
+ * edit and emits no `screen` event. Unconditionally, so a cut that blanked shows it and the
+ * characters a refused one left are redrawn. The refusal's warning is a status-line notice in both
+ * front ends (`status-notice`, `{kind:'notice'}`), which that frame does NOT dismiss.
  *
  * NOT IN `applyAction`, which throws on `cut`: its void, swallowing `try` would discard the
  * refusal this returns.

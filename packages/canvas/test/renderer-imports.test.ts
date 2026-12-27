@@ -69,6 +69,8 @@ describe('the renderer bundle', () => {
     // The sixth, 2026-12-22 (15d): `clickCounter.ts` counts x3270's double and triple clicks.
     // Named for the same reason as the other five.
     expect(graph.some((f) => f.endsWith('clickCounter.js')), 'clickCounter.js not reached').toBe(true);
+    // The seventh, 2026-12-27: `statusNotice.ts` draws the status-line notice over the OIA.
+    expect(graph.some((f) => f.endsWith('statusNotice.js')), 'statusNotice.js not reached').toBe(true);
     const offenders: string[] = [];
     for (const file of graph) {
       const text = readFileSync(file, 'utf8');
@@ -394,8 +396,9 @@ describe('the renderer bundle', () => {
     STRUCTURALLY inside `selectionKey`: the value of `copyByChord()` is kept in a variable, a guard
     `if (isBrowserPage(location.protocol) && !<that variable>) { ... return; }` follows it, and the
     `cut` send comes only AFTER that guard. Sending unconditionally -- dropping the guard, ignoring the
-    result, or sending above the guard -- fails one of the three. The guard's body must paint the
-    notice and must not send `cut` itself.
+    result, or sending above the guard -- fails one of the three. The guard's body must show the
+    notice ON THE STATUS LINE (`showNotice`, since 2026-12-27; `paintMessage` blacked out the very
+    selection the notice asks you to Cut again) and must not send `cut` itself.
   */
   it('sends a browser cut only after copyByChord confirmed the copy', () => {
     const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
@@ -416,7 +419,8 @@ describe('the renderer bundle', () => {
       `the cut arm must return when \`isBrowserPage(location.protocol) && !${name}\`: an unconfirmed `
       + 'browser copy may still fail, and blanking then loses the operator\'s text.',
     ).not.toBeNull();
-    expect(guard![1], 'the unconfirmed branch must paint the notice').toMatch(/paintMessage\(\s*CUT_NOT_CONFIRMED\s*\)/);
+    expect(guard![1], 'the unconfirmed branch must show the notice').toMatch(/showNotice\(\s*CUT_NOT_CONFIRMED\s*\)/);
+    expect(guard![1], 'on the status line, not over the screen').not.toMatch(/paintMessage\(/);
     expect(guard![1], 'and must not send `cut`').not.toMatch(/kind:\s*['"]cut['"]/);
     const guardEnd = kept!.index + guard!.index + guard![0].length;
     const send = body.search(/window\.tn3270\.sendAction\(\s*\{\s*kind:\s*['"]cut['"]/);
@@ -528,6 +532,86 @@ describe('the renderer bundle', () => {
       body.indexOf('paint(last)'),
       'and the reset must come BEFORE `paint(last)`, or that repaint blits the old bitmaps.',
     ).toBeGreaterThan(reset);
+  });
+
+  /*
+    THE STATUS-LINE NOTICE, 2026-12-27. Paste and cut warnings went through `onError`, which blacked
+    the screen out, and the frame that always follows them cleared `errored` and repainted at once:
+    the warning was never readable. `notice` is drawn by `paint` and kept across frames. Pinned on
+    the BUILT ARTIFACT for the cases above' reason (`renderer.ts` touches `window` at load, so no
+    test can import it); `web/scripts/browser-clicks.mjs`'s `webCutNotice` and `webOverlayPaste`
+    are the screen-level witnesses, reading the notice's amber back out of the canvas pixels.
+  */
+  describe('the status-line notice', () => {
+    const code = (): string => readFileSync(join(distDir, 'renderer.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    /** The text of `function <name>(` up to the first line that is exactly `}`. */
+    const fnBody = (c: string, name: string): string => {
+      const at = c.search(new RegExp(String.raw`function\s+${name}\s*\(`));
+      expect(at, `renderer.js must declare \`${name}\``).toBeGreaterThan(-1);
+      return c.slice(at, c.indexOf('\n}', at));
+    };
+
+    it('is NOT cleared by a frame: onFrame never assigns `notice`', () => {
+      const c = code();
+      const start = c.search(/\.onFrame\(/);
+      expect(start, 'renderer.js must register an onFrame handler').toBeGreaterThan(-1);
+      const body = c.slice(start, c.indexOf('});', start));
+      expect(body, 'onFrame must still paint the frame').toMatch(/paint\(list\)/);
+      expect(
+        body,
+        'onFrame must not touch `notice`: a paste or cut ALWAYS answers with a frame after its '
+        + 'warning, so clearing it there takes the warning down unread -- the defect this fixed.',
+      ).not.toMatch(/\bnotice\b|dismissNotice/);
+    });
+
+    it('is drawn by paint, after the OIA blit, gated on `notice !== null`', () => {
+      const body = fnBody(code(), 'paint');
+      const oia = body.search(/blit\(ctx,\s*\{\s*cells:\s*list\.oia\.cells/);
+      const draw = body.search(/if\s*\(\s*notice\s*!==\s*null\s*\)\s*\{?\s*drawNotice\(/);
+      expect(oia, 'paint must blit the OIA').toBeGreaterThan(-1);
+      expect(draw, 'paint must draw the notice when there is one').toBeGreaterThan(-1);
+      expect(draw, 'and AFTER the OIA blit, or the OIA paints over it').toBeGreaterThan(oia);
+    });
+
+    it('showNotice and dismissNotice never set `errored` or touch the selection', () => {
+      for (const name of ['showNotice', 'dismissNotice']) {
+        const body = fnBody(code(), name);
+        expect(body, `${name} must not set errored`).not.toMatch(/errored\s*=/);
+        expect(body, `${name} must not paint a message`).not.toMatch(/paintMessage\(/);
+        expect(body, `${name} must not clear the selection`).not.toMatch(/clearSelection\(|anchor\s*=|focus\s*=/);
+      }
+      expect(fnBody(code(), 'showNotice'), 'showNotice must set the notice').toMatch(/notice\s*=\s*message/);
+      expect(fnBody(code(), 'dismissNotice'), 'dismissNotice must clear it').toMatch(/notice\s*=\s*null/);
+    });
+
+    it('a real error supersedes it: onError clears `notice`', () => {
+      const c = code();
+      const start = c.search(/\.onError\(/);
+      const body = c.slice(start, c.indexOf('});', start));
+      expect(body).toMatch(/notice\s*=\s*null/);
+    });
+
+    it('the next keystroke (not a bare modifier) and the next canvas press dismiss it, FIRST', () => {
+      const c = code();
+      const key = c.search(/addEventListener\(\s*['"]keydown['"]/);
+      const keyBody = c.slice(key, key + 400);
+      expect(keyBody, 'the keydown listener must open with the dismissal').toMatch(
+        /^addEventListener\(\s*['"]keydown['"],\s*\(e\)\s*=>\s*\{\s*if\s*\(\s*!isBareModifier\(\s*e\.key\s*\)\s*\)\s*dismissNotice\(\);/,
+      );
+      const press = c.search(/canvas\.addEventListener\(\s*['"]mousedown['"]/);
+      expect(c.slice(press, press + 200), 'the canvas mousedown must open with the dismissal').toMatch(
+        /^canvas\.addEventListener\(\s*['"]mousedown['"],\s*\(e\)\s*=>\s*\{\s*dismissNotice\(\);/,
+      );
+    });
+
+    it('the bridge feeds it, and the renderer-local warnings use it rather than paintMessage', () => {
+      const c = code();
+      expect(c).toMatch(/window\.tn3270\.onNotice\?\.\(\s*\(message\)\s*=>\s*\{\s*showNotice\(message\);/);
+      expect(c, 'a blocked popup goes on the status line').toMatch(/showNotice\(`popup blocked: \$\{url\}`\)/);
+      expect(c, 'and is not painted over the screen').not.toMatch(/paintMessage\(`popup blocked/);
+    });
   });
 
   it('confirms drawlist.js is NOT in that graph, since it imports core and frontend', () => {

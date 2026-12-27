@@ -135,7 +135,19 @@ export type ServerMessage =
     PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
     `bridgecore.ts`, like `alarm`, and dropped there if malformed.
   */
-  | { kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number };
+  | { kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number }
+  /*
+    A WARNING FOR THE STATUS LINE, 2026-12-27: `applyPaste`'s `paste stopped: ...`/`paste short: ...`
+    and `applyCut`'s `copied, not cut: ...`. NOT `error`, which is what they travelled as until
+    today: the renderer's `onError` blacks the canvas out and clears the selection, and the repaint
+    frame `main.ts` always sends after a paste or a cut cleared that state at once, so the warning
+    was never readable. `notice` reaches the renderer's `onNotice` (`bridgecore.ts`), which draws it
+    over the OIA and keeps it across frames.
+
+    PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
+    `bridgecore.ts` like `alarm` and `select`: a non-string `message` is DROPPED there.
+  */
+  | { kind: 'notice'; message: string };
 
 /** A browser viewport in CSS pixels, for `-oversize auto`. See `checkViewport`. */
 export interface Viewport { readonly width: number; readonly height: number }

@@ -98,7 +98,9 @@ describe('resolveAsset', () => {
     // a renderer-graph entry again, and the closure case below catches its removal.
     // TWELVE since `clickCounter.js` joined on 2026-12-22 (15d), the renderer's click count -- a
     // renderer-graph entry again, and the closure case below failed on its omission (measured).
-    expect(BROWSER_MODULES.length).toBe(12);
+    // THIRTEEN since `statusNotice.js` joined on 2026-12-27, the renderer's status-line notice --
+    // a renderer-graph entry again, and the closure case below catches its omission.
+    expect(BROWSER_MODULES.length).toBe(13);
     for (const m of BROWSER_MODULES) expect(resolveAsset(`/${m}`), `for ${m}`).toBeDefined();
   });
 

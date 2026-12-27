@@ -157,6 +157,43 @@ const trace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-ispf-like.
 const { encodeServerMessage } = await import(join(repo, 'packages', 'web', 'dist', 'protocol.js'));
 
 /**
+ * THE STATUS-LINE NOTICE'S AMBER, from the module that draws it (`canvas/src/statusNotice.ts`), so
+ * the pixel witness below cannot drift from the painter. 2026-12-27.
+ */
+const { NOTICE_BACKGROUND_RGB } = await import(join(repo, 'packages', 'canvas', 'dist', 'statusNotice.js'));
+
+/**
+ * A PAGE EXPRESSION: where the notice's amber is on the canvas RIGHT NOW, as
+ * `{ notice, oia, above, oiaTop }` -- `notice` the page's own `__tn3270Notice()`, `oia` the amber
+ * pixels at or below the OIA row's top edge and `above` the amber pixels on the screen region.
+ *
+ * THE PIXELS ARE THE WITNESS, THE GLOBAL IS NOT ENOUGH: a notice that is set but not drawn (a
+ * `paint` that lost its `drawNotice`) satisfies the global and shows the operator nothing. The
+ * OIA's top edge is the renderer's own geometry, walked through `__tn3270CellCenter` (null past
+ * the last screen row), so this holds no copy of the layout. The canvas sits at the viewport
+ * origin and its backing store is 1:1 with CSS pixels (`renderer.ts`'s `paint`), so a cell center
+ * is a canvas coordinate.
+ */
+const NOTICE_PIXELS_JS = `(() => {
+  const c = document.querySelector('#screen');
+  const at = (r) => window.__tn3270CellCenter(r, 0);
+  if (c === null || at(0) === null || at(1) === null) return JSON.stringify({ problem: 'no frame drawn' });
+  let r = 0;
+  while (at(r + 1) !== null) r += 1;
+  const ch = at(1).y - at(0).y;
+  const oiaTop = Math.round(at(r).y + ch / 2);
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  const [R, G, B] = ${JSON.stringify(NOTICE_BACKGROUND_RGB)};
+  let oia = 0;
+  let above = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] !== R || d[i + 1] !== G || d[i + 2] !== B) continue;
+    if (Math.floor(i / 4 / c.width) >= oiaTop) oia += 1; else above += 1;
+  }
+  return JSON.stringify({ notice: window.__tn3270Notice(), oia, above, oiaTop });
+})()`;
+
+/**
  * The GATEWAY's argv. `--replay` makes the run hostless AND is what permits `--log-actions`,
  * which `parseWebArgs` refuses without it -- a `type` action carries typed text and a gateway's
  * stdout is routinely a log file. `--listen 0` takes an ephemeral port, so a stale listener from a
@@ -714,6 +751,28 @@ const TRANSFER_CHECKS = [
       + 'HERE, MEASURED: click.ts  lineAt for clicks 2 (27/28, webDoubleClickWord only) -- a click '
       + '2 answered with the line is overwritten by click 3\'s line anyway',
   },
+  /*
+    THE STATUS-LINE NOTICE, 2026-12-27. A browser Cut whose copy was not confirmed, and the
+    gateway's `copied, not cut: not connected` (a replay is never connected), were both painted by
+    the error painter, which blacked the screen out -- and the gateway's refusal was then wiped by
+    the repaint frame right behind it, so it was never on screen long enough to read. Until today
+    this file could not see that: `texts` records every string ever painted, so a warning painted
+    and erased in the same task still "appeared". The witnesses here are the page's CURRENT state
+    after the frame -- `__tn3270Notice()` AND the notice's amber in the canvas pixels.
+  */
+  {
+    name: 'webCutNotice',
+    kind: 'live',
+    what: 'a Cut pressed before the prefetch answered shows "copied, not cut: press Cut again" on the '
+      + 'status line (amber in the OIA row, none on the screen) with the selection STILL DRAWN; once '
+      + 'the prefetch answers, Cut again is sent, the gateway answers notice then frame, and AFTER '
+      + 'THAT FRAME "copied, not cut: not connected" is still the notice and still amber in the OIA '
+      + 'row; a bare Shift leaves it; Escape takes it down (null, no amber)',
+    mutant: 'MEASURED 2026-12-27, each alone: renderer.ts  onFrame also clearing `notice` (the '
+      + 'notice is null after the frame)  OR  renderer.ts  paint without its drawNotice (the global '
+      + 'is set, no amber anywhere)  OR  web main.ts  the cut warning sent as `error` again (no '
+      + 'notice at all, and the screen blacked out)',
+  },
   {
     name: 'webNativeCopy',
     kind: 'injected',
@@ -808,9 +867,12 @@ const TRANSFER_CHECKS = [
     kind: 'injected',
     what: 'with the gateway\'s default overlay on, a paste of 23 newlines + "AB" is logged and the '
       + 'page paints the warning "paste stopped: reached the last row..."; under -nooverlaypaste '
-      + 'the same paste is logged and the page paints NO warning',
+      + 'the same paste is logged and the page paints NO warning.  SINCE 2026-12-27: the default '
+      + 'run\'s warning is STILL the status-line notice AFTER the frame that follows it (the page\'s '
+      + 'notice and its amber in the OIA row), and a keystroke takes it down',
     mutant: 'web main.ts  pasteModes.overlay forced to X3270_PASTE_MODES.overlay (the '
-      + '-nooverlaypaste run then paints the warning)  OR  forced false (the default run paints none)',
+      + '-nooverlaypaste run then paints the warning)  OR  forced false (the default run paints none)'
+      + '  OR  web main.ts  the paste warning sent as `error` again (painted, then wiped by the frame)',
   },
   /*
     CLICK 1 MOVES THE CURSOR, AGAINST A HOST, 2026-12-23 -- AFTER pickerClosed, AND IT DOES NOT
@@ -1025,15 +1087,17 @@ const PROBE_SOURCE = `
 (() => {
   const H = {
     sent: [], hold: false, holdSelection: false, stashSelection: false, stashed: [], sock: null,
-    warns: [], keys: [], texts: [], drawsSinceText: 0, lastDrawAt: 0,
+    warns: [], keys: [], texts: [], drawsSinceText: 0, lastDrawAt: 0, inbound: [],
   };
   window.__tn3270Probe = H;
   /*
     WHAT THE RENDERER PAINTS AS TEXT, AND WHETHER THE SCREEN HAS BEEN REDRAWN SINCE, for
-    \`webCopyRetry\` only. \`renderer.ts\`'s message painter is the page's ONLY \`fillText\` caller
-    (the 3270 screen is atlas glyphs, \`drawImage\` per cell through \`blit\`), so \`texts\` is exactly
-    the messages painted, and \`drawsSinceText > 0\` means \`paint\` -- which clears the whole canvas
-    first -- has run since the last one: the message is GONE. Counted on the prototype, so the
+    \`webCopyRetry\` only. \`renderer.ts\`'s message painter and its status-line notice
+    (\`statusNotice.ts\`, since 2026-12-27) are the page's ONLY \`fillText\` callers (the 3270 screen
+    is atlas glyphs, \`drawImage\` per cell through \`blit\`), so \`texts\` is exactly the messages
+    and notices painted. \`drawsSinceText > 0\` means \`paint\` -- which clears the whole canvas
+    first -- has run since the last one with NO NOTICE UP: the message is GONE. (A paint with a
+    notice up ends in the notice's \`fillText\`, which resets it; no check that reads it has one up.) Counted on the prototype, so the
     real drawing still happens. \`lastDrawAt\` is the wall-clock time of the latest draw, for
     \`webClickMovesCursor\`'s readiness wait: the fake host runs in THIS machine's clock too.
   */
@@ -1084,6 +1148,22 @@ const PROBE_SOURCE = `
   const Wrapped = function (...args) {
     const s = new Real(...args);
     H.sock = s;
+    /*
+      THE KIND OF EVERY INBOUND MESSAGE, IN ARRIVAL ORDER, decoded here independently of the
+      bridge (\`encodeServerMessage\` deflates JSON; \`DecompressionStream('deflate')\` is the zlib
+      format it writes). For \`webCutNotice\` and \`webOverlayPaste\`: "the frame AFTER the notice
+      has arrived" is asserted from the wire, not assumed from a sleep. A slot per message, filled
+      when its own decode finishes, so a slow decode cannot reorder the list.
+    */
+    s.addEventListener('message', (e) => {
+      const n = H.inbound.length;
+      H.inbound.push('?');
+      try {
+        new Response(new Blob([e.data]).stream().pipeThrough(new DecompressionStream('deflate')))
+          .text().then((t) => { H.inbound[n] = String(JSON.parse(t).kind); })
+          .catch(() => { H.inbound[n] = 'unreadable'; });
+      } catch { H.inbound[n] = 'unreadable'; }
+    });
     const realSend = s.send.bind(s);
     s.send = (data) => {
       const text = typeof data === 'string' ? data : '<binary>';
@@ -3983,6 +4063,138 @@ async function runTransferPhase(url) {
           + `${extent}`);
       }
 
+      // ===== webCutNotice ======================================================================
+      //
+      // THE STATUS-LINE NOTICE, BOTH KINDS, ON ONE SELECTION. 2026-12-27.
+      //
+      //  1. The prefetch STASHED (`webCopyRetry`'s mechanism), so Ctrl+Shift+X finds nothing cached:
+      //     the copy is not confirmed and the renderer shows `CUT_NOT_CONFIRMED` itself. The
+      //     selection must still be DRAWN under it -- that is why it moved off the error painter,
+      //     which blacked the screen out -- so the selected cells' pixels are read: inverse video
+      //     over black is white.
+      //  2. The SAME prefetch released and answered, then Ctrl+Shift+X again: confirmed, so `cut` is
+      //     sent, and the replayed (never connected) session refuses it -- the gateway answers a
+      //     `notice` and then the repaint `frame`, read off the wire in that order by the probe's
+      //     `inbound`. The notice must STILL BE UP after that frame: the page's own global AND the
+      //     amber on the OIA row.
+      //  3. A bare Shift leaves it; Escape (nothing selected after a cut, so unclaimed and sent
+      //     nowhere) takes it down.
+      //
+      // AFTER webTripleClickLine and BEFORE webNativeCopy, which starts from its own fresh drag.
+      // Ends with every frame it provoked already arrived, so nothing lands in the next drag.
+      const CUT_AGAIN = 'copied, not cut: press Cut again';
+      const CUT_REFUSED = 'copied, not cut: not connected';
+      const noticePixels = async () => JSON.parse(await cdp.eval(NOTICE_PIXELS_JS));
+      /** The share of pure-white pixels over cells (r0,c0)-(r1,c1): the selection's inverse video. */
+      const whiteShare = async (r0, c0, r1, c1) => cdp.eval(`(() => {
+        const at = window.__tn3270CellCenter;
+        const a = at(${r0}, ${c0}), b = at(${r1}, ${c1}), n = at(${r0}, ${c0 + 1}), m = at(${r0 + 1}, ${c0});
+        if (a === null || b === null || n === null || m === null) return -1;
+        const hw = (n.x - a.x) / 2, hh = (m.y - a.y) / 2;
+        const x0 = Math.ceil(a.x - hw), y0 = Math.ceil(a.y - hh);
+        const w = Math.floor(b.x + hw) - x0, h = Math.floor(b.y + hh) - y0;
+        const d = document.querySelector('#screen').getContext('2d').getImageData(x0, y0, w, h).data;
+        let white = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) white += 1;
+        return white / (w * h);
+      })()`);
+      const cutMark = serverOut.length;
+      let cut = { problem: '' };
+      try {
+        await cdp.eval('window.__tn3270Probe.stashSelection = true; window.__tn3270Probe.stashed = [];');
+        const dragged = await dragCells(0, 0, 1, 11);
+        if (dragged !== '') {
+          cut = { problem: dragged };
+        } else {
+          const whiteBefore = await whiteShare(0, 0, 1, 11);
+          await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+          await new Promise((r) => { setTimeout(r, 300); });
+          const first = await noticePixels();
+          const firstRect = JSON.parse(await cdp.eval('JSON.stringify(window.__tn3270SelectedRect())'));
+          const whileUp = await whiteShare(0, 0, 1, 11);
+          const firstCutSent = logsSince(cutMark).some((l) => l.startsWith('action: {"kind":"cut"'));
+          // THE PREFETCH ANSWERS NOW, for the rectangle still selected.
+          const releaseMark = serverOut.length;
+          const released = await cdp.eval('window.__tn3270Probe.releaseSelection()');
+          await waitForLog(releaseMark, (l) => l.startsWith('selection: '), 3000);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const inboundMark = await cdp.eval('window.__tn3270Probe.inbound.length');
+          const secondMark = serverOut.length;
+          await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+          await waitForLog(secondMark, (l) => l.startsWith('action: {"kind":"cut"'), 3000);
+          // THE NOTICE AND THEN THE FRAME, from the wire, before anything is read.
+          let inbound = [];
+          for (let waited = 0; waited < 4000; waited += 100) {
+            inbound = JSON.parse(await cdp.eval(
+              `JSON.stringify(window.__tn3270Probe.inbound.slice(${inboundMark}))`));
+            const n = inbound.indexOf('notice');
+            if (n >= 0 && inbound.indexOf('frame', n) > n) break;
+            await new Promise((r) => { setTimeout(r, 100); });
+          }
+          // The bridge handles in arrival order; this is time for it to reach the frame and paint.
+          await new Promise((r) => { setTimeout(r, 400); });
+          const afterFrame = await noticePixels();
+          const secondCutSent = logsSince(secondMark).some((l) => l.startsWith('action: {"kind":"cut"'));
+          await press('Shift', 'ShiftLeft', 16, CDP_SHIFT);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const afterShift = await noticePixels();
+          await press('Escape', 'Escape', 27);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const afterKey = await noticePixels();
+          cut = {
+            problem: '', whiteBefore, first, firstRect, whileUp, firstCutSent, released, inbound,
+            afterFrame, secondCutSent, afterShift, afterKey,
+          };
+        }
+      } finally {
+        await cdp.eval(`(() => {
+          const H = window.__tn3270Probe;
+          if (H.stashSelection || H.stashed.length > 0) H.releaseSelection();
+        })()`);
+      }
+      const cutWhy = cut.problem !== '' ? [cut.problem] : [
+        cut.first.notice === CUT_AGAIN ? ''
+          : `the unconfirmed Cut's notice is ${JSON.stringify(cut.first.notice)}, not ${JSON.stringify(CUT_AGAIN)}`,
+        cut.first.oia > 0 && cut.first.above === 0 ? ''
+          : `the unconfirmed Cut's notice is not drawn on the OIA row (${cut.first.oia} amber pixels `
+            + `there, ${cut.first.above} on the screen) -- check renderer.ts paint's drawNotice`,
+        cut.firstRect !== null ? '' : 'the unconfirmed Cut LOST THE SELECTION it asks you to Cut again',
+        cut.whileUp > 0.3 ? ''
+          : `the selection is not drawn under the notice (${cut.whileUp} of its cells' pixels white, `
+            + `${cut.whiteBefore} before the press) -- is it still painted by paintMessage?`,
+        !cut.firstCutSent ? '' : 'the UNCONFIRMED Cut sent `cut` anyway, so the text could be lost',
+        cut.released === 1 ? '' : `the stashed prefetch was not released (${cut.released} frame(s))`,
+        cut.secondCutSent ? '' : 'the second Cut, after the prefetch answered, sent no `cut`',
+        cut.inbound.indexOf('notice') >= 0 && cut.inbound.indexOf('frame', cut.inbound.indexOf('notice')) > 0 ? ''
+          : `the gateway did not answer the cut with a notice and then a frame (inbound ${JSON.stringify(cut.inbound)}) `
+            + '-- check web main.ts sends the cut warning as {kind:notice}',
+        cut.afterFrame.notice === CUT_REFUSED ? ''
+          : `AFTER THE FRAME the notice is ${JSON.stringify(cut.afterFrame.notice)}, not `
+            + `${JSON.stringify(CUT_REFUSED)} -- a frame must not clear it (renderer.ts onFrame)`,
+        cut.afterFrame.oia > 0 && cut.afterFrame.above === 0 ? ''
+          : `AFTER THE FRAME the notice is not on the OIA row (${cut.afterFrame.oia} amber pixels there, `
+            + `${cut.afterFrame.above} on the screen) -- check renderer.ts paint's drawNotice`,
+        cut.afterShift.notice === CUT_REFUSED && cut.afterShift.oia > 0 ? ''
+          : `a bare Shift took the notice down (${JSON.stringify(cut.afterShift)}) -- check isBareModifier`,
+        cut.afterKey.notice === null && cut.afterKey.oia === 0 ? ''
+          : `Escape did not take the notice down (${JSON.stringify(cut.afterKey)})`,
+      ].filter((w) => w !== '');
+      if (cutWhy.length === 0) {
+        ok(check('webCutNotice'), `an unconfirmed Cut showed ${JSON.stringify(cut.first.notice)} with `
+          + `${cut.first.oia} amber pixels on the OIA row and none above, the selection still drawn `
+          + `(${cut.whileUp.toFixed(2)} of its pixels white, ${cut.whiteBefore.toFixed(2)} before); once the `
+          + `prefetch answered, Cut again sent cut, the wire brought ${JSON.stringify(cut.inbound)}, and `
+          + `AFTER THAT FRAME the notice was ${JSON.stringify(cut.afterFrame.notice)} with `
+          + `${cut.afterFrame.oia} amber pixels on the OIA row; Shift left it, Escape cleared it `
+          + `(notice null, ${cut.afterKey.oia} amber pixels)`);
+      } else {
+        no(check('webCutNotice'), `the status-line notice is broken: ${cutWhy.join('; ')}`,
+          cut.problem !== '' ? `${cut.problem}; ${extent}`
+            : `first ${JSON.stringify(cut.first)}, after the frame ${JSON.stringify(cut.afterFrame)}, `
+              + `after Shift ${JSON.stringify(cut.afterShift)}, after Escape ${JSON.stringify(cut.afterKey)}; `
+              + `the gateway logged ${JSON.stringify(logsSince(cutMark))}; ${extent}`);
+      }
+
       // ===== webNativeCopy =====================================================================
       //
       // ITS OWN FRESH DRAG OF webCopy's RECTANGLE, since 2026-11-03. It used to run against the
@@ -4366,9 +4578,11 @@ async function runTransferPhase(url) {
     //
     // AFTER pickerClosed, because it navigates away from the shared gateway. One FRESH replay
     // gateway per mode, so each paste starts on the replay's own fresh session and cursor -- the
-    // state `integration.test.ts` measured this text against. The warning travels as an `error`
-    // frame, which the page paints through `paintMessage`, its only `fillText` caller: the probe's
-    // `texts` is the witness.
+    // state `integration.test.ts` measured this text against. The warning travels as a `notice`
+    // (2026-12-27; an `error` before), which the page draws on the status line. `texts` says it was
+    // painted at all; since `texts` keeps everything ever painted, a warning erased by the next
+    // frame passed that too, so the default run also reads the page's notice AND its amber pixels
+    // AFTER the frame that follows the warning (the probe's `inbound`), then presses Escape.
     {
       const OVERLAY_TEXT = `${'\n'.repeat(23)}AB`;
       const OVERLAY_WARNING = 'paste stopped: reached the last row';
@@ -4406,6 +4620,7 @@ async function runTransferPhase(url) {
           // The replay's own frames settle first, as integration.test.ts's `settle()` waits.
           await new Promise((r) => { setTimeout(r, 1500); });
           const textsMark = await cdp.eval('window.__tn3270Probe.texts.length');
+          const inboundMark = await cdp.eval('window.__tn3270Probe.inbound.length');
           const logMark = gwOut.length;
           await cdp.eval(`(() => {
             document.body.focus();
@@ -4423,11 +4638,17 @@ async function runTransferPhase(url) {
           await new Promise((r) => { setTimeout(r, 1000); });
           const painted = JSON.parse(await cdp.eval(
             `JSON.stringify(window.__tn3270Probe.texts.slice(${textsMark}))`));
+          const inbound = JSON.parse(await cdp.eval(
+            `JSON.stringify(window.__tn3270Probe.inbound.slice(${inboundMark}))`));
+          const afterFrame = JSON.parse(await cdp.eval(NOTICE_PIXELS_JS));
+          await press('Escape', 'Escape', 27);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const afterKey = JSON.parse(await cdp.eval(NOTICE_PIXELS_JS));
           const logged = gwOut.slice(logMark).split('\n').includes(want);
           return {
             why: logged ? [] : ['the gateway logged no paste action with the text'],
             warned: painted.some((t) => t.startsWith(OVERLAY_WARNING)),
-            painted, gwOut,
+            painted, inbound, afterFrame, afterKey, gwOut,
           };
         } finally {
           if (gw !== undefined) {
@@ -4447,11 +4668,25 @@ async function runTransferPhase(url) {
           : `defaults: the page painted no ${JSON.stringify(OVERLAY_WARNING)} warning, so overlay is off`,
         off.why.length > 0 || !off.warned ? ''
           : '-nooverlaypaste: the page painted the overlay warning, so the flag did not reach the paste arm',
+        // THE WARNING OUTLIVES THE FRAME BEHIND IT (2026-12-27), read only where it was painted.
+        on.why.length > 0 || !on.warned
+          || (on.inbound.indexOf('notice') >= 0 && on.inbound.indexOf('frame', on.inbound.indexOf('notice')) > 0) ? ''
+          : `defaults: the gateway did not send the warning as a notice followed by a frame (inbound ${JSON.stringify(on.inbound)})`,
+        on.why.length > 0 || !on.warned
+          || (String(on.afterFrame.notice).startsWith(OVERLAY_WARNING) && on.afterFrame.oia > 0 && on.afterFrame.above === 0) ? ''
+          : `defaults: AFTER THE FRAME the warning is not on the status line (${JSON.stringify(on.afterFrame)})`,
+        on.why.length > 0 || !on.warned || (on.afterKey.notice === null && on.afterKey.oia === 0) ? ''
+          : `defaults: a keystroke did not take the warning down (${JSON.stringify(on.afterKey)})`,
+        off.why.length > 0 || (off.afterFrame.notice === null && off.afterFrame.oia === 0) ? ''
+          : `-nooverlaypaste: a notice is up with no warning (${JSON.stringify(off.afterFrame)})`,
       ].filter((w) => w !== '');
       if (why.length === 0) {
         ok(check('webOverlayPaste'), `a paste of 23 newlines + "AB" was logged by both gateways; `
           + `with the defaults the page painted ${JSON.stringify(on.painted)}, under -nooverlaypaste `
-          + `it painted ${JSON.stringify(off.painted)}`);
+          + `it painted ${JSON.stringify(off.painted)}; with the defaults the wire brought `
+          + `${JSON.stringify(on.inbound)} and AFTER THE FRAME the notice was `
+          + `${JSON.stringify(on.afterFrame.notice)} with ${on.afterFrame.oia} amber pixels on the OIA `
+          + `row, none above; Escape cleared it (${JSON.stringify(on.afterKey.notice)}, ${on.afterKey.oia} amber)`);
       } else {
         no(check('webOverlayPaste'), `the paste mode did not reach the page: ${why.join('; ')}`,
           `defaults painted ${JSON.stringify(on.painted)}, -nooverlaypaste painted `

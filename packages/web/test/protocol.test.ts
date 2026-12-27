@@ -80,6 +80,13 @@ describe('encodeServerMessage', () => {
     expect(JSON.parse(inflateSync(encodeServerMessage(audible)).toString())).toEqual(audible);
   });
 
+  it('encodes a notice as plain JSON with exactly kind and message', () => {
+    const msg: ServerMessage = { kind: 'notice', message: 'paste stopped: reached the last row' };
+    const back = JSON.parse(inflateSync(encodeServerMessage(msg)).toString()) as Record<string, unknown>;
+    expect(back).toEqual(msg);
+    expect(Object.keys(back).sort()).toEqual(['kind', 'message']);
+  });
+
   it('encodes a select answer as plain JSON with exactly kind, rect and gen', () => {
     const rect = { top: 1, left: 1, bottom: 1, right: 6 };
     const back = JSON.parse(inflateSync(encodeServerMessage({ kind: 'select', rect, gen: 7 })).toString()) as Record<string, unknown>;

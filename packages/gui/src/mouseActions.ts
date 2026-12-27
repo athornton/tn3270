@@ -119,7 +119,7 @@ export interface OpenUrlDeps {
   /** `SEAM.openLog`: print `open-seam: <url>` instead of opening it. */
   readonly openLog: boolean;
   readonly openExternal: (url: string) => Promise<void>;
-  /** Show a failure on the status line (main: the `error-message` send). */
+  /** Show a failure on the status line (main: the `status-notice` send, a notice and not an error). */
   readonly warn: (message: string) => void;
   readonly report: (line: string) => void;
   readonly explain: (err: unknown) => string;
@@ -146,7 +146,7 @@ export function openUrl(url: string, deps: OpenUrlDeps): void {
 /** What `handleCut` needs of main.ts. */
 export interface CutDeps {
   readonly session: Pick<Session, 'cut'>;
-  /** Show `applyCut`'s warning on the status line (main: the `error-message` send paste uses). */
+  /** Show `applyCut`'s warning on the status line (main: the `status-notice` send paste uses). */
   readonly warn: (message: string) => void;
   /** main.ts's `send`: the repaint. */
   readonly send: () => void;

@@ -777,20 +777,20 @@ export function buildServer(args: WebArgs) {
         warning, and in which words, is decided in exactly one place -- this project has already
         watched a fix reach a message's prose body and never the heading that summarized it.
 
-        THE WARNING TRAVELS AS THE EXISTING `error` MESSAGE rather than a new kind. It is already
-        operator-facing text and remedy-first, because the browser's status line TRUNCATES; a
-        dedicated message would have needed a bridge handler for something `onError` already
-        renders. A paste that lost nothing returns no warning and sends none.
+        THE WARNING TRAVELS AS A `notice` (2026-12-27), NOT AN `error`. It went as `error` until
+        then, on the argument that `onError` already rendered it -- and it did, for one task:
+        `onError` blacked the canvas out to draw it, and the repaint below, whose `onFrame` clears
+        that state, took it straight back off the screen. A `notice` is drawn over the OIA by the
+        renderer and survives frames until the operator's next key or press. It is operator-facing
+        and remedy-first, because the status line TRUNCATES. A paste that lost nothing returns no
+        warning and sends none.
 
-        THE REPAINT IS WHAT DISMISSES IT, and it does two jobs at once:
-          1. `onError` BLANKS THE CANVAS to draw its text, and `onFrame` is what clears that state
-             -- so the frame is what takes the warning back off the screen. The order matters: the
-             error goes first, the frame second.
-          2. A paste emits NO session event. `emit('screen')` fires for host data and for a replay,
-             but typing into the buffer does not, so without this the browser would show nothing
-             until the host next spoke -- the same 5-second timeout the `tab` case measured.
-        UNCONDITIONAL, deliberately: the characters that DID land must become visible even on the
-        warning paths, which is the rule the GUI's own `send()` after this call follows.
+        THE REPAINT IS UNCONDITIONAL, deliberately: a paste emits NO session event. `emit('screen')`
+        fires for host data and for a replay, but typing into the buffer does not, so without this
+        the browser would show nothing until the host next spoke -- the same 5-second timeout the
+        `tab` case measured. The characters that DID land must become visible even on the warning
+        paths, which is the rule the GUI's own `send()` after this call follows. The notice goes
+        first and the frame second; the order no longer matters, and is kept.
 
         `msg.action.text` IS ALREADY VALIDATED AS A STRING by `decodeClientMessage`, for the reason
         the `copy` block above records in full: `pasteString` does `[...text]`, which throws `text
@@ -802,7 +802,7 @@ export function buildServer(args: WebArgs) {
         // `-nooverlaypaste` and `-marginedpaste`, read once in `buildServer` above.
         const outcome = applyPaste(session, msg.action.text, pasteModes);
         if (outcome.warning !== undefined) {
-          conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
+          conn.sendBinary(encodeServerMessage({ kind: 'notice', message: outcome.warning }));
         }
         repaint?.();
         return;
@@ -817,18 +817,18 @@ export function buildServer(args: WebArgs) {
         the `copy` arm above extracted the cells synchronously before this frame was read, so the
         text left in its `copyText` before anything here blanks it. `applyCut` holds the wording, one copy for every front end.
 
-        THE WARNING TRAVELS AS THE EXISTING `error` MESSAGE, for `paste`'s reasons above:
-        `copied, not cut: not connected` or `copied, not cut: keyboard locked`. Under `--replay`
-        the session is never connected, so every cut there answers with the first.
+        THE WARNING TRAVELS AS A `notice`, for `paste`'s reasons above: `copied, not cut: not
+        connected` or `copied, not cut: keyboard locked`. Under `--replay` the session is never
+        connected, so every cut there answers with the first.
 
         THE REPAINT IS UNCONDITIONAL, also for `paste`'s reasons: `Session.cut` emits no `screen`
-        event, so a cut that blanked shows nothing without it, and on a refusal the frame is what
-        clears the `error` the browser blanked its canvas to draw -- error first, frame second.
+        event, so a cut that blanked shows nothing without it. Notice first, frame second; the
+        frame does not dismiss the notice.
       */
       if (msg.action.kind === 'cut') {
         const outcome = applyCut(session, msg.action.rect);
         if (outcome.warning !== undefined) {
-          conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
+          conn.sendBinary(encodeServerMessage({ kind: 'notice', message: outcome.warning }));
         }
         repaint?.();
         return;

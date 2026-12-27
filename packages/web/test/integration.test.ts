@@ -123,8 +123,8 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   // WELL-FORMED, for the same reason: `selectionKey`'s refusal is its own, not the shape check's.
   selectionKey: { op: 'all' },
   // WELL-FORMED, so the loop reaches `main.ts`'s `cut` arm. Under `--replay` the session is never
-  // connected, so `applyCut` answers `copied, not cut: not connected` -- an `error`, then the
-  // repaint's frame, which `settle` discards. `ANSWERS` records the `error`; the case
+  // connected, so `applyCut` answers `copied, not cut: not connected` -- a `notice`, then the
+  // repaint's frame, which `settle` discards. `ANSWERS` records the `notice`; the case
   // `a cut under --replay` below pins its text and the frame after it.
   cut: { rect: { top: 0, left: 0, bottom: 0, right: 3 } },
 };
@@ -285,7 +285,7 @@ const SWALLOWED: readonly string[] =
  * paste types into the screen, which is a LOCAL action emitting no session event, so `main.ts`
  * repaints and the reply is an ordinary `frame`. It needs no entry, and giving it one would have
  * asserted the wrong thing about the one kind here whose interception has a visible effect on the
- * screen. (Its `error` reply on a warning is a DIFFERENT path, reached only when a paste is
+ * screen. (Its `notice` reply on a warning is a DIFFERENT path, reached only when a paste is
  * truncated or the keyboard is locked; `pasteAction.test.ts` owns that, and this loop's two-row
  * rect into a replayed screen does not trip it.)
  *
@@ -295,10 +295,10 @@ const SWALLOWED: readonly string[] =
  * unmentioned here ("the other 24" when written; 40 kinds in the union by 2026-12-27).
  */
 // `cut` JOINED 2026-12-27 (15d piece C2): under `--replay` its answer is `applyCut`'s refusal,
-// carried as an `error` (`copied, not cut: not connected`) and followed by the repaint's frame. An
-// `error` that is NOT a refusal of the kind -- `REFUSED` is where those are -- which is why it is
-// recorded here as the reply kind and its text pinned by its own case below.
-const ANSWERS: Readonly<Record<string, string>> = { copy: 'copyText', cut: 'error' };
+// carried as a `notice` (`copied, not cut: not connected`) and followed by the repaint's frame --
+// a status-line warning, not an `error`, since the same day: the renderer's `onError` blacked the
+// screen out and the frame wiped it. Its text is pinned by its own case below.
+const ANSWERS: Readonly<Record<string, string>> = { copy: 'copyText', cut: 'notice' };
 
 /**
  * One socket, read as a queue: `next` takes messages in order, `settle` waits for the flow to stop
@@ -530,15 +530,17 @@ describe('the gateway end to end', () => {
       return first;
     };
     const overlaid = await replies([]);
-    expect(overlaid['kind']).toBe('error');
+    // A `notice`, NOT an `error` (2026-12-27): a status-line warning the renderer keeps across the
+    // frame that follows, where an `error` blacked the screen out and that frame wiped it.
+    expect(overlaid['kind']).toBe('notice');
     expect(String(overlaid['message'])).toMatch(/^paste stopped: reached the last row/);
     expect((await replies(['-nooverlaypaste']))['kind']).toBe('frame');
   });
 
   it('a cut under --replay answers copied, not cut: not connected, then repaints (15d piece C2)', async () => {
     // A REPLAYED SESSION IS NEVER CONNECTED, so `Session.cut` refuses before it blanks anything and
-    // `applyCut`'s warning travels as the `error` message -- error first, then the unconditional
-    // repaint's frame, which is what clears the browser's error state. No test here has a
+    // `applyCut`'s warning travels as a `notice` -- notice first, then the unconditional repaint's
+    // frame, which the renderer draws the notice over rather than dismissing it. No test here has a
     // CONNECTED host (every gateway in this file runs under `--replay`), so the blanking itself is
     // pinned in `core/test` against `Session.cut` and not here.
     const { url } = await start();
@@ -551,7 +553,7 @@ describe('the gateway end to end', () => {
     ws.send(JSON.stringify({
       kind: 'action', action: { kind: 'cut', rect: { top: 1, left: 0, bottom: 2, right: 9 } },
     }));
-    expect(await io.next('the cut')).toEqual({ kind: 'error', message: 'copied, not cut: not connected' });
+    expect(await io.next('the cut')).toEqual({ kind: 'notice', message: 'copied, not cut: not connected' });
     expect((await io.next('the repaint after the cut'))['kind']).toBe('frame');
     await io.settle();
     // A MALFORMED cut is refused at decode, with the session intact.
