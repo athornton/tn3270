@@ -1,0 +1,17 @@
+# Synthetic screen for Select URL (15d piece C2): a protected field holding a sentence with an
+# http(s):// URL in the middle, an unprotected field of plain letters, and a NON-DISPLAY field
+# holding a second URL, so a double click can be checked against a plain word, a URL (with and
+# without -selecturl) and a hidden field (which must never yield a url). Erase/Write, then SF
+# 0x60 (protected, normal intensity) at address 0 -- "SEE https://example.com/x NOW" in cp037 at
+# addresses 1-29 (the URL itself at 5-25) -- SF 0x40 (unprotected, normal intensity) at 30 --
+# "ABCDEF" at 31-36 -- SF 0x60 (protected, normal intensity) at 37 -- SBA to address 80 (row 1,
+# column 0) -- SF 0x4C (unprotected, non-display) at 80 -- "https://hidden.example/" in cp037 at
+# addresses 81-103 -- SF 0x60 (protected, normal intensity) at 104.
+# Not a real host capture. EBCDIC cp037, 12-bit addresses. Written by hand.
+#
+# The negotiation lines are NOT decoration. TelnetLayer only accumulates record
+# bytes once BINARY and EOR are agreed both ways, and discards a record
+# terminated before that -- so a data-only fixture replays as a blank screen.
+0.000 < ff fd 19 ff fb 19
+0.000 < ff fd 00 ff fb 00
+0.000 < f5 c3 11 40 40 1d 60 e2 c5 c5 40 88 a3 a3 97 a2 7a 61 61 85 a7 81 94 97 93 85 4b 83 96 94 61 a7 40 d5 d6 e6 1d 40 c1 c2 c3 c4 c5 c6 1d 60 11 c1 50 1d 4c 88 a3 a3 97 a2 7a 61 61 88 89 84 84 85 95 4b 85 a7 81 94 97 93 85 61 1d 60 ff ef

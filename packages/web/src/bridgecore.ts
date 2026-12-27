@@ -390,8 +390,15 @@ export interface BridgeApi {
    * built without it still loads. Fed by the gateway's `select` message, shape-checked and dropped
    * if malformed (the `select` branch of `onmessage`). The rect is spelled inline for
    * `fetchSelection`'s reason.
+   *
+   * `url`, THE THIRD ARGUMENT, IS OPTIONAL (2026-12-27, 15d piece C2): present only when the
+   * double-clicked word was a URL and `-selecturl` was on (`resolveClick`'s `selected.url`,
+   * threaded through `protocol.ts`'s `select` message). `renderer.ts` re-checks `^https?://`
+   * itself before opening anything, so a malformed value reaching here costs nothing worse than a
+   * missed open -- which is why a non-string `url` on the wire is dropped rather than the whole
+   * message, the same choice `session`'s optional `title` field makes above.
    */
-  onSelect?(fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void): void;
+  onSelect?(fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number, url?: string) => void): void;
 }
 
 /**
@@ -598,7 +605,7 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
   const flashFns: Array<() => void> = [];
   // EVERY `onSelect` THE RENDERER REGISTERED, for `flashFns`' reasons exactly: registered at module
   // load, long before any click could be answered, so nothing to queue and nothing to strand.
-  const selectFns: Array<(rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void> = [];
+  const selectFns: Array<(rect: { top: number; left: number; bottom: number; right: number }, gen: number, url?: string) => void> = [];
   // `tone`'s own `AudioContext`, built lazily on the first alarm and reused by every one after --
   // see `ToneCache`'s doc comment and `tone`'s. One per bridge, the same scope `flashFns` has.
   const toneCache: ToneCache = { attempted: false, ac: undefined };
@@ -795,7 +802,12 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
           top: f['top'] as number, left: f['left'] as number,
           bottom: f['bottom'] as number, right: f['right'] as number,
         };
-        for (const fn of selectFns) fn(rect, gen as number);
+        // `url` IS OPTIONAL (15d piece C2): a non-string value drops just the url, the way
+        // `session`'s optional `title` is handled above, rather than the whole `select` -- `gen`
+        // and `rect` are still good and the renderer can still paint the selection; it would just
+        // not be openable. `renderer.ts` re-checks `^https?://` itself before opening anything.
+        const url = msg['url'];
+        for (const fn of selectFns) fn(rect, gen as number, typeof url === 'string' ? url : undefined);
         return;
       }
       if (msg.kind === 'transferProgress' || msg.kind === 'transferDone'

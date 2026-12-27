@@ -134,8 +134,19 @@ export type ServerMessage =
 
     PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
     `bridgecore.ts`, like `alarm`, and dropped there if malformed.
+
+    `url` IS OPTIONAL, 2026-12-27 (15d piece C2): `resolveClick`'s `selected` outcome carries one
+    only when `-selecturl` is on and the double-clicked word is an `http(s)://` URL
+    (`frontend/src/click.ts`). ABSENT ON THE WIRE WHEN THERE IS NONE, like `hello`'s `sessionId`
+    and `viewport` -- `main.ts` spreads it in only when `outcome.url !== undefined`, so a plain
+    word selection's JSON has no `url` key at all rather than one holding `undefined`. Shape-
+    checked on arrival the way `session`'s optional `title` is (`bridgecore.ts`): a non-string
+    `url` is dropped, the rest of the message still handled, never the whole `select` thrown away.
   */
-  | { kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number }
+  | {
+    kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number;
+    url?: string;
+  }
   /*
     A WARNING FOR THE STATUS LINE, 2026-12-27: `applyPaste`'s `paste stopped: ...`/`paste short: ...`
     and `applyCut`'s `copied, not cut: ...`. NOT `error`, which is what they travelled as until

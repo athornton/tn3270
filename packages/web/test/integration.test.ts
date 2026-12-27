@@ -29,6 +29,16 @@ import { actionKinds, ACTION_KIND_FLOOR, ACTION_KIND_CANARIES }
 const trace = join(process.cwd(), 'packages/fixtures/traces/synthetic-ispf-like.trace');
 
 /**
+ * Select URL's own fixture (15d piece C2): row 0 is a protected `SEE https://example.com/x NOW`
+ * (the URL at columns 5-25), row 1 column 80 a NON-DISPLAY field holding `https://hidden.example/`.
+ * See the file's own header for the exact layout. `start()`'s `extra` reassigns `--replay` to this
+ * path for the `-selecturl` tests below -- `args.ts`'s `--replay` case takes the LAST occurrence.
+ */
+const selectionExtrasTrace = join(
+  process.cwd(), 'packages/fixtures/traces/synthetic-selection-extras.trace',
+);
+
+/**
  * A REAL-HOST TRACE THAT RINGS THE ALARM, for the `alarm` message test below. MEASURED
  * 2026-11-17, by replaying each of `packages/fixtures/traces/*.trace` through a bare `Session`
  * and counting `'alarm'` emissions: every real capture (this one, `vm370-logon-logoff.trace` and
@@ -1519,6 +1529,54 @@ describe('mouse clicks', () => {
         pen.mockRestore();
       }
     });
+  });
+});
+
+/*
+ * `-selecturl` (15d piece C2, 2026-12-27): the click arm passes `{ selectUrl: args.selectUrl ===
+ * true }` to `resolveClick`, and a `selected` outcome carrying a `url` puts it on the `select` it
+ * sends. These three cases were checked against the real `resolveClick`/`Session.replay` pipeline
+ * before being written here, not taken on the plan's say-so: without the flag, a double click
+ * inside the URL selects only the plain-word run `example` (columns 13-19, `/` and `.` are their
+ * own classes); with it, the whole URL (columns 5-25) and its text; and a double click in the
+ * hidden field never yields a `url` even with the flag on, because `wordAt`/`wordText` read a
+ * hidden cell as a space (`frontend/src/wordSelect.ts`), so the word under it is the row's entire
+ * blank run, not `https://hidden.example/`.
+ */
+describe('-selecturl', () => {
+  async function clickAt(extra: string[], row: number, col: number): Promise<Record<string, unknown>> {
+    const { url } = await start(['--replay', selectionExtrasTrace, ...extra]);
+    const ws = new WebSocket(url);
+    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+    const first = collect(ws, 4);
+    ws.send(JSON.stringify({ kind: 'hello' }));
+    await first;
+    const answer = collect(ws, 2);
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'click', row, col, clicks: 2, gen: 9 } }));
+    const got = await answer;
+    ws.close();
+    stop?.(); stop = undefined;
+    return got[1]!;
+  }
+
+  it('without the flag, selects only the word under the double click', async () => {
+    const select = await clickAt([], 0, 15);
+    expect(select).toEqual({ kind: 'select', rect: { top: 0, left: 13, bottom: 0, right: 19 }, gen: 9 });
+    expect(select['url']).toBeUndefined();
+  });
+
+  it('with -selecturl, selects the whole URL and carries its text', async () => {
+    const select = await clickAt(['-selecturl'], 0, 15);
+    expect(select).toEqual({
+      kind: 'select', rect: { top: 0, left: 5, bottom: 0, right: 25 }, gen: 9,
+      url: 'https://example.com/x',
+    });
+  });
+
+  it('with -selecturl, a hidden field never yields a url', async () => {
+    const select = await clickAt(['-selecturl'], 1, 10);
+    expect(select).toEqual({ kind: 'select', rect: { top: 1, left: 0, bottom: 1, right: 79 }, gen: 9 });
+    expect(select['url']).toBeUndefined();
   });
 });
 

@@ -724,15 +724,29 @@ export function buildServer(args: WebArgs) {
         returns the blank run around it, never the length of what was typed.
 
         THE FIELDS ARE ALREADY VALIDATED by `decodeClientMessage`, for `copy`'s measured reason.
+
+        `-selecturl` (15d piece C2, 2026-12-27) THREADS THROUGH HERE, exactly as `-marginedpaste`
+        threads into `pasteModes` above: read ONCE from `args` and passed to `resolveClick` on
+        every click, never per-session or per-socket -- one setting for the whole gateway process.
+        When the outcome carries a `url` (a double-clicked `http(s)://` word, with the flag on),
+        it rides on the `select` message too, absent otherwise -- the gateway itself never opens
+        it; that is the browser's `renderer.ts`, which re-checks the scheme before calling
+        `window.open`.
       */
       if (msg.action.kind === 'click') {
-        const outcome = resolveClick(session, clickStateFor(session), msg.action, charClasses);
+        const outcome = resolveClick(
+          session, clickStateFor(session), msg.action, charClasses,
+          { selectUrl: args.selectUrl === true },
+        );
         const size = { rows: session.screen.rows, cols: session.screen.cols };
         process.stdout.write(`${describeClick(msg.action, outcome, size)}\n`);
         if (outcome.kind === 'dropped') return;
         repaint?.();
         if (outcome.kind === 'selected') {
-          conn.sendBinary(encodeServerMessage({ kind: 'select', rect: outcome.rect, gen: msg.action.gen }));
+          conn.sendBinary(encodeServerMessage({
+            kind: 'select', rect: outcome.rect, gen: msg.action.gen,
+            ...(outcome.url !== undefined ? { url: outcome.url } : {}),
+          }));
         }
         return;
       }

@@ -788,6 +788,46 @@ describe('createBridge', () => {
     expect(b).toEqual([[rect, 7]]);
   });
 
+  /*
+    `url`, THE THIRD ARGUMENT, 2026-12-27 (15d piece C2): present on the wire only when
+    `resolveClick`'s outcome carried one (a double-clicked `http(s)://` word with `-selecturl`
+    on). Passed through as-is when it is a string.
+  */
+  it('passes a string url through to onSelect as the third argument', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({
+      socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d),
+    });
+    const got: unknown[] = [];
+    api.onSelect?.((rect, gen, url) => { got.push([rect, gen, url]); });
+    const rect = { top: 0, left: 5, bottom: 0, right: 25 };
+    deliver(socket, { kind: 'select', rect, gen: 9, url: 'https://example.com/x' });
+    await settle();
+    expect(got).toEqual([[rect, 9, 'https://example.com/x']]);
+  });
+
+  /*
+    A NON-STRING `url` DROPS JUST THE url, not the whole `select`: `gen` and `rect` are still
+    good, the renderer can still paint the selection, and `onSelect` is called with `undefined`
+    as its third argument -- the same choice `session`'s optional `title` field makes (a bad
+    `title` loses the title, not the session id). The whole-message drop above is reserved for
+    `gen`/`rect`, which every consumer needs to do anything at all.
+  */
+  it('drops a non-string url but still calls onSelect with rect and gen', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({
+      socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d),
+    });
+    const got: unknown[] = [];
+    api.onSelect?.((rect, gen, url) => { got.push([rect, gen, url]); });
+    const rect = { top: 0, left: 5, bottom: 0, right: 25 };
+    for (const bad of [1, null, {}, ['https://example.com/x']]) {
+      deliver(socket, { kind: 'select', rect, gen: 9, url: bad });
+    }
+    await settle();
+    expect(got).toEqual(Array.from({ length: 4 }, () => [rect, 9, undefined]));
+  });
+
   it('DROPS a malformed select rather than acting on it, throwing, or painting an error', async () => {
     const socket = fakeSocket();
     const api = createBridge({

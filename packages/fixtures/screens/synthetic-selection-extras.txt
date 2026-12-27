@@ -1,0 +1,28 @@
+# Golden screen. Regenerate with tools/make-golden.mjs; review the diff.
+# cursor: 0  oia: X Disconnected
++--------------------------------------------------------------------------------+
+| SEE https://example.com/x NOW ABCDEF                                           |
+| https://hidden.example/                                                        |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
++--------------------------------------------------------------------------------+

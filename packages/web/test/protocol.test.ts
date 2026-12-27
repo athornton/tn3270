@@ -91,6 +91,22 @@ describe('encodeServerMessage', () => {
     const rect = { top: 1, left: 1, bottom: 1, right: 6 };
     const back = JSON.parse(inflateSync(encodeServerMessage({ kind: 'select', rect, gen: 7 })).toString()) as Record<string, unknown>;
     expect(back).toEqual({ kind: 'select', rect, gen: 7 });
+    expect(Object.keys(back).sort()).toEqual(['gen', 'kind', 'rect']);
+  });
+
+  /*
+    `url` (15d piece C2, 2026-12-27): present on the wire only when `main.ts` put one on the
+    message (`outcome.url !== undefined`); absent above carries no `url` key at all, which is the
+    property that matters -- a stray `url: undefined` would still round-trip through `toEqual` but
+    would not match `Object.keys`.
+  */
+  it('encodes a select answer with a url when one is given', () => {
+    const rect = { top: 0, left: 5, bottom: 0, right: 25 };
+    const back = JSON.parse(inflateSync(
+      encodeServerMessage({ kind: 'select', rect, gen: 9, url: 'https://example.com/x' }),
+    ).toString()) as Record<string, unknown>;
+    expect(back).toEqual({ kind: 'select', rect, gen: 9, url: 'https://example.com/x' });
+    expect(Object.keys(back).sort()).toEqual(['gen', 'kind', 'rect', 'url']);
   });
 
   it('compresses a realistic frame by more than 20x', () => {
