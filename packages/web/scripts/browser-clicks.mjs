@@ -802,7 +802,7 @@ const TRANSFER_CHECKS = [
       + 'refused ("copy failed" covers the notice); the prefetch is released and Cut again sends '
       + '`cut` carrying the copied text -- with that frame HELD, the notice is null and there is no '
       + 'amber; released, the gateway\'s "copied, not cut: not connected" is the notice',
-    mutant: "renderer.ts  selectionKey's `if (notice === CUT_NOT_CONFIRMED) notice = null;` removed "
+    mutant: "MEASURED 2026-12-27, this check only: renderer.ts  selectionKey's `if (notice === CUT_NOT_CONFIRMED) notice = null;` removed "
       + '(the held-cut read finds "press Cut again", amber on the OIA row)',
   },
   {
@@ -981,7 +981,7 @@ const TRANSFER_CHECKS = [
     what: 'a drag over the NON-DISPLAY field (1,1)-(1,23), whose copy is \'\' (hidden cells copy as '
       + 'spaces, trimmed): Ctrl+Shift+X is confirmed and sends `cut` with text "" (not "press Cut '
       + 'again"), and the replay answers "copied, not cut: not connected"',
-    mutant: "renderer.ts  selectionKey's `copyCache.answeredEmpty(rect) ? '' :` removed (the notice "
+    mutant: "MEASURED 2026-12-27, this check only: renderer.ts  selectionKey's `copyCache.answeredEmpty(rect) ? '' :` removed (the notice "
       + 'is "press Cut again" and no cut is sent)',
   },
   {
@@ -989,8 +989,8 @@ const TRANSFER_CHECKS = [
     kind: 'live',
     what: 'a left drag (0,31)->(0,33) still HELD, then Ctrl+Shift+A, then the drag moves to (1,36) '
       + 'and releases: the selection is still 0,0,23,79',
-    mutant: 'renderer.ts  setSelection without `dragging = false` (the move overwrites Select All '
-      + 'with 0,31,1,36)',
+    mutant: 'MEASURED 2026-12-27, this check only: renderer.ts  setSelection without `dragging = false` '
+      + '(the move overwrites Select All: 0,0,1,36)',
   },
   {
     name: 'webSelectUrlOff',
