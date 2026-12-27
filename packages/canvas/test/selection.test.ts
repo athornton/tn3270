@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  normalizeRect, movedPastThreshold, DRAG_THRESHOLD_PX, extractText, type CellRect,
+  normalizeRect, movedPastThreshold, DRAG_THRESHOLD_PX, extractText, extendRect, growRect,
+  allRect, type CellRect,
 } from '../src/selection.js';
 import { Screen, cp037, resolve, type ResolvedCell } from '@tn3270/core';
 import { wordAt } from '@tn3270/frontend';
@@ -142,5 +143,74 @@ describe('extractText via wordAt: the real double-click-to-copy path', () => {
   it('a double-click inside a hidden field copies nothing, end to end', () => {
     const cells = labelSecretOpen();
     expect(extractText(cells, 80, wordAt(cells, 80, 0, 10))).toBe('');
+  });
+});
+
+describe('extendRect (x3270 start-extend, rectangular, x3270/select.c:542-583)', () => {
+  const r = { top: 5, left: 10, bottom: 8, right: 20 };
+  it('moves the top when the pointer is above it, and the bottom when below', () => {
+    // col 10 is ON the left edge (<=), so the column axis is a no-op here: this isolates the
+    // row behaviour. (The draft of this test used col 15, a column TIE -- see the next `it` --
+    // which also moves `left`, and so was not actually isolating anything.)
+    expect(extendRect(r, { row: 2, col: 10 }, { row: 0, col: 0 })).toEqual({ ...r, top: 2 });
+    expect(extendRect(r, { row: 12, col: 10 }, { row: 0, col: 0 })).toEqual({ ...r, bottom: 12 });
+  });
+  it('moves the nearer edge for a pointer inside, the top or left on a tie', () => {
+    expect(extendRect(r, { row: 7, col: 15 }, { row: 0, col: 0 })).toEqual({ ...r, bottom: 7, left: 15 });
+    // row 6: 6-5=1 < 8-6=2, nearer the top; col 15: 15-10=5 = 20-15=5, a tie, so the left moves
+    expect(extendRect(r, { row: 6, col: 15 }, { row: 0, col: 0 })).toEqual({ top: 6, left: 15, bottom: 8, right: 20 });
+  });
+  it('moves the right edge for a column strictly inside and nearer the right', () => {
+    // col 18: 18-10=8 > 20-18=2, nearer the right. row 5 is ON the top edge (<=), a no-op.
+    expect(extendRect(r, { row: 5, col: 18 }, { row: 0, col: 0 })).toEqual({ ...r, right: 18 });
+  });
+  it('a pointer on an edge moves that edge onto itself', () => {
+    expect(extendRect(r, { row: 5, col: 20 }, { row: 0, col: 0 })).toEqual(r);
+  });
+  it('a pointer on a 1x1 rectangle moves nothing, on either axis', () => {
+    const one = { top: 5, left: 10, bottom: 5, right: 10 };
+    expect(extendRect(one, { row: 5, col: 10 }, { row: 0, col: 0 })).toEqual(one);
+  });
+  it('with no selection, starts from the cursor cell', () => {
+    expect(extendRect(null, { row: 3, col: 4 }, { row: 10, col: 40 }))
+      .toEqual({ top: 3, left: 4, bottom: 10, right: 40 });
+  });
+});
+
+describe('growRect (x3270 KybdSelect, x3270/select.c:1109-1187)', () => {
+  const r = { top: 5, left: 10, bottom: 8, right: 20 };
+  it('grows one cell in each direction', () => {
+    expect(growRect(r, 'up', { row: 0, col: 0 }, 24, 80)).toEqual({ ...r, top: 4 });
+    expect(growRect(r, 'down', { row: 0, col: 0 }, 24, 80)).toEqual({ ...r, bottom: 9 });
+    expect(growRect(r, 'left', { row: 0, col: 0 }, 24, 80)).toEqual({ ...r, left: 9 });
+    expect(growRect(r, 'right', { row: 0, col: 0 }, 24, 80)).toEqual({ ...r, right: 21 });
+  });
+  it('changes nothing at a screen edge', () => {
+    const edge = { top: 0, left: 0, bottom: 23, right: 79 };
+    for (const d of ['up', 'down', 'left', 'right'] as const) {
+      expect(growRect(edge, d, { row: 0, col: 0 }, 24, 80)).toEqual(edge);
+    }
+  });
+  it('changes nothing on a 1-row screen, up and down both being at the edge', () => {
+    const row0 = { top: 0, left: 5, bottom: 0, right: 5 };
+    expect(growRect(row0, 'up', { row: 0, col: 5 }, 1, 80)).toEqual(row0);
+    expect(growRect(row0, 'down', { row: 0, col: 5 }, 1, 80)).toEqual(row0);
+  });
+  it('with no selection, starts from the cursor', () => {
+    expect(growRect(null, 'right', { row: 3, col: 4 }, 24, 80)).toEqual({ top: 3, left: 4, bottom: 3, right: 5 });
+  });
+  it('with no selection at the corresponding edge, selects nothing, as x3270 returns', () => {
+    // All four directions: x3270's KybdSelect returns before grab_sel() when the edge it would
+    // grow past is the screen edge, so a fresh, edge-sitting cursor selects nothing at all.
+    expect(growRect(null, 'up', { row: 0, col: 4 }, 24, 80)).toBeNull();
+    expect(growRect(null, 'down', { row: 23, col: 4 }, 24, 80)).toBeNull();
+    expect(growRect(null, 'left', { row: 3, col: 0 }, 24, 80)).toBeNull();
+    expect(growRect(null, 'right', { row: 3, col: 79 }, 24, 80)).toBeNull();
+  });
+});
+
+describe('allRect', () => {
+  it('is the whole screen', () => {
+    expect(allRect(24, 80)).toEqual({ top: 0, left: 0, bottom: 23, right: 79 });
   });
 });

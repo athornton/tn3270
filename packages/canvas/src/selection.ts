@@ -82,6 +82,61 @@ export function movedPastThreshold(
     || Math.abs(now.y - press.y) >= DRAG_THRESHOLD_PX;
 }
 
+/** One axis of x3270's rectangular start-extend: the nearer end moves, the low end on a tie. */
+function extendAxis(lo: number, hi: number, n: number): [number, number] {
+  if (n <= lo) return [n, hi];
+  if (n >= hi) return [lo, n];
+  return n - lo > hi - n ? [lo, n] : [n, hi];
+}
+
+/**
+ * x3270's start-extend when selecting by rectangles (x3270/select.c:542-583), each axis on its
+ * own. With no selection the rectangle starts as the cursor's cell: x3270 extends whatever stale
+ * range it last held, which we have no equivalent of (a deliberate departure).
+ */
+export function extendRect(rect: CellRect | null, cell: CellAddr, cursor: CellAddr): CellRect {
+  const base = rect ?? { top: cursor.row, left: cursor.col, bottom: cursor.row, right: cursor.col };
+  const [top, bottom] = extendAxis(base.top, base.bottom, cell.row);
+  const [left, right] = extendAxis(base.left, base.right, cell.col);
+  return { top, left, bottom, right };
+}
+
+/** A direction for `growRect`, matching x3270's `KybdSelect` action argument. */
+export type GrowDirection = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * x3270's KybdSelect (x3270/select.c:1109-1187): one cell in `dir`, starting from the cursor when
+ * nothing is selected. At a screen edge nothing changes -- and with nothing selected, nothing is
+ * selected, as x3270 returns before grabbing.
+ *
+ * x3270 works in LINEAR addresses, `x_start` <= `x_end`, and moves Up/Left on `x_start` and
+ * Down/Right on `x_end`: `x_start -= COLS` (a row, same column), checked against `x_start`'s own
+ * row/column being 0; `x_end += COLS`, checked against `x_end`'s row being `ROWS-1`; `x_start--`
+ * / `x_end++`, checked against column 0 / `COLS-1`. Because start-extend always keeps its upper
+ * left corner's linear address <= its lower right corner's, `x_start` IS the rectangle's top-left
+ * corner and `x_end` IS its bottom-right corner, so this translates directly: Up/Down move
+ * `top`/`bottom`, Left/Right move `left`/`right`, each guarded by that same corner's edge.
+ */
+export function growRect(
+  rect: CellRect | null, dir: GrowDirection, cursor: CellAddr, rows: number, cols: number,
+): CellRect | null {
+  const base = rect ?? { top: cursor.row, left: cursor.col, bottom: cursor.row, right: cursor.col };
+  const atEdge = (dir === 'up' && base.top === 0) || (dir === 'down' && base.bottom === rows - 1)
+    || (dir === 'left' && base.left === 0) || (dir === 'right' && base.right === cols - 1);
+  if (atEdge) return rect;
+  switch (dir) {
+    case 'up': return { ...base, top: base.top - 1 };
+    case 'down': return { ...base, bottom: base.bottom + 1 };
+    case 'left': return { ...base, left: base.left - 1 };
+    case 'right': return { ...base, right: base.right + 1 };
+  }
+}
+
+/** x3270's SelectAll (x3270/select.c:1201-1211): addresses 0 to ROWS*COLS-1. */
+export function allRect(rows: number, cols: number): CellRect {
+  return { top: 0, left: 0, bottom: rows - 1, right: cols - 1 };
+}
+
 /**
  * Clipboard text for a rectangle, from the RESOLVED cells.
  *
