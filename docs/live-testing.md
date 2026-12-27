@@ -1511,7 +1511,7 @@ Nothing on macOS.
 
 Windows: unit tests and CI only.
 
-## 15d piece C2: Cut, Select URL and a locked-keyboard Cut against VM/370, from the GUI — 2026-12-27
+## 15d piece C2: Cut, Select URL and a locked-keyboard Cut against VM/370 and TK5, from the GUI — 2026-12-27
 
 **Run 2026-12-27 by Claude,** on `selection-extras` at `1565f5a`, built with `npm run build`. No
 product source changed for the run. The host was VM/370 CE on `127.0.0.1:3270` as CMSUSER,
@@ -1551,10 +1551,37 @@ written to `/tmp/c2live/PREDICTION-vm.txt` before the first GUI run.
   `RECONNECTED AT ... CP READ` and `#CP LOGOFF` reached `LOGOFF AT`. Every other run logged itself
   off.
 
+### TK5: a Cut in an ISPF panel
+
+**Run the same day,** at `8c0598e`, against TK5 on `127.0.0.1:3271` as HERC01, with the password
+from `TN3270_PASSWORD`. The panel is RFE's DSLIST (ISPF 3.4); the prefix in HERC01's profile is
+`HERC01` and the volume is blank. The keys log on, open 3.4, press Home (the Command field, from
+(1,14)) and type `HERC01`. The prediction (`/tmp/c2live/PREDICTION-tk5.txt`) came from a CLI probe
+the same day: `HERC01` in the Command field answers `Invalid command`, a blank Command field lists
+the data sets, `HERC01.CMDPROC` first.
+
+| run | steps | prediction | result |
+|---|---|---|---|
+| control | drag (1,14)-(1,19); Enter | `Invalid command` | `row0=" Invalid command ---..."`; logged off |
+| Cut | drag (1,14)-(1,19); Ctrl-Shift-X; Enter | clipboard `HERC01`; ISPF sees a blank command and lists the data sets | `cut: blanked`, `clipboard="HERC01"`; `saw "HERC01.CMDPROC"`, `Row 1 of 10`; logged off |
+
+**Both matched.** The Enter and a Home after it are `TN3270_GUI_SELX` steps, and the reply is judged
+by a transfer-seam `wait:`, which presses nothing; the Home is queued behind the Enter and puts the
+cursor back in the Command field for `=X` and `LOGOFF`.
+
+**The first control run left HERC01 logged on.** Its `=X` and `LOGOFF` were `host:` steps typed at
+the cursor, and after `Invalid command` ISPF puts the cursor in the prefix field, as C1 recorded, so
+both went into the prefix (`No data sets found`). `/c u=herc01` through the console page on
+`127.0.0.1:8038` freed it (`IEE301I HERC01 CANCEL COMMAND ACCEPTED`, `$HASP395 HERC01 ENDED`). A CLI
+logon then found the prefix still `HERC01`, since the cancelled session never saved its profile,
+listed the data sets and logged off.
+
+**The CLI probe's screen dump held the password:** TSO's password prompt displayed what was typed,
+and the probe's `ScreenText` after it recorded it. The file was scratch in `/tmp` and was scrubbed;
+the probe that followed had no `ScreenText` until the menu. Nothing committed holds it.
+
 ### Owed
 
-- **TK5 ISPF:** cut a field's value in a panel and press Enter; the panel sees it blanked. Not run:
-  TK5 was not answering on `127.0.0.1:3271` on 2026-12-27.
 - **macOS, by hand by the user:** in the GUI, Cmd-X, Cmd-A, Edit → Cut / Select All / Unselect, the
   right button extending a selection, and Select URL opening the default browser. In Chrome, Firefox
   and Safari through the gateway: Ctrl-Shift-X / Cmd-X, Ctrl-Shift-A / Cmd-A and Escape reach the page
