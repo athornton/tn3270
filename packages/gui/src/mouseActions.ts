@@ -1,8 +1,9 @@
 import { resolve } from '@tn3270/core';
 import {
-  checkMouseAction, describeClick, describeLightpen, resolveClick, resolveLightpen,
+  applyCut, checkMouseAction, describeClick, describeLightpen, resolveClick, resolveLightpen,
   type CharClasses, type ClickSession, type ClickState, type LightpenSession,
 } from '@tn3270/frontend';
+import type { Session } from '@tn3270/core';
 import { extractText } from '@tn3270/canvas';
 import { applyGuarded } from './actionFunnel.js';
 
@@ -19,6 +20,16 @@ export interface MouseDeps {
   /** Write the X PRIMARY selection, or `undefined` where there is none (anything but Linux). */
   readonly primary: ((text: string) => void) | undefined;
   readonly report: (line: string) => void;
+  /**
+   * Options -> Select URLs (15d piece C2), READ PER CLICK so the toggle takes effect at once. Off,
+   * a double click on a URL selects only the word under the pointer, as with any word.
+   */
+  readonly selectUrl: () => boolean;
+  /**
+   * Open a `selected` outcome's `url` (main: `shell.openExternal`, which re-checks the scheme).
+   * MAIN OPENS IT, NEVER THE RENDERER: the `select` answer carries the rect and gen only.
+   */
+  readonly open: (url: string) => void;
 }
 
 /**
@@ -42,6 +53,9 @@ export interface MouseDeps {
  *     the same `webContents` right after, and Electron delivers one sender's messages to one
  *     renderer in order. The answer is a message, never an `invoke` return value: this project
  *     measured an `invoke` reply losing the race to an event sent inside its own handler.
+ *   - A `selected` outcome with a `url` (Options -> Select URLs on, a double click on an
+ *     `http://` or `https://` word: `resolveClick`'s rule) then goes to `open`, ONCE, in main;
+ *     the renderer is never sent it. The gateway, which has no main process, sends it to the page.
  * The log line is `describeClick`'s, shared with the gateway (the TUI logs nothing: its stdout is
  * the terminal, `tui/src/app.ts`), UNGATED because it
  * prints coordinates, a count and a rectangle, NEVER SCREEN TEXT; nor can the rectangle reveal a
@@ -61,12 +75,16 @@ export function handleMouseAction(action: { readonly kind: string }, deps: Mouse
   if (action.kind === 'click') {
     const a = action as unknown as { row: number; col: number; clicks: 1 | 2 | 3; gen: number };
     const { session } = deps;
-    const outcome = resolveClick(session, deps.clickState, a, deps.charClasses);
+    const outcome = resolveClick(session, deps.clickState, a, deps.charClasses, { selectUrl: deps.selectUrl() });
     const size = { rows: session.screen.rows, cols: session.screen.cols };
     deps.report(describeClick(a, outcome, size));
     if (outcome.kind === 'dropped') return true;
     deps.send();
-    if (outcome.kind === 'selected') deps.select(outcome.rect, a.gen);
+    if (outcome.kind === 'selected') {
+      deps.select(outcome.rect, a.gen);
+      // AFTER the answer, so the URL is highlighted as the browser opens. Main's `open` catches its own failure.
+      if (outcome.url !== undefined) deps.open(outcome.url);
+    }
     return true;
   }
   /*
@@ -93,5 +111,86 @@ export function handleMouseAction(action: { readonly kind: string }, deps: Mouse
   const text = extractText(resolve(snapshot), snapshot.cols, rect);
   if (text !== '') deps.primary(text);
   deps.report(`primary: ${text.length} chars`);
+  return true;
+}
+
+/** What `openUrl` needs of main.ts: Electron's `shell.openExternal` and the window, injected. */
+export interface OpenUrlDeps {
+  /** `SEAM.openLog`: print `open-seam: <url>` instead of opening it. */
+  readonly openLog: boolean;
+  readonly openExternal: (url: string) => Promise<void>;
+  /** Show a failure on the status line (main: the `status-notice` send, a notice and not an error). */
+  readonly warn: (message: string) => void;
+  readonly report: (line: string) => void;
+  readonly explain: (err: unknown) => string;
+}
+
+/**
+ * SELECT URL'S OPEN (15d piece C2), main's `open` dep for `handleMouseAction`, here so vitest can
+ * reach it. The scheme is RE-CHECKED at the point of use rather than trusted from `resolveClick`:
+ * only `http:` and `https:` reach the OS's opener, whatever a later change upstream lets through.
+ * THE URL'S LENGTH, NEVER ITS TEXT, on the normal line, for the `copy` line's reason: anything on
+ * a screen could be a credential. Only the test seam prints it in full, and opens nothing.
+ * NEVER THROWS OR REJECTS (given deps that do not throw): a failed open is reported and shown.
+ */
+export function openUrl(url: string, deps: OpenUrlDeps): void {
+  if (!/^https?:\/\//i.test(url)) return;
+  if (deps.openLog) { deps.report(`open-seam: ${url}`); return; }
+  deps.report(`open: ${url.length} chars`);
+  deps.openExternal(url).catch((err: unknown) => {
+    deps.warn('could not open URL');
+    deps.report(`open: failed: ${deps.explain(err)}`);
+  });
+}
+
+type CutRect = { top: number; left: number; bottom: number; right: number };
+
+/** What `handleCut` needs of main.ts. */
+export interface CutDeps {
+  readonly session: Pick<Session, 'cut'>;
+  /** The renderer's last `copy` as main extracted it, or undefined (main's `lastCopy`). */
+  readonly lastCopy: () => { readonly rect: CutRect; readonly text: string } | undefined;
+  /** A copy of `rect` NOW, by the function main's `copy` arm uses. */
+  readonly copyNow: (rect: CutRect) => string;
+  /** Show `applyCut`'s warning on the status line (main: the `status-notice` send paste uses). */
+  readonly warn: (message: string) => void;
+  /** main.ts's `send`: the repaint. */
+  readonly send: () => void;
+  readonly report: (line: string) => void;
+}
+
+/**
+ * THE GUI'S `cut` ARM (15d piece C2), Cut's blanking half, here for `handleMouseAction`'s reason:
+ * vitest cannot load main.ts. NOT OPTIONAL in main: `applyAction` throws on the kind. Only the
+ * main window's renderer sends it, right after the selection's `copy` on the same channel, so the
+ * text is on the clipboard before anything here blanks it. Returns false for any other kind.
+ *
+ * NEVER THROWS on a malformed one: the rect is shape-checked by `checkMouseAction`
+ * (`checkRect(rect, 'cut')`) under `applyGuarded`, as the mouse kinds are, so a bad one is reported
+ * as `action dropped: cut: ...` and goes no further -- `Session.cut` indexes cells with it.
+ *
+ * THE WARNING THEN THE FRAME, `pasteFrom`'s order (`insertSelection.ts`) and the gateway's `cut`
+ * arm's: `applyCut`'s `copied, not cut: ...` to the status line, then `send()` UNCONDITIONALLY,
+ * because `Session.cut` emits no `screen` event and a cut that blanked would otherwise show
+ * nothing. The line says `blanked` or `refused` and carries NO SCREEN TEXT.
+ *
+ * AND ONLY THE SCREEN MAIN COPIED (15d C2 review): `applyCut` compares main's last copy of this rect
+ * (`lastCopy`) with a copy of it now (`copyNow`), refusing `copied, not cut: screen changed`.
+ */
+export function handleCut(action: { readonly kind: string }, deps: CutDeps): boolean {
+  if (action.kind !== 'cut') return false;
+  if (!applyGuarded(checkMouseAction, action, deps.report)) return true;
+  const rect = (action as unknown as { rect: { top: number; left: number; bottom: number; right: number } }).rect;
+  // THE SCREEN CHECK (15d C2 review), the gateway's, with the text from main's own copy: the
+  // renderer's Cut sends `copy` then `cut` for the same rect, and host data handled between the two
+  // would otherwise be blanked unseen. No copy of THIS rect remembered means undefined, which
+  // `applyCut` refuses (`screen changed`): no path cuts without copying first.
+  const last = deps.lastCopy();
+  const same = last !== undefined && last.rect.top === rect.top && last.rect.left === rect.left
+    && last.rect.bottom === rect.bottom && last.rect.right === rect.right;
+  const r = applyCut(deps.session, rect, { text: same ? last.text : undefined, copyNow: deps.copyNow });
+  if (r.warning !== undefined) deps.warn(r.warning);
+  deps.send();
+  deps.report(`cut: ${r.warning === undefined ? 'blanked' : 'refused'}`);
   return true;
 }

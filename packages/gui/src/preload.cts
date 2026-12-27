@@ -43,6 +43,29 @@ contextBridge.exposeInMainWorld('tn3270', {
   onError: (fn: (message: string) => void) => {
     ipcRenderer.on('error-message', (_e, message: string) => { fn(message); });
   },
+  /**
+   * Receive a WARNING for the status line (a paste that stopped or came up short, a Cut that
+   * copied and did not blank, a URL that would not open), on its own channel because it is not an
+   * error: the renderer draws it over the OIA, keeps the screen and the selection, and keeps it
+   * across frames until the operator's next key or press. `error-message` blacked the screen out
+   * and the frame after it wiped the warning at once. See `notice` in `renderer.ts`.
+   */
+  onNotice: (fn: (message: string) => void) => {
+    ipcRenderer.on('status-notice', (_e, message: string) => { fn(message); });
+  },
+  /**
+   * The platform MAIN states for this window, for `claimsPasteChord` (`canvas/src/keys.ts`): Ctrl-
+   * Shift-V is Edit -> Paste in the macOS GUI only. From main's `additionalArguments`
+   * (`--tn3270-chord-platform=`), not this process's own `process.platform`, so one value gates
+   * both ends and `paste.mjs` can state `darwin` on Linux (`TN3270_GUI_CHORD_PLATFORM`).
+   */
+  platform: process.argv.find((a) => a.startsWith('--tn3270-chord-platform='))?.slice('--tn3270-chord-platform='.length),
+  /**
+   * Ctrl-Shift-V, claimed by the renderer: main runs Edit -> Paste's `onPaste`, the menu's own
+   * handler (`menu.ts` `pasteChordRoute`). A message, not an action: no `Action` kind exists for it,
+   * so nothing reaches `applyAction` or the web gateway's decode.
+   */
+  pasteChord: () => { ipcRenderer.send('paste-chord'); },
   /** Send one named 3270 action up to the session. */
   sendAction: (action: unknown) => { ipcRenderer.send('action', action); },
   /** The host's alarm with `-visualbell`: flash the canvas instead of `shell.beep()`. See main.ts. */

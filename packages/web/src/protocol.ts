@@ -134,8 +134,31 @@ export type ServerMessage =
 
     PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
     `bridgecore.ts`, like `alarm`, and dropped there if malformed.
+
+    `url` IS OPTIONAL, 2026-12-27 (15d piece C2): `resolveClick`'s `selected` outcome carries one
+    only when `-selecturl` is on and the double-clicked word is an `http(s)://` URL
+    (`frontend/src/click.ts`). ABSENT ON THE WIRE WHEN THERE IS NONE, like `hello`'s `sessionId`
+    and `viewport` -- `main.ts` spreads it in only when `outcome.url !== undefined`, so a plain
+    word selection's JSON has no `url` key at all rather than one holding `undefined`. Shape-
+    checked on arrival the way `session`'s optional `title` is (`bridgecore.ts`): a non-string
+    `url` is dropped, the rest of the message still handled, never the whole `select` thrown away.
   */
-  | { kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number };
+  | {
+    kind: 'select'; rect: { top: number; left: number; bottom: number; right: number }; gen: number;
+    url?: string;
+  }
+  /*
+    A WARNING FOR THE STATUS LINE, 2026-12-27: `applyPaste`'s `paste stopped: ...`/`paste short: ...`
+    and `applyCut`'s `copied, not cut: ...`. NOT `error`, which is what they travelled as until
+    today: the renderer's `onError` blacks the canvas out and clears the selection, and the repaint
+    frame `main.ts` always sends after a paste or a cut cleared that state at once, so the warning
+    was never readable. `notice` reaches the renderer's `onNotice` (`bridgecore.ts`), which draws it
+    over the OIA and keeps it across frames.
+
+    PLAIN JSON, NO BASE64 BRANCH, for `copyText`'s reason. Shape-checked on arrival in
+    `bridgecore.ts` like `alarm` and `select`: a non-string `message` is DROPPED there.
+  */
+  | { kind: 'notice'; message: string };
 
 /** A browser viewport in CSS pixels, for `-oversize auto`. See `checkViewport`. */
 export interface Viewport { readonly width: number; readonly height: number }
@@ -407,6 +430,30 @@ export function decodeClientMessage(text: string): ClientMessage {
         'insertSelection is not accepted from a client: the browser pastes through its own paste event',
       );
     }
+    /*
+      `selectionKey` IS REFUSED, 2026-12-27 (15d piece C2), by `requestCopy`'s branch and for
+      `requestCopy`'s reason exactly: Select All, Unselect, Shift-arrow growth and Cut act on the
+      selection, which only the browser's renderer holds, and the renderer consumes the kind
+      rather than sending it. One on the wire is a hand-built frame or a renderer defect. Refused
+      before `checkMouseAction` below, so its `op` is never consulted: nothing downstream sees it.
+
+      `cut`, the BLANKING half of Cut, is NOT refused: it carries its rect, the renderer sends it
+      after the selection's `copy`, and `main.ts` intercepts it with `applyCut` before
+      `applyAction` (which throws on it) -- the rule's other branch, in the same commit. Its rect
+      is shape-checked by `checkMouseAction` below.
+
+      ITS `text` IS REQUIRED HERE (15d piece C2 review), though `checkMouseAction` leaves it
+      optional for the GUI: it is what the browser confirmed it copied, and `main.ts`'s `applyCut`
+      blanks only if a copy of the rect NOW is exactly that -- otherwise a host write between the
+      copy and this frame is blanked unseen. Every browser renderer sends it, so a cut without it
+      is a hand-built frame, refused rather than blanked unchecked. A string, '' included (a blank
+      or hidden selection): it is compared, never iterated. Checked AFTER `checkMouseAction`
+      below, so a malformed rect is reported as one.
+    */
+
+    if (aKind === 'selectionKey') {
+      throw new Error('selectionKey is not accepted from a client: the browser holds the selection');
+    }
     // `transferForm` IS NOW ACCEPTED, 2026-10-06. It was refused because a browser-initiated
     // transfer would have moved bytes between the host and the GATEWAY's filesystem rather than
     // the operator's -- and socket-carried file I/O is precisely what removes that reason. The
@@ -584,6 +631,11 @@ export function decodeClientMessage(text: string): ClientMessage {
       `row` and `col` go through `checkMouseAction` for `click`'s reason: they become an address.
     */
     checkMouseAction(action as { kind: string });
+    // `cut`'s `text`, required here (see the `cut` note above): `checkMouseAction` refused a
+    // non-string one already, and leaves a missing one to this.
+    if (aKind === 'cut' && typeof (action as { text?: unknown }).text !== 'string') {
+      throw new Error('cut text must be a string');
+    }
     /*
       `toggleKeyboard` IS ACCEPTED TOO, 2026-10-22, AND BY THE SAME RULE -- stated rather than left
       to the default, because "accepted because nothing refuses it" is how a kind ends up in

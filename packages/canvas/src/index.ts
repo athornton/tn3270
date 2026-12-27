@@ -57,6 +57,8 @@ export type { FontName } from './fonts.js';
 // here would pull `drawlist.js` and `@tn3270/core` into its graph and blank the window.
 export { normalizeRect, movedPastThreshold, DRAG_THRESHOLD_PX, extractText } from './selection.js';
 export type { CellAddr, CellRect } from './selection.js';
+// The notice's amber as bytes, for the GUI's `TN3270_GUI_SELX` seam, which counts it in the canvas.
+export { NOTICE_BACKGROUND_RGB } from './statusNotice.js';
 // The keypad's DOM view, shared by the Electron keypad WINDOW and the web gateway's in-pane
 // OVERLAY. It is here rather than in `packages/gui` because `packages/web` needs it and cannot
 // depend on an Electron app; see the file's own header.

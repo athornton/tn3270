@@ -113,6 +113,10 @@ export const BROWSER_MODULES: readonly string[] = Object.freeze([
   // Safe to serve: it imports nothing. The same closure case in `web` catches its absence --
   // measured: with the import in and this line out, it failed `imported but not served`.
   'clickCounter.js',
+  // `statusNotice.js` joins 2026-12-27, the renderer's ninth relative import and inside its graph
+  // like the five above: the status-line notice `paint` draws over the OIA row. Safe to serve: it
+  // imports nothing. The same closure case in `web` catches its absence.
+  'statusNotice.js',
 ]);
 
 /**

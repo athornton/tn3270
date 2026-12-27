@@ -18,7 +18,7 @@ export interface PasteDeps {
   readonly session: Session;
   /** READ AFTER THE CLIPBOARD READ, as `onPaste` always has: the Options menu's state then. */
   readonly modes: () => PasteModes;
-  /** Show `applyPaste`'s warning on the status line (main: the `error-message` send). */
+  /** Show `applyPaste`'s warning on the status line (main: the `status-notice` send). */
   readonly warn: (message: string) => void;
   /** main.ts's `send`: the repaint. */
   readonly send: () => void;

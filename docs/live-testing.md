@@ -1511,6 +1511,98 @@ Nothing on macOS.
 
 Windows: unit tests and CI only.
 
+## 15d piece C2: Cut, Select URL and a locked-keyboard Cut against VM/370 and TK5, from the GUI — 2026-12-27
+
+**Run 2026-12-27 by Claude,** on `selection-extras` at `1565f5a`, built with `npm run build`. No
+product source changed for the run. The host was VM/370 CE on `127.0.0.1:3270` as CMSUSER,
+plaintext with `-insecure`. The GUI ran under Xvfb `:99` as Electron `--no-sandbox --disable-gpu
+--user-data-dir=/tmp/c2live/ud-<run> -insecure -model 3278-2-E`. The driver was a scratch script,
+`/tmp/c2live/gui.py`, not committed: it reuses `live-transfer.py`'s `vm_logon` and `typed`, takes the
+password from `TN3270_PASSWORD`, and drives the selection through the `TN3270_GUI_SELX` seam
+(`select.mjs`'s seam) after the keys, with `TN3270_GUI_OPEN_LOG=1` so an open prints
+`open-seam: <url>` instead of launching a browser. The Enter and the logoff are `TN3270_GUI_TRANSFER`
+`host:` steps. The logs were checked: no password appears in any of them. The predictions were
+written to `/tmp/c2live/PREDICTION-vm.txt` before the first GUI run.
+
+**What CMS says to the blanked command, measured first from the CLI:** `QUERY      A` (the command
+`QUERY DISK A` with `DISK` blanked) is echoed and answered `DEV A DOES NOT EXIST`, then
+`Ready(00040);`. `QUERY DISK A` itself answers with the disk table, so that reply tells the two apart.
+
+| run | steps | prediction | result |
+|---|---|---|---|
+| Cut on the command line | type `query disk a`; drag (22,6)-(22,9); Ctrl-Shift-X; Enter | clipboard `disk`; the command field's MDT set; CMS answers `DEV A DOES NOT EXIST` | `cut: blanked`, `clipboard="disk" primary="disk" mdt=[1759] notice=none`; `host -> saw "DOES NOT EXIST"` |
+| Cut over protected output | `cp query time`; drag (0,0)-(0,40) over CMS's echo line; Ctrl-Shift-X | clipboard holds the text; row 0 unchanged | `clipboard="cp query time"`, `row0="cp query time"`, notice none |
+| control for the row above | the same drag, no Cut | — | `mdt=[1759]` here too: CMS writes the command field with MDT on, so the Cut did not set it |
+| Cut with the keyboard locked | type `query disk a`; Up to protected row 21; type `x` (operator error, `X Protected`); drag `disk`; Ctrl-Shift-X | clipboard `disk`; refused with the alarm; notice `copied, not cut: keyboard locked`, drawn | `cut: refused`, `events=notice,frame`, `clipboard="disk"`, `notice="copied, not cut: keyboard locked" amber=9388` |
+| Select URL on | `-selecturl`; type `https://example.com/x`; double click (22,10) | exactly one `open-seam: https://example.com/x` | one `open-seam: https://example.com/x`; PRIMARY `https://example.com/x` |
+| Select URL off | the same without `-selecturl` | no open | no `open-seam:` line; PRIMARY `example`, the word under the click |
+
+**Every result matched its prediction.**
+
+- **The locked keyboard is an operator error, not a busy host.** The plan said to Cut during a
+  long-running command, but this host answers in milliseconds, too fast to Cut inside reliably. An
+  operator-error lock stays until Reset, and `Session.cut` treats it like any other inhibit.
+- **`cut: blanked` is printed for the protected-output Cut too,** where nothing was blanked:
+  `handleCut`'s log line (`gui/src/mouseActions.ts:178`) says whether the Cut was refused, not how
+  many cells it blanked. Row 0 being unchanged is the evidence.
+- **The locked run left CMSUSER logged on,** as planned: it has no logoff, because the operator
+  error refuses typing. The logoff run after it then timed out: the reconnect landed on `CP READ`,
+  which its needles do not list after the Enter. Two runs later than planned, a CLI logon answered
+  `RECONNECTED AT ... CP READ` and `#CP LOGOFF` reached `LOGOFF AT`. Every other run logged itself
+  off.
+
+### TK5: a Cut in an ISPF panel
+
+**Run the same day,** at `8c0598e`, against TK5 on `127.0.0.1:3271` as HERC01, with the password
+from `TN3270_PASSWORD`. The panel is RFE's DSLIST (ISPF 3.4); the prefix in HERC01's profile is
+`HERC01` and the volume is blank. The keys log on, open 3.4, press Home (the Command field, from
+(1,14)) and type `HERC01`. The prediction (`/tmp/c2live/PREDICTION-tk5.txt`) came from a CLI probe
+the same day: `HERC01` in the Command field answers `Invalid command`, a blank Command field lists
+the data sets, `HERC01.CMDPROC` first.
+
+| run | steps | prediction | result |
+|---|---|---|---|
+| control | drag (1,14)-(1,19); Enter | `Invalid command` | `row0=" Invalid command ---..."`; logged off |
+| Cut | drag (1,14)-(1,19); Ctrl-Shift-X; Enter | clipboard `HERC01`; ISPF sees a blank command and lists the data sets | `cut: blanked`, `clipboard="HERC01"`; `saw "HERC01.CMDPROC"`, `Row 1 of 10`; logged off |
+
+**Both matched.** The Enter and a Home after it are `TN3270_GUI_SELX` steps, and the reply is judged
+by a transfer-seam `wait:`, which presses nothing; the Home is queued behind the Enter and puts the
+cursor back in the Command field for `=X` and `LOGOFF`.
+
+**The first control run left HERC01 logged on.** Its `=X` and `LOGOFF` were `host:` steps typed at
+the cursor, and after `Invalid command` ISPF puts the cursor in the prefix field, as C1 recorded, so
+both went into the prefix (`No data sets found`). `/c u=herc01` through the console page on
+`127.0.0.1:8038` freed it (`IEE301I HERC01 CANCEL COMMAND ACCEPTED`, `$HASP395 HERC01 ENDED`). A CLI
+logon then found the prefix still `HERC01`, since the cancelled session never saved its profile,
+listed the data sets and logged off.
+
+**The CLI probe's screen dump held the password:** TSO's password prompt displayed what was typed,
+and the probe's `ScreenText` after it recorded it. The file was scratch in `/tmp` and was scrubbed;
+the probe that followed had no `ScreenText` until the menu. Nothing committed holds it.
+
+### macOS, by hand by the user — 2026-12-27
+
+On `selection-extras` at `b40ddb0`, pulled to the user's Mac.
+
+- **GUI:** Cmd-X, Cmd-A, Edit → Cut / Select All / Unselect, Escape, and the right button extending a
+  selection all worked. With Options → Select URLs on, a DOUBLE click on a URL opened it in the
+  default browser; the first report, "nothing happens", was a dragged selection, which is not how
+  Select URL is invoked (x3270's isn't either). Only a lowercase `http://`/`https://` prefix counts,
+  as in x3270 (`x3270/select.c:1828-1832`), so a URL CMS has echoed in uppercase does not open.
+- **Ctrl-Shift-V in the GUI** (added after the first pass, at `7a671d5`): pastes the clipboard as
+  Edit → Paste does, and under `-nooverlaypaste` over a protected field shows the warning on the
+  status line.
+- **Chrome and Firefox through the gateway:** the chords, Escape and the right button behaved as in
+  the GUI, and a double-clicked URL opened.
+- **Safari through the gateway:** the double click showed `popup blocked: <url>`. The page learns the
+  URL only from the gateway's `select` answer, and by then Safari no longer treats the open as part
+  of the click. Chrome and Firefox let it through. Safari's limit, not fixable in the page without
+  the screen text, which the page does not have; the workaround is allowing pop-ups for the
+  gateway's address.
+- **Firefox, Shift with the right button:** the extend works and Firefox shows its context menu as
+  well. Firefox always shows it on Shift-right-click and lets no page suppress it
+  (`dom.event.contextmenu.shift_suppresses_event`, on by default); a plain right press shows none.
+
 ## 15d piece A: mouse clicks against VM/370 and TK5, from the TUI and the GUI — 2026-12-23
 
 **Run 2026-12-23 by Claude, at the user's request,** on `mouse-clicks`: the product code was

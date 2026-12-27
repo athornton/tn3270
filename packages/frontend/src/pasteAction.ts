@@ -41,10 +41,12 @@ export interface PasteOutcome {
  * that repaint and is deliberately UNCONDITIONAL -- the characters that did land must be visible
  * even on the warning paths.
  *
- * In the browser the repaint carries a second job: `onError` BLANKS THE CANVAS to draw its text,
- * and `onFrame` is what clears that state. So the frame is also what dismisses the warning this
- * function returns. Returning the string instead of sending it keeps that ordering the caller's
- * decision, since only the caller knows its own transport.
+ * THE WARNING IS A STATUS-LINE NOTICE in both front ends since 2026-12-27 (`status-notice` in the
+ * GUI, `{kind:'notice'}` from the gateway), which the renderer draws over the OIA and KEEPS across
+ * frames until the operator's next key or press. Until then it went as an ERROR, whose painter
+ * blanked the canvas -- and the frame after it, which `onFrame` uses to clear that state, wiped
+ * the warning at once. Returning the string instead of sending it keeps the transport the
+ * caller's, since only the caller knows its own.
  *
  * ## WHY THIS IS NOT IN `applyAction`
  *

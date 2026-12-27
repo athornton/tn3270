@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from '../src/charClass.js';
+import { DEFAULT_CHAR_CLASS, URL_CHAR_CLASS, charClassOf, parseCharClass } from '../src/charClass.js';
 
 // x3270/select.c:176-210, suite3270 4.5, pasted verbatim.
 const X3270 = [
@@ -37,6 +37,40 @@ describe('the default character classes', () => {
   it('gives each code point from 0x100 up a class of its own, as ucs4_class does', () => {
     expect(charClassOf(0x2190)).toBe(0x2190);
     expect(charClassOf(0x2191)).not.toBe(charClassOf(0x2190));
+  });
+});
+
+// x3270/select.c's `url_char_class`, suite3270 4.5, pasted verbatim a second, independent time
+// (not copied from charClass.ts) so a transcription slip in either place shows up as a mismatch.
+const X3270_URL_CHAR_CLASS = [
+  32, 1, 1, 1, 1, 1, 1, 1, 1, 32, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  32, 33, 34, 35, 36, 48, 48, 39, 40, 41, 42, 43, 44, 45, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 59, 60, 61, 62, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 92, 48, 94, 48,
+  96, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 123, 124, 125, 126, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  32, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175,
+  176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 178, 188, 189, 190, 191,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 215, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 247, 48, 48, 48, 48, 48, 48, 48, 48,
+];
+
+describe('the URL character classes', () => {
+  it('is x3270\'s url_char_class table, all 256 entries', () => {
+    expect(URL_CHAR_CLASS).toHaveLength(256);
+    expect(URL_CHAR_CLASS).toEqual(X3270_URL_CHAR_CLASS);
+  });
+  it.each([
+    ['%', 48], ['&', 48], ['.', 48], ['/', 48], [':', 48], ['?', 48], ['@', 48],
+    [' ', 32], ['"', 34], ['<', 60], ['>', 62],
+  ])('classes %j as %i', (ch, want) => {
+    expect(charClassOf((ch as string).codePointAt(0)!, URL_CHAR_CLASS)).toBe(want);
   });
 });
 

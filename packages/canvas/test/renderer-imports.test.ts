@@ -69,6 +69,8 @@ describe('the renderer bundle', () => {
     // The sixth, 2026-12-22 (15d): `clickCounter.ts` counts x3270's double and triple clicks.
     // Named for the same reason as the other five.
     expect(graph.some((f) => f.endsWith('clickCounter.js')), 'clickCounter.js not reached').toBe(true);
+    // The seventh, 2026-12-27: `statusNotice.ts` draws the status-line notice over the OIA.
+    expect(graph.some((f) => f.endsWith('statusNotice.js')), 'statusNotice.js not reached').toBe(true);
     const offenders: string[] = [];
     for (const file of graph) {
       const text = readFileSync(file, 'utf8');
@@ -115,6 +117,29 @@ describe('the renderer bundle', () => {
     If a member is ever added that pushes the call past the bound, this goes red on a correct
     build, which is the safe direction to fail in.
   */
+  /*
+    THE Ctrl-Shift-V CLAIM'S CALL SITE (2026-12-27), for the paste gate's reason above: the call
+    touches `location`, so no unit test reaches it, and `claimsPasteChord`'s own tests would stay
+    green if the renderer handed it a literal `browserPage: false` -- which would claim the chord
+    in a browser on a Mac only if the bridge also had a `platform`, but the GUI-only gate should
+    not rest on one of its two halves. And it must come BEFORE `actionForKey`'s null return, or the
+    chord is never claimed at all.
+  */
+  it('hands claimsPasteChord the document\'s protocol and the bridge\'s platform, before actionForKey', () => {
+    const text = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const claim = /claimsPasteChord\(e, \{\s*browserPage: isBrowserPage\(location\.protocol\),\s*platform: window\.tn3270\.platform\s*\}\)/
+      .exec(text);
+    expect(claim, 'renderer.js must call claimsPasteChord with the real protocol and platform').not.toBeNull();
+    const fn = text.search(/function pasteByChord\(e\)/);
+    expect(fn, 'renderer.js must define pasteByChord').toBeGreaterThan(-1);
+    expect(claim!.index).toBeGreaterThan(fn);
+    const call = text.indexOf('const action = actionForKey(e)');
+    const use = text.indexOf('if (pasteByChord(e))');
+    expect(call).toBeGreaterThan(-1);
+    expect(use, 'the keydown listener must try pasteByChord').toBeGreaterThan(-1);
+    expect(use).toBeLessThan(call);
+  });
+
   it('passes the DOCUMENT\'s protocol into the paste gate, not a literal', () => {
     const text = readFileSync(join(distDir, 'renderer.js'), 'utf8');
     expect(
@@ -272,6 +297,251 @@ describe('the renderer bundle', () => {
   });
 
   /*
+    THE SELECTION KEYS ARE HANDLED WITH THE SELECTION STILL IN HAND. 15d piece C2.
+
+    Select All, Unselect, Shift-arrow growth and Cut are a renderer-side intent (`selectionKey`),
+    and every one reads or keeps the selection -- so, like `requestCopy`, the arm must come BEFORE
+    the keydown listener's `clearSelection()`. Below it everything still compiles: growth starts
+    over from the cursor every press and Cut finds nothing to copy or blank. Matched on the whole
+    arm, comments stripped as above, inside the listener, then ordered against its first
+    `clearSelection()`.
+  */
+  it('handles selectionKey BEFORE clearSelection, so growth and Cut see the selection', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const listener = code.slice(start);
+    const arm = listener.search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]selectionKey['"]\s*\)\s*\{\s*selectionKey\(\s*action\.op\s*\);\s*return;\s*\}/,
+    );
+    expect(
+      arm,
+      'the keydown listener must hand `selectionKey` to `selectionKey(action.op)` and return: the '
+      + 'gateway refuses the kind at decode and `applyAction` throws on it.',
+    ).toBeGreaterThan(-1);
+    expect(
+      listener.indexOf('clearSelection()'),
+      'and that arm must come BEFORE the listener\'s `clearSelection()`, or Shift-arrows and Cut '
+      + 'find the selection already gone.',
+    ).toBeGreaterThan(arm);
+  });
+
+  /*
+    ESCAPE WITH NOTHING SELECTED STAYS THE BROWSER'S. 15d piece C2.
+
+    `actionForKey` raises Unselect for Escape without knowing the selection. With none, the key must
+    return UNCLAIMED, BEFORE `e.preventDefault()`, or the page swallows the browser's own Escape
+    (leaving full screen) to do nothing. Matched on the whole guard -- kind, op and the
+    `selectedRect() === null` test -- so a guard that lost its selection test (and so never claimed
+    Escape at all) fails as surely as one moved below the prevent.
+  */
+  it('returns Escape unclaimed with nothing selected, BEFORE preventDefault', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const start = code.search(/addEventListener\(\s*['"]keydown['"]/);
+    expect(start, 'renderer.js must register a keydown listener').toBeGreaterThan(-1);
+    const listener = code.slice(start);
+    const guard = listener.search(
+      /if\s*\(\s*action\.kind\s*===\s*['"]selectionKey['"]\s*&&\s*action\.op\s*===\s*['"]none['"]\s*&&\s*selectedRect\(\)\s*===\s*null\s*\)\s*return;/,
+    );
+    expect(
+      guard,
+      'the keydown listener must return on Unselect when nothing is selected: the key is the '
+      + 'browser\'s then.',
+    ).toBeGreaterThan(-1);
+    expect(
+      listener.indexOf('e.preventDefault()'),
+      'and that return must come BEFORE `e.preventDefault()`, or Escape is swallowed for nothing.',
+    ).toBeGreaterThan(guard);
+  });
+
+  /*
+    THE RIGHT BUTTON EXTENDS, SO THE SCREEN CANVAS NEVER OPENS A CONTEXT MENU. 15d piece C2.
+
+    It used to be suppressed only for Ctrl-Shift (the macOS light pen). With the right button now
+    extending the selection in both front ends, a menu opening on the press would take the pointer
+    and the release. Matched on the whole listener, comments stripped, so a condition reintroduced
+    in front of the prevent fails.
+  */
+  it('suppresses the canvas context menu unconditionally', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    expect(
+      /canvas\.addEventListener\(\s*['"]contextmenu['"]\s*,\s*\(e\)\s*=>\s*\{\s*e\.preventDefault\(\);\s*\}\s*\)/.test(code),
+      'renderer.js must prevent the canvas\'s `contextmenu` with no condition: the right button '
+      + 'extends the selection, and a menu would open over it.',
+    ).toBe(true);
+  });
+
+  /*
+    CUT CLEARS THE SELECTION RIGHT AFTER IT SENDS `cut`. 15d piece C2.
+
+    A REQUIRED GUARD (see `selectionKey`'s docstring in `renderer.ts`): on Linux and Windows the
+    GUI's Ctrl+Shift+X accelerator probably fires alongside the keydown, and a second cut while the
+    first's cells are being blanked would copy BLANKS over the clipboard. Clearing makes the second
+    find nothing selected. Delete the `clearSelection()` and everything still typechecks while the
+    double fire destroys the copied text. Scoped to the `cut` arm: the `clearSelection()` must fall
+    between its `sendAction({kind: 'cut', ...})` and the arm's `return;`.
+  */
+  it('clears the selection in the cut arm, after sending cut', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const fn = code.search(/function\s+selectionKey\s*\(/);
+    expect(fn, 'renderer.js must declare `selectionKey`').toBeGreaterThan(-1);
+    const body = code.slice(fn);
+    const send = body.search(/window\.tn3270\.sendAction\([^;]*\{\s*kind:\s*['"]cut['"]\s*,\s*rect\s*[,}][^;]*\);/);
+    expect(send, '`selectionKey` must send `{kind: \'cut\', rect}`').toBeGreaterThan(-1);
+    const ret = body.indexOf('return;', send);
+    const clear = body.indexOf('clearSelection()', send);
+    expect(ret, 'the cut arm must end in a `return;`').toBeGreaterThan(send);
+    expect(
+      clear > send && clear < ret,
+      'the cut arm must call `clearSelection()` after `sendAction({kind:\'cut\'})` and before its '
+      + '`return;`: a second, doubled Cut must find nothing selected, or it copies the blanks.',
+    ).toBe(true);
+  });
+
+  /*
+    IN THE BROWSER, CUT BLANKS ONLY AFTER A CONFIRMED COPY. 15d piece C2, the user's rule that Cut
+    must never lose text.
+
+    The browser's fallback copy is asynchronous and can fail after the fact on a plain-`http` page,
+    so `cut` may be sent only when `copyByChord()` reported a confirmed write (next test). Pinned
+    STRUCTURALLY inside `selectionKey`: the value of `copyByChord()` is kept in a variable, a guard
+    `if (isBrowserPage(location.protocol) && !<that variable>) { ... return; }` follows it, and the
+    `cut` send comes only AFTER that guard. Sending unconditionally -- dropping the guard, ignoring the
+    result, or sending above the guard -- fails one of the three. The guard's body must show the
+    notice ON THE STATUS LINE (`showNotice`, since 2026-12-27; `paintMessage` blacked out the very
+    selection the notice asks you to Cut again) and must not send `cut` itself.
+  */
+  it('sends a browser cut only after copyByChord confirmed the copy', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const fn = code.search(/function\s+selectionKey\s*\(/);
+    expect(fn, 'renderer.js must declare `selectionKey`').toBeGreaterThan(-1);
+    const body = code.slice(fn);
+    // 15d C2 review: `copyByChord()` returns the confirmed TEXT (or undefined), and an empty
+    // answer (`copyCache.answeredEmpty`) counts as a confirmed '' -- see the next test.
+    const kept = /const\s+(\w+)\s*=\s*copyCache\.answeredEmpty\(\s*rect\s*\)\s*\?\s*''\s*:\s*copyByChord\(\);/.exec(body);
+    expect(kept, 'the cut arm must keep `copyByChord()`\'s result in a const').not.toBeNull();
+    const name = kept![1]!;
+    const guard = new RegExp(
+      String.raw`if\s*\(\s*isBrowserPage\(\s*location\.protocol\s*\)\s*&&\s*${name}\s*===\s*undefined\s*\)\s*\{([\s\S]*?)return;\s*\}`,
+    ).exec(body.slice(kept!.index));
+    expect(
+      guard,
+      `the cut arm must return when \`isBrowserPage(location.protocol) && ${name} === undefined\`: an unconfirmed `
+      + 'browser copy may still fail, and blanking then loses the operator\'s text.',
+    ).not.toBeNull();
+    expect(guard![1], 'the unconfirmed branch must show the notice').toMatch(/showNotice\(\s*CUT_NOT_CONFIRMED\s*\)/);
+    expect(guard![1], 'on the status line, not over the screen').not.toMatch(/paintMessage\(/);
+    expect(guard![1], 'and must not send `cut`').not.toMatch(/kind:\s*['"]cut['"]/);
+    const guardEnd = kept!.index + guard!.index + guard![0].length;
+    const send = body.search(/window\.tn3270\.sendAction\([^;]*kind:\s*['"]cut['"]/);
+    expect(send, 'and the `cut` send must come AFTER that guard').toBeGreaterThanOrEqual(guardEnd);
+    // THE CUT CARRIES WHAT WAS COPIED (15d C2 review), so the gateway can refuse a changed screen:
+    // the send is `{kind:'cut', rect, text: <that const>}` whenever it is defined.
+    expect(body.slice(send, body.indexOf(';', send)), 'the cut must carry the copied text').toMatch(
+      new RegExp(String.raw`${name}\s*===\s*undefined\s*\?\s*\{\s*kind:\s*['"]cut['"],\s*rect\s*\}\s*:\s*\{\s*kind:\s*['"]cut['"],\s*rect,\s*text:\s*${name}\s*\}`),
+    );
+  });
+
+  /*
+    TWO MORE CUT RULES, 15d C2 review. (1) A CONFIRMED Cut takes down a pending
+    `CUT_NOT_CONFIRMED`: under a "copy failed" message that notice is stored undrawn, this press's
+    `dismissNotice` refuses it (`!noticeDrawn`), and the arm's `paint(list)` would draw "press Cut
+    again" over a cut that went through. Only that notice, and BEFORE the send and the repaint.
+    `browser-clicks.mjs`'s `webCutStaleNotice` is the screen-level witness. (2) An EMPTY answer
+    confirms: the cache does not hold '', so without the `answeredEmpty` branch a blank selection
+    could never be Cut (`browser-clicks.mjs`'s `webCutEmpty`).
+  */
+  /*
+    A FINISHED SELECTION ENDS ANY HELD DRAG, LEFT OR RIGHT (15d C2 review). `setSelection` -- Select
+    All, Shift-arrows, a double- or triple-click's answer -- replaces whatever the mouse was
+    building, so the drag's next `mousemove` must not overwrite it: `right = null` and
+    `dragging = false` both, before the selection is shown. `browser-clicks.mjs`'s
+    `webSelectAllMidDrag` is the screen-level witness.
+  */
+  it('setSelection ends a held left drag and a right extend before it shows the selection', () => {
+    const code = readFileSync(join(distDir, 'renderer.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const at = code.search(/function\s+setSelection\s*\(/);
+    expect(at, 'renderer.js must declare `setSelection`').toBeGreaterThan(-1);
+    const body = code.slice(at, code.indexOf('\n}', at));
+    const show = body.search(/showSelection\(/);
+    for (const end of [/right\s*=\s*null;/, /dragging\s*=\s*false;/]) {
+      const i = body.search(end);
+      expect(i, `setSelection must set ${end.source}`).toBeGreaterThan(-1);
+      expect(i, `and before showSelection`).toBeLessThan(show);
+    }
+  });
+
+  it('a confirmed cut clears a pending CUT_NOT_CONFIRMED before it sends and repaints', () => {
+    const code = readFileSync(join(distDir, 'renderer.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    const body = code.slice(code.search(/function\s+selectionKey\s*\(/));
+    const guard = body.search(/showNotice\(\s*CUT_NOT_CONFIRMED\s*\)/);
+    const clear = body.search(/if\s*\(\s*notice\s*===\s*CUT_NOT_CONFIRMED\s*\)\s*notice\s*=\s*null;/);
+    const send = body.search(/window\.tn3270\.sendAction\([^;]*kind:\s*['"]cut['"]/);
+    expect(clear, 'the confirmed arm must clear exactly `CUT_NOT_CONFIRMED`').toBeGreaterThan(guard);
+    expect(send, 'before the cut is sent (and so before the arm\'s paint)').toBeGreaterThan(clear);
+  });
+
+  /*
+    THE CONFIRMATION IS THE WRITE ITSELF, NOT THE LISTENER TAKING THE EVENT. 15d piece C2 review.
+
+    `forwardCopy` calls `onHandled` (`copyHandled`) BEFORE it checks `clipboardData` and the text,
+    and falls back to the async copy when either is missing -- so a `copyByChord` that returned
+    `copyHandled` would confirm a copy that can still fail, and the browser's Cut would blank after
+    it. `onCopied` runs only after `setData` and `preventDefault`. Pinned on both ends: the
+    `forwardCopy` call's `onCopied` sets `copyConfirmed = true`, and `copyByChord` returns
+    `copyConfirmed` from its `copyHandled` branch, never `copyHandled`. And `copyConfirmed = true`
+    appears exactly once, so setting it in `onHandled` too (a mutant that survived the first draft
+    of this pin) fails.
+  */
+  it('confirms a copy on onCopied (the write), not on onHandled', () => {
+    const js = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const code = js
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    expect(
+      /forwardCopy\(\{[\s\S]{0,600}?onCopied:\s*\(\)\s*=>\s*\{\s*copyConfirmed\s*=\s*true;/.test(code),
+      'forwardCopy\'s `onCopied` must set `copyConfirmed = true`: it is the only callback that runs '
+      + 'after the text was actually set on the clipboard event.',
+    ).toBe(true);
+    expect(
+      [...code.matchAll(/copyConfirmed\s*=\s*true/g)].length,
+      '`copyConfirmed = true` must appear ONLY in `onCopied`: set anywhere else (`onHandled`, say) '
+      + 'it confirms a copy whose write is not yet known.',
+    ).toBe(1);
+    const fn = code.search(/function\s+copyByChord\s*\(/);
+    expect(fn, 'renderer.js must declare `copyByChord`').toBeGreaterThan(-1);
+    const body = code.slice(fn, code.indexOf('\n}', fn));
+    expect(body, 'copyByChord must reset `copyConfirmed` before execCommand').toMatch(
+      /copyConfirmed\s*=\s*false;[\s\S]*execCommand\(/,
+    );
+    expect(body, 'and return the text only when it is set, from the handled branch').toMatch(
+      /if\s*\(\s*copyHandled\s*\)\s*return\s+copyConfirmed\s*\?\s*cached\s*:\s*undefined\s*;/,
+    );
+    expect(body, 'never `copyHandled`, which is set before the write is known').not.toMatch(
+      /return\s+copyHandled\b/,
+    );
+  });
+
+  /*
     THE BLINK TICK MUST NOT REPAINT OVER AN ERROR OR A COPY NOTICE, 2026-11-17 review finding.
 
     `paint(last)` draws the SCREEN; `onError`/`onCopyFailed` draw their message over the canvas
@@ -335,6 +605,108 @@ describe('the renderer bundle', () => {
       body.indexOf('paint(last)'),
       'and the reset must come BEFORE `paint(last)`, or that repaint blits the old bitmaps.',
     ).toBeGreaterThan(reset);
+  });
+
+  /*
+    THE STATUS-LINE NOTICE, 2026-12-27. Paste and cut warnings went through `onError`, which blacked
+    the screen out, and the frame that always follows them cleared `errored` and repainted at once:
+    the warning was never readable. `notice` is drawn by `paint` and kept across frames. Pinned on
+    the BUILT ARTIFACT for the cases above' reason (`renderer.ts` touches `window` at load, so no
+    test can import it); `web/scripts/browser-clicks.mjs`'s `webCutNotice` and `webOverlayPaste`
+    are the screen-level witnesses, reading the notice's amber back out of the canvas pixels.
+  */
+  describe('the status-line notice', () => {
+    const code = (): string => readFileSync(join(distDir, 'renderer.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/\/\/[^\n]*/g, ' ');
+    /** The text of `function <name>(` up to the first line that is exactly `}`. */
+    const fnBody = (c: string, name: string): string => {
+      const at = c.search(new RegExp(String.raw`function\s+${name}\s*\(`));
+      expect(at, `renderer.js must declare \`${name}\``).toBeGreaterThan(-1);
+      return c.slice(at, c.indexOf('\n}', at));
+    };
+
+    it('is NOT cleared by a frame: onFrame never assigns `notice`', () => {
+      const c = code();
+      const start = c.search(/\.onFrame\(/);
+      expect(start, 'renderer.js must register an onFrame handler').toBeGreaterThan(-1);
+      const body = c.slice(start, c.indexOf('});', start));
+      expect(body, 'onFrame must still paint the frame').toMatch(/paint\(list\)/);
+      expect(
+        body,
+        'onFrame must not touch `notice`: a paste or cut ALWAYS answers with a frame after its '
+        + 'warning, so clearing it there takes the warning down unread -- the defect this fixed.',
+      ).not.toMatch(/\bnotice\b|dismissNotice/);
+    });
+
+    it('is drawn by paint, after the OIA blit, gated on `notice !== null`', () => {
+      const body = fnBody(code(), 'paint');
+      const oia = body.search(/blit\(ctx,\s*\{\s*cells:\s*list\.oia\.cells/);
+      const draw = body.search(/if\s*\(\s*notice\s*!==\s*null\s*\)\s*\{?\s*drawNotice\(/);
+      expect(oia, 'paint must blit the OIA').toBeGreaterThan(-1);
+      expect(draw, 'paint must draw the notice when there is one').toBeGreaterThan(-1);
+      expect(draw, 'and AFTER the OIA blit, or the OIA paints over it').toBeGreaterThan(oia);
+    });
+
+    it('showNotice and dismissNotice never set `errored` or touch the selection', () => {
+      for (const name of ['showNotice', 'dismissNotice']) {
+        const body = fnBody(code(), name);
+        expect(body, `${name} must not set errored`).not.toMatch(/errored\s*=/);
+        expect(body, `${name} must not paint a message`).not.toMatch(/paintMessage\(/);
+        expect(body, `${name} must not clear the selection`).not.toMatch(/clearSelection\(|anchor\s*=|focus\s*=/);
+      }
+      expect(fnBody(code(), 'showNotice'), 'showNotice must set the notice').toMatch(/notice\s*=\s*message/);
+      expect(fnBody(code(), 'dismissNotice'), 'dismissNotice must clear it').toMatch(/notice\s*=\s*null/);
+    });
+
+    /*
+      NEVER DISMISSED UNSEEN (review finding, 2026-12-27). Under a "copy failed" message a notice is
+      stored but not drawn; the keystroke that lifts the message runs `dismissNotice` FIRST, which
+      threw the notice away before anyone saw it. `noticeDrawn` is set where `paint` draws it,
+      reset by `showNotice` and by `paintMessage`, and `dismissNotice` returns while it is false.
+      `browser-clicks.mjs`'s `webCutNoticeUnderCopyFailed` is the screen-level witness.
+    */
+    it('is never dismissed before it was drawn: dismissNotice returns while !noticeDrawn', () => {
+      const c = code();
+      expect(fnBody(c, 'dismissNotice')).toMatch(
+        /^function\s+dismissNotice\s*\(\)\s*\{\s*if\s*\(\s*notice\s*===\s*null\s*\|\|\s*!noticeDrawn\s*\)\s*return;/,
+      );
+      expect(fnBody(c, 'paint'), 'paint must mark the notice drawn, right after drawing it').toMatch(
+        /drawNotice\([^;]*\);\s*noticeDrawn\s*=\s*true;/,
+      );
+      expect(fnBody(c, 'showNotice'), 'a new notice has not been drawn yet').toMatch(
+        /notice\s*=\s*message;\s*noticeDrawn\s*=\s*false;/,
+      );
+      expect(fnBody(c, 'paintMessage'), 'a message covers the notice').toMatch(/noticeDrawn\s*=\s*false;/);
+      expect([...c.matchAll(/noticeDrawn\s*=\s*true/g)].length, 'set ONLY where paint draws it').toBe(1);
+    });
+
+    it('a real error supersedes it: onError clears `notice`', () => {
+      const c = code();
+      const start = c.search(/\.onError\(/);
+      const body = c.slice(start, c.indexOf('});', start));
+      expect(body).toMatch(/notice\s*=\s*null/);
+    });
+
+    it('the next keystroke (not a bare modifier) and the next canvas press dismiss it, FIRST', () => {
+      const c = code();
+      const key = c.search(/addEventListener\(\s*['"]keydown['"]/);
+      const keyBody = c.slice(key, key + 400);
+      expect(keyBody, 'the keydown listener must open with the dismissal').toMatch(
+        /^addEventListener\(\s*['"]keydown['"],\s*\(e\)\s*=>\s*\{\s*if\s*\(\s*!isBareModifier\(\s*e\.key\s*\)\s*\)\s*dismissNotice\(\);/,
+      );
+      const press = c.search(/canvas\.addEventListener\(\s*['"]mousedown['"]/);
+      expect(c.slice(press, press + 200), 'the canvas mousedown must open with the dismissal').toMatch(
+        /^canvas\.addEventListener\(\s*['"]mousedown['"],\s*\(e\)\s*=>\s*\{\s*dismissNotice\(\);/,
+      );
+    });
+
+    it('the bridge feeds it, and the renderer-local warnings use it rather than paintMessage', () => {
+      const c = code();
+      expect(c).toMatch(/window\.tn3270\.onNotice\?\.\(\s*\(message\)\s*=>\s*\{\s*showNotice\(message\);/);
+      expect(c, 'a blocked popup goes on the status line').toMatch(/showNotice\(`popup blocked: \$\{url\}`\)/);
+      expect(c, 'and is not painted over the screen').not.toMatch(/paintMessage\(`popup blocked/);
+    });
   });
 
   it('confirms drawlist.js is NOT in that graph, since it imports core and frontend', () => {

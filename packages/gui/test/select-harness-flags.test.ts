@@ -160,6 +160,40 @@ describe('the selection harness', () => {
     expect(select).toMatch(/argv: \['-cc', '61-62:48'\]/);
   });
 
+  it('drives the selection extras through TN3270_GUI_SELX, gated and taught to quit', () => {
+    // 15d piece C2. Without the wiring every selx case fails the seam-ran bail; without the gate a
+    // normal run would print row 0 and the clipboard; without the quit a selx-only run SITS.
+    expect(select).toMatch(/TN3270_GUI_SELX:\s*kase\.steps/);
+    expect(select).toContain('synthetic-selection-extras.trace');
+    expect(select).toContain('startHost({ screen: CUT_SCREEN })');
+    const seam = /async function maybeSelectionExtras[\s\S]*?\n}\n/.exec(main);
+    expect(seam, 'no maybeSelectionExtras in main.ts').not.toBeNull();
+    expect(seam![0]).toMatch(/^async function maybeSelectionExtras\([^)]*\): Promise<void> \{\n  if \(SEAM\.selx === ''\) return;/);
+    expect(main).toContain("selx: process.env['TN3270_GUI_SELX'] ?? ''");
+    expect(main).toMatch(/SEAM\.selx === '' && SEAM\.middle === ''/);
+    // Called on both paths, the replay and the live one, as the other seams are.
+    expect(main.match(/await maybeSelectionExtras\(win, session\);/g)?.length).toBe(2);
+  });
+
+  it('never lets a selx case open a real browser, and counts the opens exactly', () => {
+    // Without OPEN_LOG an open that should not happen would launch a browser rather than print the
+    // `open-seam:` line the URL-off and hidden-field cases assert the absence of.
+    expect(select).toMatch(/TN3270_GUI_SELX: kase\.steps, TN3270_GUI_OPEN_LOG: '1'/);
+    expect(select).toMatch(/\^\(cut\|open-seam\): /);
+    expect(select).toContain("logs: ['open-seam: https://example.com/x']");
+  });
+
+  it('reads the replay cut\'s notice AFTER its frame, and counts its amber', () => {
+    // The notice then the frame, in the page's own arrival order; a report taken between them would
+    // see the notice's first paint and miss a frame that wiped it.
+    const seam = /async function maybeSelectionExtras[\s\S]*?\n}\n/.exec(main)![0];
+    expect(seam).toContain("window.tn3270.onFrame(() => { log.push('frame'); })");
+    expect(seam).toContain("indexOf('frame', n) > n");
+    expect(seam).toContain('NOTICE_BACKGROUND_RGB');
+    expect(select).toContain("events: 'notice,frame', logs: ['cut: refused']");
+    expect(select).toContain('amber: true');
+  });
+
   it('clicks with REAL mouse events, so the renderer does the counting', () => {
     // A seam that called `handleMouseAction` (or sent a `click` action) itself would skip the
     // renderer's click counter and its `mouseup` branch, which nothing else under test reaches.

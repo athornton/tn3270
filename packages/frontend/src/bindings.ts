@@ -165,6 +165,44 @@ export const BINDING_INTENT: readonly Binding[] = Object.freeze([
       + 'paste event, so the gateway refuses the kind. NOT a 3270 key -- `applyAction` throws on '
       + 'it, because the front end owns its own clipboard',
   },
+  {
+    key: 'Ctrl-Shift-A', action: { kind: 'selectionKey', op: 'all' },
+    note: 'selects the whole screen (15d piece C2). NO `terminal` sequence, for Ctrl-Shift-C\'s '
+      + 'reason: the TUI has no selection to extend. A CANVAS-FRONT-END binding, and Cmd-Shift-A '
+      + 'plus a plain Cmd-A (for a macOS BROWSER, which has no app menu) are its macOS spellings; '
+      + 'this table names ONE key per action, so the three are asserted directly in '
+      + 'canvas/test/keys.test.ts. THE SHIFTED FORM IS DELIBERATE: x3270\'s own chord is plain '
+      + 'Ctrl-A (fb-x3270:326, `Ctrl<Key>a: SelectAll(PRIMARY)`), but Ctrl-A is already Attn here '
+      + '(c3270\'s convention, Common/fb-c3270:83), so canvas/src/keys.ts matches the shifted form '
+      + 'BEFORE its case-folded Ctrl table, exactly as Ctrl-Shift-C does over Ctrl-C. NOT a 3270 '
+      + 'key -- `applyAction` throws on it, because only the renderer holds the selection',
+  },
+  {
+    key: 'Ctrl-Shift-X', action: { kind: 'selectionKey', op: 'cut' },
+    note: 'cuts the selection: copies it, then blanks it (15d piece C2). NO `terminal` sequence, '
+      + 'for Ctrl-Shift-C\'s reason. A CANVAS-FRONT-END binding, and Cmd-Shift-X plus a plain '
+      + 'Cmd-X (macOS browser, no app menu) are its macOS spellings, asserted in '
+      + 'canvas/test/keys.test.ts for Ctrl-Shift-A\'s reason. THE SHIFTED FORM IS DELIBERATE: '
+      + 'x3270\'s own chord is plain Ctrl-X (fb-x3270:333, `Ctrl<Key>x: Cut(CLIPBOARD)`), moved '
+      + 'here to match this project\'s Ctrl-Shift-C/A copy convention rather than leave Ctrl-X '
+      + 'unbound and inconsistent with the other two. NOT a 3270 key -- `applyAction` throws on '
+      + 'it; `cut` (the wire half that blanks) throws too, because a refusal is a warning only '
+      + 'the front end can show (frontend/src/cutAction.ts)',
+  },
+  {
+    key: 'Escape', action: { kind: 'selectionKey', op: 'none' },
+    note: 'unselects (15d piece C2). NO `terminal` sequence, for Ctrl-Shift-C\'s reason. '
+      + 'x3270\'s own chord is Alt-U/Meta-U (fb-x3270:324-325, `Unselect()`), moved to Escape '
+      + 'because Option-U is a dead key on a Mac keyboard (it composes an accent) and so never '
+      + 'reaches the page as a plain keystroke',
+  },
+  {
+    key: 'Shift-Up', action: { kind: 'selectionKey', op: 'up' },
+    note: 'grows the selection up one cell: x3270\'s KybdSelect (fb-x3270:211, '
+      + '`Shift<Key>Up: KybdSelect(Up,PRIMARY)`). NO `terminal` sequence, for Ctrl-Shift-C\'s '
+      + 'reason. The other three directions are the same binding and are asserted alongside this '
+      + 'one in canvas/test/keys.test.ts; this table names one representative',
+  },
 
   // Sequence-less on purpose: two encodings each. See the header note on DECCKM.
   { key: 'Up', action: { kind: 'up' } },

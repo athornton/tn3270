@@ -355,6 +355,24 @@ export interface BridgeApi {
    */
   onCopyFailed?(fn: (message: string) => void): void;
   /**
+   * A WARNING for the status line -- `paste stopped: ...`, `paste short: ...`, `copied, not cut:
+   * ...` -- from the gateway's `{kind:'notice'}`. 2026-12-27.
+   *
+   * OPTIONAL, and `preload.cts` implements the SAME METHOD over `status-notice`, so the one
+   * `window.tn3270.onNotice?.(...)` in `renderer.ts` serves both clients (`onFlash`'s reason).
+   *
+   * WHY A SEPARATE CHANNEL AND NOT `onError`, `onCopyFailed`'s reason exactly: the renderer's
+   * `onError` blacks the screen out and clears the selection, and the repaint frame the gateway
+   * always sends after a paste or a cut cleared it again at once, so the warning was never seen.
+   * The renderer draws a notice over the OIA and keeps it across frames.
+   *
+   * NOT QUEUED, FOR `onCopyFailed`'s REASON: the gateway sends a notice only in reply to a `paste`
+   * or a `cut` the renderer itself sent, so the renderer's module body has already run and
+   * registered this. A renderer that never registers one (an older build, any third client) gets
+   * the notice as an `error` instead, which IS queued, so the warning is never lost.
+   */
+  onNotice?(fn: (message: string) => void): void;
+  /**
    * The host's alarm, flashed instead of toned when the gateway was started with `-visualbell`.
    * 2026-11-17.
    *
@@ -372,8 +390,15 @@ export interface BridgeApi {
    * built without it still loads. Fed by the gateway's `select` message, shape-checked and dropped
    * if malformed (the `select` branch of `onmessage`). The rect is spelled inline for
    * `fetchSelection`'s reason.
+   *
+   * `url`, THE THIRD ARGUMENT, IS OPTIONAL (2026-12-27, 15d piece C2): present only when the
+   * double-clicked word was a URL and `-selecturl` was on (`resolveClick`'s `selected.url`,
+   * threaded through `protocol.ts`'s `select` message). `renderer.ts` re-checks `^https?://`
+   * itself before opening anything, so a malformed value reaching here costs nothing worse than a
+   * missed open -- which is why a non-string `url` on the wire is dropped rather than the whole
+   * message, the same choice `session`'s optional `title` field makes above.
    */
-  onSelect?(fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void): void;
+  onSelect?(fn: (rect: { top: number; left: number; bottom: number; right: number }, gen: number, url?: string) => void): void;
 }
 
 /**
@@ -565,6 +590,8 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
   // THE RENDERER'S `onCopyFailed`, if it registered one. Not in `handlers`, because it is not
   // queued -- see that member's docstring.
   let copyFailed: ((message: string) => void) | undefined;
+  // THE RENDERER'S `onNotice`, if it registered one; not in `handlers` for `copyFailed`'s reason.
+  let noticeFn: ((message: string) => void) | undefined;
   const setTitle = (t: string): void => {
     if (deps.setTitle !== undefined) deps.setTitle(t);
     else if (typeof document !== 'undefined') document.title = t;
@@ -578,7 +605,7 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
   const flashFns: Array<() => void> = [];
   // EVERY `onSelect` THE RENDERER REGISTERED, for `flashFns`' reasons exactly: registered at module
   // load, long before any click could be answered, so nothing to queue and nothing to strand.
-  const selectFns: Array<(rect: { top: number; left: number; bottom: number; right: number }, gen: number) => void> = [];
+  const selectFns: Array<(rect: { top: number; left: number; bottom: number; right: number }, gen: number, url?: string) => void> = [];
   // `tone`'s own `AudioContext`, built lazily on the first alarm and reused by every one after --
   // see `ToneCache`'s doc comment and `tone`'s. One per bridge, the same scope `flashFns` has.
   const toneCache: ToneCache = { attempted: false, ac: undefined };
@@ -676,6 +703,21 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
       }
       if (msg.kind === 'frame') { dispatch('frame', msg['list']); return; }
       if (msg.kind === 'error') { dispatch('error', String(msg['message'])); return; }
+      /*
+        A STATUS-LINE WARNING, 2026-12-27. NOT THROUGH `dispatch`, for `copyText`'s reason below:
+        the renderer registers `onNotice` at module load, long before it can send the paste or the
+        cut this answers. SHAPE-CHECKED like `alarm` and `select`: a non-string `message` is
+        DROPPED with a debug line, never thrown and never painted -- `String(undefined)` on the
+        status line would be a lie. Falls back to `error` where no `onNotice` is registered, so a
+        warning is never lost (`onCopyFailed`'s fallback).
+      */
+      if (msg.kind === 'notice') {
+        const m = msg['message'];
+        if (typeof m !== 'string') { console.debug('notice dropped: malformed'); return; }
+        if (noticeFn !== undefined) noticeFn(m);
+        else dispatch('error', m);
+        return;
+      }
       // THE RECEIVING HALF OF `copy`, 2026-10-23. NOT through `dispatch`, for the reason the
       // transfer branch below gives: that queue is for handlers `renderer.js` registers in its
       // module body, and this is not one of them -- `bridge.ts` injects it at construction, so it
@@ -760,7 +802,12 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
           top: f['top'] as number, left: f['left'] as number,
           bottom: f['bottom'] as number, right: f['right'] as number,
         };
-        for (const fn of selectFns) fn(rect, gen as number);
+        // `url` IS OPTIONAL (15d piece C2): a non-string value drops just the url, the way
+        // `session`'s optional `title` is handled above, rather than the whole `select` -- `gen`
+        // and `rect` are still good and the renderer can still paint the selection; it would just
+        // not be openable. `renderer.ts` re-checks `^https?://` itself before opening anything.
+        const url = msg['url'];
+        for (const fn of selectFns) fn(rect, gen as number, typeof url === 'string' ? url : undefined);
         return;
       }
       if (msg.kind === 'transferProgress' || msg.kind === 'transferDone'
@@ -791,6 +838,7 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
     onFrame: (fn) => { register('frame', fn as (p: unknown) => void); },
     onError: (fn) => { register('error', (p) => { fn(String(p)); }); },
     onCopyFailed: (fn) => { copyFailed = fn; },
+    onNotice: (fn) => { noticeFn = fn; },
     onFlash: (fn) => { flashFns.push(fn); },
     onSelect: (fn) => { selectFns.push(fn); },
     sendAction: (action) => {

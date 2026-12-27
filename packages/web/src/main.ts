@@ -6,7 +6,7 @@ import type { Session } from '@tn3270/core';
 import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@tn3270/canvas';
 import { resolve } from '@tn3270/core';
 import {
-  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, X3270_PASTE_MODES, resolveScheme, resolveTls,
+  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyCut, applyPaste, X3270_PASTE_MODES, resolveScheme, resolveTls,
   startTransfer,
   DEFAULT_CHAR_CLASS, describeClick, describeLightpen, newClickState, parseCharClass, resolveClick,
   resolveLightpen, type ClickState, type PasteModes,
@@ -36,6 +36,17 @@ import { applyPick, geometryChoices } from './geometryChoices.js';
  * every keystroke -- including a password -- crosses the network in the clear, which is why
  * startup says so out loud rather than burying it in a doc.
  */
+/**
+ * The text a copy of `rect` gives on `session`'s screen NOW: `resolve` (no bold highlighting, which
+ * changes colors and not text) and `extractText`, which honors `hidden` and trims each line. ONE
+ * FUNCTION for the `selection` prefetch, the `copy` arm and the `cut` arm's screen check (15d
+ * piece C2 review), so what Cut compares against is exactly what the browser was given.
+ */
+function copyOf(session: Session, rect: { top: number; left: number; bottom: number; right: number }): string {
+  const snapshot = session.screen.snapshot();
+  return extractText(resolve(snapshot), snapshot.cols, rect);
+}
+
 export function buildServer(args: WebArgs) {
   // `-efont`'s atlas, or the default font's. ONE per gateway: every browser gets this atlas in its
   // `atlas` message, and `blank`, `cell` and every frame's `drawList` below all derive from it, so
@@ -522,8 +533,7 @@ export function buildServer(args: WebArgs) {
         return;
       }
       if (msg.kind === 'selection') {
-        const snapshot = session.screen.snapshot();
-        const text = extractText(resolve(snapshot), snapshot.cols, msg.rect);
+        const text = copyOf(session, msg.rect);
         conn.sendBinary(encodeServerMessage({ kind: 'selectionText', seq: msg.seq, text }));
         process.stdout.write(`selection: sent ${text.length} chars to the browser\n`);
         return;
@@ -676,8 +686,7 @@ export function buildServer(args: WebArgs) {
         RANGE is deliberately not checked anywhere: `extractText` clamps a rect to the grid.
       */
       if (msg.action.kind === 'copy') {
-        const snapshot = session.screen.snapshot();
-        const text = extractText(resolve(snapshot), snapshot.cols, msg.action.rect);
+        const text = copyOf(session, msg.action.rect);
         if (text !== '') {
           conn.sendBinary(encodeServerMessage({ kind: 'copyText', text }));
         }
@@ -724,15 +733,29 @@ export function buildServer(args: WebArgs) {
         returns the blank run around it, never the length of what was typed.
 
         THE FIELDS ARE ALREADY VALIDATED by `decodeClientMessage`, for `copy`'s measured reason.
+
+        `-selecturl` (15d piece C2, 2026-12-27) THREADS THROUGH HERE, exactly as `-marginedpaste`
+        threads into `pasteModes` above: read ONCE from `args` and passed to `resolveClick` on
+        every click, never per-session or per-socket -- one setting for the whole gateway process.
+        When the outcome carries a `url` (a double-clicked `http(s)://` word, with the flag on),
+        it rides on the `select` message too, absent otherwise -- the gateway itself never opens
+        it; that is the browser's `renderer.ts`, which re-checks the scheme before calling
+        `window.open`.
       */
       if (msg.action.kind === 'click') {
-        const outcome = resolveClick(session, clickStateFor(session), msg.action, charClasses);
+        const outcome = resolveClick(
+          session, clickStateFor(session), msg.action, charClasses,
+          { selectUrl: args.selectUrl === true },
+        );
         const size = { rows: session.screen.rows, cols: session.screen.cols };
         process.stdout.write(`${describeClick(msg.action, outcome, size)}\n`);
         if (outcome.kind === 'dropped') return;
         repaint?.();
         if (outcome.kind === 'selected') {
-          conn.sendBinary(encodeServerMessage({ kind: 'select', rect: outcome.rect, gen: msg.action.gen }));
+          conn.sendBinary(encodeServerMessage({
+            kind: 'select', rect: outcome.rect, gen: msg.action.gen,
+            ...(outcome.url !== undefined ? { url: outcome.url } : {}),
+          }));
         }
         return;
       }
@@ -777,20 +800,20 @@ export function buildServer(args: WebArgs) {
         warning, and in which words, is decided in exactly one place -- this project has already
         watched a fix reach a message's prose body and never the heading that summarized it.
 
-        THE WARNING TRAVELS AS THE EXISTING `error` MESSAGE rather than a new kind. It is already
-        operator-facing text and remedy-first, because the browser's status line TRUNCATES; a
-        dedicated message would have needed a bridge handler for something `onError` already
-        renders. A paste that lost nothing returns no warning and sends none.
+        THE WARNING TRAVELS AS A `notice` (2026-12-27), NOT AN `error`. It went as `error` until
+        then, on the argument that `onError` already rendered it -- and it did, for one task:
+        `onError` blacked the canvas out to draw it, and the repaint below, whose `onFrame` clears
+        that state, took it straight back off the screen. A `notice` is drawn over the OIA by the
+        renderer and survives frames until the operator's next key or press. It is operator-facing
+        and remedy-first, because the status line TRUNCATES. A paste that lost nothing returns no
+        warning and sends none.
 
-        THE REPAINT IS WHAT DISMISSES IT, and it does two jobs at once:
-          1. `onError` BLANKS THE CANVAS to draw its text, and `onFrame` is what clears that state
-             -- so the frame is what takes the warning back off the screen. The order matters: the
-             error goes first, the frame second.
-          2. A paste emits NO session event. `emit('screen')` fires for host data and for a replay,
-             but typing into the buffer does not, so without this the browser would show nothing
-             until the host next spoke -- the same 5-second timeout the `tab` case measured.
-        UNCONDITIONAL, deliberately: the characters that DID land must become visible even on the
-        warning paths, which is the rule the GUI's own `send()` after this call follows.
+        THE REPAINT IS UNCONDITIONAL, deliberately: a paste emits NO session event. `emit('screen')`
+        fires for host data and for a replay, but typing into the buffer does not, so without this
+        the browser would show nothing until the host next spoke -- the same 5-second timeout the
+        `tab` case measured. The characters that DID land must become visible even on the warning
+        paths, which is the rule the GUI's own `send()` after this call follows. The notice goes
+        first and the frame second; the order no longer matters, and is kept.
 
         `msg.action.text` IS ALREADY VALIDATED AS A STRING by `decodeClientMessage`, for the reason
         the `copy` block above records in full: `pasteString` does `[...text]`, which throws `text
@@ -802,7 +825,45 @@ export function buildServer(args: WebArgs) {
         // `-nooverlaypaste` and `-marginedpaste`, read once in `buildServer` above.
         const outcome = applyPaste(session, msg.action.text, pasteModes);
         if (outcome.warning !== undefined) {
-          conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
+          conn.sendBinary(encodeServerMessage({ kind: 'notice', message: outcome.warning }));
+        }
+        repaint?.();
+        return;
+      }
+      /*
+        `cut` IS INTERCEPTED HERE (15d piece C2), AND THIS RETURN IS NOT OPTIONAL: `applyAction`
+        throws on the kind, outside any try in this handler, and `decodeClientMessage` ACCEPTS it --
+        so without this arm one well-formed frame would end the gateway process. The rect is
+        already shape-checked there (`checkMouseAction`'s `checkRect(rect, 'cut')`).
+
+        IT ONLY BLANKS. The renderer sent the selection's `copy` first on this same socket, and
+        the `copy` arm above extracted the cells synchronously before this frame was read, so the
+        text left in its `copyText` before anything here blanks it. `applyCut` holds the wording, one copy for every front end.
+
+        AND ONLY THE SCREEN THE OPERATOR COPIED (15d piece C2 review). The browser's copy is usually
+        the PREFETCHED text, taken when the selection was made, so an unsolicited host write can land
+        between that copy and this frame; blanking then would put the new text on neither the screen
+        nor the clipboard. The frame carries the text copied (`text`, required at decode), and
+        `applyCut` compares it with `copyOf(rect)` -- the very function the `copy` and `selection`
+        arms use, so trimming and hidden cells agree -- refusing with `copied, not cut: screen
+        changed` before anything is blanked.
+
+        THE WARNING TRAVELS AS A `notice`, for `paste`'s reasons above: `copied, not cut: not
+        connected`, `... keyboard locked` or `... screen changed`. Under `--replay` the session is never
+        connected, so every cut there answers with the first.
+
+        THE REPAINT IS UNCONDITIONAL, also for `paste`'s reasons: `Session.cut` emits no `screen`
+        event, so a cut that blanked shows nothing without it. Notice first, frame second; the
+        frame does not dismiss the notice.
+      */
+      if (msg.action.kind === 'cut') {
+        // `text` is required at decode; `applyCut` refuses an undefined one anyway (`CutCheck`).
+        const live = session;
+        const outcome = applyCut(live, msg.action.rect, {
+          text: msg.action.text, copyNow: (rect) => copyOf(live, rect),
+        });
+        if (outcome.warning !== undefined) {
+          conn.sendBinary(encodeServerMessage({ kind: 'notice', message: outcome.warning }));
         }
         repaint?.();
         return;

@@ -21,7 +21,8 @@ import {
 } from '@tn3270/frontend';
 import { nodeTransferFiles } from '@tn3270/node-files';
 import {
-  drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT, FONT_NAMES, type FontName,
+  drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT, FONT_NAMES, NOTICE_BACKGROUND_RGB,
+  type FontName,
 } from '@tn3270/canvas';
 import { buildSession, printGeometryNotices, USAGE, UsageError, type GuiArgs } from './args.js';
 import {
@@ -34,7 +35,7 @@ import { measureAuto, windowScale } from './measure.js';
 import { parseKeySpec, type KeySpec } from './keyspec.js';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
-  codePageMenuStates,
+  codePageMenuStates, pasteChordRoute,
   type FileMenu, type GeometryMenu, type MenuHandlers, type OptionsMenu, type ViewMenu,
 } from './menu.js';
 import { currentScale, targetScale, type Appearance } from './viewScale.js';
@@ -44,7 +45,7 @@ import { layoutFor } from './appRoot.js';
 import { userArgv } from './electronSwitches.js';
 import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
-import { handleMouseAction } from './mouseActions.js';
+import { handleCut, handleMouseAction, openUrl } from './mouseActions.js';
 import { handleInsertSelection, pasteFrom, type PasteDeps } from './insertSelection.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
@@ -312,6 +313,30 @@ const SEAM = Object.freeze({
    * EMPTY MEANS ABSENT. Malformed JSON is refused by name (`parseConnectSeam`).
    */
   connect: process.env['TN3270_GUI_CONNECT'] ?? '',
+  /**
+   * A THIRTEENTH TEST SEAM: `TN3270_GUI_OPEN_LOG=1` replaces Select URL's `shell.openExternal`
+   * with one `open-seam: <url>` line (15d piece C2), so a harness can assert the EXACT URL a double
+   * click would open without launching a browser. The URL is printed IN FULL only here: the
+   * normal `open:` line gives its length, for the `copy` line's reason. Everything before the
+   * call -- the click, `resolveClick`'s URL pass, `handleMouseAction`, the scheme re-check -- runs
+   * as it does without the seam. Only `1` turns it on.
+   */
+  openLog: process.env['TN3270_GUI_OPEN_LOG'] === '1',
+  /**
+   * A FOURTEENTH TEST SEAM: `TN3270_GUI_SELX='drag:0:31:0:33,right:0:36'` runs selection-extras
+   * steps in order (15d piece C2) and prints ONE `selx:` line. Steps: `drag:r1:c1:r2:c2`,
+   * `right:r:c`, `key:CHORD`, `menu:ID`, `dbl:r:c`. See `maybeSelectionExtras` for the mechanism
+   * and the report. Runs after `TN3270_GUI_MIDDLE`. Replay or fake host only: it prints row 0.
+   */
+  selx: process.env['TN3270_GUI_SELX'] ?? '',
+  /**
+   * A FIFTEENTH TEST SEAM: `TN3270_GUI_CHORD_PLATFORM=darwin` makes the `Ctrl-Shift-V` paste chord
+   * (`menu.ts` `pasteChordRoute`, `canvas/src/keys.ts` `claimsPasteChord`) behave as on macOS, so
+   * `scripts/paste.mjs` can drive the macOS path on Linux. ONLY the chord: the menu, its
+   * accelerators and every other platform split keep `process.platform`. Any other value is
+   * ignored, so a typo cannot widen it.
+   */
+  chordPlatform: process.env['TN3270_GUI_CHORD_PLATFORM'] === 'darwin' ? 'darwin' : process.platform,
 });
 
 /**
@@ -584,6 +609,9 @@ app.whenReady().then(async () => {
        */
       // `.cjs`, compiled from preload.cts: an ESM preload cannot load. See that file.
       ...(process.env['TN3270_GUI_URL'] ? {} : { preload: layout.preload('preload.cjs') }),
+      // The platform the `Ctrl-Shift-V` paste chord is decided for, read by `preload.cts`'s
+      // `platform`; main's `paste-chord` listener uses the same `SEAM.chordPlatform`.
+      additionalArguments: [`--tn3270-chord-platform=${SEAM.chordPlatform}`],
     },
   });
   // The title is ours (`windowTitle`, set from the session), so the page's `<title>` must not
@@ -1161,6 +1189,9 @@ async function startSession(
   // Edit -> Paste's modes (15d piece C1): x3270's defaults, overlay on (`Common/glue.c:482`) and
   // margined off, unless a flag or the saved file said otherwise; Options flips them.
   let pasteModes: PasteModes = { overlay: args.noOverlayPaste !== true, margined: args.marginedPaste === true };
+  // Options -> Select URLs (15d piece C2): OFF unless `-selecturl` or the saved file turned it on,
+  // unlike x3270's default; `handleMouseAction` reads it per click, so a toggle applies at once.
+  let selectUrl = args.selectUrl === true;
   // THE VIEW MENU'S STATE (B2 Part 2b). `chosenScale` undefined is Fit. `appearance` is read back
   // from `nativeTheme`, which the startup argv set before this session existed.
   let chosenScale = args.scale;
@@ -1937,12 +1968,14 @@ async function startSession(
   /**
    * What both pastes -- Edit -> Paste (`onPaste`) and `insertSelection` -- hand `pasteFrom`
    * (`insertSelection.ts`): the modes READ LATE, as Options has them when the read resolves; the
-   * warning to the status line by the same `error-message` send `onPaste` always used.
+   * warning to the status line over `status-notice` (`preload.cts`'s `onNotice`), which the
+   * renderer draws over the OIA and keeps across the frame `pasteFrom` sends after it. It went over
+   * `error-message` until 2026-12-27, which blacked the screen out and was wiped by that frame.
    */
   const pasteDeps = (): PasteDeps => ({
     session,
     modes: () => pasteModes,
-    warn: (m) => { win.webContents.send('error-message', m); },
+    warn: (m) => { win.webContents.send('status-notice', m); },
     send,
     report: (l) => { process.stdout.write(`${l}\n`); },
   });
@@ -2090,7 +2123,7 @@ async function startSession(
       ...(args.mono !== true && g !== undefined ? { colorModeChoice: isColorModel(g) } : {}),
       connected: session.isConnected() || session.isConnecting(),
       highlightBold, cursorColor, overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
-      codePage: session.currentCodePage().name,
+      selectUrl, codePage: session.currentCodePage().name,
     };
   };
   // A FUNCTION DECLARATION, hoisted, because `fit` and the window's 'resize' call it and a `const`
@@ -2336,11 +2369,10 @@ async function startSession(
        * the connection attempt to finish`; an oversize below the model) throws, and goes where
        * every other failure in this window goes.
        *
-       * THE RESET NOTICE IS NOT A FAILURE, AND STILL GOES THROUGH `fail()`: this window has no
-       * other channel. `error-message` is the only one the preload exposes (`preload.cts`); the
-       * renderer's softer notice painter is `onCopyFailed`, which only the web bridge provides.
-       * Adding a notice channel is a preload, renderer and bridge change for one line of text;
-       * the red painter at least shows it, and the next frame wipes it like any message.
+       * THE RESET NOTICE IS NOT A FAILURE, AND STILL GOES THROUGH `fail()`. A status-line notice
+       * channel exists since 2026-12-27 (`status-notice`, `preload.cts`'s `onNotice`), carrying
+       * paste and cut warnings; this one has not been moved to it, so the red painter still shows
+       * it and the next frame wipes it like any message.
        */
       onGeometry: ifLive((choice: GeometryChoice) => {
         const current = session.geometrySetting;
@@ -2424,6 +2456,7 @@ async function startSession(
       // The paste modes change nothing on screen, so no restyle: only the menu's checked state.
       onOverlayPaste: ifLive(() => { pasteModes = { ...pasteModes, overlay: !pasteModes.overlay }; refreshOptionsMenu(); }),
       onMarginedPaste: ifLive(() => { pasteModes = { ...pasteModes, margined: !pasteModes.margined }; refreshOptionsMenu(); }),
+      onSelectUrl: ifLive(() => { selectUrl = !selectUrl; refreshOptionsMenu(); }),
       // BIGGER AND SMALLER WALK THE FONT LADDER (B3): one step from the cell the window draws,
       // switching the font when the step does. AT AN END NOTHING HAPPENS, not even a resize. The
       // item is disabled then, but the keys seam's `click()` runs a disabled item's handler anyway,
@@ -2470,7 +2503,7 @@ async function startSession(
             {
               scheme: schemeName, highlightBold, cursorColor, scale: chosenScale, appearance, efont: chosenFont,
               codepage: session.currentCodePage().name,
-              overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined,
+              overlayPaste: pasteModes.overlay, marginedPaste: pasteModes.margined, selectUrl,
             },
             // The expansion inputs the host list was read with (`hostsFilePath` above).
             { cwd: process.cwd(), env: process.env, home: app.getPath('home') }),
@@ -2513,6 +2546,24 @@ async function startSession(
         // an error worth reporting: the operator pressed Copy with no selection.
         void win.webContents.executeJavaScript('window.__tn3270Copy && window.__tn3270Copy()');
       }),
+      /*
+        EDIT -> CUT, SELECT ALL AND UNSELECT (15d piece C2): through the renderer for Copy's reason,
+        the selection lives there, and gated on the transfer window's focus as Copy is. Cut there
+        is the key's own path: the `copy` it sends, then `cut` (the arm in the action listener),
+        then the selection cleared. Nothing selected is no error: each simply does nothing.
+      */
+      onCut: ifLive(() => {
+        if (transferHasFocus()) return;
+        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('cut')");
+      }),
+      onSelectAll: ifLive(() => {
+        if (transferHasFocus()) return;
+        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('all')");
+      }),
+      onUnselect: ifLive(() => {
+        if (transferHasFocus()) return;
+        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('none')");
+      }),
       /**
        * ASYNC, BECAUSE ELECTRON 44's CLIPBOARD IS PROMISE-BASED AND THERE IS NO SYNC ALTERNATIVE.
        * `clipboard.readText(): Promise<string>` and `writeText(): Promise<void>`, modeled on the
@@ -2545,6 +2596,23 @@ async function startSession(
         void pasteFrom(() => clipboard.readText(), pasteDeps());
       }),
     };
+  /*
+    CTRL-SHIFT-V, the macOS GUI's second spelling of Edit -> Paste (2026-12-27). The renderer claims
+    the chord only there (`canvas/src/keys.ts` `claimsPasteChord`) and sends `paste-chord`
+    (`preload.cts`); `pasteChordRoute` gives back `menuHandlers.onPaste` itself on darwin and
+    nothing elsewhere, so this is Edit -> Paste exactly -- `ifLive`, the transfer-focus check,
+    CLIPBOARD, `pasteFrom`'s modes and its status notice -- and on Linux and Windows, where the
+    menu's accelerator already is `Ctrl+Shift+V`, it does nothing, so it cannot paste twice.
+    A MESSAGE AND NOT AN ACTION, so it never reaches the action listener's `applyAction` (which
+    would throw, the freeze `actionFunnel.ts` records) nor the web gateway, whose bridge has no
+    such method. ONLY THE MAIN WINDOW: the other windows' preloads do not expose it, and the
+    sender check says so. `onPaste` cannot throw: `pasteFrom` never rejects.
+  */
+  const pasteChord = pasteChordRoute(SEAM.chordPlatform, menuHandlers);
+  ipcMain.on('paste-chord', (e) => {
+    if (win.isDestroyed() || e.sender !== win.webContents) return;
+    pasteChord?.();
+  });
   /** The template with every menu's state as it is now. Rebuilt when the recent list changes. */
   const buildAppMenu = (): Menu => Menu.buildFromTemplate(
     [...buildMenuTemplate(process.platform, menuHandlers, geometryMenu(), optionsMenu(), viewMenu(), fileMenu())],
@@ -2634,6 +2702,18 @@ async function startSession(
    * the raw line.
    */
   const logActions = SEAM.keys !== '' && SEAM.replay !== '';
+  /**
+   * The renderer's LAST `copy`, as `{rect, text}` (15d C2 review): `handleCut` blanks only if a
+   * copy of the cut's rect now still gives this text. `copy` and `cut` are two IPC messages, and
+   * host data handled between them would otherwise be blanked unseen and uncopied -- the copy held
+   * the old screen. The renderer's Cut always sends its `copy` first, for the same rect.
+   */
+  let lastCopy: { rect: { top: number; left: number; bottom: number; right: number }; text: string } | undefined;
+  /** What a copy of `rect` gives NOW: the `copy` arm's extraction, and `handleCut`'s check. */
+  const copyOf = (rect: { top: number; left: number; bottom: number; right: number }): string => {
+    const snapshot = session.screen.snapshot();
+    return extractText(resolve(snapshot), snapshot.cols, rect);
+  };
 
   ipcMain.on('action', (_e, raw: unknown) => {
     // THE SHAPE FIRST (two-branch rule, memory: validate the fields too): `action.kind` on a
@@ -2770,8 +2850,8 @@ async function startSession(
      * whatever the operator had copied from somewhere else; doing nothing is the lesser surprise.
      */
     if (action.kind === 'copy') {
-      const snapshot = session.screen.snapshot();
-      const text = extractText(resolve(snapshot), snapshot.cols, action.rect);
+      const text = copyOf(action.rect);
+      lastCopy = { rect: { ...action.rect }, text };
       if (text !== '') clipboard.writeText(text);
       // THE LENGTH AND NEVER THE TEXT. The action log above is gated behind `--log-actions`
       // precisely because a `type` action carries typed characters; this line is UNGATED and runs
@@ -2780,6 +2860,17 @@ async function startSession(
       process.stdout.write(`copy: ${text.length} chars\n`);
       return;
     }
+    // `cut` (15d piece C2), Cut's blanking half, NOT OPTIONAL: `applyAction` throws on it.
+    // `handleCut` (`mouseActions.ts`) has the rules: the shape check, the warning then the frame.
+    // The warning is a status-line notice (`status-notice`), not an error: nothing was lost.
+    if (handleCut(action, {
+      session,
+      lastCopy: () => lastCopy,
+      copyNow: copyOf,
+      warn: (m) => { win.webContents.send('status-notice', m); },
+      send,
+      report: (l) => { process.stdout.write(`${l}\n`); },
+    })) return;
     /*
       `click` AND `selected` ARE RESOLVED HERE (15d piece A, Task 8), AND `lightpen` (15d piece B),
       and these arms are not optional: `applyAction` throws on all three. The arms themselves
@@ -2828,6 +2919,19 @@ async function startSession(
         }
         : undefined,
       report: (l) => { process.stdout.write(`${l}\n`); },
+      selectUrl: () => selectUrl,
+      // SELECT URL'S OPEN (15d piece C2), in main and never the renderer: the `select` answer
+      // above carries no url. `openUrl` (`mouseActions.ts`) re-checks the scheme and logs a length.
+      open: (url) => {
+        openUrl(url, {
+          openLog: SEAM.openLog,
+          openExternal: (u) => shell.openExternal(u),
+          // A notice, not an error: the screen and the selection are as they were.
+          warn: (m) => { win.webContents.send('status-notice', m); },
+          report: (l) => { process.stdout.write(`${l}\n`); },
+          explain: (err) => explain(err),
+        });
+      },
     })) return;
     /*
       `insertSelection` (15d piece C1): x3270's insert-selection, raised by `renderer.ts` on
@@ -2888,15 +2992,24 @@ async function startSession(
     */
     if (action.kind === 'requestCopy') return;
     /*
+      `selectionKey` (15d piece C2) IS DROPPED HERE TOO, by `requestCopy`'s reasoning above: it is
+      an intent whose only owner is the selection, and only the MAIN window's renderer has one --
+      that renderer consumes the kind before anything is sent. So it arrives here only from the
+      keypad and keyboard windows, whose keystrokes `forwardKeys` forwards unfiltered, and a child
+      window's Select All or Shift-arrow has nothing to act on. `applyAction` throws on it. Nothing
+      is logged, for `requestCopy`'s reason.
+    */
+    if (action.kind === 'selectionKey') return;
+    /*
       THERE IS DELIBERATELY NO `paste` ARM HERE, AND ADDING ONE IS NOT THE SAFE CHANGE IT LOOKS
       LIKE. 2026-10-26.
 
-      `paste` is the ONE kind `applyAction` throws on that this front end does not intercept, so a
-      reader who has just read the arms above -- `quit`, `toggleKeypad`, `toggleKeyboard`,
-      `geometryMenu`, `copy`, the mouse kinds (`click`, `selected`, `lightpen`), `insertSelection`
-      and `requestCopy` -- will notice the gap and reach for one more. (`transferForm` is the
-      remaining one and it is BELOW this comment, so a reader counting upward from here finds one
-      fewer than the listener has.)
+      `paste` is the ONE kind `applyAction` throws on that this front end deliberately does not
+      intercept, so a reader who has just read the arms above -- `quit`, `toggleKeypad`,
+      `toggleKeyboard`, `geometryMenu`, `copy`, `cut`, the mouse kinds (`click`, `selected`, `lightpen`),
+      `insertSelection`, `requestCopy` and `selectionKey` -- will notice the gap and reach for one
+      more. (`transferForm` is the remaining one and it is BELOW this comment, so a reader counting
+      upward from here finds one fewer than the listener has.)
 
       THE ARMS ARE NAMED AND NOT COUNTED, deliberately, and the previous version of this paragraph
       is why: it said "the FOUR arms above" and then defended the number -- "`transferForm` is the
@@ -3032,6 +3145,8 @@ async function startSession(
     await maybeClick(win, send);
     // After the click, so `TN3270_GUI_CLICK` can place the cursor a paste then starts from.
     await maybeMiddle(win, session);
+    // After the paste seam, which no case combines with it; a selection is cleared by any frame.
+    await maybeSelectionExtras(win, session);
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3048,6 +3163,7 @@ async function startSession(
     await maybeSelect(win);                // and after both, for the reason given there too
     await maybeClick(win, send);           // after the drag, as in the replay branch
     await maybeMiddle(win, session);       // after the click, as in the replay branch
+    await maybeSelectionExtras(win, session);   // after the paste, as in the replay branch
     await maybeOpenTransferWindow();
     await maybeCapture(win);
     await quitIfKeysOnly();
@@ -3763,8 +3879,12 @@ const MIDDLE_FORM = 'NAME ===> ABC\nADDR ===> DEF';
  * file can reach (`renderer.ts` throws outside a browser; `main.ts` cannot be imported).
  * `shiftinsert[,extras]`: a Shift-Insert keystroke instead, through the renderer's `keydown` and
  * `actionForKey`. `menu[,extras]`: Edit -> Paste's menu item clicked, `onPaste`, the same
- * `item.click()` the keys seam's `menu:` step makes (a sendInputEvent'd `Ctrl+Shift+V` reaches no
- * accelerator: measured, `menu.ts`'s `copyAccelerator`).
+ * `item.click()` the keys seam's `menu:` step makes, so the menu item is driven whatever the
+ * accelerators do (`menu.ts`'s note above `copyAccelerator` has what was measured about those).
+ * `ctrlshiftv[,extras]`: a `Ctrl+Shift+V`
+ * keystroke through the renderer's `keydown` and `claimsPasteChord` -- with
+ * `TN3270_GUI_CHORD_PLATFORM=darwin`, the macOS chord's `paste-chord` to `onPaste`; without it on
+ * Linux, unclaimed, and Edit -> Paste's own `Ctrl+Shift+V` accelerator pastes (`paste.mjs`).
  *
  * `extras`, `+`-joined, each at most once: `alt` holds Alt on the press and release (x3270's
  * `-nomargin`; the press only); `enter` types Enter after the paste, so a harness against a host
@@ -3789,7 +3909,7 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
   // `maybeSelect`'s settle, for its reason: the renderer needs a `last` frame to measure against.
   await new Promise((r) => setTimeout(r, SEAM.keysMs));
   const fields = SEAM.middle.split(',');
-  const keyed = fields[0] === 'shiftinsert' || fields[0] === 'menu';
+  const keyed = fields[0] === 'shiftinsert' || fields[0] === 'menu' || fields[0] === 'ctrlshiftv';
   const gesture = keyed ? fields[0]! : 'press';
   const cell = keyed ? [] : fields.slice(0, 2).map((f) => Number(f));
   const extrasField = keyed ? fields[1] : fields[2];
@@ -3844,6 +3964,9 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
   } else if (gesture === 'shiftinsert') {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Insert', modifiers: ['shift'] });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Insert', modifiers: ['shift'] });
+  } else if (gesture === 'ctrlshiftv') {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'V', modifiers: ['control', 'shift'] });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'V', modifiers: ['control', 'shift'] });
   } else {
     const item = Menu.getApplicationMenu()?.getMenuItemById('paste');
     if (item === null || item === undefined) {
@@ -3867,6 +3990,201 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
     selection: String(window.getSelection()),
   })`) as string;
   process.stdout.write(`middle: sent ${gesture} insert=${insert} native=${native}\n`);
+}
+
+/**
+ * A FOURTEENTH TEST SEAM: `TN3270_GUI_SELX` drives the selection extras (15d piece C2) and reports
+ * what they left. `scripts/select.mjs` drives it.
+ *
+ * ## THE STEPS, COMMA-SEPARATED, IN ORDER
+ *
+ * Each through the same input path an operator's gesture takes, reusing the other seams' probes:
+ * `drag:r1:c1:r2:c2` is `maybeSelect`'s drag (press, a `button: 'left'` move, release, at
+ * `__tn3270CellCenter`s); `right:r:c` a right press and release at a cell (the renderer's
+ * right-button extend); `key:CHORD` the keys seam's `keyDown`/`char`/`keyUp` of a `parseKeySpec`
+ * chord (`char` only for a bare key, for that seam's reason), so the renderer's `keydown` and
+ * `actionForKey` run -- a `sendInputEvent`'d chord reaches no menu accelerator (`menu.ts`'s
+ * `copyAccelerator`), so Ctrl+Shift+X here is the renderer's arm and not Edit -> Cut; `menu:ID`
+ * the keys seam's `item.click()` on the application menu's item with that id; `dbl:r:c`
+ * `maybeClick`'s two press/release pairs at one cell, so the renderer's click counter, main's
+ * `resolveClick` and its URL pass run. EVERY spec is parsed before any step runs, and a bad one is
+ * reported (`selx: BAD STEP`) and ends the seam, as the other seams refuse a typo.
+ *
+ * CLIPBOARD AND PRIMARY ARE SEEDED FIRST, with `maybeClick`'s sentinels and in its order
+ * (CLIPBOARD, then PRIMARY: on Linux `clipboard.writeText` writes both), so "nothing was copied"
+ * is a value and not an empty string a broken path would also give.
+ *
+ * ## WHAT IT PRINTS
+ *
+ * `selx: rect=T,L,B,R|none clipboard="..." primary="..."|(none) row0="..." mdt=[...]
+ * notice="..."|none amber=N` -- `__tn3270SelectedRect()`; the clipboard and PRIMARY read back
+ * through Electron (`(none)` off Linux); row 0 of the session's resolved screen, trailing blanks
+ * trimmed; the attribute addresses of the fields whose MDT is set; `__tn3270Notice()`; and the
+ * count of the notice's amber (`NOTICE_BACKGROUND_RGB`) in the canvas's pixels at or below the OIA
+ * row's top edge, which is the only on-screen witness that the notice was DRAWN (the global alone
+ * passes against a `paint` that lost its `drawNotice`). The OIA edge is walked through
+ * `__tn3270CellCenter`, as `web/scripts/browser-clicks.mjs`'s `NOTICE_PIXELS_JS` does.
+ *
+ * ## THE REPORT WAITS FOR THE FRAME
+ *
+ * A probe on the preload's own `onFrame` and `onNotice` logs `frame` and `notice` in the page, in
+ * arrival order. It is registered after the renderer's listeners, so when it logs, the renderer's
+ * handler (which repaints synchronously) has already run. After each step, if a `notice` arrived
+ * during it, the seam waits (up to 3 s) until a `frame` has arrived AFTER that notice -- the frame
+ * `handleCut` sends after its `status-notice` -- and after the last step two animation frames,
+ * and only then samples. So a notice that the frame wiped, or that `paint` stopped drawing, is read
+ * after that frame. `selx: events=notice,frame|none` precedes the report: what the page received
+ * during the steps, so a harness can check the order it was read after.
+ *
+ * Prints row 0 and the clipboard, so a replay or a fake host only -- never a live one.
+ */
+async function maybeSelectionExtras(win: BrowserWindow, session: Session): Promise<void> {
+  if (SEAM.selx === '') return;
+  // `maybeSelect`'s settle, for its reason: the renderer needs a `last` frame to measure against.
+  await new Promise((r) => setTimeout(r, SEAM.keysMs));
+  type Step =
+    | { readonly kind: 'drag'; readonly cells: readonly [number, number, number, number] }
+    | { readonly kind: 'right'; readonly cell: readonly [number, number] }
+    | { readonly kind: 'dbl'; readonly cell: readonly [number, number] }
+    | { readonly kind: 'key'; readonly spec: KeySpec }
+    | { readonly kind: 'menu'; readonly id: string };
+  const ints = (fields: string[], n: number): number[] | undefined => {
+    const v = fields.map((f) => Number(f));
+    return v.length === n && v.every((x, i) => fields[i] !== '' && Number.isInteger(x) && x >= 0) ? v : undefined;
+  };
+  const steps: Step[] = [];
+  for (const raw of SEAM.selx.split(',')) {
+    const colon = raw.indexOf(':');
+    const kind = colon < 0 ? raw : raw.slice(0, colon);
+    const rest = colon < 0 ? '' : raw.slice(colon + 1);
+    let step: Step | undefined;
+    if (kind === 'drag') {
+      const v = ints(rest.split(':'), 4);
+      if (v !== undefined) step = { kind, cells: [v[0]!, v[1]!, v[2]!, v[3]!] };
+    } else if (kind === 'right' || kind === 'dbl') {
+      const v = ints(rest.split(':'), 2);
+      if (v !== undefined) step = kind === 'right' ? { kind, cell: [v[0]!, v[1]!] } : { kind, cell: [v[0]!, v[1]!] };
+    } else if (kind === 'key' && rest !== '') {
+      try { step = { kind, spec: parseKeySpec(rest) }; } catch { step = undefined; }
+    } else if (kind === 'menu' && rest.trim() !== '') {
+      step = { kind, id: rest };
+    }
+    if (step === undefined) {
+      process.stdout.write(`selx: BAD STEP ${JSON.stringify(raw)}\n`);
+      return;
+    }
+    steps.push(step);
+  }
+  const pause = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+  const js = async <T>(code: string): Promise<T> => await win.webContents.executeJavaScript(code) as T;
+  const linux = process.platform === 'linux';
+  await clipboard.writeText(CLICK_SENTINEL);
+  if (linux) await clipboard.selection.writeText(PRIMARY_SENTINEL);
+  const center = async (row: number, col: number): Promise<{ x: number; y: number } | null> =>
+    js(`window.__tn3270CellCenter(${row}, ${col})`);
+  const events: string[] = [];
+  try {
+    // THE EVENT PROBE: see "THE REPORT WAITS FOR THE FRAME" above. Idempotent per page.
+    await js(`(() => {
+      if (window.__tn3270SelxEvents === undefined) {
+        const log = [];
+        window.__tn3270SelxEvents = log;
+        window.tn3270.onFrame(() => { log.push('frame'); });
+        window.tn3270.onNotice?.(() => { log.push('notice'); });
+      }
+      return true;
+    })()`);
+    for (const step of steps) {
+      const before = await js<number>('window.__tn3270SelxEvents.length');
+      if (step.kind === 'drag') {
+        const [top, left, bottom, right] = step.cells;
+        const from = await center(top, left);
+        const to = await center(bottom, right);
+        if (from === null || to === null) { process.stdout.write(`selx: NO CELL drag:${step.cells.join(':')}\n`); return; }
+        win.webContents.sendInputEvent({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
+        win.webContents.sendInputEvent({ type: 'mouseMove', x: to.x, y: to.y, button: 'left' });
+        win.webContents.sendInputEvent({ type: 'mouseUp', x: to.x, y: to.y, button: 'left', clickCount: 1 });
+        await pause(200);
+      } else if (step.kind === 'right' || step.kind === 'dbl') {
+        const at = await center(step.cell[0], step.cell[1]);
+        if (at === null) { process.stdout.write(`selx: NO CELL ${step.kind}:${step.cell.join(':')}\n`); return; }
+        const button = step.kind === 'right' ? 'right' : 'left';
+        const n = step.kind === 'right' ? 1 : 2;
+        for (let i = 1; i <= n; i++) {
+          if (i > 1) await pause(50);
+          win.webContents.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button, clickCount: i });
+          win.webContents.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button, clickCount: i });
+        }
+        // `maybeClick`'s round trip: `click` to main, `frame` and `select` back, `selected` again.
+        await pause(300);
+      } else if (step.kind === 'key') {
+        const { keyCode, modifiers } = step.spec;
+        const chord = { keyCode, ...(modifiers.length > 0 ? { modifiers: [...modifiers] } : {}) };
+        win.webContents.sendInputEvent({ type: 'keyDown', ...chord });
+        if (modifiers.length === 0) win.webContents.sendInputEvent({ type: 'char', ...chord });
+        win.webContents.sendInputEvent({ type: 'keyUp', ...chord });
+        await pause(300);
+      } else {
+        const item = Menu.getApplicationMenu()?.getMenuItemById(step.id);
+        if (item === null || item === undefined) {
+          process.stdout.write(`selx: NO MENU ITEM ${JSON.stringify(step.id)}\n`);
+          return;
+        }
+        item.click();
+        // The handler's own `executeJavaScript` into the page, and whatever that sends back.
+        await pause(500);
+      }
+      // A NOTICE IS FOLLOWED BY A FRAME on every path that raises one here (`handleCut`: warn, then
+      // `send()`); wait for that frame, so the report is read after the repaint and not between.
+      const deadline = Date.now() + 3000;
+      const frameAfterNotice = `(() => { const e = window.__tn3270SelxEvents.slice(${before});
+        const n = e.indexOf('notice'); return n < 0 || e.indexOf('frame', n) > n; })()`;
+      while (!await js<boolean>(frameAfterNotice) && Date.now() < deadline) await pause(50);
+      events.push(...await js<string[]>(`window.__tn3270SelxEvents.slice(${before})`));
+    }
+    // Two animation frames, so anything the last frame scheduled has been composited too.
+    await js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+  } catch (err) {
+    // `maybeSelect`'s hang: a rejection here would leave the process sitting.
+    await new Promise<void>((r) => {
+      process.stdout.write(`selx: PROBE FAILED ${explain(err)}\n`, () => { r(); });
+    });
+    app.exit(2);
+    return;
+  }
+  const page = await js<string>(`(() => {
+    const rect = window.__tn3270SelectedRect();
+    const notice = window.__tn3270Notice();
+    const c = document.querySelector('#screen');
+    const at = (r) => window.__tn3270CellCenter(r, 0);
+    let amber = -1;
+    if (c !== null && at(0) !== null && at(1) !== null) {
+      let r = 0;
+      while (at(r + 1) !== null) r += 1;
+      const oiaTop = Math.round(at(r).y + (at(1).y - at(0).y) / 2);
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const [R, G, B] = ${JSON.stringify(NOTICE_BACKGROUND_RGB)};
+      amber = 0;
+      for (let i = Math.max(0, oiaTop) * c.width * 4; i < d.length; i += 4) {
+        if (d[i] === R && d[i + 1] === G && d[i + 2] === B) amber += 1;
+      }
+    }
+    return JSON.stringify({ rect, notice, amber });
+  })()`);
+  const { rect, notice, amber } = JSON.parse(page) as {
+    rect: { top: number; left: number; bottom: number; right: number } | null;
+    notice: string | null; amber: number;
+  };
+  const primary = linux ? JSON.stringify(await clipboard.selection.readText()) : '(none)';
+  const text = await clipboard.readText();
+  const snapshot = session.screen.snapshot();
+  const row0 = resolve(snapshot, {}).slice(0, snapshot.cols).map((c) => c.text).join('').trimEnd();
+  const mdt = snapshot.fields.filter((f) => f.modified).map((f) => f.attrAddr);
+  const rectText = rect === null ? 'none' : `${rect.top},${rect.left},${rect.bottom},${rect.right}`;
+  process.stdout.write(`selx: events=${events.length === 0 ? 'none' : events.join(',')}\n`);
+  process.stdout.write(`selx: rect=${rectText} clipboard=${JSON.stringify(text)} primary=${primary} `
+    + `row0=${JSON.stringify(row0)} mdt=${JSON.stringify(mdt)} `
+    + `notice=${notice === null ? 'none' : JSON.stringify(notice)} amber=${amber}\n`);
 }
 
 /**
@@ -4523,8 +4841,8 @@ async function quitIfKeysOnly(): Promise<void> {
   // prints its line and then SITS until the harness's 90s timeout -- which reads as a hung client
   // rather than as a seam nobody taught to quit.
   // `click` too, for `select`'s reason.
-  // `middle` too, for the same reason.
-  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.middle === '' && SEAM.click === '' && SEAM.select === '')
+  // `middle` too, for the same reason. And `selx`.
+  if ((SEAM.keys === '' && SEAM.clicks === '' && SEAM.selx === '' && SEAM.middle === '' && SEAM.click === '' && SEAM.select === '')
     || SEAM.shot !== '') return;
   /**
    * A TRANSFER SCENARIO STILL RUNNING OUTRANKS THIS QUIT, and the measurement is at

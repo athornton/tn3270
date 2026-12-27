@@ -349,6 +349,24 @@ export const LIGHTPEN_SCREEN = Buffer.from([
   IAC, EOR,
 ]);
 
+/**
+ * THE CUT SCREEN (15d piece C2), for `startHost({ screen: CUT_SCREEN })`: HOST_SCREEN's protected
+ * `HELLO TN3270` at (0,0) -- the harnesses' wait text -- then, on the SAME row, an unprotected
+ * field holding known text for a Cut to blank: its attribute at address 20, `CUTME` at 21-25
+ * (cp037 C3 E4 E3 D4 C5), a protected attribute at 26, and the IC at 21. Row 0, so
+ * `select.mjs`'s `selx:` line, which prints row 0, shows the blanking. A SEPARATE screen and not
+ * an edit to HOST_SCREEN, whose bytes other harnesses' expected records depend on (`select.mjs`'s
+ * `7d c2 f4`, `connect.mjs`).
+ */
+export const CUT_SCREEN = Buffer.from([
+  0xF5, 0xC3,
+  0x11, ...addr12(0), 0x1D, 0xF0, ...[...'HELLO TN3270'].map((c) => HELLO_EBCDIC[c]),
+  0x11, ...addr12(20), 0x1D, ADDR[0x00], 0xC3, 0xE4, 0xE3, 0xD4, 0xC5,
+  0x1D, ADDR[0x20],
+  0x11, ...addr12(21), 0x13,
+  IAC, EOR,
+]);
+
 /** cp037 for PASTE_SCREEN's labels, each byte checked against `core`'s `cp037` table. */
 const LABEL_EBCDIC = {
   N: 0xD5, A: 0xC1, M: 0xD4, E: 0xC5, D: 0xC4, R: 0xD9, ' ': 0x40, '=': 0x7E, '>': 0x6E,

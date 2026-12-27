@@ -80,10 +80,33 @@ describe('encodeServerMessage', () => {
     expect(JSON.parse(inflateSync(encodeServerMessage(audible)).toString())).toEqual(audible);
   });
 
+  it('encodes a notice as plain JSON with exactly kind and message', () => {
+    const msg: ServerMessage = { kind: 'notice', message: 'paste stopped: reached the last row' };
+    const back = JSON.parse(inflateSync(encodeServerMessage(msg)).toString()) as Record<string, unknown>;
+    expect(back).toEqual(msg);
+    expect(Object.keys(back).sort()).toEqual(['kind', 'message']);
+  });
+
   it('encodes a select answer as plain JSON with exactly kind, rect and gen', () => {
     const rect = { top: 1, left: 1, bottom: 1, right: 6 };
     const back = JSON.parse(inflateSync(encodeServerMessage({ kind: 'select', rect, gen: 7 })).toString()) as Record<string, unknown>;
     expect(back).toEqual({ kind: 'select', rect, gen: 7 });
+    expect(Object.keys(back).sort()).toEqual(['gen', 'kind', 'rect']);
+  });
+
+  /*
+    `url` (15d piece C2, 2026-12-27): present on the wire only when `main.ts` put one on the
+    message (`outcome.url !== undefined`); absent above carries no `url` key at all, which is the
+    property that matters -- a stray `url: undefined` would still round-trip through `toEqual` but
+    would not match `Object.keys`.
+  */
+  it('encodes a select answer with a url when one is given', () => {
+    const rect = { top: 0, left: 5, bottom: 0, right: 25 };
+    const back = JSON.parse(inflateSync(
+      encodeServerMessage({ kind: 'select', rect, gen: 9, url: 'https://example.com/x' }),
+    ).toString()) as Record<string, unknown>;
+    expect(back).toEqual({ kind: 'select', rect, gen: 9, url: 'https://example.com/x' });
+    expect(Object.keys(back).sort()).toEqual(['gen', 'kind', 'rect', 'url']);
   });
 
   it('compresses a realistic frame by more than 20x', () => {
@@ -169,6 +192,48 @@ describe('decodeClientMessage', () => {
         `{"kind":"action","action":{"kind":"insertSelection","margin":${margin}}}`))
         .toThrow('insertSelection is not accepted from a client: the browser pastes through its own paste event');
     }
+  });
+
+  it('REFUSES selectionKey, well-formed or not: the browser holds the selection (15d piece C2)', () => {
+    // `requestCopy`'s reason, pinned in full; a malformed `op` gets the same refusal, so the shape
+    // check is never what answers.
+    for (const op of ['"all"', '"cut"', '"bogus"', '7']) {
+      expect(() => decodeClientMessage(
+        `{"kind":"action","action":{"kind":"selectionKey","op":${op}}}`))
+        .toThrow('selectionKey is not accepted from a client: the browser holds the selection');
+    }
+    expect(() => decodeClientMessage('{"kind":"action","action":{"kind":"selectionKey"}}'))
+      .toThrow('selectionKey is not accepted from a client: the browser holds the selection');
+  });
+
+  it.each(['ABC', '', 'A\nB'])('ACCEPTS a well-formed cut, its rect and text %j intact (15d piece C2)', (text) => {
+    const rect = { top: 0, left: 1, bottom: 2, right: 3 };
+    expect(decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect, text } })))
+      .toEqual({ kind: 'action', action: { kind: 'cut', rect, text } });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['a number', 7],
+    ['null', null],
+    ['an array', ['A']],
+  ])('REFUSES a cut whose text is %s: the gateway checks the screen against it (15d C2 review)', (_what, text) => {
+    const rect = { top: 0, left: 1, bottom: 2, right: 3 };
+    const action = text === undefined ? { kind: 'cut', rect } : { kind: 'cut', rect, text };
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action }))).toThrow('cut text must be a string');
+  });
+
+  it.each([
+    [undefined, 'cut needs a rect object'],
+    [null, 'cut needs a rect object'],
+    ['0,0,1,1', 'cut needs a rect object'],
+    [{ top: '0', left: 0, bottom: 0, right: 0 }, 'cut rect top must be an integer'],
+    [{ top: 0, left: 0, bottom: 1.5, right: 0 }, 'cut rect bottom must be an integer'],
+    [{ top: 0, left: 0, bottom: 0 }, 'cut rect right must be an integer'],
+  ])('REFUSES a malformed cut, rect %j, before it can reach main.ts', (rect, msg) => {
+    // A missing rect would throw inside `Session.cut`, in the gateway's socket handler.
+    const action = rect === undefined ? { kind: 'cut' } : { kind: 'cut', rect };
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action }))).toThrow(msg);
   });
 
   /*

@@ -5,7 +5,7 @@ import {
 import type { GeometryChoice, HostEntry } from '@tn3270/frontend';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
-  codePageMenuStates,
+  codePageMenuStates, pasteChordRoute,
   type FileMenu,
   type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate, type ViewMenu,
 } from '../src/menu.js';
@@ -32,6 +32,45 @@ describe('the Edit menu accelerators are PLATFORM-SPLIT', () => {
     const items = edit.submenu as { label: string; accelerator?: string }[];
     expect(items.find((i) => i.label === 'Copy')?.accelerator).toBe('Ctrl+Shift+C');
     expect(items.find((i) => i.label === 'Paste')?.accelerator).toBe('Ctrl+Shift+V');
+  });
+
+  it('Edit holds Cut, Copy, Paste, a separator, Select All and Unselect, in order (15d piece C2)', () => {
+    for (const platform of ['darwin', 'linux'] as const) {
+      const items = buildMenuTemplate(platform).find((m) => m.label === 'Edit')!.submenu!;
+      expect(items.map((i) => i.id ?? i.type)).toEqual(['cut', 'copy', 'paste', 'separator', 'select-all', 'unselect']);
+      expect(items.map((i) => i.label ?? i.type)).toEqual(['Cut', 'Copy', 'Paste', 'separator', 'Select All', 'Unselect']);
+    }
+  });
+
+  it('Cut and Select All are platform-split as Copy is; Unselect has none (Escape is the renderer\'s)', () => {
+    const acc = (platform: 'darwin' | 'linux' | 'win32') => {
+      const items = buildMenuTemplate(platform).find((m) => m.label === 'Edit')!.submenu!;
+      return ['cut', 'select-all', 'unselect'].map((id) => items.find((i) => i.id === id)!.accelerator);
+    };
+    expect(acc('darwin')).toEqual(['Cmd+X', 'Cmd+A', undefined]);
+    expect(acc('linux')).toEqual(['Ctrl+Shift+X', 'Ctrl+Shift+A', undefined]);
+    expect(acc('win32')).toEqual(['Ctrl+Shift+X', 'Ctrl+Shift+A', undefined]);
+    const unselect = buildMenuTemplate('linux').find((m) => m.label === 'Edit')!.submenu!.find((i) => i.id === 'unselect')!;
+    expect(Object.prototype.hasOwnProperty.call(unselect, 'accelerator')).toBe(false);
+  });
+
+  it('wires Cut, Select All and Unselect each to its OWN handler, and omits click without one', () => {
+    const got: string[] = [];
+    const t = buildMenuTemplate('linux', {
+      onCopy: () => { got.push('copy'); }, onPaste: () => { got.push('paste'); },
+      onKeypad: () => {}, onKeyboard: () => {},
+      onCut: () => { got.push('cut'); }, onSelectAll: () => { got.push('all'); }, onUnselect: () => { got.push('none'); },
+    });
+    const items = t.find((m) => m.label === 'Edit')!.submenu!;
+    for (const id of ['cut', 'select-all', 'unselect']) items.find((i) => i.id === id)!.click!();
+    expect(got).toEqual(['cut', 'all', 'none']);
+    // The four required handlers alone: the three new items carry no click at all.
+    const bare = buildMenuTemplate('linux', {
+      onCopy: () => {}, onPaste: () => {}, onKeypad: () => {}, onKeyboard: () => {},
+    }).find((m) => m.label === 'Edit')!.submenu!;
+    for (const id of ['cut', 'select-all', 'unselect']) {
+      expect(Object.prototype.hasOwnProperty.call(bare.find((i) => i.id === id)!, 'click'), id).toBe(false);
+    }
   });
 
   it('NEVER binds a bare Ctrl-C anywhere in the template', () => {
@@ -196,9 +235,14 @@ describe('the Model menu', () => {
 
   it('is absent without a geometry: File (not on macOS), Edit and View only', () => {
     // A LITERAL of the pre-Model-menu template, not buildMenuTemplate compared with itself.
+    // Cut, the separator, Select All and Unselect since 15d piece C2.
     const edit = { label: 'Edit', submenu: [
+      { label: 'Cut', id: 'cut', accelerator: 'Ctrl+Shift+X' },
       { label: 'Copy', id: 'copy', accelerator: 'Ctrl+Shift+C' },
       { label: 'Paste', id: 'paste', accelerator: 'Ctrl+Shift+V' },
+      { type: 'separator' },
+      { label: 'Select All', id: 'select-all', accelerator: 'Ctrl+Shift+A' },
+      { label: 'Unselect', id: 'unselect' },
     ] };
     const view = { label: 'View', submenu: [
       { label: 'Keypad', id: 'keypad', accelerator: 'Ctrl+K' },
@@ -209,7 +253,7 @@ describe('the Model menu', () => {
     expect(buildMenuTemplate('win32', undefined, undefined)).toEqual([file, edit, view]);
     const mac = (a: string): string => a.replace('Ctrl+Shift+', 'Cmd+');
     expect(buildMenuTemplate('darwin')).toEqual([{ role: 'appMenu' },
-      { ...edit, submenu: edit.submenu.map((i) => ({ ...i, accelerator: mac(i.accelerator) })) },
+      { ...edit, submenu: edit.submenu.map((i) => ('accelerator' in i ? { ...i, accelerator: mac(i.accelerator) } : i)) },
       view]);
   });
 
@@ -496,7 +540,7 @@ describe('Save Changed Options', () => {
 describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'default', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: false, cursorColor: false, overlayPaste: true, marginedPaste: false, codePage: 'bracket',
+    connected: false, highlightBold: false, cursorColor: false, overlayPaste: true, marginedPaste: false, selectUrl: false, codePage: 'bracket',
   };
   const options = (o: OptionsMenu, platform = 'linux'): MenuItemTemplate =>
     buildMenuTemplate(platform, undefined, undefined, o).find((m) => m.label === 'Options')!;
@@ -510,16 +554,29 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
   it('is absent without an OptionsMenu, leaving the old template', () => {
     expect(buildMenuTemplate('linux').map((m) => m.label)).toEqual(['File', 'Edit', 'View']);
   });
-  it('holds Color Scheme, Color Mode, a separator, the four checkboxes, a separator and Code Page, in order', () => {
+  it('holds Color Scheme, Color Mode, a separator, the five checkboxes, a separator and Code Page, in order', () => {
     const m = options(opt);
     expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual([
       'Color Scheme', 'Color Mode', 'separator', 'Highlight Bold', 'Fixed Cursor Color',
-      'Overlay Paste', 'Margined Paste', 'separator', 'Code Page',
+      'Overlay Paste', 'Margined Paste', 'Select URLs', 'separator', 'Code Page',
     ]);
     expect(sub(m, 'Highlight Bold')).toMatchObject({ id: 'highlight-bold', type: 'checkbox' });
     expect(sub(m, 'Fixed Cursor Color')).toMatchObject({ id: 'cursor-color', type: 'checkbox' });
     expect(sub(m, 'Overlay Paste')).toMatchObject({ id: 'overlay-paste', type: 'checkbox', checked: true });
     expect(sub(m, 'Margined Paste')).toMatchObject({ id: 'margined-paste', type: 'checkbox', checked: false });
+    expect(sub(m, 'Select URLs')).toMatchObject({ id: 'select-url', type: 'checkbox', checked: false });
+    expect(sub(options({ ...opt, selectUrl: true }), 'Select URLs')).toMatchObject({ checked: true });
+  });
+  it('wires Select URLs to its own handler', () => {
+    let n = 0;
+    const handlers = {
+      onCopy: () => {}, onPaste: () => {}, onKeypad: () => {}, onKeyboard: () => {},
+      onMarginedPaste: () => { throw new Error('the wrong handler'); }, onSelectUrl: () => { n++; },
+    };
+    const m = buildMenuTemplate('linux', handlers, undefined, opt).find((x) => x.label === 'Options')!;
+    sub(m, 'Select URLs').click!();
+    expect(n).toBe(1);
+    expect(Object.prototype.hasOwnProperty.call(sub(options(opt), 'Select URLs'), 'click')).toBe(false);
   });
   it('lists a radio per scheme, from SCHEME_NAMES, labeled', () => {
     const items = sub(options(opt), 'Color Scheme').submenu!;
@@ -538,7 +595,7 @@ describe('the Options menu (B2 Part 2a; x3270 menubar.c)', () => {
     expect(m.submenu!.map((i) => i.label ?? i.type)).toEqual(
       [
         'Color Scheme', 'separator', 'Highlight Bold', 'Fixed Cursor Color', 'Overlay Paste', 'Margined Paste',
-        'separator', 'Code Page',
+        'Select URLs', 'separator', 'Code Page',
       ]);
     expect(optionsMenuStates({ ...rest, mode3279: false }).some((st) => st.id.startsWith('colormode:'))).toBe(false);
   });
@@ -595,7 +652,7 @@ describe('the Code Page submenu (15c; last in Options, built from CODE_PAGE_MENU
   const noop = (): void => {};
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'default', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: false, cursorColor: false, overlayPaste: true, marginedPaste: false, codePage: 'cp037',
+    connected: false, highlightBold: false, cursorColor: false, overlayPaste: true, marginedPaste: false, selectUrl: false, codePage: 'cp037',
   };
   const leaves = (items: readonly MenuItemTemplate[]): MenuItemTemplate[] =>
     items.flatMap((i) => (i.submenu !== undefined ? leaves(i.submenu) : [i]));
@@ -660,7 +717,7 @@ describe('the Code Page submenu (15c; last in Options, built from CODE_PAGE_MENU
 describe('optionsMenuStates', () => {
   const opt: OptionsMenu = {
     schemes: SCHEME_NAMES, scheme: 'x3270', mode3279: true, colorModeChoice: true,
-    connected: false, highlightBold: true, cursorColor: false, overlayPaste: true, marginedPaste: false, codePage: 'bracket',
+    connected: false, highlightBold: true, cursorColor: false, overlayPaste: true, marginedPaste: false, selectUrl: false, codePage: 'bracket',
   };
   const by = (o: OptionsMenu) => new Map(optionsMenuStates(o).map((st) => [st.id, st]));
   it('checks the current scheme, enabled only in 3279 mode (menubar.c:2496)', () => {
@@ -683,11 +740,13 @@ describe('optionsMenuStates', () => {
     expect(m.get('margined-paste')).toEqual({ id: 'margined-paste', checked: false, enabled: true, checkbox: true });
     const flipped = by({ ...opt, overlayPaste: false, marginedPaste: true });
     expect([flipped.get('overlay-paste')!.checked, flipped.get('margined-paste')!.checked]).toEqual([false, true]);
+    expect(m.get('select-url')).toEqual({ id: 'select-url', checked: false, enabled: true, checkbox: true });
+    expect(by({ ...opt, selectUrl: true }).get('select-url')!.checked).toBe(true);
   });
-  it('lists the paste checkboxes after cursor-color, in menu order', () => {
+  it('lists the paste checkboxes and Select URLs after cursor-color, in menu order', () => {
     const ids = optionsMenuStates(opt).map((st) => st.id);
     const at = ids.indexOf('cursor-color');
-    expect(ids.slice(at, at + 3)).toEqual(['cursor-color', 'overlay-paste', 'margined-paste']);
+    expect(ids.slice(at, at + 4)).toEqual(['cursor-color', 'overlay-paste', 'margined-paste', 'select-url']);
   });
   it('applyChoiceStates writes a checkbox both ways, and a radio only when true', () => {
     const items = new Map<string, MutableChoice>([
@@ -1072,5 +1131,24 @@ describe('the File menu host entries (15b host list; spec items 10-12, 14; x3270
     expect(sub.map((i) => i.label)).toEqual(['tso', 'VM (no TLS)', 'vm:23', 'other (no TLS)']);
     sub[0]!.click!();
     expect(got).toEqual([{ host: 'tso', tls: false }]);   // the entry as stored; main re-resolves it
+  });
+});
+
+describe('pasteChordRoute: Ctrl-Shift-V reaches Edit -> Paste\'s own handler, on macOS only (2026-12-27)', () => {
+  const handlers = { onCopy: () => {}, onPaste: () => {}, onKeypad: () => {}, onKeyboard: () => {} };
+  const pasteItem = (platform: string) => (buildMenuTemplate(platform, handlers)
+    .find((m) => m.label === 'Edit')!.submenu as MenuItemTemplate[]).find((i) => i.id === 'paste')!;
+
+  it('on darwin is the very function the Paste item clicks', () => {
+    const route = pasteChordRoute('darwin', handlers);
+    expect(route).toBe(handlers.onPaste);
+    expect(route).toBe(pasteItem('darwin').click);
+  });
+
+  it('elsewhere is nothing, since the Paste accelerator already is Ctrl+Shift+V there', () => {
+    for (const platform of ['linux', 'win32']) {
+      expect(pasteChordRoute(platform, handlers), platform).toBeUndefined();
+      expect(pasteItem(platform).accelerator).toBe('Ctrl+Shift+V');
+    }
   });
 });

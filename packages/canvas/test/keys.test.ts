@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BINDING_INTENT } from '@tn3270/frontend';
-import { actionForKey, insertSelectionRelease, isLightpenPress, type KeyLike } from '../src/keys.js';
+import { actionForKey, claimsPasteChord, insertSelectionRelease, isLightpenPress, type KeyLike } from '../src/keys.js';
 
 /** The subset of KeyboardEvent this maps on. Constructing a real one needs a DOM. */
 const ev = (init: Partial<KeyLike> & { key: string }): KeyLike =>
@@ -136,9 +136,14 @@ describe('actionForKey', () => {
     // So the Cmd spelling is the one that isolates the branch, since a Meta chord reaches no
     // table at all. Both are asserted: together they say the branch keyed off `code` and nothing
     // downstream of it changed.
-    expect(actionForKey(ev({ key: 'C', code: 'KeyX', ctrlKey: true, shiftKey: true })))
+    //
+    // `KeyZ`, NOT `KeyX` as this test used before the selection keys (15d piece C2): `KeyX` is
+    // now Cut's own physical key under Ctrl-Shift/Cmd-Shift, so it would no longer isolate
+    // anything -- it would demonstrate the NEW branch instead of the copy branch's `code` guard,
+    // which is a different claim than this test makes. `KeyZ` is bound nowhere.
+    expect(actionForKey(ev({ key: 'C', code: 'KeyZ', ctrlKey: true, shiftKey: true })))
       .toEqual({ kind: 'clear' });
-    expect(actionForKey(ev({ key: 'C', code: 'KeyX', metaKey: true, shiftKey: true })))
+    expect(actionForKey(ev({ key: 'C', code: 'KeyZ', metaKey: true, shiftKey: true })))
       .toBeNull();
   });
 
@@ -225,6 +230,14 @@ describe('actionForKey', () => {
       // Shift-Insert, the selection paste (15d piece C1). Like Ctrl-Shift-C its row gives NO
       // `terminal` sequence -- the TUI has no paste -- and this canvas mapper must name it.
       'Shift-Insert': ev({ key: 'Insert', code: 'Insert', shiftKey: true }),
+      // The selection keys (15d piece C2). Like Ctrl-Shift-C and Shift-Insert, none of these rows
+      // gives a `terminal` sequence -- the TUI has no selection to extend -- and this canvas
+      // mapper must name all four. Their macOS/Cmd pairs are the extra this loop cannot express,
+      // asserted in 'the selection keys (15d piece C2)' above, exactly as Cmd-Shift-C is.
+      'Ctrl-Shift-A': ev({ key: 'A', code: 'KeyA', ctrlKey: true, shiftKey: true }),
+      'Ctrl-Shift-X': ev({ key: 'X', code: 'KeyX', ctrlKey: true, shiftKey: true }),
+      Escape: ev({ key: 'Escape', code: 'Escape' }),
+      'Shift-Up': ev({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: true }),
     };
     // key -> why the GUI cannot express it. A RECORD, not a list, so an exemption without a
     // written reason does not type-check. The hole this replaced was exactly an unexamined
@@ -259,6 +272,87 @@ describe('actionForKey', () => {
     // that is not this test's job. Still exact rather than a floor: with TERMINAL_ONLY empty,
     // every entry must be checked, and a floor would silently tolerate a wrongly-exempted one.
     expect(checked).toBe(BINDING_INTENT.length - Object.keys(TERMINAL_ONLY).length);
+  });
+});
+
+describe('the selection keys (15d piece C2)', () => {
+  it('Ctrl-Shift-A, Cmd-Shift-A and Cmd-A select all; the same over X cut', () => {
+    // Mirrors the copy branch: Ctrl-Shift or Cmd-Shift over the physical key, PLUS a plain
+    // Cmd chord for a macOS BROWSER, which has no app menu to put an accelerator on. See the
+    // branch in `keys.ts` for why the Electron GUI's Edit menu (Task 7) makes the plain-Cmd
+    // half moot there.
+    expect(actionForKey(ev({ key: 'A', code: 'KeyA', ctrlKey: true, shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'all' });
+    expect(actionForKey(ev({ key: 'A', code: 'KeyA', metaKey: true, shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'all' });
+    expect(actionForKey(ev({ key: 'a', code: 'KeyA', metaKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'all' });
+    expect(actionForKey(ev({ key: 'X', code: 'KeyX', ctrlKey: true, shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'cut' });
+    expect(actionForKey(ev({ key: 'X', code: 'KeyX', metaKey: true, shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'cut' });
+    expect(actionForKey(ev({ key: 'x', code: 'KeyX', metaKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'cut' });
+  });
+
+  it('matches the physical key, so caps lock and non-Latin layouts still work', () => {
+    // The caps-lock shape: lowercase `key`, Shift held -- Shift inverts caps lock.
+    expect(actionForKey(ev({ key: 'a', code: 'KeyA', ctrlKey: true, shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'all' });
+    // A Cyrillic layout's physical A key reports `key: 'ф'`.
+    expect(actionForKey(ev({ key: 'ф', code: 'KeyA', ctrlKey: true, shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'all' });
+  });
+
+  it('Ctrl-A is still Attn and Ctrl-X is still nothing', () => {
+    expect(actionForKey(ev({ key: 'a', code: 'KeyA', ctrlKey: true }))).toEqual({ kind: 'attn' });
+    expect(actionForKey(ev({ key: 'x', code: 'KeyX', ctrlKey: true }))).toBeNull();
+  });
+
+  it('leaves Ctrl-Alt-Shift-X, Ctrl-Cmd-Shift-X and Cmd-Alt-X to the OS', () => {
+    // The copy branch's exact rule: !altKey, and ctrlKey XOR metaKey, not OR.
+    expect(actionForKey(ev({ key: 'X', code: 'KeyX', ctrlKey: true, altKey: true, shiftKey: true })))
+      .not.toMatchObject({ kind: 'selectionKey' });
+    expect(actionForKey(ev({ key: 'X', code: 'KeyX', ctrlKey: true, metaKey: true, shiftKey: true })))
+      .not.toMatchObject({ kind: 'selectionKey' });
+    expect(actionForKey(ev({ key: 'x', code: 'KeyX', metaKey: true, altKey: true })))
+      .not.toMatchObject({ kind: 'selectionKey' });
+  });
+
+  it('Escape unselects', () => {
+    expect(actionForKey(ev({ key: 'Escape', code: 'Escape' })))
+      .toEqual({ kind: 'selectionKey', op: 'none' });
+  });
+
+  it('Shift-arrows grow the selection; plain arrows still move the cursor', () => {
+    // x3270's KybdSelect (fb-x3270:211-214).
+    expect(actionForKey(ev({ key: 'ArrowUp', code: 'ArrowUp', shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'up' });
+    expect(actionForKey(ev({ key: 'ArrowDown', code: 'ArrowDown', shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'down' });
+    expect(actionForKey(ev({ key: 'ArrowLeft', code: 'ArrowLeft', shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'left' });
+    expect(actionForKey(ev({ key: 'ArrowRight', code: 'ArrowRight', shiftKey: true })))
+      .toEqual({ kind: 'selectionKey', op: 'right' });
+    expect(actionForKey(ev({ key: 'ArrowUp', code: 'ArrowUp' }))).toEqual({ kind: 'up' });
+    expect(actionForKey(ev({ key: 'ArrowDown', code: 'ArrowDown' }))).toEqual({ kind: 'down' });
+    expect(actionForKey(ev({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toEqual({ kind: 'left' });
+    expect(actionForKey(ev({ key: 'ArrowRight', code: 'ArrowRight' }))).toEqual({ kind: 'right' });
+  });
+
+  it('leaves Ctrl-, Alt- or Meta-Shift-arrows alone, exactly as before this change', () => {
+    // None of these chords are selection keys, and the Ctrl/Alt/Meta branches above the
+    // Shift-arrow check return their OWN answer for them first -- here, null, since no Ctrl,
+    // Alt or Meta table binds an arrow. A REGRESSION GUARD: these three all pre-date this task.
+    const ctrlShiftUp = ev({ key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true, shiftKey: true });
+    const altShiftUp = ev({ key: 'ArrowUp', code: 'ArrowUp', altKey: true, shiftKey: true });
+    const metaShiftUp = ev({ key: 'ArrowUp', code: 'ArrowUp', metaKey: true, shiftKey: true });
+    expect(actionForKey(ctrlShiftUp)).not.toMatchObject({ kind: 'selectionKey' });
+    expect(actionForKey(altShiftUp)).not.toMatchObject({ kind: 'selectionKey' });
+    expect(actionForKey(metaShiftUp)).not.toMatchObject({ kind: 'selectionKey' });
+    expect(actionForKey(ctrlShiftUp)).toBeNull();
+    expect(actionForKey(altShiftUp)).toBeNull();
+    expect(actionForKey(metaShiftUp)).toBeNull();
   });
 });
 
@@ -587,4 +681,41 @@ describe('insertSelectionRelease (x3270/fb-x3270:202-204)', () => {
     ['Ctrl and Alt', { ctrlKey: true, altKey: true }], ['Shift and Meta', { shiftKey: true, metaKey: true }],
     ['primary with Alt', { button: 0, altKey: true }],
   ])('is nothing for %s', (_, over) => { expect(insertSelectionRelease(up(over))).toBeNull(); });
+});
+
+describe('claimsPasteChord: Ctrl-Shift-V is Edit -> Paste in the macOS GUI only (2026-12-27)', () => {
+  const chord = ev({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true });
+  const gui = (platform: string | undefined) => ({ browserPage: false, platform });
+
+  it('claims it in the GUI on macOS', () => {
+    expect(claimsPasteChord(chord, gui('darwin'))).toBe(true);
+    // Caps lock inverts the reported `key`; the physical key decides.
+    expect(claimsPasteChord(ev({ key: 'v', code: 'KeyV', ctrlKey: true, shiftKey: true }), gui('darwin'))).toBe(true);
+  });
+
+  it('does not claim it in the GUI on Linux or Windows, where the menu accelerator already is the chord', () => {
+    expect(claimsPasteChord(chord, gui('linux'))).toBe(false);
+    expect(claimsPasteChord(chord, gui('win32'))).toBe(false);
+    expect(claimsPasteChord(chord, gui(undefined))).toBe(false);
+  });
+
+  it('never claims it in the browser, whatever the platform: Chromium pastes it natively', () => {
+    for (const platform of ['darwin', 'linux', 'win32', undefined]) {
+      expect(claimsPasteChord(chord, { browserPage: true, platform }), String(platform)).toBe(false);
+    }
+  });
+
+  it('claims exactly Ctrl-Shift-V, not its neighbors', () => {
+    const mac = gui('darwin');
+    expect(claimsPasteChord(ev({ key: 'v', code: 'KeyV', ctrlKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', metaKey: true, shiftKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true, altKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true, metaKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', shiftKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true }), mac)).toBe(false);
+  });
+
+  it('leaves actionForKey unchanged: the chord is still no action, so the keypad and keyboard windows forward nothing', () => {
+    expect(actionForKey(chord)).toBeNull();
+  });
 });

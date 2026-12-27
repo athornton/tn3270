@@ -1,6 +1,6 @@
 import { resolve, type ScreenSnapshot } from '@tn3270/core';
-import { DEFAULT_CHAR_CLASS, type CharClasses } from './charClass.js';
-import { lineAt, wordAt } from './wordSelect.js';
+import { DEFAULT_CHAR_CLASS, URL_CHAR_CLASS, type CharClasses } from './charClass.js';
+import { lineAt, wordAt, wordText } from './wordSelect.js';
 
 /** What `resolveClick` needs of a session. `Session` satisfies it; tests stub it. */
 export interface ClickSession {
@@ -19,7 +19,7 @@ export type ClickOutcome =
   // same reason (canvas owns that name across the frontend/canvas boundary -- see its comment),
   // so this takes the shape of what `wordAt`/`lineAt` actually return rather than declaring a
   // second rectangle type here.
-  | { kind: 'selected'; rect: ReturnType<typeof wordAt> }
+  | { kind: 'selected'; rect: ReturnType<typeof wordAt>; url?: string }
   | { kind: 'dropped'; reason: 'not in 3270 mode' | 'off the screen' };
 
 /**
@@ -33,6 +33,7 @@ export function resolveClick(
   session: ClickSession, state: ClickState,
   action: { readonly row: number; readonly col: number; readonly clicks: 1 | 2 | 3 },
   classes: CharClasses = DEFAULT_CHAR_CLASS,
+  opts: { readonly selectUrl?: boolean } = {},
 ): ClickOutcome {
   const { rows, cols } = session.screen;
   const { row, col } = action;
@@ -74,7 +75,18 @@ export function resolveClick(
   const snap = session.screen.snapshot();
   // `resolve(snap)` with no options, matching the GUI's `copy` arm (`gui/src/main.ts`'s
   // `resolve(snapshot)`), so the word is found over the same resolved text a copy would give.
-  return { kind: 'selected', rect: wordAt(resolve(snap), snap.cols, row, col, classes) };
+  // Called once and shared by both the URL pass below and the ordinary one, so it is resolved
+  // only once per click either way.
+  const cells = resolve(snap);
+  // x3270's `select_word` (select.c:420-431): try the URL pass first (`select_word_x(..., true)`,
+  // gated by the `selectUrl` toggle inside `grab_sel`, select.c:1828); only on its failure --
+  // here, no `http(s)://` prefix -- fall back to the ordinary word (`select_word_x(..., false)`).
+  if (opts.selectUrl === true) {
+    const urlRect = wordAt(cells, snap.cols, row, col, URL_CHAR_CLASS);
+    const text = wordText(cells, snap.cols, urlRect);
+    if (/^https?:\/\//.test(text)) return { kind: 'selected', rect: urlRect, url: text };
+  }
+  return { kind: 'selected', rect: wordAt(cells, snap.cols, row, col, classes) };
 }
 
 /**

@@ -107,6 +107,14 @@ export interface MenuItemTemplate {
  * about `sendInputEvent`, so treat a double fire as the LIKELY case rather than the disproven one. **It needs a human on a real desktop**, which the feature's
  * live pass already owes. If it doubles, the fix is to gate the page branch off `file:` the way
  * `forwardPaste` gates its listener, leaving this accelerator to own the chord in Electron.
+ *
+ * **2026-12-27, A MEASUREMENT THAT DISAGREES WITH THE 2026-10-27 ONE** (Electron 44, Xvfb,
+ * `scripts/paste.mjs`'s `Ctrl-Shift-V` cases): a sendInputEvent'd `Ctrl+Shift+V` that the page
+ * leaves UNCLAIMED did fire Edit -> Paste's accelerator -- renaming the accelerator to
+ * `Ctrl+Shift+F12` made that case paste nothing -- and one the page claims with `preventDefault()`
+ * on the keydown did not: the paste came once, and removing the `preventDefault()` doubled it.
+ * So under sendInputEvent at least, a claimed chord does not ALSO fire its accelerator. Why the
+ * copy control run above saw no click is not known; real keys are still unmeasured.
  */
 export function copyAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+C' : 'Ctrl+Shift+C';
@@ -117,7 +125,8 @@ export function copyAccelerator(platform: Platform): string {
  *
  * `canvas/src/forwardKeys.ts`'s `forwardPaste` raises `{kind:'paste'}` from a real `paste` EVENT,
  * and `renderer.ts` installs it -- but it refuses to install on `file:`, which is what this app's
- * own window is. So the menu item below is the whole of this front end's paste.
+ * own window is. So the menu item below is the whole of this front end's paste -- reached on macOS
+ * by `Ctrl-Shift-V` too since 2026-12-27, which runs this item's own handler (`pasteChordRoute`).
  *
  * SO DO NOT "FIX" THE GUI'S MISSING `Ctrl+V` BY ADDING A `paste` ARM AND WIDENING THAT GATE. This
  * accelerator and the page's `paste` event OVERLAP rather than compose, so an arm plus a widened
@@ -138,9 +147,52 @@ export function pasteAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+V' : 'Ctrl+Shift+V';
 }
 
+/**
+ * Where main's `paste-chord` message goes (2026-12-27): Edit -> Paste's OWN handler on macOS, the
+ * very function the menu item's `click` is, and nowhere elsewhere. The renderer raises it for
+ * `Ctrl-Shift-V` in the macOS GUI only (`canvas/src/keys.ts` `claimsPasteChord`, which has the
+ * reasons); this is the second gate, in main, so a renderer that sent it on Linux or Windows --
+ * where `pasteAccelerator` above already IS `Ctrl+Shift+V` -- could not paste twice. Returning the
+ * handler rather than wrapping it is the point: the clipboard (CLIPBOARD), the modes, the
+ * transfer-window focus check and the status notice are `onPaste`'s, with nothing to drift.
+ */
+export function pasteChordRoute(
+  platform: Platform, handlers: Pick<MenuHandlers, 'onPaste'>,
+): (() => void) | undefined {
+  return platform === 'darwin' ? handlers.onPaste : undefined;
+}
+
+/**
+ * Cut and Select All (15d piece C2), split for Copy's reason: `Ctrl-X` and `Ctrl-A` are left to
+ * the 3270 keyboard as `Ctrl-C` is.
+ *
+ * ON LINUX AND WINDOWS THE RENDERER'S KEYDOWN ALSO CLAIMS THESE CHORDS (`canvas/src/keys.ts`), so
+ * both may fire for one keystroke -- unmeasured, for the reason the note above `copyAccelerator`
+ * gives. Harmless either way: the renderer clears the selection after the first Cut, so a second
+ * finds nothing selected and does nothing, and Select All twice selects the same screen. On macOS
+ * the menu consumes `Cmd-X`/`Cmd-A` before the page sees them.
+ *
+ * Unselect has no accelerator: `Escape` is the renderer's.
+ */
+export function cutAccelerator(platform: Platform): string {
+  return platform === 'darwin' ? 'Cmd+X' : 'Ctrl+Shift+X';
+}
+
+/** Select All's chord: see `cutAccelerator`. */
+export function selectAllAccelerator(platform: Platform): string {
+  return platform === 'darwin' ? 'Cmd+A' : 'Ctrl+Shift+A';
+}
+
 export interface MenuHandlers {
   readonly onCopy: () => void;
   readonly onPaste: () => void;
+  /**
+   * Edit -> Cut, Select All and Unselect (15d piece C2): the renderer's selection keys, since the
+   * selection lives there. Optional, like every handler added after the first four.
+   */
+  readonly onCut?: () => void;
+  readonly onSelectAll?: () => void;
+  readonly onUnselect?: () => void;
   /** Open the keypad window. OPEN, not toggle -- see the View menu below. */
   readonly onKeypad: () => void;
   /** Open the full-keyboard window. OPEN, not toggle, for the same reason. */
@@ -185,6 +237,8 @@ export interface MenuHandlers {
   readonly onOverlayPaste?: () => void;
   /** Options -> Margined Paste (x3270's marginedPaste), toggled. */
   readonly onMarginedPaste?: () => void;
+  /** Options -> Select URLs (x3270's selectUrl, 15d piece C2), toggled. */
+  readonly onSelectUrl?: () => void;
   /** Options -> Code Page (15c): switch to this page by canonical name. Live. */
   readonly onCodePage?: (name: string) => void;
   /**
@@ -613,6 +667,8 @@ export interface OptionsMenu {
   /** Edit -> Paste's modes (15d piece C1): x3270's overlayPaste and marginedPaste. */
   readonly overlayPaste: boolean;
   readonly marginedPaste: boolean;
+  /** x3270's selectUrl (15d piece C2): a double click on a URL opens it. */
+  readonly selectUrl: boolean;
   /** The current page's canonical name (`Session.currentCodePage().name`); marks the Code Page submenu. */
   readonly codePage: string;
 }
@@ -652,6 +708,7 @@ export function optionsMenuStates(o: OptionsMenu): ChoiceState[] {
     { id: 'cursor-color', checked: o.cursorColor, enabled: true, checkbox: true },
     { id: 'overlay-paste', checked: o.overlayPaste, enabled: true, checkbox: true },
     { id: 'margined-paste', checked: o.marginedPaste, enabled: true, checkbox: true },
+    { id: 'select-url', checked: o.selectUrl, enabled: true, checkbox: true },
     ...codePageMenuStates(o),
   ];
 }
@@ -730,6 +787,7 @@ function optionsMenu(o: OptionsMenu, handlers: MenuHandlers | undefined): MenuIt
       { label: 'Fixed Cursor Color', type: 'checkbox', ...state('cursor-color'), ...click(handlers?.onCursorColor) },
       { label: 'Overlay Paste', type: 'checkbox', ...state('overlay-paste'), ...click(handlers?.onOverlayPaste) },
       { label: 'Margined Paste', type: 'checkbox', ...state('margined-paste'), ...click(handlers?.onMarginedPaste) },
+      { label: 'Select URLs', type: 'checkbox', ...state('select-url'), ...click(handlers?.onSelectUrl) },
       { type: 'separator' },
       { label: 'Code Page', submenu: codePageItems(state, click, handlers?.onCodePage) },
     ],
@@ -745,6 +803,12 @@ export function buildMenuTemplate(
     label: 'Edit',
     submenu: [
       {
+        label: 'Cut',
+        id: 'cut',
+        accelerator: cutAccelerator(platform),
+        ...(handlers?.onCut !== undefined ? { click: handlers.onCut } : {}),
+      },
+      {
         label: 'Copy',
         id: 'copy',
         accelerator: copyAccelerator(platform),
@@ -758,6 +822,18 @@ export function buildMenuTemplate(
         id: 'paste',
         accelerator: pasteAccelerator(platform),
         ...(handlers !== undefined ? { click: handlers.onPaste } : {}),
+      },
+      { type: 'separator' },
+      {
+        label: 'Select All',
+        id: 'select-all',
+        accelerator: selectAllAccelerator(platform),
+        ...(handlers?.onSelectAll !== undefined ? { click: handlers.onSelectAll } : {}),
+      },
+      {
+        label: 'Unselect',
+        id: 'unselect',
+        ...(handlers?.onUnselect !== undefined ? { click: handlers.onUnselect } : {}),
       },
     ],
   };

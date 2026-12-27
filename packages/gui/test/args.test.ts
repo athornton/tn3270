@@ -540,6 +540,20 @@ describe('-nooverlaypaste and -marginedpaste (15d piece C1)', () => {
   });
 });
 
+describe('-selecturl (15d piece C2)', () => {
+  it('sets it, absent (off) by default', () => {
+    expect(parseGuiArgs(['-selecturl', 'vm']).selectUrl).toBe(true);
+    expect(parseGuiArgs(['vm']).selectUrl).toBeUndefined();
+  });
+  it('from the file', () => {
+    const file = prefsToArgv({ selecturl: true }, GUI_PREF_KEYS).argv;
+    expect(parseGuiArgs([...file, 'vm']).selectUrl).toBe(true);
+  });
+  it('is in the usage line', () => {
+    expect(USAGE).toContain('[-selecturl]');
+  });
+});
+
 describe('-scale and -appearance (B2 Part 2b)', () => {
   it('-scale takes a whole number, 1 or more; absent means fit', () => {
     expect(parseGuiArgs(['-scale', '3', 'vm']).scale).toBe(3);

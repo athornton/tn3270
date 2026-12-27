@@ -121,4 +121,68 @@ describe('copyCache, the prefetched text a copy event hands over synchronously',
     c.accept(c.begin(R), '');
     expect(c.take(R)).toBeUndefined();
   });
+
+  // 15d piece C2: the browser's unconfirmed Cut refetches only when nothing is in flight.
+  it('is pending from begin until the answer, a rejection or an invalidate, and only for its rect', () => {
+    const c = createCopyCache();
+    expect(c.pending(R)).toBe(false);
+    const g1 = c.begin(R);
+    expect(c.pending(R)).toBe(true);
+    expect(c.pending(OTHER)).toBe(false);
+    c.accept(g1, 'TEXT');
+    expect(c.pending(R)).toBe(false);
+
+    const g2 = c.begin(R);
+    c.reject(g2);
+    expect(c.pending(R)).toBe(false);
+
+    c.begin(R);
+    c.invalidate();
+    expect(c.pending(R)).toBe(false);
+  });
+
+  it('ends pending on an empty answer, which it does not cache', () => {
+    const c = createCopyCache();
+    c.accept(c.begin(R), '');
+    expect(c.pending(R)).toBe(false);
+    expect(c.take(R)).toBeUndefined();
+  });
+
+  // 15d piece C2 review: a '' answer is not cached, but the browser's Cut must know it came, or a
+  // blank (or hidden) selection can never be Cut and "press Cut again" repeats forever.
+  it('says the current request for exactly this rect was answered empty, until anything replaces it', () => {
+    const c = createCopyCache();
+    expect(c.answeredEmpty(R)).toBe(false);
+    const g = c.begin(R);
+    expect(c.answeredEmpty(R), 'not before the answer').toBe(false);
+    c.accept(g, '');
+    expect(c.answeredEmpty(R)).toBe(true);
+    expect(c.answeredEmpty(OTHER), 'only for its rect').toBe(false);
+    c.invalidate();
+    expect(c.answeredEmpty(R), 'not after an invalidate').toBe(false);
+    c.accept(c.begin(R), '');
+    c.begin(R);
+    expect(c.answeredEmpty(R), 'not after a new request').toBe(false);
+    c.accept(c.begin(R), 'TEXT');
+    expect(c.answeredEmpty(R), 'not for a non-empty answer').toBe(false);
+  });
+
+  it('ignores a stale empty answer', () => {
+    const c = createCopyCache();
+    const old = c.begin(R);
+    c.begin(R);
+    c.accept(old, '');
+    expect(c.answeredEmpty(R)).toBe(false);
+  });
+
+  it('ignores a stale answer or rejection: the newer request stays pending', () => {
+    const c = createCopyCache();
+    const old = c.begin(R);
+    c.begin(R);
+    c.reject(old);
+    expect(c.pending(R)).toBe(true);
+    c.accept(old, 'OLD');
+    expect(c.pending(R)).toBe(true);
+    expect(c.take(R)).toBeUndefined();
+  });
 });

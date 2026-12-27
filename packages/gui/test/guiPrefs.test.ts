@@ -135,6 +135,18 @@ describe('guiPrefsToSave with the paste modes (15d piece C1)', () => {
   });
 });
 
+describe('guiPrefsToSave with Select URLs (15d piece C2)', () => {
+  const off = { scheme: 'default', highlightBold: false, cursorColor: false };
+  it('writes selecturl when on, and deletes a saved one the menu turned off', () => {
+    expect(guiPrefsToSave([], undefined, { ...off, selectUrl: true })).toEqual({ selecturl: true });
+    expect(guiPrefsToSave(['-selecturl'], undefined, { ...off, selectUrl: false })).toEqual({});
+    expect(guiPrefsToSave([], undefined, { ...off, selectUrl: false })).toEqual({});
+  });
+  it('absent from the menu settings, argv\'s flag is saved as it was', () => {
+    expect(guiPrefsToSave(['-selecturl'], undefined, off)).toEqual({ selecturl: true });
+  });
+});
+
 describe('the Connect dialog\'s appearance', () => {
   it('reads -appearance from a hostless argv, and undefined when absent or bad', () => {
     expect(startupAppearance(['-appearance', 'dark'])).toBe('dark');

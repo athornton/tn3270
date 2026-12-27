@@ -113,6 +113,14 @@ export interface WebArgs {
   /** `-marginedpaste`: x3270's marginedPaste on (off by default, `x3270/resources.c:387-388`), every session. */
   readonly marginedPaste?: boolean;
   /**
+   * `-selecturl`: x3270's selectUrl on (15d piece C2): a double click on a URL selects the whole
+   * URL rather than one word (`resolveClick`'s `selectUrl` option), every session. Off by default
+   * here, ON by default in x3270 (`x3270/resources.c:411-412`) -- spec Decision 3, the same
+   * reason the GUI's `-selecturl` (`gui/src/args.ts`) defaults off. The gateway itself never opens
+   * the URL; that is the browser's job, on `main.ts:729`'s `outcome.url`.
+   */
+  readonly selectUrl?: boolean;
+  /**
    * `-oversize <cols>x<rows>|auto|none`. Absent means `none`. `auto` is allowed: the gateway's
    * window is each BROWSER's viewport, sent in `hello` and on every resize and measured at scale 1
    * at each connect (`viewport.ts`). A combination a connect would refuse is refused at parse time.
@@ -184,7 +192,7 @@ export const USAGE = 'usage: tn3270-web [--bind ADDR] [--listen PORT] [--token T
   + '[--allow-origin ORIGIN]... [--grace SECONDS] [--max-sessions N] [--tls-cert FILE --tls-key FILE '
   + '[--tls-chain FILE]] [--replay TRACE] [--log-actions] [-model M] [-scheme S] [-bind-image on|off] '
   + '[-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] [-sbcscgcsgid N] [-efont NAME] '
-  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-nooverlaypaste] [-marginedpaste] [-cc SPEC] '
+  + '[-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-nooverlaypaste] [-marginedpaste] [-selecturl] [-cc SPEC] '
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
 export function parseWebArgs(argv: readonly string[]): WebArgs {
@@ -217,6 +225,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
   let cursorColor: boolean | undefined;
   let noOverlayPaste: boolean | undefined;
   let marginedPaste: boolean | undefined;
+  let selectUrl: boolean | undefined;
   let visualBell: boolean | undefined;
   let efont: FontName | undefined;
   let charClass: string | undefined;
@@ -283,6 +292,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
       case '-cursorcolor': cursorColor = true; continue;
       case '-nooverlaypaste': noOverlayPaste = true; continue;
       case '-marginedpaste': marginedPaste = true; continue;
+      case '-selecturl': selectUrl = true; continue;
       case '-codepage':
       case '-charset':
         codePage = codePageFlag(a, args[i + 1], (m) => new UsageError(m)); i += 1; continue;
@@ -416,6 +426,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
     ...(cursorColor === undefined ? {} : { cursorColor }),
     ...(noOverlayPaste === undefined ? {} : { noOverlayPaste }),
     ...(marginedPaste === undefined ? {} : { marginedPaste }),
+    ...(selectUrl === undefined ? {} : { selectUrl }),
     ...(oversize === undefined ? {} : { oversize }),
     ...(visualBell === undefined ? {} : { visualBell }),
     ...(efont === undefined ? {} : { efont }),

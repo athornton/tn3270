@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Screen, Keyboard, KeyboardState, Oia, cp037, type Session } from '@tn3270/core';
 import { newClickState, resolveClick, describeClick, type ClickSession } from '../src/click.js';
+import { DEFAULT_CHAR_CLASS } from '../src/charClass.js';
 
 // A real `Session` structurally satisfies `ClickSession` -- Tasks 7, 8 and 10 pass one. This line
 // has no runtime effect; its only job is to fail `tsc` if the two interfaces drift apart.
@@ -97,6 +98,77 @@ describe('resolveClick', () => {
     const s = stub();
     expect(resolveClick(s, newClickState(), click(row, col, 1))).toEqual({ kind: 'dropped', reason: 'off the screen' });
     expect(resolveClick(s, newClickState(), click(row, col, 2))).toEqual({ kind: 'dropped', reason: 'off the screen' });
+  });
+});
+
+/**
+ * Row 0: a protected field (attribute 0x20) holding "SEE https://example.com/x NOW" from col 1.
+ * Row 1: a non-display, UNPROTECTED field (attribute 0x0c: INTENSITY's INT_ZERO_NSEL with the
+ * PROTECT bit clear, same as `wordSelect.test.ts`'s SECRET) holding "https://hidden.example/"
+ * from col 1 -- a password-shaped field is exactly the case Select URL must not leak through.
+ */
+function urlStub(): ClickSession & { screen: Screen } {
+  const screen = new Screen({ rows: 24, cols: 80 });
+  screen.setFieldAttribute(0, 0x20);
+  [...cp037.encode('SEE https://example.com/x NOW')].forEach((b, i) => { screen.setChar(1 + i, b); });
+  screen.setFieldAttribute(80, 0x0c);
+  [...cp037.encode('https://hidden.example/')].forEach((b, i) => { screen.setChar(81 + i, b); });
+  const keyboard = new Keyboard(screen, new Oia());
+  return { screen, keyboard, is3270Mode: () => true };
+}
+
+/** A single unprotected row holding exactly `text` from col 1, for the one-off URL cases. */
+function oneLine(text: string): ClickSession & { screen: Screen } {
+  const screen = new Screen({ rows: 24, cols: 80 });
+  screen.setFieldAttribute(0, 0x00);
+  [...cp037.encode(text)].forEach((b, i) => { screen.setChar(1 + i, b); });
+  const keyboard = new Keyboard(screen, new Oia());
+  return { screen, keyboard, is3270Mode: () => true };
+}
+
+describe('resolveClick: Select URL (15d piece C2)', () => {
+  it('selectUrl off (the default): a double click on a letter of "example" selects just that word, with no url property at all', () => {
+    const s = urlStub();
+    const outcome = resolveClick(s, newClickState(), click(0, 16, 2));
+    expect(outcome).toEqual({ kind: 'selected', rect: { top: 0, left: 13, bottom: 0, right: 19 } });
+    expect(outcome).not.toHaveProperty('url');
+  });
+  it('selectUrl on: the same click selects the whole URL and returns it', () => {
+    const s = urlStub();
+    const outcome = resolveClick(s, newClickState(), click(0, 16, 2), DEFAULT_CHAR_CLASS, { selectUrl: true });
+    expect(outcome).toEqual({
+      kind: 'selected', rect: { top: 0, left: 5, bottom: 0, right: 25 }, url: 'https://example.com/x',
+    });
+  });
+  it('http:// works as well as https://', () => {
+    const s = oneLine('GO http://example.org/y STOP');
+    const outcome = resolveClick(s, newClickState(), click(0, 13, 2), DEFAULT_CHAR_CLASS, { selectUrl: true });
+    expect(outcome).toEqual({
+      kind: 'selected', rect: { top: 0, left: 4, bottom: 0, right: 23 }, url: 'http://example.org/y',
+    });
+  });
+  it('a non-URL word (NOW) with selectUrl on selects as before, with no url', () => {
+    const s = urlStub();
+    const outcome = resolveClick(s, newClickState(), click(0, 28, 2), DEFAULT_CHAR_CLASS, { selectUrl: true });
+    expect(outcome).toEqual({ kind: 'selected', rect: { top: 0, left: 27, bottom: 0, right: 29 } });
+    expect(outcome).not.toHaveProperty('url');
+  });
+  it('a double click inside the hidden field returns no url, with its rect the blank run, as today', () => {
+    const s = urlStub();
+    const outcome = resolveClick(s, newClickState(), click(1, 5, 2), DEFAULT_CHAR_CLASS, { selectUrl: true });
+    expect(outcome).toEqual({ kind: 'selected', rect: { top: 1, left: 0, bottom: 1, right: 79 } });
+    expect(outcome).not.toHaveProperty('url');
+  });
+  it('a triple click never looks for a url, even with selectUrl on', () => {
+    const s = urlStub();
+    const outcome = resolveClick(s, newClickState(), click(0, 16, 3), DEFAULT_CHAR_CLASS, { selectUrl: true });
+    expect(outcome).toEqual({ kind: 'selected', rect: { top: 0, left: 0, bottom: 0, right: 79 } });
+    expect(outcome).not.toHaveProperty('url');
+  });
+  it('a scheme not at the start of the URL word (Xhttps://a) produces no url', () => {
+    const s = oneLine('Xhttps://a');
+    const outcome = resolveClick(s, newClickState(), click(0, 5, 2), DEFAULT_CHAR_CLASS, { selectUrl: true });
+    expect(outcome).not.toHaveProperty('url');
   });
 });
 

@@ -145,13 +145,19 @@ export interface GuiArgs {
   noOverlayPaste?: boolean;
   /** `-marginedpaste`: x3270's marginedPaste on (off by default, `x3270/resources.c:387-388`). Saved as `marginedpaste`. */
   marginedPaste?: boolean;
+  /**
+   * `-selecturl`: x3270's selectUrl on (15d piece C2): a double click on a URL selects the whole URL
+   * and opens it in the browser. OFF BY DEFAULT, a deliberate departure from x3270's on
+   * (`x3270/resources.c:411-412`): with it on, the host decides what a double click opens. Saved as `selecturl`.
+   */
+  selectUrl?: boolean;
 }
 
 export const USAGE =
   `usage: tn3270-gui [-model M] [--terminal-type T] [-scheme S] [-tn3270e on|off] `
   + `[-bind-image on|off] [-bind-limit on|off] [-ddm on|off] [-devname NAME] [-codepage|-charset NAME] `
   + `[-sbcscgcsgid N] [-mono] [-highlightbold] [-cursorcolor] [-visualbell] [-cc SPEC] `
-  + `[-nooverlaypaste] [-marginedpaste] `
+  + `[-nooverlaypaste] [-marginedpaste] [-selecturl] `
   + `[-scale N] [-efont NAME] [-appearance system|light|dark] [-hostsfile PATH] [-noother on|off] `
   + `${OVERSIZE_USAGE} ${TLS_USAGE} [prefix:][LU,LU@]host[:port]`;
 
@@ -250,6 +256,9 @@ export function parseGuiArgs(argv: readonly string[]): GuiArgs {
         break;
       case '-marginedpaste':
         args.marginedPaste = true;
+        break;
+      case '-selecturl':
+        args.selectUrl = true;
         break;
       case '-scale':
         if (value === undefined) throw new UsageError('-scale needs a value, a whole number, 1 or more');

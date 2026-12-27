@@ -569,6 +569,65 @@ describe('createBridge', () => {
   });
 
   /*
+    A STATUS-LINE WARNING, 2026-12-27: the gateway's `{kind:'notice'}` (a paste or cut warning)
+    reaches `onNotice` and NOT `onError`, whose renderer handler blacks the screen out and clears
+    the selection -- and the frame that follows a paste or a cut wiped it at once.
+  */
+  it('dispatches a notice to onNotice, NOT onError', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({ socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d) });
+    const errors: string[] = [];
+    const notices: string[] = [];
+    api.onError((m) => errors.push(m));
+    api.onNotice?.((m) => notices.push(m));
+    deliver(socket, { kind: 'notice', message: 'copied, not cut: not connected' });
+    await settle();
+    expect(notices).toEqual(['copied, not cut: not connected']);
+    expect(errors, 'a warning must not reach onError, which blacks out the screen').toEqual([]);
+  });
+
+  it('keeps a notice\'s order against the frame after it', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({ socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d) });
+    const seen: string[] = [];
+    api.onFrame(() => seen.push('frame'));
+    api.onNotice?.((m) => seen.push(`notice ${m}`));
+    deliver(socket, { kind: 'notice', message: 'paste short: x' });
+    deliver(socket, { kind: 'frame', list: {} });
+    await settle();
+    expect(seen).toEqual(['notice paste short: x', 'frame']);
+  });
+
+  it('falls back to onError when no onNotice is registered, so the warning is never lost', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({ socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d) });
+    deliver(socket, { kind: 'notice', message: 'paste stopped: keyboard locked' });
+    await settle();
+    // `error` is queued, so an `onError` registered AFTER the notice still receives it.
+    const errors: string[] = [];
+    api.onError((m) => errors.push(m));
+    expect(errors).toEqual(['paste stopped: keyboard locked']);
+  });
+
+  it('DROPS a malformed notice (message not a string) rather than painting or throwing', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({ socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d) });
+    const errors: string[] = [];
+    const notices: string[] = [];
+    api.onError((m) => errors.push(m));
+    api.onNotice?.((m) => notices.push(m));
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    for (const bad of [{ kind: 'notice' }, { kind: 'notice', message: 7 },
+      { kind: 'notice', message: null }, { kind: 'notice', message: ['x'] }]) {
+      deliver(socket, bad);
+    }
+    await settle();
+    debug.mockRestore();
+    expect(notices).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  /*
     THE HOST'S ALARM, 2026-11-17 (Task 4 of the blink/intensify/bell plan). `main.ts` forwards
     core's `'alarm'` as `{kind:'alarm', visual}`; this is the receiving half, which either calls
     every `onFlash` handler (`visual: true`, `-visualbell`) or plays a tone through an injected
@@ -727,6 +786,46 @@ describe('createBridge', () => {
     await settle();
     expect(a).toEqual([[rect, 7]]);
     expect(b).toEqual([[rect, 7]]);
+  });
+
+  /*
+    `url`, THE THIRD ARGUMENT, 2026-12-27 (15d piece C2): present on the wire only when
+    `resolveClick`'s outcome carried one (a double-clicked `http(s)://` word with `-selecturl`
+    on). Passed through as-is when it is a string.
+  */
+  it('passes a string url through to onSelect as the third argument', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({
+      socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d),
+    });
+    const got: unknown[] = [];
+    api.onSelect?.((rect, gen, url) => { got.push([rect, gen, url]); });
+    const rect = { top: 0, left: 5, bottom: 0, right: 25 };
+    deliver(socket, { kind: 'select', rect, gen: 9, url: 'https://example.com/x' });
+    await settle();
+    expect(got).toEqual([[rect, 9, 'https://example.com/x']]);
+  });
+
+  /*
+    A NON-STRING `url` DROPS JUST THE url, not the whole `select`: `gen` and `rect` are still
+    good, the renderer can still paint the selection, and `onSelect` is called with `undefined`
+    as its third argument -- the same choice `session`'s optional `title` field makes (a bad
+    `title` loses the title, not the session id). The whole-message drop above is reserved for
+    `gen`/`rect`, which every consumer needs to do anything at all.
+  */
+  it('drops a non-string url but still calls onSelect with rect and gen', async () => {
+    const socket = fakeSocket();
+    const api = createBridge({
+      socket: socket as never, storage: fakeStorage() as never, inflate: async (d) => String(d),
+    });
+    const got: unknown[] = [];
+    api.onSelect?.((rect, gen, url) => { got.push([rect, gen, url]); });
+    const rect = { top: 0, left: 5, bottom: 0, right: 25 };
+    for (const bad of [1, null, {}, ['https://example.com/x']]) {
+      deliver(socket, { kind: 'select', rect, gen: 9, url: bad });
+    }
+    await settle();
+    expect(got).toEqual(Array.from({ length: 4 }, () => [rect, 9, undefined]));
   });
 
   it('DROPS a malformed select rather than acting on it, throwing, or painting an error', async () => {

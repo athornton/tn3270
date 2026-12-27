@@ -104,6 +104,34 @@ const CASES = [
     click: '3,1,1', middle: 'menu,form+enter', gesture: 'menu', argv: ['-nooverlaypaste'], records: [],
   },
   /*
+    Ctrl-Shift-V (2026-12-27): Edit -> Paste on macOS, through the renderer's `claimsPasteChord`,
+    the `paste-chord` message and the menu's own `onPaste`. `TN3270_GUI_CHORD_PLATFORM=darwin`
+    states macOS for the chord alone, so this runs on Linux. The same pair as the menu's, so the
+    modes are proved to be Edit -> Paste's: the form fills around the labels with overlay on, and
+    `-nooverlaypaste` refuses it. Then the chord WITHOUT the seam, the Linux GUI, where Edit ->
+    Paste's accelerator IS `Ctrl+Shift+V`: the page leaves the keystroke unclaimed and the
+    accelerator pastes it, ONCE. MEASURED 2026-12-27 (Electron 44, Xvfb): a sendInputEvent'd
+    `Ctrl+Shift+V` the page does not `preventDefault()` DOES reach the menu accelerator, and one the
+    page claims does not -- so a renderer that wrongly claimed the chord here would cancel the
+    accelerator, main's `pasteChordRoute` would drop the `paste-chord` off darwin, and this case
+    would see no record. (The native `paste` event it also raises is inert: no listener on `file:`.)
+  */
+  {
+    label: 'Ctrl-Shift-V as on macOS is Edit -> Paste, overlay on',
+    click: '3,1,1', middle: 'ctrlshiftv,form+enter', gesture: 'ctrlshiftv',
+    env: { TN3270_GUI_CHORD_PLATFORM: 'darwin' }, records: [RECORDS['the form, overlay on']],
+  },
+  {
+    label: 'Ctrl-Shift-V as on macOS, under -nooverlaypaste, is refused at the protected label',
+    click: '3,1,1', middle: 'ctrlshiftv,form+enter', gesture: 'ctrlshiftv',
+    env: { TN3270_GUI_CHORD_PLATFORM: 'darwin' }, argv: ['-nooverlaypaste'], records: [],
+  },
+  {
+    label: `Ctrl-Shift-V on ${process.platform} as it is pastes once (off macOS: the menu accelerator, not the page)`,
+    click: '3,1,1', middle: 'ctrlshiftv,form+enter', gesture: 'ctrlshiftv',
+    env: { TN3270_GUI_CHORD_PLATFORM: '' }, records: [RECORDS['the form, overlay on']],
+  },
+  /*
     Shift-Insert: the press's paste through the keyboard, and NOT plain Insert's insert-mode
     toggle (the seam reads the OIA's insert indicator after it).
   */
@@ -124,6 +152,8 @@ async function runCase(kase) {
         TN3270_GUI_KEYS: 'wait:HELLO TN3270', TN3270_GUI_WAIT_MS: '10000',
         TN3270_GUI_CLICK: kase.click ?? '',
         TN3270_GUI_MIDDLE: kase.middle,
+        TN3270_GUI_CHORD_PLATFORM: '',
+        ...(kase.env ?? {}),
       }),
     });
     let out = '';

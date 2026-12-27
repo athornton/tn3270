@@ -68,6 +68,8 @@ export interface RuntimeOptions {
   readonly overlayPaste?: boolean;
   /** Options -> Margined Paste (15d piece C1). Absent is treated as not set by the menu. */
   readonly marginedPaste?: boolean;
+  /** Options -> Select URLs (15d piece C2). Absent is treated as not set by the menu. */
+  readonly selectUrl?: boolean;
 }
 
 export function guiPrefsToSave(
@@ -84,11 +86,12 @@ export function guiPrefsToSave(
       if (on) prefs[key] = true;
       else delete prefs[key];
     }
-    // The paste modes by the same rule. Overlay is saved INVERTED, as `nooverlaypaste`, because it
+    // The paste modes and Select URLs by the same rule. Overlay is saved INVERTED, as `nooverlaypaste`, because it
     // defaults on: the menu turning it back on must delete a saved key, not leave it.
     for (const [key, on] of [
       ['nooverlaypaste', runtime.overlayPaste === undefined ? undefined : !runtime.overlayPaste],
       ['marginedpaste', runtime.marginedPaste],
+      ['selecturl', runtime.selectUrl],
     ] as const) {
       if (on === undefined) continue;
       if (on) prefs[key] = true;

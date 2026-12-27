@@ -35,6 +35,33 @@ export const DEFAULT_CHAR_CLASS: CharClasses = Object.freeze([
 ]);
 
 /**
+ * x3270's `url_char_class` (select.c): the table `select_word_x` uses when isolating a URL
+ * (Select URL, piece C2) instead of `DEFAULT_CHAR_CLASS`. Ported value for value. It differs from
+ * `DEFAULT_CHAR_CLASS` only where x3270 widens a punctuation class to 48 (the letters/digits
+ * class) so a URL's `%`, `&`, `.`, `/` and `?` stay inside the same word as the scheme and host;
+ * `<`, `>`, `"` and the quoting characters keep their own classes so a URL embedded in HTML or a
+ * quoted string still stops there.
+ */
+export const URL_CHAR_CLASS: CharClasses = Object.freeze([
+  32, 1, 1, 1, 1, 1, 1, 1, 1, 32, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  32, 33, 34, 35, 36, 48, 48, 39, 40, 41, 42, 43, 44, 45, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 59, 60, 61, 62, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 92, 48, 94, 48,
+  96, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 123, 124, 125, 126, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  32, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175,
+  176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 178, 188, 189, 190, 191,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 215, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
+  48, 48, 48, 48, 48, 48, 48, 247, 48, 48, 48, 48, 48, 48, 48, 48,
+]);
+
+/**
  * x3270's `ucs4_class` (select.c:314-317): the table's entry for code points below 0x100, the
  * code point itself for everything at or above it. `cp` must be a non-negative integer.
  */

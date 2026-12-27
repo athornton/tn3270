@@ -78,7 +78,7 @@ export { defaultSession } from './session.js';
 export {
   lookup, printableRun, isValidPf, PARTIAL, MAX_SEQUENCE_LENGTH, TERMINAL_BINDINGS,
 } from './keymap.js';
-export type { Action, TerminalBinding } from './keymap.js';
+export type { Action, SelectionOp, TerminalBinding } from './keymap.js';
 
 // The virtual keypad's key set, as data. Here rather than in `canvas` because the TUI's
 // overlay offers the same keys and `tui` cannot import `canvas` -- two lists of 49 keys
@@ -117,6 +117,9 @@ export type { PasteResult, PasteOptions, PasteModes } from './paste.js';
 // wording is load-bearing because the status line truncates, so there is one copy of it.
 export { applyPaste } from './pasteAction.js';
 export type { PasteOutcome } from './pasteAction.js';
+// Cut's blanking half (15d piece C2): `Session.cut` and the warning when it refused, one copy of
+// the wording for the GUI and the gateway, as `applyPaste` is. `applyAction` refuses the kind.
+export { applyCut, type CutCheck } from './cutAction.js';
 
 // Which key means which action, in words. Documentation with a test rather than a code
 // generator: each front end satisfies it in its own encoding, and bindings.test.ts checks
@@ -192,7 +195,7 @@ export type {
 
 // Word classes for double-click/triple-click selection: x3270's `char_class` table and its
 // `reclass` (`-cc`) parser, ported value for value from select.c.
-export { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
+export { DEFAULT_CHAR_CLASS, URL_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
 export type { CharClasses } from './charClass.js';
 
 // Double-click (word) and triple-click (line) selection extents: x3270's `select_word_x` and
@@ -214,6 +217,7 @@ export type { ClickSession, ClickState, ClickOutcome } from './click.js';
 // gateway's and the GUI's shared log line for it. `applyAction` refuses the action itself.
 export { resolveLightpen, describeLightpen } from './lightpen.js';
 export type { LightpenSession, LightpenResult } from './lightpen.js';
-// The `click`/`selected`/`lightpen`/`insertSelection` field checks and the rect check, one copy for the gateway's
-// `decodeClientMessage` and the GUI's action listener (Task 8): see actionShape.ts.
+// The `click`/`selected`/`lightpen`/`insertSelection`/`cut`/`selectionKey` field checks and the rect
+// check, one copy for the gateway's `decodeClientMessage` and the GUI's action listener (Task 8):
+// see actionShape.ts.
 export { checkMouseAction, checkRect } from './actionShape.js';

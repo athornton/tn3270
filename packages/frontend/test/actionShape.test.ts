@@ -66,6 +66,47 @@ describe('checkMouseAction: insertSelection', () => {
     });
 });
 
+describe('checkMouseAction: cut (15d piece C2)', () => {
+  it('passes a well-formed cut', () => {
+    expect(() => { checkMouseAction({ kind: 'cut', rect: { top: 0, left: 1, bottom: 2, right: 3 } } as never); })
+      .not.toThrow();
+  });
+  it('refuses a cut with no rect, or a null one', () => {
+    expect(() => { checkMouseAction({ kind: 'cut' }); }).toThrow('cut needs a rect object');
+    expect(() => { checkMouseAction({ kind: 'cut', rect: null } as never); }).toThrow('cut needs a rect object');
+  });
+  it.each([
+    [{ top: '0', left: 0, bottom: 0, right: 0 }, 'cut rect top must be an integer'],
+    [{ top: 0, left: 0.5, bottom: 0, right: 0 }, 'cut rect left must be an integer'],
+    [{ top: 0, left: 0, bottom: NaN, right: 0 }, 'cut rect bottom must be an integer'],
+    [{ top: 0, left: 0, bottom: 0 }, 'cut rect right must be an integer'],
+  ])('refuses a malformed cut rect %j', (rect, msg) => {
+    expect(() => { checkMouseAction({ kind: 'cut', rect } as never); }).toThrow(msg);
+  });
+  it('passes a cut with a string text, empty included, and one with none (the GUI)', () => {
+    const rect = { top: 0, left: 0, bottom: 0, right: 3 };
+    for (const text of ['ABCD', '', 'A\nB']) {
+      expect(() => { checkMouseAction({ kind: 'cut', rect, text } as never); }).not.toThrow();
+    }
+    expect(() => { checkMouseAction({ kind: 'cut', rect } as never); }).not.toThrow();
+  });
+  it.each([[7], [null], [['A']], [{}]])('refuses a cut whose text is %j', (text) => {
+    const rect = { top: 0, left: 0, bottom: 0, right: 3 };
+    expect(() => { checkMouseAction({ kind: 'cut', rect, text } as never); }).toThrow('cut text must be a string');
+  });
+});
+
+describe('checkMouseAction: selectionKey (15d piece C2)', () => {
+  it.each(['all', 'none', 'up', 'down', 'left', 'right', 'cut'])('passes op %s', (op) => {
+    expect(() => { checkMouseAction({ kind: 'selectionKey', op } as never); }).not.toThrow();
+  });
+  it.each([[{}], [{ op: 'paste' }], [{ op: 'ALL' }], [{ op: 1 }], [{ op: null }]])(
+    'refuses a malformed selectionKey %j', (fields) => {
+      expect(() => { checkMouseAction({ kind: 'selectionKey', ...fields }); })
+        .toThrow('selectionKey op must be one of all, none, up, down, left, right, cut');
+    });
+});
+
 describe('checkRect', () => {
   it('returns a fresh object with only the four fields', () => {
     const rect = { top: 1, left: 2, bottom: 3, right: 4, extra: 'x' };

@@ -34,12 +34,32 @@ export interface CopyCache {
   invalidate(): void;
   /** The text for `rect`, or `undefined`. Does not consume: the selection survives a copy. */
   take(rect: CellRect): string | undefined;
+  /**
+   * The request for generation `gen` failed (the fetch rejected). Ignored unless current. 15d C2:
+   * it ends `pending`, so a caller can tell "still coming" from "never coming" and ask again.
+   */
+  reject(gen: number): void;
+  /**
+   * True while a request for exactly `rect` is in flight: begun, not answered, not rejected, not
+   * invalidated. The browser's unconfirmed Cut reads it to refetch only when nothing is coming --
+   * otherwise a rejected prefetch would leave "press Cut again" failing forever.
+   */
+  pending(rect: CellRect): boolean;
+  /**
+   * True when the CURRENT request, for exactly `rect`, was answered with '' -- which `accept` does
+   * not cache, so `take` cannot say it. 15d piece C2 review: the browser's Cut reads it, because a
+   * selection that copies as '' (blanks, or hidden cells, which copy as spaces and trim away) has
+   * nothing a Cut could lose; without this every press said "press Cut again" forever.
+   */
+  answeredEmpty(rect: CellRect): boolean;
 }
 
 export function createCopyCache(): CopyCache {
   let gen = 0;
   let asked: CellRect | undefined;
   let text: string | undefined;
+  let inFlight = false;
+  let empty = false;
   const same = (a: CellRect, b: CellRect): boolean =>
     a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
   return {
@@ -47,6 +67,8 @@ export function createCopyCache(): CopyCache {
       gen += 1;
       asked = { ...rect };
       text = undefined;
+      inFlight = true;
+      empty = false;
       return gen;
     },
     accept(g, t) {
@@ -54,17 +76,31 @@ export function createCopyCache(): CopyCache {
       // `extractText` joins rows with '\n', so a blank multi-row rect extracts '\n', which IS
       // cached here, matching the old path (`web/src/main.ts`'s `copy` arm sends when
       // `text !== ''`). An uncached '' copy falls back, which sends nothing.
-      if (g !== gen || t === '') return;
+      if (g !== gen) return;
+      // ANSWERED, even with '' (which is not cached): nothing more is coming for this request.
+      inFlight = false;
+      if (t === '') { empty = true; return; }
       text = t;
     },
     invalidate() {
       gen += 1;
       asked = undefined;
       text = undefined;
+      inFlight = false;
+      empty = false;
     },
     take(rect) {
       if (asked === undefined || text === undefined || !same(asked, rect)) return undefined;
       return text;
+    },
+    reject(g) {
+      if (g === gen) inFlight = false;
+    },
+    pending(rect) {
+      return inFlight && asked !== undefined && same(asked, rect);
+    },
+    answeredEmpty(rect) {
+      return empty && asked !== undefined && same(asked, rect);
     },
   };
 }

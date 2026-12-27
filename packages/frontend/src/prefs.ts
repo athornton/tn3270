@@ -49,6 +49,8 @@ const COMMON: readonly PrefKey[] = [
 // `nooverlaypaste` and `marginedpaste` (15d piece C1): x3270's overlayPaste and marginedPaste, for
 // Edit -> Paste. `nooverlaypaste` is a NEGATIVE flag because overlay defaults on and a saved bare
 // flag is written only when on, so the key must name the non-default state. The GUI's alone for now.
+// `selecturl` (15d piece C2): x3270's selectUrl, a double click on a URL opens it. Bare and OFF by
+// default, unlike x3270's on: with it on, the host decides what a double click opens.
 export const GUI_PREF_KEYS: readonly PrefKey[] = [
   ...COMMON,
   { key: 'cursorcolor', flag: '-cursorcolor', type: 'bare' },
@@ -59,6 +61,7 @@ export const GUI_PREF_KEYS: readonly PrefKey[] = [
   { key: 'cc', flag: '-cc', type: 'string' },
   { key: 'nooverlaypaste', flag: '-nooverlaypaste', type: 'bare' },
   { key: 'marginedpaste', flag: '-marginedpaste', type: 'bare' },
+  { key: 'selecturl', flag: '-selecturl', type: 'bare' },
 ];
 // `nomouse` is the TUI's alone (our flag for c3270's `mouse` resource): a canvas front end has no terminal whose own
 // mouse selection a report would take over.

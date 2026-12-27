@@ -377,6 +377,18 @@ describe('-nooverlaypaste and -marginedpaste', () => {
   });
 });
 
+describe('-selecturl', () => {
+  it('sets it for every gateway session, absent by default', () => {
+    const a = parseWebArgs(['-selecturl', '127.0.0.1:3270']);
+    expect(a.selectUrl).toBe(true);
+    const b = parseWebArgs(['127.0.0.1:3270']);
+    expect(b.selectUrl).toBeUndefined();
+  });
+  it('the usage line names it', () => {
+    expect(USAGE).toContain('[-selecturl]');
+  });
+});
+
 describe('-highlightbold and -cursorcolor', () => {
   it('sets each for every gateway session, absent by default', () => {
     const a = parseWebArgs(['-highlightbold', '-cursorcolor', '127.0.0.1:3270']);

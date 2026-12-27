@@ -32,16 +32,16 @@ import type { Action } from './keymap.js';
  * the `try`'s `default` arm). `frontend/test/actions.test.ts` still pins the old defects' shape;
  * they just redden a different file's test now.
  *
- * ## `quit` AND ELEVEN OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
+ * ## `quit` AND THIRTEEN OTHER FRONT-END-ONLY KINDS ARE NOT HANDLED HERE, AND THROW RATHER THAN
  * BEING IGNORED
  *
  * Teardown is the front end's: the TUI restores raw mode on every exit path, the GUI closes a
  * window. Silently ignoring `quit` would leave a front end that forgot to check for it simply
  * unquittable, and that failure would show up as a hang rather than an error. `toggleKeypad`,
  * `toggleKeyboard`, `geometryMenu`, `transferForm`, `copy`, `paste`, `requestCopy`, `click`,
- * `selected`, `lightpen` and `insertSelection` are the same shape for their own reasons, each
- * explained where it guards below and on its member of the `Action` union in `keymap.ts`. None of
- * the twelve is a `KeyAction`, so none of them could reach `session.run` even by accident --
+ * `selected`, `lightpen`, `insertSelection`, `selectionKey` and `cut` are the same shape for their
+ * own reasons, each explained where it guards below and on its member of the `Action` union in
+ * `keymap.ts`. None of the fourteen is a `KeyAction`, so none of them could reach `session.run` even by accident --
  * `KeyAction`'s type excludes them structurally, which is what makes the exhaustiveness note on
  * the switch's `default` arm below a compile-time guarantee rather than a style preference.
  *
@@ -198,6 +198,27 @@ export function applyAction(session: Session, action: Action): void {
     throw new Error(
       'applyAction does not handle insertSelection: the front end owns its own clipboard',
     );
+  }
+  /*
+    THE THIRTEENTH AND FOURTEENTH, 2026-12-27 (15d piece C2), outside the `try` for the reason the
+    twelve above give.
+
+    `selectionKey` IS `requestCopy`'S REASON EXACTLY: Select All, Unselect, Shift-arrow growth and
+    Cut all act on the selection, which lives in `canvas/src/renderer.ts` and nowhere this function
+    can reach. An unsatisfiable request here, not an unwelcome one.
+
+    `cut` IS `paste`'S SECOND REASON: a `Session` CAN act on it -- it is `Session.cut` -- but a
+    refusal (not connected, keyboard locked) means the copy happened and the cut did not, which the
+    operator must be told, and this void, swallowing function would discard the outcome. Each front
+    end calls `applyCut` (`frontend/src/cutAction.ts`) and shows its warning.
+  */
+  if (action.kind === 'selectionKey') {
+    throw new Error(
+      'applyAction does not handle selectionKey: only the renderer knows the selection',
+    );
+  }
+  if (action.kind === 'cut') {
+    throw new Error('applyAction does not handle cut: the front end reports the refusal');
   }
   try {
     switch (action.kind) {
