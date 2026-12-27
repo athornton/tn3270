@@ -107,6 +107,14 @@ export interface MenuItemTemplate {
  * about `sendInputEvent`, so treat a double fire as the LIKELY case rather than the disproven one. **It needs a human on a real desktop**, which the feature's
  * live pass already owes. If it doubles, the fix is to gate the page branch off `file:` the way
  * `forwardPaste` gates its listener, leaving this accelerator to own the chord in Electron.
+ *
+ * **2026-12-27, A MEASUREMENT THAT DISAGREES WITH THE 2026-10-27 ONE** (Electron 44, Xvfb,
+ * `scripts/paste.mjs`'s `Ctrl-Shift-V` cases): a sendInputEvent'd `Ctrl+Shift+V` that the page
+ * leaves UNCLAIMED did fire Edit -> Paste's accelerator -- renaming the accelerator to
+ * `Ctrl+Shift+F12` made that case paste nothing -- and one the page claims with `preventDefault()`
+ * on the keydown did not: the paste came once, and removing the `preventDefault()` doubled it.
+ * So under sendInputEvent at least, a claimed chord does not ALSO fire its accelerator. Why the
+ * copy control run above saw no click is not known; real keys are still unmeasured.
  */
 export function copyAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+C' : 'Ctrl+Shift+C';
@@ -117,7 +125,8 @@ export function copyAccelerator(platform: Platform): string {
  *
  * `canvas/src/forwardKeys.ts`'s `forwardPaste` raises `{kind:'paste'}` from a real `paste` EVENT,
  * and `renderer.ts` installs it -- but it refuses to install on `file:`, which is what this app's
- * own window is. So the menu item below is the whole of this front end's paste.
+ * own window is. So the menu item below is the whole of this front end's paste -- reached on macOS
+ * by `Ctrl-Shift-V` too since 2026-12-27, which runs this item's own handler (`pasteChordRoute`).
  *
  * SO DO NOT "FIX" THE GUI'S MISSING `Ctrl+V` BY ADDING A `paste` ARM AND WIDENING THAT GATE. This
  * accelerator and the page's `paste` event OVERLAP rather than compose, so an arm plus a widened
@@ -136,6 +145,21 @@ export function copyAccelerator(platform: Platform): string {
  */
 export function pasteAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+V' : 'Ctrl+Shift+V';
+}
+
+/**
+ * Where main's `paste-chord` message goes (2026-12-27): Edit -> Paste's OWN handler on macOS, the
+ * very function the menu item's `click` is, and nowhere elsewhere. The renderer raises it for
+ * `Ctrl-Shift-V` in the macOS GUI only (`canvas/src/keys.ts` `claimsPasteChord`, which has the
+ * reasons); this is the second gate, in main, so a renderer that sent it on Linux or Windows --
+ * where `pasteAccelerator` above already IS `Ctrl+Shift+V` -- could not paste twice. Returning the
+ * handler rather than wrapping it is the point: the clipboard (CLIPBOARD), the modes, the
+ * transfer-window focus check and the status notice are `onPaste`'s, with nothing to drift.
+ */
+export function pasteChordRoute(
+  platform: Platform, handlers: Pick<MenuHandlers, 'onPaste'>,
+): (() => void) | undefined {
+  return platform === 'darwin' ? handlers.onPaste : undefined;
 }
 
 /**

@@ -59,4 +59,15 @@ describe('the paste harness', () => {
     expect(primary).toBeGreaterThan(clip);
     expect(primary).toBeLessThan(seam.indexOf("type: 'mouseDown'"));
   });
+
+  it('drives Ctrl-Shift-V as a real keystroke, with the chord platform stated per case (2026-12-27)', () => {
+    // The seam must type the chord, not send `paste-chord` itself: the renderer's `claimsPasteChord`
+    // is what the cases judge. Blanked by default, so an inherited TN3270_GUI_CHORD_PLATFORM cannot
+    // turn the Linux case into the macOS one.
+    expect(seam).toMatch(/keyCode: 'V', modifiers: \['control', 'shift'\]/);
+    expect(seam).not.toContain('paste-chord');
+    expect(paste).toMatch(/TN3270_GUI_CHORD_PLATFORM: '',\s*\.\.\.\(kase\.env \?\? \{\}\)/);
+    expect(paste.match(/env: \{ TN3270_GUI_CHORD_PLATFORM: 'darwin' \}/g)?.length).toBe(2);
+    expect(main).toContain("process.env['TN3270_GUI_CHORD_PLATFORM'] === 'darwin' ? 'darwin' : process.platform");
+  });
 });

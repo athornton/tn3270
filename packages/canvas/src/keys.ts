@@ -382,6 +382,50 @@ export function actionForKey(e: KeyLike): Action | null {
   return null;
 }
 
+/** Where a keystroke landed, for `claimsPasteChord`: the renderer reads both and passes them in. */
+export interface ChordContext {
+  /** `forwardKeys.ts`'s `isBrowserPage(location.protocol)`: the web gateway's page, not the GUI. */
+  readonly browserPage: boolean;
+  /**
+   * The GUI's platform as main states it (`preload.cts`'s `platform`, from the window's
+   * `additionalArguments`). UNDEFINED in the browser, whose bridge (`web/src/bridgecore.ts`) has
+   * no such field -- a second reason, beside `browserPage`, that the browser never claims.
+   */
+  readonly platform: string | undefined;
+}
+
+/**
+ * Does the renderer claim `Ctrl-Shift-V` as a PASTE (2026-12-27)? Only in the GUI on macOS.
+ *
+ * WHY macOS ALONE. There Edit -> Paste is `Cmd+V` (`gui/src/menu.ts` `pasteAccelerator`), so
+ * `Ctrl-Shift-V` reached nothing, while `Ctrl-Shift-C`/`X`/`A` worked on every platform. Claimed,
+ * it asks main to run Edit -> Paste's own handler (`preload.cts` `pasteChord`, main's
+ * `paste-chord` listener, `menu.ts` `pasteChordRoute`), so the clipboard, the modes and the status
+ * notice are Edit -> Paste's by construction.
+ *
+ * NOT ON LINUX OR WINDOWS, where `Ctrl+Shift+V` IS Edit -> Paste's accelerator, so there is
+ * nothing to add and a claim could only do harm: if a real keystroke fires both the accelerator and
+ * the page (`forwardKeys.ts` `forwardPaste`'s docstring measured that for the `paste` EVENT), it
+ * would paste twice; under `sendInputEvent` the keydown's `preventDefault()` instead CANCELS the
+ * accelerator (`gui/src/menu.ts`, the 2026-12-27 note above `copyAccelerator`). `paste.mjs`'s
+ * unclaimed case is the witness that the Linux GUI still pastes once, by the accelerator.
+ *
+ * NEVER IN THE BROWSER, on any platform: Chromium raises a native `paste` event for the chord,
+ * which `forwardPaste` answers, and claiming it means `preventDefault()`, which cancels that event
+ * (README, *Copy and paste*).
+ *
+ * NOT AN `actionForKey` RESULT, and so no `Action` kind: the decision depends on the front end and
+ * the platform, which a pure function of one key event cannot see, and a kind would reach the
+ * keypad and keyboard windows' `forwardKeys` (which forward `actionForKey` unfiltered) and the web
+ * gateway's decode. `actionForKey` still returns null for the chord. `e.code`, for the copy
+ * branch's reason: `e.key` is the shifted, layout-dependent form. EXACTLY Ctrl and Shift: Cmd,
+ * Option or both modifiers held is another chord, and stays the OS's.
+ */
+export function claimsPasteChord(e: KeyLike, where: ChordContext): boolean {
+  return !where.browserPage && where.platform === 'darwin'
+    && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyV';
+}
+
 /** The button and modifier fields of a `MouseEvent`, so vitest can drive this without a DOM. */
 export interface PressLike {
   readonly button: number;

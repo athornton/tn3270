@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BINDING_INTENT } from '@tn3270/frontend';
-import { actionForKey, insertSelectionRelease, isLightpenPress, type KeyLike } from '../src/keys.js';
+import { actionForKey, claimsPasteChord, insertSelectionRelease, isLightpenPress, type KeyLike } from '../src/keys.js';
 
 /** The subset of KeyboardEvent this maps on. Constructing a real one needs a DOM. */
 const ev = (init: Partial<KeyLike> & { key: string }): KeyLike =>
@@ -681,4 +681,41 @@ describe('insertSelectionRelease (x3270/fb-x3270:202-204)', () => {
     ['Ctrl and Alt', { ctrlKey: true, altKey: true }], ['Shift and Meta', { shiftKey: true, metaKey: true }],
     ['primary with Alt', { button: 0, altKey: true }],
   ])('is nothing for %s', (_, over) => { expect(insertSelectionRelease(up(over))).toBeNull(); });
+});
+
+describe('claimsPasteChord: Ctrl-Shift-V is Edit -> Paste in the macOS GUI only (2026-12-27)', () => {
+  const chord = ev({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true });
+  const gui = (platform: string | undefined) => ({ browserPage: false, platform });
+
+  it('claims it in the GUI on macOS', () => {
+    expect(claimsPasteChord(chord, gui('darwin'))).toBe(true);
+    // Caps lock inverts the reported `key`; the physical key decides.
+    expect(claimsPasteChord(ev({ key: 'v', code: 'KeyV', ctrlKey: true, shiftKey: true }), gui('darwin'))).toBe(true);
+  });
+
+  it('does not claim it in the GUI on Linux or Windows, where the menu accelerator already is the chord', () => {
+    expect(claimsPasteChord(chord, gui('linux'))).toBe(false);
+    expect(claimsPasteChord(chord, gui('win32'))).toBe(false);
+    expect(claimsPasteChord(chord, gui(undefined))).toBe(false);
+  });
+
+  it('never claims it in the browser, whatever the platform: Chromium pastes it natively', () => {
+    for (const platform of ['darwin', 'linux', 'win32', undefined]) {
+      expect(claimsPasteChord(chord, { browserPage: true, platform }), String(platform)).toBe(false);
+    }
+  });
+
+  it('claims exactly Ctrl-Shift-V, not its neighbors', () => {
+    const mac = gui('darwin');
+    expect(claimsPasteChord(ev({ key: 'v', code: 'KeyV', ctrlKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', metaKey: true, shiftKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true, altKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true, metaKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'V', code: 'KeyV', shiftKey: true }), mac)).toBe(false);
+    expect(claimsPasteChord(ev({ key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true }), mac)).toBe(false);
+  });
+
+  it('leaves actionForKey unchanged: the chord is still no action, so the keypad and keyboard windows forward nothing', () => {
+    expect(actionForKey(chord)).toBeNull();
+  });
 });

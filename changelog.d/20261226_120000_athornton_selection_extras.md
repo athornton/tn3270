@@ -23,6 +23,9 @@
   `copied, not cut: press Cut again`; a selection that copies as nothing is cut at once, and if
   the host changed what was copied before the cut reached the gateway it blanks nothing and says
   `copied, not cut: screen changed`.
+- **`Ctrl-Shift-V` pastes in the GUI on macOS**, exactly as Edit → Paste (`Cmd-V`) does there, so
+  the chord works on every platform as `Ctrl-Shift-C`, `Ctrl-Shift-X` and `Ctrl-Shift-A` do. Linux,
+  Windows and the browser are unchanged.
 - **Select URL**, behind **`-selecturl`** (the GUI and the web gateway) and, in the GUI, Options →
   Select URLs, saved by Save Changed Options. A double click on an `http://` or `https://` URL
   selects the whole URL and opens it in your web browser. It is off by default, where x3270's is

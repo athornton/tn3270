@@ -117,6 +117,29 @@ describe('the renderer bundle', () => {
     If a member is ever added that pushes the call past the bound, this goes red on a correct
     build, which is the safe direction to fail in.
   */
+  /*
+    THE Ctrl-Shift-V CLAIM'S CALL SITE (2026-12-27), for the paste gate's reason above: the call
+    touches `location`, so no unit test reaches it, and `claimsPasteChord`'s own tests would stay
+    green if the renderer handed it a literal `browserPage: false` -- which would claim the chord
+    in a browser on a Mac only if the bridge also had a `platform`, but the GUI-only gate should
+    not rest on one of its two halves. And it must come BEFORE `actionForKey`'s null return, or the
+    chord is never claimed at all.
+  */
+  it('hands claimsPasteChord the document\'s protocol and the bridge\'s platform, before actionForKey', () => {
+    const text = readFileSync(join(distDir, 'renderer.js'), 'utf8');
+    const claim = /claimsPasteChord\(e, \{\s*browserPage: isBrowserPage\(location\.protocol\),\s*platform: window\.tn3270\.platform\s*\}\)/
+      .exec(text);
+    expect(claim, 'renderer.js must call claimsPasteChord with the real protocol and platform').not.toBeNull();
+    const fn = text.search(/function pasteByChord\(e\)/);
+    expect(fn, 'renderer.js must define pasteByChord').toBeGreaterThan(-1);
+    expect(claim!.index).toBeGreaterThan(fn);
+    const call = text.indexOf('const action = actionForKey(e)');
+    const use = text.indexOf('if (pasteByChord(e))');
+    expect(call).toBeGreaterThan(-1);
+    expect(use, 'the keydown listener must try pasteByChord').toBeGreaterThan(-1);
+    expect(use).toBeLessThan(call);
+  });
+
   it('passes the DOCUMENT\'s protocol into the paste gate, not a literal', () => {
     const text = readFileSync(join(distDir, 'renderer.js'), 'utf8');
     expect(

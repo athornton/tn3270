@@ -35,7 +35,7 @@ import { measureAuto, windowScale } from './measure.js';
 import { parseKeySpec, type KeySpec } from './keyspec.js';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
-  codePageMenuStates,
+  codePageMenuStates, pasteChordRoute,
   type FileMenu, type GeometryMenu, type MenuHandlers, type OptionsMenu, type ViewMenu,
 } from './menu.js';
 import { currentScale, targetScale, type Appearance } from './viewScale.js';
@@ -329,6 +329,14 @@ const SEAM = Object.freeze({
    * and the report. Runs after `TN3270_GUI_MIDDLE`. Replay or fake host only: it prints row 0.
    */
   selx: process.env['TN3270_GUI_SELX'] ?? '',
+  /**
+   * A FIFTEENTH TEST SEAM: `TN3270_GUI_CHORD_PLATFORM=darwin` makes the `Ctrl-Shift-V` paste chord
+   * (`menu.ts` `pasteChordRoute`, `canvas/src/keys.ts` `claimsPasteChord`) behave as on macOS, so
+   * `scripts/paste.mjs` can drive the macOS path on Linux. ONLY the chord: the menu, its
+   * accelerators and every other platform split keep `process.platform`. Any other value is
+   * ignored, so a typo cannot widen it.
+   */
+  chordPlatform: process.env['TN3270_GUI_CHORD_PLATFORM'] === 'darwin' ? 'darwin' : process.platform,
 });
 
 /**
@@ -601,6 +609,9 @@ app.whenReady().then(async () => {
        */
       // `.cjs`, compiled from preload.cts: an ESM preload cannot load. See that file.
       ...(process.env['TN3270_GUI_URL'] ? {} : { preload: layout.preload('preload.cjs') }),
+      // The platform the `Ctrl-Shift-V` paste chord is decided for, read by `preload.cts`'s
+      // `platform`; main's `paste-chord` listener uses the same `SEAM.chordPlatform`.
+      additionalArguments: [`--tn3270-chord-platform=${SEAM.chordPlatform}`],
     },
   });
   // The title is ours (`windowTitle`, set from the session), so the page's `<title>` must not
@@ -2585,6 +2596,23 @@ async function startSession(
         void pasteFrom(() => clipboard.readText(), pasteDeps());
       }),
     };
+  /*
+    CTRL-SHIFT-V, the macOS GUI's second spelling of Edit -> Paste (2026-12-27). The renderer claims
+    the chord only there (`canvas/src/keys.ts` `claimsPasteChord`) and sends `paste-chord`
+    (`preload.cts`); `pasteChordRoute` gives back `menuHandlers.onPaste` itself on darwin and
+    nothing elsewhere, so this is Edit -> Paste exactly -- `ifLive`, the transfer-focus check,
+    CLIPBOARD, `pasteFrom`'s modes and its status notice -- and on Linux and Windows, where the
+    menu's accelerator already is `Ctrl+Shift+V`, it does nothing, so it cannot paste twice.
+    A MESSAGE AND NOT AN ACTION, so it never reaches the action listener's `applyAction` (which
+    would throw, the freeze `actionFunnel.ts` records) nor the web gateway, whose bridge has no
+    such method. ONLY THE MAIN WINDOW: the other windows' preloads do not expose it, and the
+    sender check says so. `onPaste` cannot throw: `pasteFrom` never rejects.
+  */
+  const pasteChord = pasteChordRoute(SEAM.chordPlatform, menuHandlers);
+  ipcMain.on('paste-chord', (e) => {
+    if (win.isDestroyed() || e.sender !== win.webContents) return;
+    pasteChord?.();
+  });
   /** The template with every menu's state as it is now. Rebuilt when the recent list changes. */
   const buildAppMenu = (): Menu => Menu.buildFromTemplate(
     [...buildMenuTemplate(process.platform, menuHandlers, geometryMenu(), optionsMenu(), viewMenu(), fileMenu())],
@@ -3851,8 +3879,12 @@ const MIDDLE_FORM = 'NAME ===> ABC\nADDR ===> DEF';
  * file can reach (`renderer.ts` throws outside a browser; `main.ts` cannot be imported).
  * `shiftinsert[,extras]`: a Shift-Insert keystroke instead, through the renderer's `keydown` and
  * `actionForKey`. `menu[,extras]`: Edit -> Paste's menu item clicked, `onPaste`, the same
- * `item.click()` the keys seam's `menu:` step makes (a sendInputEvent'd `Ctrl+Shift+V` reaches no
- * accelerator: measured, `menu.ts`'s `copyAccelerator`).
+ * `item.click()` the keys seam's `menu:` step makes, so the menu item is driven whatever the
+ * accelerators do (`menu.ts`'s note above `copyAccelerator` has what was measured about those).
+ * `ctrlshiftv[,extras]`: a `Ctrl+Shift+V`
+ * keystroke through the renderer's `keydown` and `claimsPasteChord` -- with
+ * `TN3270_GUI_CHORD_PLATFORM=darwin`, the macOS chord's `paste-chord` to `onPaste`; without it on
+ * Linux, unclaimed, and Edit -> Paste's own `Ctrl+Shift+V` accelerator pastes (`paste.mjs`).
  *
  * `extras`, `+`-joined, each at most once: `alt` holds Alt on the press and release (x3270's
  * `-nomargin`; the press only); `enter` types Enter after the paste, so a harness against a host
@@ -3877,7 +3909,7 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
   // `maybeSelect`'s settle, for its reason: the renderer needs a `last` frame to measure against.
   await new Promise((r) => setTimeout(r, SEAM.keysMs));
   const fields = SEAM.middle.split(',');
-  const keyed = fields[0] === 'shiftinsert' || fields[0] === 'menu';
+  const keyed = fields[0] === 'shiftinsert' || fields[0] === 'menu' || fields[0] === 'ctrlshiftv';
   const gesture = keyed ? fields[0]! : 'press';
   const cell = keyed ? [] : fields.slice(0, 2).map((f) => Number(f));
   const extrasField = keyed ? fields[1] : fields[2];
@@ -3932,6 +3964,9 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
   } else if (gesture === 'shiftinsert') {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Insert', modifiers: ['shift'] });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Insert', modifiers: ['shift'] });
+  } else if (gesture === 'ctrlshiftv') {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'V', modifiers: ['control', 'shift'] });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'V', modifiers: ['control', 'shift'] });
   } else {
     const item = Menu.getApplicationMenu()?.getMenuItemById('paste');
     if (item === null || item === undefined) {

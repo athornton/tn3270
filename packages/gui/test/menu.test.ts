@@ -5,7 +5,7 @@ import {
 import type { GeometryChoice, HostEntry } from '@tn3270/frontend';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
-  codePageMenuStates,
+  codePageMenuStates, pasteChordRoute,
   type FileMenu,
   type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate, type ViewMenu,
 } from '../src/menu.js';
@@ -1131,5 +1131,24 @@ describe('the File menu host entries (15b host list; spec items 10-12, 14; x3270
     expect(sub.map((i) => i.label)).toEqual(['tso', 'VM (no TLS)', 'vm:23', 'other (no TLS)']);
     sub[0]!.click!();
     expect(got).toEqual([{ host: 'tso', tls: false }]);   // the entry as stored; main re-resolves it
+  });
+});
+
+describe('pasteChordRoute: Ctrl-Shift-V reaches Edit -> Paste\'s own handler, on macOS only (2026-12-27)', () => {
+  const handlers = { onCopy: () => {}, onPaste: () => {}, onKeypad: () => {}, onKeyboard: () => {} };
+  const pasteItem = (platform: string) => (buildMenuTemplate(platform, handlers)
+    .find((m) => m.label === 'Edit')!.submenu as MenuItemTemplate[]).find((i) => i.id === 'paste')!;
+
+  it('on darwin is the very function the Paste item clicks', () => {
+    const route = pasteChordRoute('darwin', handlers);
+    expect(route).toBe(handlers.onPaste);
+    expect(route).toBe(pasteItem('darwin').click);
+  });
+
+  it('elsewhere is nothing, since the Paste accelerator already is Ctrl+Shift+V there', () => {
+    for (const platform of ['linux', 'win32']) {
+      expect(pasteChordRoute(platform, handlers), platform).toBeUndefined();
+      expect(pasteItem(platform).accelerator).toBe('Ctrl+Shift+V');
+    }
   });
 });

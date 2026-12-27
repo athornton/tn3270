@@ -53,6 +53,19 @@ contextBridge.exposeInMainWorld('tn3270', {
   onNotice: (fn: (message: string) => void) => {
     ipcRenderer.on('status-notice', (_e, message: string) => { fn(message); });
   },
+  /**
+   * The platform MAIN states for this window, for `claimsPasteChord` (`canvas/src/keys.ts`): Ctrl-
+   * Shift-V is Edit -> Paste in the macOS GUI only. From main's `additionalArguments`
+   * (`--tn3270-chord-platform=`), not this process's own `process.platform`, so one value gates
+   * both ends and `paste.mjs` can state `darwin` on Linux (`TN3270_GUI_CHORD_PLATFORM`).
+   */
+  platform: process.argv.find((a) => a.startsWith('--tn3270-chord-platform='))?.slice('--tn3270-chord-platform='.length),
+  /**
+   * Ctrl-Shift-V, claimed by the renderer: main runs Edit -> Paste's `onPaste`, the menu's own
+   * handler (`menu.ts` `pasteChordRoute`). A message, not an action: no `Action` kind exists for it,
+   * so nothing reaches `applyAction` or the web gateway's decode.
+   */
+  pasteChord: () => { ipcRenderer.send('paste-chord'); },
   /** Send one named 3270 action up to the session. */
   sendAction: (action: unknown) => { ipcRenderer.send('action', action); },
   /** The host's alarm with `-visualbell`: flash the canvas instead of `shell.beep()`. See main.ts. */

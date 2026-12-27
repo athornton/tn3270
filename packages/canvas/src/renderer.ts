@@ -1,7 +1,7 @@
 import type { Rgb } from '@tn3270/core';
 import type { AtlasGeometry } from './geometry.js';
 import type { DrawList } from './drawlist.js';
-import { actionForKey, insertSelectionRelease, isBareModifier, isLightpenPress } from './keys.js';
+import { actionForKey, claimsPasteChord, insertSelectionRelease, isBareModifier, isLightpenPress } from './keys.js';
 import { forwardCopy, forwardPaste, isBrowserPage, isEditableTarget } from './forwardKeys.js';
 import { blit, bestScale, center, tintKey, type Ctx2D } from './blit.js';
 // FROM THE MODULE AND NOT FROM THE BARREL (`./index.js`), which would be the natural reach and
@@ -100,6 +100,13 @@ declare global {
        * never sends it still typechecks.
        */
       onSelect?(fn: (rect: CellRect, gen: number, url?: string) => void): void;
+      /**
+       * OPTIONAL, GUI ONLY (2026-12-27): the platform main states for this window, and Edit ->
+       * Paste's handler on `Ctrl-Shift-V` -- `claimsPasteChord` in `keys.ts` decides when, and
+       * `preload.cts` has both. The gateway's bridge has neither, so the browser never claims.
+       */
+      platform?: string;
+      pasteChord?(): void;
     };
   }
 }
@@ -690,6 +697,14 @@ window.addEventListener('keydown', (e) => {
   if (isEditableTarget(e.target as { tagName?: unknown; isContentEditable?: unknown } | null)) {
     return;
   }
+  // CTRL-SHIFT-V IN THE macOS GUI IS EDIT -> PASTE (2026-12-27), and nowhere else (`pasteByChord`,
+  // below the listener; `claimsPasteChord` has the rule and why): Linux and Windows already have it
+  // as the menu's accelerator, which a claim could cancel or double, and the browser pastes it
+  // through its own `paste` event, which claiming would cancel. Main runs the menu's own `onPaste`.
+  // The selection is left alone, as Edit -> Paste leaves it; the repaint the paste sends clears it,
+  // as every frame does. BEFORE `actionForKey`, which returns null for the chord and would end this
+  // listener unclaimed.
+  if (pasteByChord(e)) return;
   const action = actionForKey(e);
   if (action === null) return;
   // SHIFT-INSERT IS THE GUI'S, NOT THE BROWSER'S (15d piece C1). A browser cannot read PRIMARY and
@@ -768,6 +783,21 @@ window.addEventListener('keydown', (e) => {
   clearSelection();
   window.tn3270.sendAction(action);
 });
+
+/**
+ * Claim `Ctrl-Shift-V` and ask main for Edit -> Paste, when `claimsPasteChord` says this is the
+ * macOS GUI; false, touching nothing, otherwise. OUT OF THE LISTENER so that the listener's one
+ * `e.preventDefault()` -- the claim every `actionForKey` result shares -- stays the first in its
+ * text, which `test/renderer-imports.test.ts`'s order checks rely on; that file pins this call.
+ */
+function pasteByChord(e: KeyboardEvent): boolean {
+  if (!claimsPasteChord(e, { browserPage: isBrowserPage(location.protocol), platform: window.tn3270.platform })) {
+    return false;
+  }
+  e.preventDefault();
+  window.tn3270.pasteChord?.();
+  return true;
+}
 
 /*
   THE BROWSER'S OWN `Ctrl-V`, 2026-10-26.
