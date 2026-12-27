@@ -47,3 +47,18 @@ export function wordAt(
 export function lineAt(cols: number, row: number): WordRect {
   return { top: row, left: 0, bottom: row, right: cols - 1 };
 }
+
+/**
+ * The text of a one-row rectangle (as `wordAt` always returns), left to right. A HIDDEN CELL
+ * READS AS A SPACE, the same rule `wordAt`'s own `classAt` applies above -- grab_sel's URL check
+ * (x3270/select.c:1828-1831) runs on the same `select_buf` its ordinary copy would build, so this
+ * must not show a password-field character that `wordAt`'s class walk never saw either.
+ */
+export function wordText(cells: readonly Pick<ResolvedCell, 'text' | 'hidden'>[], cols: number, rect: WordRect): string {
+  let out = '';
+  for (let c = rect.left; c <= rect.right; c++) {
+    const cell = cells[rect.top * cols + c];
+    out += cell === undefined || cell.hidden ? ' ' : cell.text;
+  }
+  return out;
+}

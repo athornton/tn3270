@@ -192,7 +192,7 @@ export type {
 
 // Word classes for double-click/triple-click selection: x3270's `char_class` table and its
 // `reclass` (`-cc`) parser, ported value for value from select.c.
-export { DEFAULT_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
+export { DEFAULT_CHAR_CLASS, URL_CHAR_CLASS, charClassOf, parseCharClass } from './charClass.js';
 export type { CharClasses } from './charClass.js';
 
 // Double-click (word) and triple-click (line) selection extents: x3270's `select_word_x` and

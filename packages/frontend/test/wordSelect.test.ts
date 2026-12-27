@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Screen, cp037, resolve } from '@tn3270/core';
-import { wordAt, lineAt } from '../src/wordSelect.js';
+import { wordAt, lineAt, wordText } from '../src/wordSelect.js';
 import { parseCharClass } from '../src/charClass.js';
 
 /** A 24x80 screen; `row0` is written from address 1 after a field attribute at 0. */
@@ -98,5 +98,17 @@ describe('wordAt', () => {
 describe('lineAt', () => {
   it('is the whole row', () => {
     expect(lineAt(80, 5)).toEqual({ top: 5, left: 0, bottom: 5, right: 79 });
+  });
+});
+
+describe('wordText', () => {
+  it('reads a rect\'s row left to right', () => {
+    const { cells, cols } = screen('OPTION ===> 3.4');
+    expect(wordText(cells, cols, { top: 0, left: 1, bottom: 0, right: 6 })).toBe('OPTION');
+  });
+  it('reads a HIDDEN cell as a space, the same rule wordAt\'s own walk uses', () => {
+    const { cells, cols } = screen('SECRET', 0x0c);
+    expect(cells[1]!.hidden).toBe(true);
+    expect(wordText(cells, cols, { top: 0, left: 1, bottom: 0, right: 6 })).toBe(' '.repeat(6));
   });
 });
