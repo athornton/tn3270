@@ -30,6 +30,17 @@ describe('the action funnel', () => {
         + 'the front end owns its own clipboard',
     ]);
   });
+  it('drops cut with a report while main has no cut arm (15d piece C2)', () => {
+    // Until the GUI task gives `cut` its arm, a `cut` reaching main's listener falls through to
+    // this guard, and the REAL `applyAction` throws on it. Reported and dropped, not frozen.
+    const session = new Session({ connect: () => { throw new Error('this test never connects'); } });
+    const lines: string[] = [];
+    const action: Action = { kind: 'cut', rect: { top: 0, left: 0, bottom: 0, right: 3 } };
+    expect(applyGuarded((a) => { applyAction(session, a); }, action, (l) => lines.push(l))).toBe(false);
+    expect(lines).toEqual([
+      'action dropped: cut: applyAction does not handle cut: the front end reports the refusal',
+    ]);
+  });
   it('a non-Error throw is reported too', () => {
     const lines: string[] = [];
     applyGuarded(() => { throw 'boom'; }, { kind: 'attn' }, (l) => lines.push(l));

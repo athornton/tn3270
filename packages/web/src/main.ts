@@ -6,7 +6,7 @@ import type { Session } from '@tn3270/core';
 import { readAtlas, drawList, blankColumns, extractText, DEFAULT_FONT } from '@tn3270/canvas';
 import { resolve } from '@tn3270/core';
 import {
-  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyPaste, X3270_PASTE_MODES, resolveScheme, resolveTls,
+  answerInfoFlag, monoModelNotice, windowTitle, applyAction, applyCut, applyPaste, X3270_PASTE_MODES, resolveScheme, resolveTls,
   startTransfer,
   DEFAULT_CHAR_CLASS, describeClick, describeLightpen, newClickState, parseCharClass, resolveClick,
   resolveLightpen, type ClickState, type PasteModes,
@@ -801,6 +801,32 @@ export function buildServer(args: WebArgs) {
       if (msg.action.kind === 'paste') {
         // `-nooverlaypaste` and `-marginedpaste`, read once in `buildServer` above.
         const outcome = applyPaste(session, msg.action.text, pasteModes);
+        if (outcome.warning !== undefined) {
+          conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
+        }
+        repaint?.();
+        return;
+      }
+      /*
+        `cut` IS INTERCEPTED HERE (15d piece C2), AND THIS RETURN IS NOT OPTIONAL: `applyAction`
+        throws on the kind, outside any try in this handler, and `decodeClientMessage` ACCEPTS it --
+        so without this arm one well-formed frame would end the gateway process. The rect is
+        already shape-checked there (`checkMouseAction`'s `checkRect(rect, 'cut')`).
+
+        IT ONLY BLANKS. The renderer sent the selection's `copy` first on this same socket, and
+        the `copy` arm above extracted the cells synchronously before this frame was read, so the
+        text left in its `copyText` before anything here blanks it. `applyCut` holds the wording, one copy for every front end.
+
+        THE WARNING TRAVELS AS THE EXISTING `error` MESSAGE, for `paste`'s reasons above:
+        `copied, not cut: not connected` or `copied, not cut: keyboard locked`. Under `--replay`
+        the session is never connected, so every cut there answers with the first.
+
+        THE REPAINT IS UNCONDITIONAL, also for `paste`'s reasons: `Session.cut` emits no `screen`
+        event, so a cut that blanked shows nothing without it, and on a refusal the frame is what
+        clears the `error` the browser blanked its canvas to draw -- error first, frame second.
+      */
+      if (msg.action.kind === 'cut') {
+        const outcome = applyCut(session, msg.action.rect);
         if (outcome.warning !== undefined) {
           conn.sendBinary(encodeServerMessage({ kind: 'error', message: outcome.warning }));
         }

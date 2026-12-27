@@ -120,6 +120,13 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   lightpen: { row: 0, col: 0 },
   // WELL-FORMED, so the refusal it gets is the kind's own and not the shape check's.
   insertSelection: { margin: true },
+  // WELL-FORMED, for the same reason: `selectionKey`'s refusal is its own, not the shape check's.
+  selectionKey: { op: 'all' },
+  // WELL-FORMED, so the loop reaches `main.ts`'s `cut` arm. Under `--replay` the session is never
+  // connected, so `applyCut` answers `copied, not cut: not connected` -- an `error`, then the
+  // repaint's frame, which `settle` discards. `ANSWERS` records the `error`; the case
+  // `a cut under --replay` below pins its text and the frame after it.
+  cut: { rect: { top: 0, left: 0, bottom: 0, right: 3 } },
 };
 
 /**
@@ -131,8 +138,10 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * business, like `toggleKeypad`, belongs in `main.ts` as an interception and must be answered here,
  * not added to this list.
  *
- * TWO MEMBERS AGAIN, `click` and `selected` having joined on 2026-12-22 as a stop-gap and left the
- * same day (see the foot of this note), and `requestCopy` on 2026-10-27. The full size history is tabulated
+ * FOUR MEMBERS NOW: `quit`, `requestCopy` (2026-10-27), `insertSelection` (2026-12-24) and
+ * `selectionKey` (2026-12-27) -- `click` and `selected` having joined on 2026-12-22 as a stop-gap
+ * and left the same day (see the foot of this note). This line said "TWO MEMBERS AGAIN" through
+ * `insertSelection`'s arrival, a summary that outlived its correction. The full size history is tabulated
  * at the foot of this note rather than narrated here, which is what keeps it checkable; the one
  * episode worth calling out in prose is that the docblock which stood here predicted the 2026-10-23
  * drop to a single member in those words ("when it lands, this list should be back to one member").
@@ -203,6 +212,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  *   2026-12-22 `04cfd65`  4  `click` and `selected` join, AS A STOP-GAP (15d piece A)
  *   2026-12-22 `929d2d1`  2  both leave: `main.ts` resolves `click`, and `selected` is SWALLOWED
  *   2026-12-24  (15d C1)  3  `insertSelection` joins: a browser cannot read PRIMARY
+ *   2026-12-27  (15d C2)  4  `selectionKey` joins: only the browser holds the selection
  *
  * `click` AND `selected` WERE HERE FOR ONE DAY, as `transferForm`, `copy` and `paste` were for
  * longer: `applyAction` throws on both and the gateway had no mouse handling, so `protocol.ts`
@@ -211,7 +221,7 @@ const ACTION_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
  * uncaught `applyAction does not handle click`. `click` now owes a frame (its `ACTION_FIELDS`
  * entry is a double-click); `selected` is answered with silence.
  */
-const REFUSED: readonly string[] = ['quit', 'requestCopy', 'insertSelection'];
+const REFUSED: readonly string[] = ['quit', 'requestCopy', 'insertSelection', 'selectionKey'];
 
 /**
  * Kinds the gateway accepts and answers with SILENCE, which is a third category this loop needed.
@@ -281,10 +291,14 @@ const SWALLOWED: readonly string[] =
  *
  * A MAP AND NOT A SECOND LIST because the thing that varies is the expected KIND, not membership:
  * a list named `ANSWERS_COPYTEXT` would need a sibling for every future message, and the loop
- * would grow a branch per sibling. The `?? 'frame'` default is what keeps the other 24 kinds
- * unmentioned here.
+ * would grow a branch per sibling. The `?? 'frame'` default is what keeps every other kind
+ * unmentioned here ("the other 24" when written; 40 kinds in the union by 2026-12-27).
  */
-const ANSWERS: Readonly<Record<string, string>> = { copy: 'copyText' };
+// `cut` JOINED 2026-12-27 (15d piece C2): under `--replay` its answer is `applyCut`'s refusal,
+// carried as an `error` (`copied, not cut: not connected`) and followed by the repaint's frame. An
+// `error` that is NOT a refusal of the kind -- `REFUSED` is where those are -- which is why it is
+// recorded here as the reply kind and its text pinned by its own case below.
+const ANSWERS: Readonly<Record<string, string>> = { copy: 'copyText', cut: 'error' };
 
 /**
  * One socket, read as a queue: `next` takes messages in order, `settle` waits for the flow to stop
@@ -519,6 +533,36 @@ describe('the gateway end to end', () => {
     expect(overlaid['kind']).toBe('error');
     expect(String(overlaid['message'])).toMatch(/^paste stopped: reached the last row/);
     expect((await replies(['-nooverlaypaste']))['kind']).toBe('frame');
+  });
+
+  it('a cut under --replay answers copied, not cut: not connected, then repaints (15d piece C2)', async () => {
+    // A REPLAYED SESSION IS NEVER CONNECTED, so `Session.cut` refuses before it blanks anything and
+    // `applyCut`'s warning travels as the `error` message -- error first, then the unconditional
+    // repaint's frame, which is what clears the browser's error state. No test here has a
+    // CONNECTED host (every gateway in this file runs under `--replay`), so the blanking itself is
+    // pinned in `core/test` against `Session.cut` and not here.
+    const { url } = await start();
+    const ws = new WebSocket(url);
+    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+    const io = reader(ws);
+    ws.send(JSON.stringify({ kind: 'hello' }));
+    for (let i = 0; i < 4; i += 1) await io.next('hello');
+    await io.settle();
+    ws.send(JSON.stringify({
+      kind: 'action', action: { kind: 'cut', rect: { top: 1, left: 0, bottom: 2, right: 9 } },
+    }));
+    expect(await io.next('the cut')).toEqual({ kind: 'error', message: 'copied, not cut: not connected' });
+    expect((await io.next('the repaint after the cut'))['kind']).toBe('frame');
+    await io.settle();
+    // A MALFORMED cut is refused at decode, with the session intact.
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'cut' } }));
+    const refusal = await io.next('the malformed cut');
+    expect(refusal['kind']).toBe('error');
+    expect(String(refusal['message'])).toContain('cut needs a rect object');
+    await io.settle();
+    ws.send(JSON.stringify({ kind: 'action', action: { kind: 'tab' } }));
+    expect((await io.next('a tab after the cuts'))['kind']).toBe('frame');
+    ws.close();
   });
 
   it('applies an action and sends a new frame', async () => {
@@ -985,9 +1029,10 @@ describe('the gateway end to end', () => {
       await io.settle();
     }
     ws.close();
-    // Two sends a kind -- 50 for the 25 members -- and a 25ms settle between them, so this is the
-    // one case here that does not fit the 5s default. And it must not, or a single hanging kind
-    // would be reported as a whole-test timeout instead of by name. See `reader`'s own 2s deadline.
+    // Two sends a kind -- 80 for the 40 members on 2026-12-27, 50 for 25 when written -- and a
+    // 25ms settle between them, so this is the one case here that does not fit the 5s default.
+    // And it must not, or a single hanging kind would be reported as a whole-test timeout instead
+    // of by name. See `reader`'s own 2s deadline.
   }, 30_000);
 
   it('REATTACHES to the same session without carrying display state across the socket', async () => {

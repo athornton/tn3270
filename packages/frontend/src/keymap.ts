@@ -68,6 +68,12 @@ import { PF_AIDS, type KeyAction } from '@tn3270/core';
  * and `newline` is the other half of that decision, not a reversal of it: the keypad button
  * and the TUI overlay are Newline's routes, exactly as they are Sys Req's.
  */
+/**
+ * What a `selectionKey` asks the renderer to do (15d piece C2): Select All, Unselect, grow the
+ * selection one cell in a direction (x3270's Shift-arrow `KybdSelect`), or Cut.
+ */
+export type SelectionOp = 'all' | 'none' | 'up' | 'down' | 'left' | 'right' | 'cut';
+
 export type Action =
   | KeyAction
   // Not a 3270 key at all: it shows or hides the front end's own virtual keypad, and
@@ -241,6 +247,26 @@ export type Action =
    * refusal is unconditional, so there is no malformed-field path to bound.
    */
   | { kind: 'requestCopy' }
+  /**
+   * THE SELECTION KEYS (15d piece C2): Select All, Unselect, Shift-arrow growth and Cut, raised by
+   * the key mapper and consumed by `canvas/src/renderer.ts`. An INTENT, like `requestCopy` above
+   * and for its reason: only the renderer holds the selection, so it must never reach a `Session`.
+   * `applyAction` throws on it, the gateway refuses it at decode, and the GUI's main drops it.
+   *
+   * ONE KIND WITH AN `op` RATHER THAN SEVEN KINDS, because each intent kind costs a throw in
+   * `applyAction`, a refusal in the gateway's decoder and a drop in the GUI's main. `op` is
+   * shape-checked by `checkMouseAction` (`frontend/src/actionShape.ts`).
+   */
+  | { kind: 'selectionKey'; op: SelectionOp }
+  /**
+   * CUT'S BLANKING HALF (15d piece C2): `Session.cut` over `rect`, through `applyCut`
+   * (`frontend/src/cutAction.ts`). A WIRE ACTION, unlike `selectionKey`: the renderer sends it
+   * AFTER the selection's `copy`, on the same ordered channel, so the copy reads the cells before
+   * they are blanked. It only blanks, in the GUI and the gateway alike. `applyAction` throws on it
+   * because the refusal is a warning only the front end can show. The rect is spelled inline for
+   * `copy`'s reason.
+   */
+  | { kind: 'cut'; rect: { top: number; left: number; bottom: number; right: number } }
   /**
    * PASTE, 2026-10-23, AND IT IS DELIBERATELY NOT `type` (`KeyAction`'s member, reused above) --
    * BUT NOT FOR THE REASON THE PLAN GAVE.

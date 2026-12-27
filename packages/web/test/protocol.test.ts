@@ -171,6 +171,37 @@ describe('decodeClientMessage', () => {
     }
   });
 
+  it('REFUSES selectionKey, well-formed or not: the browser holds the selection (15d piece C2)', () => {
+    // `requestCopy`'s reason, pinned in full; a malformed `op` gets the same refusal, so the shape
+    // check is never what answers.
+    for (const op of ['"all"', '"cut"', '"bogus"', '7']) {
+      expect(() => decodeClientMessage(
+        `{"kind":"action","action":{"kind":"selectionKey","op":${op}}}`))
+        .toThrow('selectionKey is not accepted from a client: the browser holds the selection');
+    }
+    expect(() => decodeClientMessage('{"kind":"action","action":{"kind":"selectionKey"}}'))
+      .toThrow('selectionKey is not accepted from a client: the browser holds the selection');
+  });
+
+  it('ACCEPTS a well-formed cut, its rect intact (15d piece C2)', () => {
+    const rect = { top: 0, left: 1, bottom: 2, right: 3 };
+    expect(decodeClientMessage(JSON.stringify({ kind: 'action', action: { kind: 'cut', rect } })))
+      .toEqual({ kind: 'action', action: { kind: 'cut', rect } });
+  });
+
+  it.each([
+    [undefined, 'cut needs a rect object'],
+    [null, 'cut needs a rect object'],
+    ['0,0,1,1', 'cut needs a rect object'],
+    [{ top: '0', left: 0, bottom: 0, right: 0 }, 'cut rect top must be an integer'],
+    [{ top: 0, left: 0, bottom: 1.5, right: 0 }, 'cut rect bottom must be an integer'],
+    [{ top: 0, left: 0, bottom: 0 }, 'cut rect right must be an integer'],
+  ])('REFUSES a malformed cut, rect %j, before it can reach main.ts', (rect, msg) => {
+    // A missing rect would throw inside `Session.cut`, in the gateway's socket handler.
+    const action = rect === undefined ? { kind: 'cut' } : { kind: 'cut', rect };
+    expect(() => decodeClientMessage(JSON.stringify({ kind: 'action', action }))).toThrow(msg);
+  });
+
   /*
     `click` AND `selected` WERE REFUSED HERE FOR ONE COMMIT, 2026-12-22, as a stop-gap until the
     gateway could resolve a click; `main.ts` now intercepts both, so this is the acceptance that

@@ -1,3 +1,5 @@
+import type { SelectionOp } from './keymap.js';
+
 /**
  * THE MOUSE ACTIONS' FIELD CHECKS, ONE COPY FOR EVERY FRONT END THAT RECEIVES THEM FROM A RENDERER
  * (15d piece A, Task 8). The web gateway calls this from `decodeClientMessage`
@@ -49,8 +51,9 @@ export function checkRect(rect: unknown, what: string): {
 }
 
 /**
- * Throw if `action` is a `click`, `selected`, `lightpen` or `insertSelection` with a malformed
- * field; any other kind passes untouched (its own checks live with its own consumer).
+ * Throw if `action` is a `click`, `selected`, `lightpen`, `insertSelection`, `cut` or
+ * `selectionKey` with a malformed field; any other kind passes untouched (its own checks live with
+ * its own consumer).
  */
 export function checkMouseAction(action: { readonly kind: string }): void {
   if (action.kind === 'click') {
@@ -88,4 +91,28 @@ export function checkMouseAction(action: { readonly kind: string }): void {
       throw new Error('insertSelection margin must be a boolean');
     }
   }
+  if (action.kind === 'cut') {
+    // The rect reaches `Session.cut`, which clamps it to the screen and then indexes cells with
+    // it: a missing rect throws there -- in the gateway's socket handler, ending the process --
+    // and a fractional one computes fractional addresses. The gateway ACCEPTS this kind, so this
+    // check, which `decodeClientMessage` runs, is what bounds it there.
+    checkRect((action as { rect?: unknown }).rect, 'cut');
+  }
+  if (action.kind === 'selectionKey') {
+    // The renderer dispatches on `op`, so an unknown one would be an inert key. The gateway never
+    // gets this far for the kind -- `decodeClientMessage` refuses it first -- and the GUI's main
+    // drops it; the check is for a renderer, or anything else, that reads one from a channel.
+    const op = (action as { op?: unknown }).op;
+    if (typeof op !== 'string' || !(SELECTION_OPS as readonly string[]).includes(op)) {
+      throw new Error(`selectionKey op must be one of ${SELECTION_OPS.join(', ')}`);
+    }
+  }
 }
+
+/** Every `SelectionOp`, as a value. `satisfies` keeps it in step with the type in one direction,
+ *  and the type-level check below in the other. */
+const SELECTION_OPS = ['all', 'none', 'up', 'down', 'left', 'right', 'cut'] as const satisfies
+  readonly SelectionOp[];
+// A `SelectionOp` missing from the array above makes this `false`, and the assignment fails.
+const SELECTION_OPS_COMPLETE: SelectionOp extends (typeof SELECTION_OPS)[number] ? true : false = true;
+void SELECTION_OPS_COMPLETE;

@@ -2888,15 +2888,29 @@ async function startSession(
     */
     if (action.kind === 'requestCopy') return;
     /*
+      `selectionKey` (15d piece C2) IS DROPPED HERE TOO, by `requestCopy`'s reasoning above: it is
+      an intent whose only owner is the selection, and only the MAIN window's renderer has one --
+      that renderer consumes the kind before anything is sent. So it arrives here only from the
+      keypad and keyboard windows, whose keystrokes `forwardKeys` forwards unfiltered, and a child
+      window's Select All or Shift-arrow has nothing to act on. `applyAction` throws on it. Nothing
+      is logged, for `requestCopy`'s reason.
+
+      `cut`, Cut's blanking half, has NO arm here yet: it reaches `applyGuarded` below, which
+      catches `applyAction`'s throw and reports `action dropped: cut: ...` rather than freezing.
+    */
+    if (action.kind === 'selectionKey') return;
+    /*
       THERE IS DELIBERATELY NO `paste` ARM HERE, AND ADDING ONE IS NOT THE SAFE CHANGE IT LOOKS
       LIKE. 2026-10-26.
 
-      `paste` is the ONE kind `applyAction` throws on that this front end does not intercept, so a
-      reader who has just read the arms above -- `quit`, `toggleKeypad`, `toggleKeyboard`,
-      `geometryMenu`, `copy`, the mouse kinds (`click`, `selected`, `lightpen`), `insertSelection`
-      and `requestCopy` -- will notice the gap and reach for one more. (`transferForm` is the
-      remaining one and it is BELOW this comment, so a reader counting upward from here finds one
-      fewer than the listener has.)
+      `paste` is the ONE kind `applyAction` throws on that this front end deliberately does not
+      intercept (`cut` is not intercepted either, but only until 15d piece C2's GUI task gives it
+      its arm -- see the `selectionKey` note above; WHOEVER ADDS THAT ARM, DELETE THIS
+      PARENTHESIS), so a reader who has just read the arms above -- `quit`, `toggleKeypad`,
+      `toggleKeyboard`, `geometryMenu`, `copy`, the mouse kinds (`click`, `selected`, `lightpen`),
+      `insertSelection`, `requestCopy` and `selectionKey` -- will notice the gap and reach for one
+      more. (`transferForm` is the remaining one and it is BELOW this comment, so a reader counting
+      upward from here finds one fewer than the listener has.)
 
       THE ARMS ARE NAMED AND NOT COUNTED, deliberately, and the previous version of this paragraph
       is why: it said "the FOUR arms above" and then defended the number -- "`transferForm` is the

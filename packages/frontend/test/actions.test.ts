@@ -626,6 +626,26 @@ describe('the keypad-era actions', () => {
         .toThrow('applyAction does not handle insertSelection: the front end owns its own clipboard');
     }
   });
+
+  it('REFUSES selectionKey: only the renderer knows the selection', () => {
+    // The THIRTEENTH, 2026-12-27 (15d piece C2), for `requestCopy`'s reason: the selection lives in
+    // the renderer. Every op, since the throw must come before anything reads the field.
+    const { session } = newSession();
+    for (const op of ['all', 'none', 'up', 'down', 'left', 'right', 'cut'] as const) {
+      expect(() => applyAction(session, { kind: 'selectionKey', op }))
+        .toThrow('applyAction does not handle selectionKey: only the renderer knows the selection');
+    }
+  });
+
+  it('REFUSES cut, and blanks nothing: the front end reports the refusal', async () => {
+    // The FOURTEENTH, 2026-12-27 (15d piece C2). A Session CAN cut, so the throw must come BEFORE
+    // `session.cut` is reached -- on a live, unlocked session, where a cut would succeed.
+    const { session } = await unlockedSession();
+    const cut = vi.spyOn(session, 'cut');
+    expect(() => applyAction(session, { kind: 'cut', rect: { top: 0, left: 0, bottom: 0, right: 3 } }))
+      .toThrow('applyAction does not handle cut: the front end reports the refusal');
+    expect(cut).not.toHaveBeenCalled();
+  });
 });
 
 /**
@@ -875,6 +895,12 @@ const ROWS: readonly Row[] = [
   // TWELVE, 2026-12-24 (15d piece C1). `insertSelection` pastes PRIMARY or CLIPBOARD, which only
   // the front end can read, and `applyPaste`'s warning would be discarded here.
   { action: { kind: 'insertSelection', margin: true }, throws: /does not handle insertSelection/ },
+  // THIRTEEN and FOURTEEN, 2026-12-27 (15d piece C2). `selectionKey` is `requestCopy`'s shape -- an
+  // intent on a selection only the renderer holds -- and `cut` is Cut's blanking half, whose
+  // refusal is a warning only the front end can show (`applyCut`, `frontend/src/cutAction.ts`).
+  { action: { kind: 'selectionKey', op: 'all' }, throws: /does not handle selectionKey/ },
+  { action: { kind: 'cut', rect: { top: 0, left: 0, bottom: 0, right: 0 } },
+    throws: /does not handle cut/ },
 ];
 
 /**
@@ -958,7 +984,8 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     expect([...rows].sort(), 'the table and the Action union disagree').toEqual([...kinds].sort());
     // AND AN EXACT COUNT, which the equality above does not give: deleting a member AND its row
     // together satisfies both sets while quietly shrinking what is pinned, and the count makes that
-    // a decision someone has to write down. 38 members now, 26 switch cases plus the 12 guards --
+    // a decision someone has to write down. 40 members now, 26 switch cases plus the 14 guards --
+    // `selectionKey` and `cut` (15d piece C2) the thirteenth and fourteenth; before them 38,
     // `insertSelection` (15d piece C1) the twelfth guard; before it 37, `lightpen` (15d piece B)
     // the eleventh; before it 36, `backSpaceLeft` (Task 10 of
     // keyboard-semantics, but invisible to the scan until 2026-12-23) and `cursorSelect` (15d
@@ -972,6 +999,6 @@ describe('applyAction: the dispatch table, one falsifiable row per case', () => 
     // 2026-10-23 with web copy/paste; `toggleKeyboard` the fifth, 2026-10-22 with the full
     // keyboard; `copy` the fourth, with the GUI's clipboard; `transferForm` the third, with the
     // TUI's transfer form.
-    expect(ROWS.length, 'the number of pinned cases changed').toBe(38);
+    expect(ROWS.length, 'the number of pinned cases changed').toBe(40);
   });
 });

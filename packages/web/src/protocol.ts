@@ -407,6 +407,21 @@ export function decodeClientMessage(text: string): ClientMessage {
         'insertSelection is not accepted from a client: the browser pastes through its own paste event',
       );
     }
+    /*
+      `selectionKey` IS REFUSED, 2026-12-27 (15d piece C2), by `requestCopy`'s branch and for
+      `requestCopy`'s reason exactly: Select All, Unselect, Shift-arrow growth and Cut act on the
+      selection, which only the browser's renderer holds, and the renderer consumes the kind
+      rather than sending it. One on the wire is a hand-built frame or a renderer defect. Refused
+      before `checkMouseAction` below, so its `op` is never consulted: nothing downstream sees it.
+
+      `cut`, the BLANKING half of Cut, is NOT refused: it carries its rect, the renderer sends it
+      after the selection's `copy`, and `main.ts` intercepts it with `applyCut` before
+      `applyAction` (which throws on it) -- the rule's other branch, in the same commit. Its rect
+      is shape-checked by `checkMouseAction` below.
+    */
+    if (aKind === 'selectionKey') {
+      throw new Error('selectionKey is not accepted from a client: the browser holds the selection');
+    }
     // `transferForm` IS NOW ACCEPTED, 2026-10-06. It was refused because a browser-initiated
     // transfer would have moved bytes between the host and the GATEWAY's filesystem rather than
     // the operator's -- and socket-carried file I/O is precisely what removes that reason. The
