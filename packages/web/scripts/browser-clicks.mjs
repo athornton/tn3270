@@ -893,6 +893,90 @@ const TRANSFER_CHECKS = [
       + 'held the warning, which is why `texts` alone was never the witness)',
   },
   /*
+    THE SELECTION EXTRAS IN A SERVED PAGE, 2026-12-27 (15d piece C2): the right-button extend,
+    Shift-arrows, Select All, Unselect, Cut and Select URL, on `synthetic-selection-extras.trace`
+    through TWO FRESH REPLAY GATEWAYS (one without `-selecturl`, one with it), as webOverlayPaste
+    runs its two -- AFTER pickerClosed, because they navigate the page away. Row 0 is
+    " SEE https://example.com/x NOW ABCDEF" (the URL at columns 5-25, ABCDEF at 31-36) and the
+    cursor is at address 0. Every gesture is a REAL CDP mouse or key event; `__tn3270SelectedRect()`
+    is read back, and where the claim is about the browser's default (the context menu, Escape)
+    a window listener the check installs records the event's `defaultPrevented` AFTER the
+    renderer's own listener ran. `gui/scripts/select.mjs` drives the same cases in the GUI, where
+    the contextmenu prevent is invisible (Electron shows no menu without a handler); here it is
+    the event itself that is read, so that listener has a cover.
+  */
+  {
+    name: 'webRightExtend',
+    kind: 'live',
+    what: 'a drag of (0,31)-(0,33) then a right press/release on (0,36) leaves the selection '
+      + '0,31,0,36; a fresh drag then a right DRAG from (0,34) to (1,36) leaves 0,31,0,34 on the press '
+      + 'and 0,31,1,36 on the release, which is prefetched; every contextmenu event the right presses '
+      + 'raised reached the window default-prevented',
+    mutant: 'MEASURED 2026-12-27, build 0, baseline 43/43: renderer.ts  the canvas contextmenu listener '
+      + 'without its preventDefault (42/43, this check only: both contextmenu events reached the window '
+      + 'un-prevented while the extend itself still worked -- select.mjs passes on this mutant)',
+  },
+  {
+    name: 'webShiftArrow',
+    kind: 'live',
+    what: 'a drag of (0,31)-(0,33) and two real Shift+Right presses leave 0,31,0,35; after Escape, one '
+      + 'Shift+Right with nothing selected selects 0,0,0,1, from the cursor at address 0; each '
+      + 'Shift+Right keydown was default-prevented (claimed)',
+    mutant: 'NOT MEASURED: keys.ts  the Shift-arrow branch removed (the arrow moves the cursor and '
+      + 'nothing grows)',
+  },
+  {
+    name: 'webSelectAll',
+    kind: 'live',
+    what: 'a real Ctrl+Shift+A selects 0,0,23,79 -- the whole screen, not the OIA -- and is '
+      + 'default-prevented',
+    mutant: 'NOT MEASURED: keys.ts  the KeyA arm removed (Ctrl+Shift+A folds to Ctrl-A, Attn, and '
+      + 'nothing is selected)',
+  },
+  {
+    name: 'webEscape',
+    kind: 'live',
+    what: 'with the whole screen selected, a real Escape leaves no selection and is default-prevented',
+    mutant: "NOT MEASURED: renderer.ts  selectionKey's `none` arm returning before clearSelection()",
+  },
+  {
+    name: 'webEscapeUnclaimed',
+    kind: 'live',
+    what: "with nothing selected, a real Escape arrives and is NOT default-prevented: the browser's own "
+      + 'Escape (leaving full screen, closing a dialog) is not taken for nothing',
+    mutant: 'MEASURED 2026-12-27, build 0, baseline 43/43: renderer.ts  the keydown listener\'s '
+      + "`if (action.kind === 'selectionKey' && action.op === 'none' && selectedRect() === null) return;` "
+      + 'never returning (42/43, this check only)',
+  },
+  {
+    name: 'webCut',
+    kind: 'live',
+    what: 'a drag of (0,31)-(0,36), its prefetch answered, then a real Ctrl+Shift+X: the copy is '
+      + 'confirmed, so `cut` is sent; the replayed session refuses it with the notice "copied, not cut: '
+      + 'not connected" (amber on the OIA row, still up after the frame behind it), the REAL OS '
+      + 'clipboard holds "ABCDEF" over a sentinel, and the selection is gone. webCutNotice covers the '
+      + 'notice; the clipboard half is this check\'s',
+    mutant: "NOT MEASURED: renderer.ts  selectionKey('cut') without its copyByChord() (the clipboard "
+      + 'keeps the sentinel and nothing is confirmed)',
+  },
+  {
+    name: 'webSelectUrlOff',
+    kind: 'injected',
+    what: 'without -selecturl, a double click on (0,15) selects the word "example" (0,13,0,19), the '
+      + 'gateway logs it, and a recording stub over window.open is never called',
+    mutant: 'NOT MEASURED: web main.ts  selectUrl forced true (the URL is selected and opened)',
+  },
+  {
+    name: 'webSelectUrl',
+    kind: 'injected',
+    what: 'with -selecturl, a double click on (0,15) selects 0,5,0,25 and calls window.open exactly '
+      + 'once, with exactly ("https://example.com/x", "_blank"), and sets the returned window\'s '
+      + 'opener to null; with the stub returning null instead, the notice "popup blocked: '
+      + 'https://example.com/x" is up and amber on the OIA row',
+    mutant: 'MEASURED 2026-12-27, build 0, baseline 43/43: renderer.ts  openUrl without '
+      + '`w.opener = null` (42/43, this check only: the fake window kept its opener)',
+  },
+  /*
     CLICK 1 MOVES THE CURSOR, AGAINST A HOST, 2026-12-23 -- AFTER pickerClosed, AND IT DOES NOT
     BREAK THAT CHECK'S "LAST" RULE: it drives no socket of THIS gateway. A replay is never in 3270
     mode (this phase's header), so every click 1 there is dropped; only a host can show one move the
@@ -4793,6 +4877,476 @@ async function runTransferPhase(url) {
           `defaults painted ${JSON.stringify(on.painted)}, -nooverlaypaste painted `
           + `${JSON.stringify(off.painted)}; the -nooverlaypaste gateway said ${JSON.stringify(off.gwOut)}`);
       }
+    }
+
+    // ===== THE SELECTION EXTRAS: webRightExtend .. webSelectUrl, on their own fixture ==========
+    //
+    // AFTER pickerClosed, because each run navigates the page to a FRESH replay gateway on
+    // `synthetic-selection-extras.trace` (webOverlayPaste's mechanism): one without `-selecturl` for
+    // everything but the URL, and one with it. The table's comment says what row 0 holds.
+    //
+    // THE ACTIVATION MEASUREMENT AT THE END IS RECORDED, NOT ASSERTED: whether Electron's Chromium
+    // lets the REAL `window.open` through after the gateway round trip (a popup target appears on
+    // the BROWSER session) or blocks it (`popup blocked:` on the status line). It is printed as a
+    // `measured` line either way.
+    {
+      const selxTrace = join(repo, 'packages', 'fixtures', 'traces', 'synthetic-selection-extras.trace');
+      const URL_WANT = 'https://example.com/x';
+      const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+      /** Run `body` on a page served by a fresh replay gateway of the extras fixture with `flags`. */
+      const onExtrasPage = async (flags, body) => {
+        let gw;
+        let gwOut = '';
+        let gwError;
+        try {
+          gw = spawn(process.execPath, [webMain, '--replay', selxTrace, '--listen', '0', '--log-actions',
+            ...flags, '127.0.0.1:3270'], { encoding: 'utf8' });
+          gw.on('error', (e) => { gwError = e; });
+          gw.stdout.setEncoding('utf8');
+          gw.stderr.setEncoding('utf8');
+          gw.stdout.on('data', (d) => { gwOut += d; });
+          gw.stderr.on('data', (d) => { gwOut += d; });
+          let gwUrl;
+          for (let waited = 0; waited < 20000 && gwUrl === undefined && gwError === undefined;
+            waited += 100) {
+            gwUrl = /(https?:\/\/\S+)/.exec(gwOut)?.[1];
+            if (gwUrl === undefined) await sleep(100);
+          }
+          const setup = [];
+          if (gwUrl === undefined) {
+            setup.push(`the ${flags.join(' ') || 'default'} extras gateway printed no URL`
+              + `${gwError === undefined ? '' : ` (spawn failed: ${gwError.message})`}`);
+          } else {
+            await cdp.cmd('Page.navigate', { url: gwUrl });
+            let ready = false;
+            for (let waited = 0; waited < 20000 && !ready; waited += 200) {
+              ready = await cdp.eval("typeof window.tn3270 === 'object' "
+                + '&& window.__tn3270Probe?.sock?.readyState === 1 '
+                + '&& window.__tn3270Probe.lastDrawAt > 0').catch(() => false) === true;
+              if (!ready) await sleep(200);
+            }
+            if (!ready) setup.push('the page never loaded and drew from the extras gateway');
+            // The replay's own frames settle first, as webOverlayPaste waits.
+            await sleep(1500);
+          }
+          const logs = (mark) => gwOut.slice(mark).split('\n').filter((l) => l !== '');
+          const waitLog = async (mark, matches, ms = 3000) => {
+            for (let waited = 0; waited < ms && !logs(mark).some(matches); waited += 100) await sleep(100);
+            return logs(mark);
+          };
+          await body({ setup, mark: () => gwOut.length, logs, waitLog });
+        } finally {
+          if (gw !== undefined) {
+            gw.kill('SIGKILL');
+            if (gw.exitCode === null && gw.signalCode === null) {
+              await new Promise((r) => { gw.once('close', r); setTimeout(r, 5000); });
+            }
+          }
+        }
+      };
+      /** The selection as `top,left,bottom,right`, or `none`: select.mjs's spelling. */
+      const rectNow = async () => {
+        const r = JSON.parse(await cdp.eval('JSON.stringify(window.__tn3270SelectedRect())'));
+        return r === null ? 'none' : `${r.top},${r.left},${r.bottom},${r.right}`;
+      };
+      const center = async (row, col) => JSON.parse(await cdp.eval(
+        `JSON.stringify(window.__tn3270CellCenter(${row}, ${col}))`));
+      const mouse = (type, at, button, buttons, clickCount = 1) => cdp.cmd('Input.dispatchMouseEvent',
+        { type, x: at.x, y: at.y, button, buttons, ...(type === 'mouseMoved' ? {} : { clickCount }) });
+      /** A real left drag, cell to cell, through a midpoint so the 4 px threshold is passed. */
+      const drag = async (r0, c0, r1, c1) => {
+        const a = await center(r0, c0);
+        const b = await center(r1, c1);
+        if (a === null || b === null) return `NO SUCH CELL (${r0},${c0})-(${r1},${c1})`;
+        await mouse('mousePressed', a, 'left', 1);
+        await mouse('mouseMoved', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 'left', 1);
+        await mouse('mouseMoved', b, 'left', 1);
+        await mouse('mouseReleased', b, 'left', 0);
+        await sleep(250);
+        return '';
+      };
+      /**
+       * EVERY keydown AND contextmenu AS THE WINDOW SAW IT AFTER THE RENDERER: a BUBBLE-phase window
+       * listener registered after the renderer's (keydown is on `window` too, and same-target
+       * listeners run in registration order; the contextmenu prevent is on the canvas, below).
+       * So `prevented` is the renderer's decision, not the event as injected.
+       */
+      const installEventLog = () => cdp.eval(`(() => {
+        if (window.__selxEvents !== undefined) return;
+        window.__selxEvents = [];
+        for (const type of ['keydown', 'contextmenu']) {
+          window.addEventListener(type, (e) => {
+            window.__selxEvents.push({ type, key: e.key ?? null, button: e.button ?? null, prevented: e.defaultPrevented });
+          });
+        }
+      })()`);
+      const eventsSince = async (n) => JSON.parse(await cdp.eval(
+        `JSON.stringify(window.__selxEvents.slice(${n}))`));
+      const eventCount = () => cdp.eval('window.__selxEvents.length');
+      /** Install a recording stub over window.open, returning `fake` (`'null'` for null). */
+      const stubOpen = (returns) => cdp.eval(`(() => {
+        if (window.__selxRealOpen === undefined) window.__selxRealOpen = window.open;
+        window.__selxOpenCalls = [];
+        window.__selxFake = ${returns === 'null' ? 'null' : "{ opener: 'harness-opener' }"};
+        window.open = (...args) => { window.__selxOpenCalls.push(args); return window.__selxFake; };
+      })()`);
+      const openState = async () => JSON.parse(await cdp.eval(`JSON.stringify({
+        calls: window.__selxOpenCalls,
+        fakeOpener: window.__selxFake === null ? 'n/a' : window.__selxFake.opener,
+      })`));
+      /** Two real clicks on a cell, back to back (well inside 300 ms). */
+      const doubleClick = async (row, col) => {
+        const a = await center(row, col);
+        if (a === null) return `NO SUCH CELL (${row},${col})`;
+        for (let i = 1; i <= 2; i += 1) {
+          await mouse('mousePressed', a, 'left', 1, i);
+          await mouse('mouseReleased', a, 'left', 0, i);
+        }
+        return '';
+      };
+      const CUT_REFUSED_X = 'copied, not cut: not connected';
+      const SHIFT_RIGHT = () => press('ArrowRight', 'ArrowRight', 39, CDP_SHIFT);
+      const ESCAPE = () => press('Escape', 'Escape', 27);
+
+      // ===== the run WITHOUT -selecturl ========================================================
+      await onExtrasPage([], async (page) => {
+        await installEventLog();
+
+        // ===== webRightExtend ====================================================================
+        {
+          const why = [...page.setup];
+          let first = 'none'; let afterPress = 'none'; let onPress = 'none'; let afterDrag = 'none';
+          let prefetched = false; let menus = [];
+          if (why.length === 0) {
+            const n0 = await eventCount();
+            const dragged = await drag(0, 31, 0, 33);
+            if (dragged !== '') why.push(dragged);
+            first = await rectNow();
+            const p = await center(0, 36);
+            await mouse('mousePressed', p, 'right', 2);
+            await mouse('mouseReleased', p, 'right', 0);
+            await sleep(250);
+            afterPress = await rectNow();
+            // THE RIGHT DRAG, from a fresh left drag: press on (0,34), move to (1,36), release.
+            const d2 = await drag(0, 31, 0, 33);
+            if (d2 !== '') why.push(d2);
+            const mark = page.mark();
+            const q = await center(0, 34);
+            const q2 = await center(1, 36);
+            await mouse('mousePressed', q, 'right', 2);
+            await sleep(100);
+            onPress = await rectNow();
+            await mouse('mouseMoved', { x: (q.x + q2.x) / 2, y: (q.y + q2.y) / 2 }, 'right', 2);
+            await mouse('mouseMoved', q2, 'right', 2);
+            await mouse('mouseReleased', q2, 'right', 0);
+            prefetched = (await page.waitLog(mark, (l) => l.startsWith('selection: '))).some((l) => l.startsWith('selection: '));
+            afterDrag = await rectNow();
+            menus = (await eventsSince(n0)).filter((e) => e.type === 'contextmenu');
+          }
+          if (page.setup.length === 0) {
+            why.push(...[
+              first === '0,31,0,33' ? '' : `the drag left ${first}, not 0,31,0,33 -- a HARNESS setup failure`,
+              afterPress === '0,31,0,36' ? '' : `the right press on (0,36) left ${afterPress}, want 0,31,0,36 -- check renderer.ts rightPress`,
+              onPress === '0,31,0,34' ? '' : `the right PRESS on (0,34) left ${onPress}, want 0,31,0,34`,
+              afterDrag === '0,31,1,36' ? '' : `the right DRAG to (1,36) left ${afterDrag}, want 0,31,1,36 -- check the mousemove listener's right extend`,
+              prefetched ? '' : 'the right release asked the gateway for no selection text (no `selection:` line)',
+              menus.length >= 2 ? '' : `the two right presses raised ${menus.length} contextmenu event(s), want at least 2 -- nothing to read the prevent from`,
+              menus.every((e) => e.prevented) ? ''
+                : `a contextmenu event reached the window NOT default-prevented (${JSON.stringify(menus)}) -- check renderer.ts's canvas contextmenu listener`,
+            ].filter((w) => w !== ''));
+          }
+          if (why.length === 0) {
+            ok(check('webRightExtend'), `a drag 0,31,0,33 then a right press on (0,36) left ${afterPress}; `
+              + `a right drag from (0,34) (${onPress} on the press) to (1,36) left ${afterDrag} and was `
+              + `prefetched; all ${menus.length} contextmenu events were default-prevented`);
+          } else {
+            no(check('webRightExtend'), `the right button does not extend, or the menu is not suppressed: ${why.join('; ')}`,
+              `contextmenu events ${JSON.stringify(menus)}`);
+          }
+        }
+
+        // ===== webShiftArrow =====================================================================
+        {
+          const why = [...page.setup];
+          let grown = 'none'; let cleared = 'none'; let fromCursor = 'none'; let keys = [];
+          if (why.length === 0) {
+            await ESCAPE();
+            const dragged = await drag(0, 31, 0, 33);
+            if (dragged !== '') why.push(dragged);
+            const n0 = await eventCount();
+            await SHIFT_RIGHT();
+            await SHIFT_RIGHT();
+            await sleep(150);
+            grown = await rectNow();
+            await ESCAPE();
+            await sleep(150);
+            cleared = await rectNow();
+            await SHIFT_RIGHT();
+            await sleep(150);
+            fromCursor = await rectNow();
+            keys = (await eventsSince(n0)).filter((e) => e.type === 'keydown' && e.key === 'ArrowRight');
+            await ESCAPE();
+            await sleep(150);
+            why.push(...[
+              grown === '0,31,0,35' ? '' : `two Shift+Right left ${grown}, want 0,31,0,35`,
+              cleared === 'none' ? '' : `Escape left ${cleared} between the two halves -- a HARNESS setup failure`,
+              fromCursor === '0,0,0,1' ? '' : `Shift+Right with nothing selected left ${fromCursor}, want 0,0,0,1 (from the cursor at address 0)`,
+              keys.length === 3 && keys.every((e) => e.prevented) ? ''
+                : `the Shift+Right keydowns were ${JSON.stringify(keys)}, want three, each default-prevented`,
+            ].filter((w) => w !== ''));
+          }
+          if (why.length === 0) {
+            ok(check('webShiftArrow'), `two real Shift+Right on the drag 0,31,0,33 left ${grown}; with nothing `
+              + `selected one Shift+Right left ${fromCursor}; all three keydowns were claimed`);
+          } else {
+            no(check('webShiftArrow'), `Shift-arrow growth is wrong: ${why.join('; ')}`);
+          }
+        }
+
+        // ===== webSelectAll, webEscape, webEscapeUnclaimed =======================================
+        {
+          const why = { all: [...page.setup], esc: [...page.setup], unclaimed: [...page.setup] };
+          let all = 'none'; let afterEsc = 'none'; let afterSecond = 'none';
+          let allKey; let escKey; let unclaimedKey;
+          if (page.setup.length === 0) {
+            const n0 = await eventCount();
+            await press('A', 'KeyA', 65, CDP_CTRL | CDP_SHIFT);
+            await sleep(150);
+            all = await rectNow();
+            const n1 = await eventCount();
+            await ESCAPE();
+            await sleep(150);
+            afterEsc = await rectNow();
+            const n2 = await eventCount();
+            await ESCAPE();
+            await sleep(150);
+            afterSecond = await rectNow();
+            allKey = (await eventsSince(n0)).slice(0, n1 - n0).find((e) => e.type === 'keydown' && e.key === 'A');
+            escKey = (await eventsSince(n1)).slice(0, n2 - n1).find((e) => e.type === 'keydown' && e.key === 'Escape');
+            unclaimedKey = (await eventsSince(n2)).find((e) => e.type === 'keydown' && e.key === 'Escape');
+            why.all.push(...[
+              all === '0,0,23,79' ? '' : `Ctrl+Shift+A left ${all}, want 0,0,23,79`,
+              allKey?.prevented === true ? '' : `the Ctrl+Shift+A keydown was ${JSON.stringify(allKey)}, want default-prevented`,
+            ].filter((w) => w !== ''));
+            why.esc.push(...[
+              all === '0,0,23,79' ? '' : `there was no whole-screen selection to unselect (${all})`,
+              afterEsc === 'none' ? '' : `Escape left ${afterEsc}, want none`,
+              escKey?.prevented === true ? '' : `the Escape keydown over a selection was ${JSON.stringify(escKey)}, want default-prevented (claimed)`,
+            ].filter((w) => w !== ''));
+            why.unclaimed.push(...[
+              afterEsc === 'none' ? '' : `the first Escape left ${afterEsc}, so the second did not find nothing selected`,
+              afterSecond === 'none' ? '' : `the second Escape left ${afterSecond}`,
+              unclaimedKey === undefined ? 'the second Escape never reached the window listener -- a HARNESS fault'
+                : (unclaimedKey.prevented === false ? ''
+                  : 'Escape with nothing selected was default-prevented -- check the keydown listener\'s '
+                    + 'unclaimed-Unselect return above its preventDefault()'),
+            ].filter((w) => w !== ''));
+          }
+          if (why.all.length === 0) {
+            ok(check('webSelectAll'), `a real Ctrl+Shift+A selected ${all} and was claimed`);
+          } else {
+            no(check('webSelectAll'), `Select All is wrong: ${why.all.join('; ')}`);
+          }
+          if (why.esc.length === 0) {
+            ok(check('webEscape'), `a real Escape over ${all} left ${afterEsc} and was claimed`);
+          } else {
+            no(check('webEscape'), `Unselect is wrong: ${why.esc.join('; ')}`);
+          }
+          if (why.unclaimed.length === 0) {
+            ok(check('webEscapeUnclaimed'), `a real Escape with nothing selected arrived `
+              + `(${JSON.stringify(unclaimedKey)}) and was NOT default-prevented`);
+          } else {
+            no(check('webEscapeUnclaimed'), `Escape with nothing selected is claimed: ${why.unclaimed.join('; ')}`);
+          }
+        }
+
+        // ===== webCut ============================================================================
+        //
+        // CONFIRMED: the prefetch is waited for, so `copyByChord` takes the cached path inside the
+        // keystroke and `cut` is sent. webCutNotice already reads the refusal's notice after its frame;
+        // the half nothing in this file read before is the CLIPBOARD, which is what "a Cut never loses
+        // text" means when the cut is refused.
+        {
+          const why = [...page.setup];
+          let r = {};
+          if (why.length === 0) {
+            const sentinel = 'tn3270-harness-sentinel-cut';
+            const written = await cdp.eval(`navigator.clipboard.writeText(${JSON.stringify(sentinel)})
+              .then(() => '').catch((e) => String(e))`);
+            const mark = page.mark();
+            const dragged = await drag(0, 31, 0, 36);
+            if (dragged !== '') why.push(dragged);
+            await page.waitLog(mark, (l) => l.startsWith('selection: '));
+            await sleep(150);
+            const inboundMark = await cdp.eval('window.__tn3270Probe.inbound.length');
+            const cutMark = page.mark();
+            await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
+            const cutLogs = await page.waitLog(cutMark, (l) => l.startsWith('action: {"kind":"cut"'));
+            let inbound = [];
+            for (let waited = 0; waited < 4000; waited += 100) {
+              inbound = JSON.parse(await cdp.eval(
+                `JSON.stringify(window.__tn3270Probe.inbound.slice(${inboundMark}))`));
+              const n = inbound.indexOf('notice');
+              if (n >= 0 && inbound.indexOf('frame', n) > n) break;
+              await sleep(100);
+            }
+            await sleep(400);
+            const pixels = JSON.parse(await cdp.eval(NOTICE_PIXELS_JS));
+            const clip = await cdp.eval(
+              "navigator.clipboard.readText().then((t) => t).catch((e) => 'REJECTED ' + String(e))");
+            const rect = await rectNow();
+            r = { written, sentinel, cutLogs, inbound, pixels, clip, rect };
+            await ESCAPE();
+            await sleep(150);
+            why.push(...[
+              written === '' ? '' : `the HARNESS could not put its sentinel on the clipboard: ${written}`,
+              cutLogs.some((l) => l.startsWith('action: {"kind":"cut"')) ? ''
+                : 'the confirmed Cut sent no `cut` (the gateway logged none)',
+              clip === 'ABCDEF' ? '' : `the clipboard holds ${JSON.stringify(clip)}, not "ABCDEF"`
+                + (clip === sentinel ? ' (the sentinel: nothing was copied)' : ''),
+              pixels.notice === CUT_REFUSED_X && pixels.oia > 0 && pixels.above === 0 ? ''
+                : `after the frame the notice is ${JSON.stringify(pixels)}, want ${JSON.stringify(CUT_REFUSED_X)} amber on the OIA row`,
+              rect === 'none' ? '' : `the selection survived the Cut (${rect})`,
+            ].filter((w) => w !== ''));
+          }
+          if (why.length === 0) {
+            ok(check('webCut'), `a confirmed Ctrl+Shift+X on 0,31,0,36 sent cut, the wire brought `
+              + `${JSON.stringify(r.inbound)}, the notice is ${JSON.stringify(r.pixels.notice)} with `
+              + `${r.pixels.oia} amber pixels on the OIA row, and the REAL clipboard holds `
+              + `${JSON.stringify(r.clip)} over ${JSON.stringify(r.sentinel)}`);
+          } else {
+            no(check('webCut'), `a refused Cut lost its copy or its notice: ${why.join('; ')}`,
+              `inbound ${JSON.stringify(r.inbound)}, the gateway logged ${JSON.stringify(r.cutLogs)}`);
+          }
+        }
+
+        // ===== webSelectUrlOff ===================================================================
+        {
+          const why = [...page.setup];
+          let st = { calls: [] }; let rect = 'none'; let lines = [];
+          if (why.length === 0) {
+            await stubOpen('fake');
+            await sleep(400);
+            const mark = page.mark();
+            const clicked = await doubleClick(0, 15);
+            if (clicked !== '') why.push(clicked);
+            lines = await page.waitLog(mark, (l) => l.startsWith('click 2 at (0,15)'));
+            await sleep(500);
+            st = await openState();
+            rect = await rectNow();
+            why.push(...[
+              lines.includes('click 2 at (0,15): selected 0,13-0,19') ? ''
+                : `the gateway did not log "click 2 at (0,15): selected 0,13-0,19" (logged ${JSON.stringify(lines)})`,
+              rect === '0,13,0,19' ? '' : `the double click left ${rect}, want 0,13,0,19 (the word "example")`,
+              st.calls.length === 0 ? '' : `window.open was called without -selecturl: ${JSON.stringify(st.calls)}`,
+            ].filter((w) => w !== ''));
+          }
+          if (why.length === 0) {
+            ok(check('webSelectUrlOff'), `without -selecturl a double click on (0,15) selected ${rect} and `
+              + 'window.open was never called');
+          } else {
+            no(check('webSelectUrlOff'), `Select URL is not off by default: ${why.join('; ')}`);
+          }
+        }
+      });
+
+      // ===== the run WITH -selecturl ===========================================================
+      await onExtrasPage(['-selecturl'], async (page) => {
+        const why = [...page.setup];
+        let a = { calls: [] }; let aRect = 'none'; let aLines = []; let blocked = {};
+        if (why.length === 0) {
+          await stubOpen('fake');
+          await sleep(400);
+          const mark = page.mark();
+          const clicked = await doubleClick(0, 15);
+          if (clicked !== '') why.push(clicked);
+          aLines = await page.waitLog(mark, (l) => l.startsWith('click 2 at (0,15)'));
+          await sleep(500);
+          a = await openState();
+          aRect = await rectNow();
+          // THE STUB RETURNING NULL: a popup blocker's answer. A fresh sequence (more than 300 ms on).
+          await stubOpen('null');
+          await sleep(400);
+          const mark2 = page.mark();
+          const again = await doubleClick(0, 15);
+          if (again !== '') why.push(again);
+          await page.waitLog(mark2, (l) => l.startsWith('click 2 at (0,15)'));
+          await sleep(500);
+          blocked = { ...(await openState()), pixels: JSON.parse(await cdp.eval(NOTICE_PIXELS_JS)) };
+          why.push(...[
+            aLines.includes('click 2 at (0,15): selected 0,5-0,25') ? ''
+              : `the gateway did not log "click 2 at (0,15): selected 0,5-0,25" (logged ${JSON.stringify(aLines)})`,
+            aRect === '0,5,0,25' ? '' : `the double click left ${aRect}, want 0,5,0,25 (the URL)`,
+            JSON.stringify(a.calls) === JSON.stringify([[URL_WANT, '_blank']]) ? ''
+              : `window.open was called ${JSON.stringify(a.calls)}, want exactly [["${URL_WANT}","_blank"]]`,
+            a.fakeOpener === null ? ''
+              : `the opened window's opener is ${JSON.stringify(a.fakeOpener)}, not null -- check renderer.ts openUrl`,
+            JSON.stringify(blocked.calls) === JSON.stringify([[URL_WANT, '_blank']]) ? ''
+              : `with the stub returning null window.open was called ${JSON.stringify(blocked.calls)}`,
+            blocked.pixels.notice === `popup blocked: ${URL_WANT}` && blocked.pixels.oia > 0 && blocked.pixels.above === 0 ? ''
+              : `a null window.open left the notice ${JSON.stringify(blocked.pixels)}, want "popup blocked: ${URL_WANT}" amber on the OIA row`,
+          ].filter((w) => w !== ''));
+        }
+        if (why.length === 0) {
+          ok(check('webSelectUrl'), `with -selecturl a double click on (0,15) selected ${aRect}, called `
+            + `window.open ${JSON.stringify(a.calls)} and set the returned window's opener to null; `
+            + `returning null, it showed ${JSON.stringify(blocked.pixels.notice)} with ${blocked.pixels.oia} `
+            + 'amber pixels on the OIA row');
+        } else {
+          no(check('webSelectUrl'), `Select URL does not open its URL safely: ${why.join('; ')}`);
+        }
+
+        // ===== THE ACTIVATION MEASUREMENT: the REAL window.open, no stub ===========================
+        //
+        // A double click is a real user gesture, and the open runs only after the gateway's `select`
+        // comes back -- one WebSocket round trip later. Whether that is still within the gesture's
+        // transient activation is what is measured: a new PAGE target on the BROWSER session (seen by
+        // `Target.getTargets` before and after) means a window opened; `popup blocked:` means it did
+        // not. Any popup is closed again and this page brought back to the front.
+        //
+        // MEASURED 2026-12-27, twice: the double click OPENED a window (one new page target at
+        // https://example.com/x, its openerId this page's, and no notice) -- BUT THE NO-GESTURE
+        // CONTROL OPENED ONE TOO. Electron's shell (no `setWindowOpenHandler` in gui/src/main.ts's URL
+        // mode) has no popup blocker, so this run cannot say whether a real browser's blocker would let
+        // the post-round-trip open through. That question needs Chrome or Firefox, by hand.
+        if (page.setup.length === 0) {
+          await cdp.eval('window.open = window.__selxRealOpen;');
+          await press('Escape', 'Escape', 27);
+          await sleep(400);
+          const pages = async () => (await browserCdp.cmd('Target.getTargets')).targetInfos
+            .filter((t) => t.type === 'page');
+          const before = await pages();
+          const mark = page.mark();
+          const clicked = await doubleClick(0, 15);
+          await page.waitLog(mark, (l) => l.startsWith('click 2 at (0,15)'));
+          await sleep(2500);
+          const after = await pages();
+          const opened = after.filter((t) => !before.some((b) => b.targetId === t.targetId));
+          const notice = await cdp.eval('window.__tn3270Notice()');
+          // THE CONTROL: the same real `window.open` with NO gesture at all (`Runtime.evaluate`'s
+          // `userGesture` defaults to false). If THAT opens too, this shell enforces no activation and
+          // the line above says nothing about a browser's popup blocker.
+          const ungestured = await cdp.eval(`(() => {
+            const w = window.open('about:blank#tn3270-no-gesture', '_blank');
+            return w === null ? 'null' : 'a window';
+          })()`);
+          await sleep(1000);
+          const afterControl = await pages();
+          const controlOpened = afterControl.filter((t) => !after.some((b) => b.targetId === t.targetId)
+            && !before.some((b) => b.targetId === t.targetId));
+          opened.push(...controlOpened);
+          console.log(`measured activation: with the REAL window.open (no stub) a double click on (0,15) `
+            + `${clicked === '' ? '' : `(NOT CLICKED: ${clicked}) `}opened ${opened.length - controlOpened.length} new page target(s) `
+            + `${JSON.stringify(opened.slice(0, opened.length - controlOpened.length).map((t) => ({ url: t.url, openerId: t.openerId ?? null })))}; `
+            + `the page's notice is ${JSON.stringify(notice)}. CONTROL, no gesture: window.open returned `
+            + `${ungestured} and ${controlOpened.length} page target(s) appeared`);
+          for (const t of opened) {
+            await browserCdp.cmd('Target.closeTarget', { targetId: t.targetId }).catch(() => {});
+          }
+          await cdp.cmd('Page.bringToFront').catch(() => {});
+          await sleep(300);
+        }
+      });
     }
 
     // ===== THE HOST CHECKS: each its own fake host and SECOND gateway ==========================
