@@ -109,13 +109,11 @@ export type GrowDirection = 'up' | 'down' | 'left' | 'right';
  * nothing is selected. At a screen edge nothing changes -- and with nothing selected, nothing is
  * selected, as x3270 returns before grabbing.
  *
- * x3270 works in LINEAR addresses, `x_start` <= `x_end`, and moves Up/Left on `x_start` and
- * Down/Right on `x_end`: `x_start -= COLS` (a row, same column), checked against `x_start`'s own
- * row/column being 0; `x_end += COLS`, checked against `x_end`'s row being `ROWS-1`; `x_start--`
- * / `x_end++`, checked against column 0 / `COLS-1`. Because start-extend always keeps its upper
- * left corner's linear address <= its lower right corner's, `x_start` IS the rectangle's top-left
- * corner and `x_end` IS its bottom-right corner, so this translates directly: Up/Down move
- * `top`/`bottom`, Left/Right move `left`/`right`, each guarded by that same corner's edge.
+ * Ours always grows the NAMED edge outward: a `CellRect` is stored normalized (`top<=bottom`,
+ * `left<=right`), so "left" and "right" are unambiguous. x3270 has no such guarantee: its
+ * `f_start`/`f_end` are raw linear addresses ordered only by that address, so an up-left drag
+ * (`SelectMotion_xaction`, select.c:850-920) can leave `f_start` at the top-RIGHT corner, and its
+ * own Left then shrinks the right edge instead of growing the left -- a quirk we don't reproduce.
  */
 export function growRect(
   rect: CellRect | null, dir: GrowDirection, cursor: CellAddr, rows: number, cols: number,

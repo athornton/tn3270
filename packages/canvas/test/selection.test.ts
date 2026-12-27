@@ -209,6 +209,36 @@ describe('growRect (x3270 KybdSelect, x3270/select.c:1109-1187)', () => {
   });
 });
 
+describe('growRect and extendRect do not mutate their input', () => {
+  /**
+   * A reviewer's version of `growRect` once mutated `base` in place and returned it, and every
+   * existing test still passed: "grows one cell in each direction" built one `const r` and wrote
+   * its expectations as `{ ...r, top: 4 }`, which reads `r.top` at assertion time -- AFTER the
+   * mutation -- so the spread silently picked up the already-mutated value instead of catching
+   * it. `Object.freeze` turns an in-place write into a thrown `TypeError` under this file's
+   * strict-mode ESM, which fails the test outright; the snapshot-and-compare below also catches
+   * it even if that assumption about strictness is ever wrong, since a shallow copy taken BEFORE
+   * the call can't have been touched by anything that happens during it.
+   */
+  const frozenRect = (rect: CellRect) => Object.freeze({ ...rect });
+
+  it('growRect leaves its input rect unchanged, in all four directions', () => {
+    for (const d of ['up', 'down', 'left', 'right'] as const) {
+      const r = frozenRect({ top: 5, left: 10, bottom: 8, right: 20 });
+      const before = { ...r };
+      growRect(r, d, { row: 0, col: 0 }, 24, 80);
+      expect(r).toEqual(before);
+    }
+  });
+
+  it('extendRect leaves its input rect unchanged', () => {
+    const r = frozenRect({ top: 5, left: 10, bottom: 8, right: 20 });
+    const before = { ...r };
+    extendRect(r, { row: 7, col: 15 }, { row: 0, col: 0 });
+    expect(r).toEqual(before);
+  });
+});
+
 describe('allRect', () => {
   it('is the whole screen', () => {
     expect(allRect(24, 80)).toEqual({ top: 0, left: 0, bottom: 23, right: 79 });
