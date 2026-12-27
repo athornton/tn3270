@@ -1589,6 +1589,9 @@ On `selection-extras` at `b40ddb0`, pulled to the user's Mac.
   default browser; the first report, "nothing happens", was a dragged selection, which is not how
   Select URL is invoked (x3270's isn't either). Only a lowercase `http://`/`https://` prefix counts,
   as in x3270 (`x3270/select.c:1828-1832`), so a URL CMS has echoed in uppercase does not open.
+- **Ctrl-Shift-V in the GUI** (added after the first pass, at `7a671d5`): pastes the clipboard as
+  Edit → Paste does, and under `-nooverlaypaste` over a protected field shows the warning on the
+  status line.
 - **Chrome and Firefox through the gateway:** the chords, Escape and the right button behaved as in
   the GUI, and a double-clicked URL opened.
 - **Safari through the gateway:** the double click showed `popup blocked: <url>`. The page learns the
