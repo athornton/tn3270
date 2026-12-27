@@ -52,9 +52,13 @@ text for copying (the root README's *Copy and paste*). The gateway resolves each
 own copy of the screen and answers a double or triple click with a `select` message; `-cc SPEC`
 sets the word classes for every session it serves. On Linux a browser puts a DOM text selection
 into the X PRIMARY selection, but a page has no API to write PRIMARY and the canvas has no DOM
-selection, so unlike the Linux GUI the page never sets it. A press off the screen region, and the
-right button, do nothing, so a right-click cannot send an AID to a live host while the
-context menu opens. **The middle button and `Shift-Insert` are left to the browser**: where it
+selection, so unlike the Linux GUI the page never sets it. A press off the screen region does
+nothing. **The right button extends the selection** and sends nothing to the host, and the page
+suppresses the browser's context menu over the screen (the page around it keeps its menu).
+Shift-arrows extend too, `Ctrl-Shift-A` (`Cmd-A` on a Mac) selects the whole screen, `Escape`
+unselects (with nothing selected it stays the browser's), and `Ctrl-Shift-X` (`Cmd-X`) cuts: it
+copies, then blanks the unprotected cells, but only once the copy is certain, and otherwise says
+`copied, not cut: press Cut again` (the root README's *Copy and paste*). **The middle button and `Shift-Insert` are left to the browser**: where it
 raises a `paste` event for them the page pastes it as any other (with Electron 44 as the browser,
 measured, the middle click carried the clipboard, not PRIMARY; real browsers are unmeasured), and
 the gateway refuses the GUI's own `insertSelection` action, since a page cannot read PRIMARY. **A primary-button press with Ctrl and Shift held is the light pen**, as in
@@ -125,6 +129,7 @@ with a single dash, exactly as the other front ends do — so `-insecure`, not `
 | `-devname NAME` | none | answer NEW-ENVIRON's `DEVNAME` with `NAME` (trailing `=` become a counter); absent, option 39 is refused |
 | `-nooverlaypaste` | overlay on | every session pastes with x3270's overlayPaste off: a newline goes to the next field and a protected cell stops the paste (the root README's *Copy and paste*) |
 | `-marginedpaste` | off | every session keeps pasted lines at the starting column (x3270's marginedPaste; overlay implies it) |
+| `-selecturl` | off | every session's double click on an `http://` or `https://` URL selects the whole URL, and the page opens it with `window.open` (`popup blocked: <url>` on the status line if the browser refuses). Off by default, where x3270's selectUrl is on: with it on, the host decides what a click opens |
 
 ### `-oversize`
 
