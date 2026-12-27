@@ -768,10 +768,11 @@ const TRANSFER_CHECKS = [
       + 'the prefetch answers, Cut again is sent, the gateway answers notice then frame, and AFTER '
       + 'THAT FRAME "copied, not cut: not connected" is still the notice and still amber in the OIA '
       + 'row; a bare Shift leaves it; Escape takes it down (null, no amber)',
-    mutant: 'MEASURED 2026-12-27, each alone: renderer.ts  onFrame also clearing `notice` (the '
-      + 'notice is null after the frame)  OR  renderer.ts  paint without its drawNotice (the global '
-      + 'is set, no amber anywhere)  OR  web main.ts  the cut warning sent as `error` again (no '
-      + 'notice at all, and the screen blacked out)',
+    mutant: 'MEASURED 2026-12-27, each alone, 32/34 or 33/34: renderer.ts  onFrame also clearing '
+      + '`notice` (null after the frame; with webOverlayPaste)  OR  renderer.ts  paint without its '
+      + 'drawNotice (the global is set, 0 amber pixels; with webOverlayPaste)  OR  web main.ts  the '
+      + 'cut warning sent as `error` again (inbound ["error","frame"], null after the frame; this '
+      + 'check only)',
   },
   {
     name: 'webNativeCopy',
@@ -872,7 +873,9 @@ const TRANSFER_CHECKS = [
       + 'notice and its amber in the OIA row), and a keystroke takes it down',
     mutant: 'web main.ts  pasteModes.overlay forced to X3270_PASTE_MODES.overlay (the '
       + '-nooverlaypaste run then paints the warning)  OR  forced false (the default run paints none)'
-      + '  OR  web main.ts  the paste warning sent as `error` again (painted, then wiped by the frame)',
+      + '  OR  web main.ts  the paste warning sent as `error` again (MEASURED 2026-12-27, 33/34, this '
+      + 'check only: inbound ["error","frame"] and no notice after the frame -- while `texts` still '
+      + 'held the warning, which is why `texts` alone was never the witness)',
   },
   /*
     CLICK 1 MOVES THE CURSOR, AGAINST A HOST, 2026-12-23 -- AFTER pickerClosed, AND IT DOES NOT
@@ -4174,7 +4177,10 @@ async function runTransferPhase(url) {
         cut.afterFrame.oia > 0 && cut.afterFrame.above === 0 ? ''
           : `AFTER THE FRAME the notice is not on the OIA row (${cut.afterFrame.oia} amber pixels there, `
             + `${cut.afterFrame.above} on the screen) -- check renderer.ts paint's drawNotice`,
-        cut.afterShift.notice === CUT_REFUSED && cut.afterShift.oia > 0 ? ''
+        // Only where the frame's own read found the notice (and its pixel half only where it found
+        // amber), so a defect above is reported once and not again here as a modifier one.
+        cut.afterFrame.notice !== CUT_REFUSED
+          || (cut.afterShift.notice === CUT_REFUSED && (cut.afterFrame.oia === 0 || cut.afterShift.oia > 0)) ? ''
           : `a bare Shift took the notice down (${JSON.stringify(cut.afterShift)}) -- check isBareModifier`,
         cut.afterKey.notice === null && cut.afterKey.oia === 0 ? ''
           : `Escape did not take the notice down (${JSON.stringify(cut.afterKey)})`,
@@ -4647,7 +4653,11 @@ async function runTransferPhase(url) {
           const logged = gwOut.slice(logMark).split('\n').includes(want);
           return {
             why: logged ? [] : ['the gateway logged no paste action with the text'],
-            warned: painted.some((t) => t.startsWith(OVERLAY_WARNING)),
+            // WARNED ON THE WIRE OR ON THE CANVAS, either: `painted` is what `fillText` drew (the
+            // notice's own draw since 2026-12-27), so a notice that is sent but never drawn must
+            // still count as "overlay on" here and fail below as a drawing defect, not as a mode one.
+            warned: inbound.includes('notice') || inbound.includes('error')
+              || painted.some((t) => t.startsWith(OVERLAY_WARNING)),
             painted, inbound, afterFrame, afterKey, gwOut,
           };
         } finally {
@@ -4665,7 +4675,7 @@ async function runTransferPhase(url) {
         ...on.why.map((w) => `defaults: ${w}`),
         ...off.why.map((w) => `-nooverlaypaste: ${w}`),
         on.why.length > 0 || on.warned ? ''
-          : `defaults: the page painted no ${JSON.stringify(OVERLAY_WARNING)} warning, so overlay is off`,
+          : `defaults: the gateway sent and the page painted no ${JSON.stringify(OVERLAY_WARNING)} warning, so overlay is off`,
         off.why.length > 0 || !off.warned ? ''
           : '-nooverlaypaste: the page painted the overlay warning, so the flag did not reach the paste arm',
         // THE WARNING OUTLIVES THE FRAME BEHIND IT (2026-12-27), read only where it was painted.
@@ -4688,7 +4698,7 @@ async function runTransferPhase(url) {
           + `${JSON.stringify(on.afterFrame.notice)} with ${on.afterFrame.oia} amber pixels on the OIA `
           + `row, none above; Escape cleared it (${JSON.stringify(on.afterKey.notice)}, ${on.afterKey.oia} amber)`);
       } else {
-        no(check('webOverlayPaste'), `the paste mode did not reach the page: ${why.join('; ')}`,
+        no(check('webOverlayPaste'), `the paste mode or its warning did not reach the page: ${why.join('; ')}`,
           `defaults painted ${JSON.stringify(on.painted)}, -nooverlaypaste painted `
           + `${JSON.stringify(off.painted)}; the -nooverlaypaste gateway said ${JSON.stringify(off.gwOut)}`);
       }
