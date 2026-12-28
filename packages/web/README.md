@@ -62,7 +62,8 @@ copies, then blanks the unprotected cells, but only once the copy is certain, an
 cut, it blanks nothing and says `copied, not cut: screen changed` (the root README's *Copy and
 paste*). **The middle button and `Shift-Insert` are left to the browser**: where it
 raises a `paste` event for them the page pastes it as any other (with Electron 44 as the browser,
-measured, the middle click carried the clipboard, not PRIMARY; real browsers are unmeasured), and
+measured, the middle click carried the clipboard, not PRIMARY; on macOS, by hand, Chrome raises one
+for `Shift-Insert` and none for a middle click, and Firefox and Safari paste neither), and
 the gateway refuses the GUI's own `insertSelection` action, since a page cannot read PRIMARY. **A primary-button press with Ctrl and Shift held is the light pen**, as in
 the GUI and as x3270's `Ctrl Shift<Btn1Down>` (`x3270/fb-x3270:289`): it selects the cell pressed
 in 3270 mode, starts no selection and moves no cursor, is refused while the keyboard is locked,
@@ -119,9 +120,9 @@ with a single dash, exactly as the other front ends do — so `-insecure`, not `
 | `--log-actions` | off | print every action applied; **requires `--replay`** |
 | `-insecure` | — | the HOST connection is plaintext. Required for Hercules |
 | `-cafile FILE` | — | verify the host against this PEM |
-| `-noverifycert` | — | make the TLS connection without verifying the host |
+| `-noverifycert` | — | make the TLS connection without verifying the host (`-no-verify` is accepted too) |
 | `-verifycert` | — | verify (the default; explicit for symmetry with s3270) |
-| `-model NAME` | `IBM-3278-2-E` | screen model, e.g. `3278-4-E` |
+| `-model NAME` | `3279-2-E` | screen model, e.g. `3279-4-E`; a `3278-` model is mono (the root README's *Screen models*) |
 | `-oversize <cols>x<rows>\|auto\|none` | `none` | a screen past the model, advertised as `IBM-DYNAMIC`; needs a `-E` model. **Columns first**, x3270's order: `160x62` is 62 rows by 160 columns. See below |
 | `-scheme NAME` | `default` | color scheme: `default`, `3279`, `x3270`, `green` |
 | `-efont NAME` | `3270` | the font every browser draws, one of x3270's seven: `3270` (9x14), `3270gt8` (5x8), `3270-12` (7x12), `3270gt16` (9x16), `3270-20` (10x20), `3270gt24` (14x24), `3270gt32` (18x32). `-oversize auto` measures in its cell |
@@ -129,6 +130,13 @@ with a single dash, exactly as the other front ends do — so `-insecure`, not `
 | `-bind-limit on\|off` | `on` | range-check a BIND's geometry against `-model` (or the oversize) before honoring it |
 | `-ddm on\|off` | `on` | advertise the DDM Query Reply, so a host can choose DFT for a transfer; `off` forces CUT |
 | `-devname NAME` | none | answer NEW-ENVIRON's `DEVNAME` with `NAME` (trailing `=` become a counter); absent, option 39 is refused |
+| `-codepage NAME` | `bracket` | the host code page for every session (alias `-charset`); `-codepage help` lists x3270's 32 |
+| `-sbcscgcsgid N` | the page's own | the CGCSGID reported to the host in place of the page's own |
+| `-mono` | off | every session is a mono 3278, whatever the model |
+| `-highlightbold` | off | draw intensified fields bold in 3279 mode |
+| `-cursorcolor` | off | draw the cursor red rather than in its cell's color |
+| `-visualbell` | off | flash the canvas for the host's alarm instead of playing a tone |
+| `-cc SPEC` | x3270's table | the double-click word classes, x3270's `charClass` grammar (`-cc 46:48` puts `.` with the letters) |
 | `-nooverlaypaste` | overlay on | every session pastes with x3270's overlayPaste off: a newline goes to the next field and a protected cell stops the paste (the root README's *Copy and paste*) |
 | `-marginedpaste` | off | every session keeps pasted lines at the starting column (x3270's marginedPaste; overlay implies it) |
 | `-selecturl` | off | every session's double click on an `http://` or `https://` URL selects the whole URL, and the page opens it with `window.open` (`popup blocked: <url>` on the status line if the browser refuses). Off by default, where x3270's selectUrl is on: with it on, the host decides what a click opens |
@@ -158,7 +166,7 @@ not exercise `auto` end to end. Its unit tests and the integration `hello` test 
 ### Choosing the model and oversize: `Alt-M`
 
 `Alt-M` opens a picker over the screen, the browser's counterpart of the GUI's Model menu: the
-eight models (each with its size in words), then oversize None, Auto, and the `-oversize` size the
+sixteen models (each with its size in words), then oversize None, Auto, and the `-oversize` size the
 gateway was started with, if any. Nothing is typed; a new size is a new `-oversize`. **The choice
 applies at the next connect** (for example, `Enter` on a disconnected session). While the session is
 connected or connecting every choice is disabled, and the picker says which: `Disconnect first`
@@ -183,7 +191,7 @@ reset, and a refused return to the startup size, on stderr with the session id's
 characters; a choice refused because the session is connected is only shown in the picker.
 
 **"Picked, never typed" is a rule about the page, not a security boundary.** Any client that can
-open the socket can send `setGeometry` for any of the eight models and any oversize the list
+open the socket can send `setGeometry` for any of the sixteen models and any oversize the list
 names, and through the viewport it reports, `-oversize auto` can come to any size up to 16383
 cells. That is the same reach the operator already has; restrict the gateway with `--auth`, not
 with the picker.
@@ -263,14 +271,16 @@ imported only relative modules. Those four are still the bridge's REQUIRED width
 it has a fifth, OPTIONAL member, `fetchSelection`, which prefetches a selection's text when a drag
 ends so the browser's copy can write it synchronously; it is optional precisely because Electron's
 `preload.cts` does not implement it, and `renderer.ts` tests for it before calling it, so the one
-renderer stays shared. `onSelect` (2026-12-22) is optional the same way, though both bridges
-implement it: it carries a double or triple click's word or line back to the renderer. Its runtime imports are all relative (`blit.js`, `keys.js`, `selection.js`,
-`forwardKeys.js`, `copyCache.js`, `blinker.js`, `tintCache.js`, `clickCounter.js`), and each is served from
+renderer stays shared. The later members are optional the same way: `onSelect` (2026-12-22),
+which carries a double or triple click's word or line back to the renderer, and `onFlash` and
+`onNotice` (the visual bell and the status-line notices), all three implemented by both bridges;
+and `platform` and `pasteChord`, the GUI's alone (its macOS `Ctrl-Shift-V`). Its runtime imports are all relative (`blit.js`, `keys.js`, `selection.js`,
+`forwardKeys.js`, `copyCache.js`, `blinker.js`, `tintCache.js`, `clickCounter.js`, `statusNotice.js`), and each is served from
 `BROWSER_MODULES` in
 `canvas/src/assets.ts`, for exactly that reason: a runtime import of a workspace package here
 blanks the window with no error anywhere, and a module missing from that list blacks out the canvas.
 Electron supplies that bridge over IPC from `preload.cts`; here `bridge.js` supplies the same four
-functions, plus `fetchSelection`, over a WebSocket. Nothing above the transport knows the difference, and
+functions, plus `fetchSelection`, `onSelect`, `onFlash` and `onNotice`, over a WebSocket. Nothing above the transport knows the difference, and
 `browser-shot.mjs` proves it in pixels by comparing the served page against the Electron app's own
 golden.
 
@@ -306,11 +316,11 @@ Not in `npm test` — they need Xvfb and a real browser. Run them like `packages
 ```bash
 node packages/web/scripts/browser-keys.mjs       # 14 chords, 10 actions in order, 4 absences (Ctrl+K, Alt+M, Ctrl+Z, F13)
 node packages/web/scripts/browser-shot.mjs       # 2 cases of served pixels vs the GUI's own goldens
-node packages/web/scripts/browser-clicks.mjs     # keypad clicks, then 28 checks incl. the Alt-M picker and clicks
+node packages/web/scripts/browser-clicks.mjs     # keypad clicks, then 46 checks incl. the Alt-M picker, clicks and the selection extras
 node packages/web/scripts/browser-lan-copy.mjs   # 2 copy checks at a plain-http LAN address
 ```
 
-(Counts measured 2026-11-05 at `eabe45b`; `browser-shot.mjs`'s on 2026-12-01, `browser-clicks.mjs`'s on 2026-12-23.) `browser-shot.mjs`
+(Counts measured 2026-12-28.) `browser-shot.mjs`
 runs **two** cases, each against a gateway of its own: the plain screen, and the same screen from a
 gateway started with `-efont 3270-20`, compared with the GUI's `synthetic-ispf-font-3270-20`
 golden. 3270-20's 10x20 cell differs from 3270's 9x14 on both axes, so a gateway that ignored the
