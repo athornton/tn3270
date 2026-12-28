@@ -713,8 +713,13 @@ const TRANSFER_CHECKS = [
     mutant: 'EACH MEASURED 2026-11-03: bridgecore.ts  the copyText report back on its old route, '
       + '`dispatch(\'error\', m)` whatever is registered (15/16 with webNativeCopy also failing, '
       + 'this check on the SECOND PRESS: the clipboard keeps its sentinel and nothing is sent, '
-      + 'because onError cleared the selection).  2026-12-28: see the copy-failed notice mutants '
-      + 'recorded in the commit that made it a notice',
+      + 'because onError cleared the selection).  MEASURED 2026-12-28, baseline 46/46: renderer.ts  '
+      + 'onNotice painting a "copy failed" with paintMessage (37/46: this check names the missing '
+      + 'notice and the red, changed screen; eight more fail behind the errored it leaves set)  OR  '
+      + 'bridgecore.ts  the report sent to `dispatch(\'error\', m)` again (38/46, the same with the '
+      + 'selection lost)  OR  renderer.ts  onNotice clearing the selection for a "copy failed" '
+      + '(43/46: this check on the changed screen, the lost rect and the second press, with '
+      + 'webCutAfterCopyFailed and webCutStaleNotice)',
   },
   /*
     ONE CHARACTER, AND A CLICK THAT IS NOT A SELECTION, 2026-11-03.
@@ -814,7 +819,9 @@ const TRANSFER_CHECKS = [
       + 'failed" on the status line (amber on the OIA row); a bare Shift leaves it; Ctrl+Shift+X '
       + 'replaces it with "copied, not cut: press Cut again", drawn at once with the selection '
       + 'still drawn; Escape (Unselect) clears it',
-    mutant: 'see the commit that made "copy failed" a notice (2026-12-28)',
+    mutant: 'MEASURED 2026-12-28: renderer.ts  onNotice clearing the selection for a "copy failed" '
+      + '(43/46, with webCopyRetry and webCutStaleNotice: the Cut finds nothing selected, so no '
+      + 'notice)  OR  onNotice painting it with paintMessage (37/46: no notice at all)',
   },
   /*
     A CONFIRMED CUT LEAVES NO STALE "press Cut again", 2026-12-27 (15d C2 review). The notice is
@@ -831,7 +838,10 @@ const TRANSFER_CHECKS = [
       + '`cut` carrying the copied text -- with that frame HELD, the notice is null and there is no '
       + 'amber; released, the gateway\'s "copied, not cut: not connected" is the notice',
     mutant: "MEASURED 2026-12-27, this check only: renderer.ts  selectionKey's `if (notice === CUT_NOT_CONFIRMED) notice = null;` removed "
-      + '(the held-cut read finds "press Cut again", amber on the OIA row)',
+      + '(the held-cut read found "press Cut again", amber on the OIA row). THAT LINE IS GONE since '
+      + '2026-12-28: the refused copy now REPLACES the notice instead of covering it undrawn, and the '
+      + 'Cut keystroke dismisses whatever is drawn. MEASURED 2026-12-28: renderer.ts  onNotice '
+      + 'clearing the selection for a "copy failed" (43/46: no cut is sent)',
   },
   {
     name: 'webNativeCopy',
@@ -4052,7 +4062,8 @@ async function runTransferPhase(url) {
           : `THE SCREEN IS NOT STILL DRAWN under the notice: its pixels hash ${retry.screenUp.hash} `
             + `(${retry.screenBefore.hash} before the press), ${retry.screenUp.nonBlack} not black `
             + `(${retry.screenBefore.nonBlack} before), ${retry.screenUp.red} in the error painter's red `
-            + '-- is renderer.ts painting the copy report with paintMessage again?',
+            + '-- red means renderer.ts painted the copy report with paintMessage again; none, that the '
+            + 'screen under it changed (the selection lost?)',
         retry.rectUp !== null && retry.whileUp > 0.3 ? ''
           : `the selection is not still drawn under the notice (rect ${JSON.stringify(retry.rectUp)}, `
             + `${retry.whileUp} of its cells' pixels white, ${retry.whiteBefore} before)`,
