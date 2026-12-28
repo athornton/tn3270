@@ -8,3 +8,8 @@
   blocked popup in the browser, a URL the GUI could not open) are shown the same way, and so is
   the browser's `copy failed: ...`, which blacked out the whole screen until now: your selection
   stays highlighted under it, ready to copy again.
+- **The GUI's model notices are on the status line too.** A Model menu or Color Mode choice that
+  resets the oversize to None (`oversize is now None: ...`) and the first `3278-` model of a run
+  (`-model 3278-2-E now means a mono 3278, ...`, at startup or from the menu) are shown the same
+  way, and still printed to stderr. They used to black out the screen and vanish with the next
+  repaint.

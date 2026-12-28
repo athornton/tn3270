@@ -718,12 +718,12 @@
   title: Extended data stream on or off
   covers: [menu:extendedDsOption, resource:extendedDataStream]
   x3270: "Options → Toggles → Extended Data Stream (disabled while connected; turning it off drops the oversize, x3270/menubar.c:2153-2171); extendedDataStream resource, on by default (x3270/resources.c:366-367)"
-  gui: "flag: -model with or without -E; menu: Model → 3278-N (off) or 3278-N-E (on); a non -E choice drops the oversize to None and says so, as x3270's toggle drops it"
+  gui: "flag: -model with or without -E; menu: Model → 3278-N (off) or 3278-N-E (on); a non -E choice drops the oversize to None, as x3270's toggle drops it, and says so on the status line (and stderr), where it stays through repaints until the next key or click (gui/src/menuActions.ts applyMenuGeometry; through the full-screen error message, which the next frame wiped, until 2026-12-28). Harness: select.mjs's selection-extras case 'Model -> 3278-4 under -oversize auto' under Xvfb, in CI, reads the notice and its amber on the OIA row after a View → Font frame"
   status: partial
   gap: "under a non -E model, Model → Oversize → Auto stays enabled and, when chosen, is refused with the command-line remedy text (gui/src/menu.ts:235-236, core/src/geometry.ts:144), where x3270 greys the Oversize item out (x3270/menubar.c:2162-2166)"
   evidence:
-    code: [packages/gui/src/menu.ts:570, packages/gui/src/menu.ts:502, packages/core/src/geometry.ts:144, packages/core/src/termtype.ts:48, packages/frontend/src/geometryChoice.ts:64]
-    tests: [packages/gui/test/menu.test.ts, packages/core/test/termtype.test.ts, packages/frontend/test/geometryChoice.test.ts]
+    code: [packages/gui/src/menu.ts:570, packages/gui/src/menu.ts:502, packages/core/src/geometry.ts:144, packages/core/src/termtype.ts:48, packages/frontend/src/geometryChoice.ts:64, packages/gui/src/menuActions.ts:75]
+    tests: [packages/gui/test/menu.test.ts, packages/core/test/termtype.test.ts, packages/frontend/test/geometryChoice.test.ts, packages/gui/test/menuActions.test.ts, packages/gui/test/statusNotice.test.ts]
     live: unwitnessed
   browser: "the same -E and non -E models in the Alt-M picker"
   others: {tui: "-model with or without -E", cli: "-model with or without -E"}

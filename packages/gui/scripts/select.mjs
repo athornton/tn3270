@@ -483,6 +483,11 @@ console.log(`${clickTotal - clickFailures}/${clickTotal} click cases passed`);
  * cut cases fail on the clipboard (the sentinel); (c) main's `open` dep a no-op -- the URL-on case
  * fails on its `open-seam:` line; (d) `paint` not drawing the notice -- the two replay cut cases
  * fail on `amber=0`, the global still set.
+ *
+ * MEASURED 2026-12-28, the two geometry-notice cases: main's startup `notify(modelNote)` and
+ * `onGeometry`'s `notice: notify` both routed back to `fail` -- both cases fail (`notice ... got
+ * none`, `amber ... got 0`; the Model case also `events ... got none`, its font switch refused
+ * under `messageUp`), the other 14 still pass.
  */
 const ROW0 = ' SEE https://example.com/x NOW ABCDEF';
 /**
