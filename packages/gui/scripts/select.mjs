@@ -485,6 +485,16 @@ console.log(`${clickTotal - clickFailures}/${clickTotal} click cases passed`);
  * fail on `amber=0`, the global still set.
  */
 const ROW0 = ' SEE https://example.com/x NOW ABCDEF';
+/**
+ * THE MODEL A SELX CASE RUNS (`kase.model`, else this), 2026-12-28: a COLOR one, unlike `ARGV`'s
+ * `3278-2-E`. An explicit `3278-` model's one-per-run notice now goes on the status line, where it
+ * stays until a key or a press, so `Edit -> Select All` (no key, no press) read it as its notice.
+ * The two geometry-notice cases at the end ask for the mono ones they need.
+ */
+const SELX_MODEL = '3279-2-E';
+const MONO_NOTICE = '-model 3278-2-E now means a mono 3278, as in x3270; for color use 3279-2-E';
+const RESET_NOTICE = 'oversize is now None: model 3278-4 has no extended data stream; pick 3278-4-E for an oversize'
+  + ' -- -model 3278-4 now means a mono 3278, as in x3270; for color use 3279-4';
 const HOST_ROW0 = ' HELLO TN3270';
 const NOT_CONNECTED = 'copied, not cut: not connected';
 const SELX_CASES = [
@@ -565,6 +575,24 @@ const SELX_CASES = [
     want: { rect: '1,0,1,79', clipboard: SENTINEL, primary: PRIMARY_SENTINEL, row0: ROW0, mdt: [], notice: null },
     logs: [],
   },
+  /*
+    THE GEOMETRY NOTICES ON THE STATUS LINE, 2026-12-28: through `fail()` until then, the red
+    full-screen message the next frame wiped. Each ends with a View -> Font switch, which sends a
+    new atlas and a FRAME and is neither a key nor a press, so the amber is read after a frame the
+    notice had to survive. (A `fail()` route also sets `messageUp`, which refuses that View step.)
+  */
+  {
+    label: 'the startup mono-model notice is on the status line, through the first frame and a font switch',
+    model: '3278-2-E', steps: 'menu:font:3270-20',
+    want: { rect: 'none', clipboard: SENTINEL, row0: ROW0, mdt: [], notice: MONO_NOTICE, amber: true },
+    events: 'frame',
+  },
+  {
+    label: 'Model -> 3278-4 under -oversize auto: the reset (and mono) notice is on the status line after a frame',
+    argv: ['-oversize', 'auto'], steps: 'menu:model:3278-4,menu:font:3270-20',
+    want: { rect: 'none', clipboard: SENTINEL, row0: ROW0, mdt: [], notice: RESET_NOTICE, amber: true },
+    events: 'notice,frame',
+  },
 ];
 
 /** A JSON string in the report: quotes and backslash escapes included, so a `"` inside cannot end it. */
@@ -622,7 +650,8 @@ async function selxCase(kase) {
       TN3270_GUI_SELX: kase.steps, TN3270_GUI_OPEN_LOG: '1',
     });
     const target = host === undefined ? '127.0.0.1:1' : `127.0.0.1:${host.port}`;
-    const child = spawn(electron, [main, ...ARGV, ...(kase.argv ?? []), target],
+    const argv = [...ARGV.slice(0, -1), kase.model ?? SELX_MODEL];
+    const child = spawn(electron, [main, ...argv, ...(kase.argv ?? []), target],
       { stdio: ['ignore', 'pipe', 'pipe'], env });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
