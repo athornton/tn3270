@@ -82,11 +82,9 @@ declare global {
       sendAction(action: unknown): void;
       /** OPTIONAL: the gateway's bridge has it, Electron's preload does not. See bridgecore.ts. */
       fetchSelection?(rect: CellRect): Promise<string>;
-      /** OPTIONAL, the same way: a failed clipboard write, painted as a notice. See bridgecore.ts. */
-      onCopyFailed?(fn: (message: string) => void): void;
       /**
        * OPTIONAL: a WARNING for the status line -- a paste that stopped or came up short, a Cut that
-       * copied and did not blank -- from main (`status-notice`, `preload.cts`) or the gateway
+       * copied and did not blank, a browser copy whose clipboard write was refused -- from main (`status-notice`, `preload.cts`) or the gateway
        * (`{kind:'notice'}`, `bridgecore.ts`). Drawn over the OIA by `paint` and kept across frames;
        * see `notice` below. Optional so a bridge without it still typechecks and loads.
        */
@@ -279,17 +277,13 @@ function selectedRect(): CellRect | null {
  * from -- the same argument `onError` itself is written on.
  */
 let errored = false;
-/**
- * True while what `errored` covers is only a COPY NOTICE (`onCopyFailed`), not a real error.
- * 2026-11-03.
- *
- * A notice keeps the selection and its cached text -- nothing on the screen changed -- so three
- * things may lift it that must never lift a real error: a later copy that succeeds repaints the
- * screen with its highlight, a press on the canvas dismisses it and starts a drag, and a drag's
- * prefetch is not refused. A real error (`onError`) always sets this false, so a socket-closed
- * message is never painted over by a copy or a click.
- */
-let noticeOnly = false;
+/*
+  `noticeOnly` WAS HERE, 2026-11-03 to 2026-12-28: true while `errored` covered only the web
+  gateway's "copy failed" report, painted full screen by `paintMessage`, so a press, a key or a
+  successful copy could lift it where a real error must stay up. That report is a status-line
+  notice now (`notice`, below), so `errored` means a real error again and nothing else, and every
+  `errored && !noticeOnly` guard became a plain `errored`.
+*/
 /**
  * The text `paintMessage` last drew, so a window resize can repaint THE MESSAGE, re-wrapped to the
  * new size, instead of the screen under it. 2026-12-01 (B3 final review): the `resize` listener
@@ -310,8 +304,8 @@ let messageText: string | undefined;
  * at once, so the warning was gone before anyone could read it. A notice changes nothing else: the
  * screen stays drawn under it, the selection stays, clicks and keys act as normal.
  *
- * ITS LIFETIME: set by `showNotice` (`onNotice`, a browser Cut that was not confirmed, a blocked
- * popup), a new one replacing the old; cleared by `dismissNotice` on the operator's next keystroke
+ * ITS LIFETIME: set by `showNotice` (`onNotice` -- including the gateway's "copy failed" since
+ * 2026-12-28 -- a browser Cut that was not confirmed, a blocked popup), a new one replacing the old; cleared by `dismissNotice` on the operator's next keystroke
  * that is not a bare modifier and on the next mouse press on the canvas; and cleared by a REAL
  * error (`onError`), whose painter owns the screen. NEVER CLEARED BY A FRAME: `onFrame` must not
  * touch it, which `test/renderer-imports.test.ts` pins and the browser harness measures in pixels.
@@ -319,11 +313,16 @@ let messageText: string | undefined;
 let notice: string | null = null;
 /**
  * True while `notice` IS ON SCREEN: set where `paint` draws it, reset by `showNotice` (a new notice
- * has not been drawn yet) and by `paintMessage` (a message now covers it). `dismissNotice` refuses
- * while it is false, so A NOTICE IS NEVER DISMISSED BEFORE THE OPERATOR HAS SEEN IT. Review finding,
- * 2026-12-27: a Cut pressed under a "copy failed" message stores its notice without drawing it
- * (`showNotice`), and the keystroke that then lifts the message ran `dismissNotice` FIRST and threw
- * the notice away unseen. Now that keystroke's own repaint shows it, and the next one clears it.
+ * has not been drawn yet). `dismissNotice` refuses while it is false, so A NOTICE IS NEVER
+ * DISMISSED BEFORE THE OPERATOR HAS SEEN IT.
+ *
+ * NOTHING COVERS A NOTICE NOW (2026-12-28): the only full-screen painter is `paintMessage`, reached
+ * by `onError` -- which clears `notice` first -- and by the resize repaint of that same error, and
+ * `showNotice` drops a notice while one is up. So `showNotice`'s own repaint draws it at once, and
+ * this is false only while there is nothing to draw it on: no frame or no atlas yet. (Until
+ * 2026-12-28 the "copy failed" report covered the canvas too, a notice raised under it was stored
+ * undrawn, and the keystroke that lifted the message threw it away unseen -- the 2026-12-27 review
+ * finding this flag was added for. `paintMessage` reset it then; it need not now.)
  */
 let noticeDrawn = false;
 
@@ -369,18 +368,15 @@ function tintOf(color: Rgb): ImageBitmap | undefined {
  *
  * GATED ON `!errored`, as the `resize` listener below now is too (it repaints the MESSAGE while one
  * is up, 2026-12-01; before that it painted `last` over it). `paint(last)` draws the
- * SCREEN, which is `last` -- and `onError`/`onCopyFailed` paint their message over the canvas
- * WITHOUT touching `last` (see `errored`'s own docstring above, and `paintMessage`), so a tick that
- * fires while one is up would paint the stale screen right back over it, on a two-per-second clock,
- * for as long as that screen had a blinking cell. `errored` alone is the right gate and not
- * `errored && !noticeOnly`: a copy notice is ALSO painted by `paintMessage` over the canvas
- * (`noticeOnly` only distinguishes which message, for the click and prefetch guards elsewhere), so
- * either one up must hold off this repaint the same way.
+ * SCREEN, which is `last` -- and `onError` paints its message over the canvas WITHOUT touching
+ * `last` (see `errored`'s own docstring above, and `paintMessage`), so a tick that fires while one
+ * is up would paint the stale screen right back over it, on a two-per-second clock, for as long as
+ * that screen had a blinking cell. A status-line notice is not a message: `paint` draws it, so the
+ * tick repaints it with the screen.
  *
- * NOT RESET HERE: `onFrame` and `onAtlas` already clear `errored`/`noticeOnly` before their own
- * `paint(...)`, and `copiedFromCache` does the same before its repaint, so the very next of those
- * un-gates the tick's future repaints too -- the blink resumes being drawn once any of them run,
- * with no separate wiring needed here.
+ * NOT RESET HERE: `onFrame` and `onAtlas` already clear `errored` before their own `paint(...)`,
+ * so the very next of those un-gates the tick's future repaints too -- the blink resumes being
+ * drawn once either runs, with no separate wiring needed here.
  */
 const blinker = createBlinker({
   repaint: () => { if (!errored && last !== undefined) paint(last); },
@@ -511,7 +507,7 @@ window.tn3270.onAtlas((message) => {
   tints.reset();
   // This repaint also PAINTS OVER an error message, so the click guard lifts with it -- inside the
   // `if`, because with no frame yet there is nothing to paint and the message stays up.
-  if (last !== undefined) { errored = false; noticeOnly = false; paint(last); }
+  if (last !== undefined) { errored = false; paint(last); }
 });
 
 // A frame means the session is drawing again, so whatever `onError` put up is both gone and stale.
@@ -524,25 +520,25 @@ window.tn3270.onAtlas((message) => {
 // IT DOES NOT TOUCH `notice`, and must not: a paste or a cut ALWAYS answers with a frame right after
 // its warning, so a frame that cleared the notice would take it down unread, which is the defect
 // the notice was built to fix. `paint` draws it again over the new OIA.
-window.tn3270.onFrame((list) => { errored = false; noticeOnly = false; clearSelection(); paint(list); });
+window.tn3270.onFrame((list) => { errored = false; clearSelection(); paint(list); });
 
 /**
- * Paint `message` in red over the whole canvas. The ONE painter for both `onError` and
- * `onCopyFailed`, so the two cannot drift in how a message looks.
+ * Paint `message` in red over the whole canvas: a REAL ERROR (`onError`), and the same message
+ * re-wrapped on a resize. Warnings are not painted here -- they go on the status line
+ * (`showNotice`) -- since the last of them, the gateway's "copy failed", moved there 2026-12-28.
  *
  * Failures must be VISIBLE: someone who double-clicked a .app has no console. This is the
  * one place canvas text is used, deliberately -- an error message is our own chrome, is
  * never compared against a golden, and must stay readable at any window size.
  *
  * Sets `errored`, so stray clicks cannot act on a screen the operator cannot see; the caller
- * decides `noticeOnly` and the selection.
+ * decides the selection. No notice can be under it: `onError` clears `notice` before calling this,
+ * and `showNotice` refuses while `errored` is set (see `noticeDrawn`).
  */
 function paintMessage(message: string): void {
   if (canvas === null || real === null) return;
   errored = true;
   messageText = message;
-  // A message covers the whole canvas, a notice included: it is no longer seen (`noticeDrawn`).
-  noticeDrawn = false;
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
   real.fillStyle = '#000';
@@ -558,8 +554,8 @@ function paintMessage(message: string): void {
 
 window.tn3270.onError((message) => {
   // A REAL ERROR: the screen the operator was looking at is gone or failing.
-  noticeOnly = false;
-  // AND IT SUPERSEDES A STATUS-LINE NOTICE: the error painter owns the screen, and a warning about
+  //
+  // IT SUPERSEDES A STATUS-LINE NOTICE: the error painter owns the screen, and a warning about
   // a paste into a session that has since failed is not worth bringing back with the next frame.
   notice = null;
   // THE SELECTION DIES WITH THE SCREEN IT DESCRIBED, and its prefetched text with it (`941949d`).
@@ -571,47 +567,44 @@ window.tn3270.onError((message) => {
   // THIS RUNS IN THE ELECTRON GUI TOO, which registers `onError` through `preload.cts` and paints
   // its own failures here; there it clears a selection that `__tn3270Copy` (the Edit menu) could
   // otherwise still read. UNCHANGED for real errors by 2026-11-03's fix, which moved only the
-  // web gateway's "copy failed" reports off this path, onto `onCopyFailed` below.
+  // web gateway's "copy failed" reports off this path -- onto the status line since 2026-12-28
+  // (see the note below `onError`).
   clearSelection();
   paintMessage(message);
 });
 
 /*
-  A FAILED COPY IS A NOTICE, NOT A SCREEN FAILURE, 2026-11-03. Only the web gateway's bridge has
-  this (`bridgecore.ts`'s `onCopyFailed`); Electron copies through IPC and never reports this way.
+  A FAILED COPY IS A STATUS-LINE NOTICE, NOT A SCREEN FAILURE. Only the web gateway reports one
+  (`bridgecore.ts` hands `onCopyText`'s report to `onNotice`); Electron copies through IPC and
+  `clipboard.writeText` in main and never reports this way.
 
-  IT KEEPS THE SELECTION AND ITS CACHED TEXT, and that is the fix. A copy pressed before the
-  prefetch answered takes the async fallback, which on a plain-`http` LAN page has no clipboard
-  API -- and Firefox's Edit > Copy made then is refused with `NotAllowedError` the same way. The
-  remedy is to press copy again once the prefetch has landed, when the cached path needs no secure
-  context. Through `onError` the second press found `clearSelection()` had run: no selection, no
-  text, nothing copied, and a re-drag refused while `errored`.
+  IT KEEPS THE SELECTION AND ITS CACHED TEXT, and that is the point (2026-11-03). A copy pressed
+  before the prefetch answered takes the async fallback, which on a plain-`http` LAN page has no
+  clipboard API -- and Firefox's Edit > Copy made then is refused with `NotAllowedError` the same
+  way. The remedy is to press copy again once the prefetch has landed, when the cached path needs
+  no secure context. Through `onError` the second press found `clearSelection()` had run: no
+  selection, no text, nothing copied. `showNotice` touches neither, so the second press finds both.
+
+  ON THE STATUS LINE SINCE 2026-12-28 (`onNotice`, below), where `paintMessage` blacked the whole
+  canvas out to show it: now the screen and the selection it asks you to copy again stay drawn
+  under it, and the keystroke that copies again takes it down, as any key does.
 
   WHAT STILL INVALIDATES THE SELECTION is everything that really changes the screen, none of
   which is touched here: every frame (`onFrame`), every claimed key, a paste, a new press.
 */
-window.tn3270.onCopyFailed?.((message) => {
-  // AN ERROR ALREADY UP STAYS THE STORY: a copy notice must not downgrade a socket-closed message
-  // into something a click dismisses. Unreachable today (a closed socket answers no copy), kept so
-  // the invariant does not rest on that.
-  if (errored && !noticeOnly) return;
-  noticeOnly = true;
-  paintMessage(message);
-});
 
 /**
  * Put `message` on the status line (see `notice`). A new notice REPLACES the old one.
  *
  * DROPPED WHILE A REAL ERROR IS UP: the error owns the screen and the session it warns about is
- * failing or gone; `onError` cleared any notice for the same reason. Kept but NOT PAINTED while a
- * copy notice (`noticeOnly`) is up, because `paint` would draw the screen over that message with
- * `errored` still set: it appears when whatever lifts the copy notice repaints.
+ * failing or gone; `onError` cleared any notice for the same reason. So the repaint below always
+ * runs once there is a screen, and the notice is drawn at once.
  */
 function showNotice(message: string): void {
-  if (errored && !noticeOnly) return;
+  if (errored) return;
   notice = message;
   noticeDrawn = false;
-  if (!errored && last !== undefined) paint(last);
+  if (last !== undefined) paint(last);
 }
 
 /**
@@ -622,8 +615,7 @@ function showNotice(message: string): void {
  * Not while a message is up: `paint` would draw over it.
  */
 function dismissNotice(): void {
-  // NOT ONE THE OPERATOR HAS NOT SEEN: under a copy notice it is pending, and whatever lifts that
-  // notice (this same keystroke or press, further down its handler) repaints and shows it.
+  // NOT ONE THE OPERATOR HAS NOT SEEN: before the first frame it is pending, and the frame shows it.
   if (notice === null || !noticeDrawn) return;
   notice = null;
   if (!errored && last !== undefined) paint(last);
@@ -631,7 +623,8 @@ function dismissNotice(): void {
 
 /*
   A WARNING FOR THE STATUS LINE, 2026-12-27: from main over `status-notice` in the GUI and from
-  the gateway's `{kind:'notice'}` in the browser. OPTIONAL, like `onFlash`, so a bridge without it
+  the gateway's `{kind:'notice'}` in the browser -- and, since 2026-12-28, the browser's own
+  "copy failed" report (`bridgecore.ts`'s `onCopyText` report), which the note above describes. OPTIONAL, like `onFlash`, so a bridge without it
   still loads. Registered at module load, below `notice`, `showNotice` and everything they read.
 */
 window.tn3270.onNotice?.((message) => { showNotice(message); });
@@ -644,9 +637,8 @@ window.tn3270.onNotice?.((message) => { showNotice(message); });
  * that block.
  *
  * GATED ON `!errored`, the SAME REASONING the blink tick's `repaint` is gated on (see `blinker`
- * above): `errored` covers a real error AND a copy notice (`paintMessage`, not `paint`), and either
- * one up means the canvas is NOT showing `last` -- inverting it would flash whatever message is on
- * screen, and the plain `canvas === null` check the draft plan had would not catch that. Skipping
+ * above): a real error is up (`paintMessage`, not `paint`), so the canvas is NOT showing `last` --
+ * inverting it would flash the message on screen, and the plain `canvas === null` check the draft plan had would not catch that. Skipping
  * the flash entirely (rather than flashing and then skipping only the repaint) avoids leaving that
  * message inverted with nothing to flip it back. The repaint after the timeout re-checks `!errored`
  * too, for the error that can arrive during the 100 ms the flash is up.
@@ -833,28 +825,20 @@ forwardCopy({
   cached: cachedSelection,
   copySelection,
   onHandled: () => { copyHandled = true; },
-  onCopied: () => { copyConfirmed = true; copiedFromCache(); },
+  onCopied: () => { copyConfirmed = true; dismissNotice(); },
 });
 
-/**
- * A copy just succeeded from the cache. If only a copy NOTICE is up, take it down and repaint the
- * screen -- the selection is still set, so its highlight draws -- so the operator can SEE that this
- * press worked where the last one failed. 2026-11-03. A real error is never painted over.
- *
- * CALLED INSIDE THE `copy` EVENT, after `setData` and `preventDefault`, and painting there is safe:
- * `paint` is plain synchronous canvas drawing that touches neither the event nor the selection
- * nor the cache, so the clipboard write the browser performs after the handler returns is
- * unaffected by it. Synchronous enough, too: the canvas commits at the next rendering
- * opportunity like any other paint. A glyph whose tint is not built yet is repainted by
- * `tintOf`'s own callback, but every tint was built when the screen was first drawn under the
- * current atlas (`onAtlas` drops them all, and the next paint rebuilds them).
- */
-function copiedFromCache(): void {
-  if (!errored || !noticeOnly || last === undefined) return;
-  errored = false;
-  noticeOnly = false;
-  paint(last);
-}
+/*
+  A COPY THAT SUCCEEDED FROM THE CACHE TAKES THE NOTICE DOWN (`onCopied`'s `dismissNotice()`), so
+  the operator SEES that this copy worked where the last one failed ("copy failed" on the status
+  line). 2026-11-03 as `copiedFromCache`, which lifted the full-screen copy message; since
+  2026-12-28 the notice. A keystroke copy (the chord, a browser's Cmd-C) has dismissed it already,
+  in the keydown listener; this covers the browser's Edit > Copy, which arrives with no keystroke.
+
+  CALLED INSIDE THE `copy` EVENT, after `setData` and `preventDefault`, and painting there is safe:
+  `paint` is plain synchronous canvas drawing that touches neither the event nor the selection nor
+  the cache, so the clipboard write the browser performs after the handler returns is unaffected.
+*/
 
 /**
  * A click on a keypad button.
@@ -976,11 +960,9 @@ canvas.addEventListener('mousedown', (e) => {
   right = null;
   // Read the module state ONCE: everything below must agree about which frame was clicked.
   const list = last;
-  // A COPY NOTICE DOES NOT BLOCK A PRESS, A REAL ERROR DOES: the notice changed nothing on the
-  // screen, so a press on it dismisses it and starts a drag as normal (`paint(list)` below, or the
-  // returns, which leave the notice up only for a press off the screen region); a real error
-  // still refuses, so the click cannot act on a session that is failing or gone.
-  if ((errored && !noticeOnly) || list === undefined) return;
+  // A REAL ERROR REFUSES THE PRESS, so the click cannot act on a session that is failing or gone.
+  // A status-line notice does not: `dismissNotice` above has already taken it down.
+  if (errored || list === undefined) return;
   // A SELECTION DRAG STARTS WHEN THE PRESS IS ON THE SCREEN. The keypad gets first refusal below,
   // so a press on a button is a button press and not the start of a selection -- and this cannot
   // be a separate listener for exactly that reason: two listeners would both act on one press.
@@ -1014,11 +996,7 @@ canvas.addEventListener('mousedown', (e) => {
   // later keys reach the terminal; preventing the default kept the input focused. Nothing else
   // needed it: an ordinary press does not prevent it either, and the macOS menu is the
   // `contextmenu` listener's.
-  //
-  // A COPY NOTICE IS LIFTED, as any press on the screen lifts it: the operator must see the field
-  // they are selecting, and a dropped or refused light pen sends back no frame to repaint it.
   if (isLightpenPress(e)) {
-    if (errored) { errored = false; noticeOnly = false; paint(list); }
     window.tn3270.sendAction({ kind: 'lightpen', row: cell.row, col: cell.col });
     return;
   }
@@ -1047,8 +1025,6 @@ canvas.addEventListener('mousedown', (e) => {
   // threshold anyway.)
   press = { cell, at: { x: e.clientX, y: e.clientY }, gen: pressGen, dragged: false };
   moved = false;
-  errored = false;
-  noticeOnly = false;
   paint(list);
 });
 
@@ -1060,8 +1036,7 @@ canvas.addEventListener('mousedown', (e) => {
  * as a finished left drag does.
  *
  * THE SAME REFUSALS AS A LEFT PRESS: a real error, no frame yet, or a press off the screen region.
- * A copy notice is lifted (`showSelection` repaints over it). Also refused while a LEFT press is in
- * progress, which owns the gesture until its release.
+ * Also refused while a LEFT press is in progress, which owns the gesture until its release.
  *
  * NOT A CLICK: `clicks.press` is never called and `pressCleared` is not touched, so x3270's count
  * goes on as if the right button had not been pressed, as `StartExtend` leaves `num_clicks` alone.
@@ -1074,7 +1049,7 @@ canvas.addEventListener('mousedown', (e) => {
  */
 function rightPress(e: MouseEvent): void {
   const list = last;
-  if ((errored && !noticeOnly) || list === undefined || press !== null) return;
+  if (errored || list === undefined || press !== null) return;
   const cell = cellAt(e.offsetX, e.offsetY, list);
   if (cell === null) return;
   const base = selectedRect();
@@ -1146,9 +1121,7 @@ function release(): void {
 function prefetchSelection(): void {
   const fetchSelection = window.tn3270.fetchSelection;
   // NOT WHILE A REAL ERROR IS UP: `onError` cleared the selection, and nothing on screen to copy.
-  // A copy NOTICE does not block it -- it keeps the selection, and the mousedown that began this
-  // drag has already dismissed it.
-  if ((errored && !noticeOnly) || fetchSelection === undefined) return;
+  if (errored || fetchSelection === undefined) return;
   const rect = selectedRect();
   if (rect === null) return;
   const gen = copyCache.begin(rect);
@@ -1200,7 +1173,7 @@ window.addEventListener('mouseup', (e) => {
   }
   const n = clicks.release(e.timeStamp);
   if (n === 1 && cleared) return;
-  if (errored && !noticeOnly) return;
+  if (errored) return;
   window.tn3270.sendAction({ kind: 'click', row: p.cell.row, col: p.cell.col, clicks: n, gen: p.gen });
 });
 
@@ -1218,8 +1191,7 @@ window.addEventListener('mouseup', (e) => {
   screen region (the OIA is not where anything goes).
 
   THE SELECTION IS LEFT ALONE, as x3270's insert-selection leaves it; the frame the paste produces
-  clears it, as every frame does. A COPY NOTICE IS LIFTED, as the light pen lifts it: an empty
-  PRIMARY or a refused paste sends back no frame to repaint over it.
+  clears it, as every frame does.
 
   NO `preventDefault` ON THE MIDDLE `mousedown`, deliberately, until a harness measures a need. The
   one native act a middle press could raise in Electron is a `paste` event (measured 2026-10-26,
@@ -1236,9 +1208,8 @@ canvas.addEventListener('mouseup', (e) => {
   const r = insertSelectionRelease(e);
   if (r === null) return;
   const list = last;
-  if ((errored && !noticeOnly) || list === undefined) return;
+  if (errored || list === undefined) return;
   if (cellAt(e.offsetX, e.offsetY, list) === null) return;
-  if (errored) { errored = false; noticeOnly = false; paint(list); }
   window.tn3270.sendAction({ kind: 'insertSelection', margin: r.margin });
 });
 
@@ -1247,17 +1218,14 @@ canvas.addEventListener('mouseup', (e) => {
  * progress is not finished yet. The left drag's `mousedown` sets its own state; everything that
  * selects a whole rectangle at once goes through here. 15d piece C2.
  *
- * A COPY NOTICE IS LIFTED, as a press or a new atlas lifts it: the screen is repainted over it, and
- * `errored` left set under a visible screen would refuse the next click and prefetch. Every caller
- * has already refused a REAL error.
+ * Every caller has already refused a REAL error (a right extend in progress cannot outlive one:
+ * `onError`'s `clearSelection()` ends it), so `paint` never draws over a message here.
  */
 function showSelection(rect: CellRect): void {
   anchor = { row: rect.top, col: rect.left };
   focus = { row: rect.bottom, col: rect.right };
   moved = true;
   copyCache.invalidate();
-  errored = false;
-  noticeOnly = false;
   if (last !== undefined) paint(last);
 }
 
@@ -1291,15 +1259,15 @@ function announceSelected(): void {
  * and announced. Dropped when it answers an older press than the latest (`pressGen`), when a real
  * error is up, or before any frame.
  *
- * REGISTERED AT MODULE LOAD, BELOW EVERYTHING IT READS: `copyCache`, `pressGen`, `errored`,
- * `noticeOnly` and `last` are declared above this line, and `paint`, `prefetchSelection` and
+ * REGISTERED AT MODULE LOAD, BELOW EVERYTHING IT READS: `copyCache`, `pressGen`, `errored` and
+ * `last` are declared above this line, and `paint`, `prefetchSelection` and
  * `announceSelected` are hoisted function declarations, so even a bridge that answered during
  * registration would find no binding in its temporal dead zone. (Optional chaining guards only a
  * missing `onSelect`, never a TDZ.) OPTIONAL, like `onFlash`, so a bridge without it still loads
  * the page and simply never selects a word.
  */
 window.tn3270.onSelect?.((rect, forGen, url) => {
-  if (forGen !== pressGen || (errored && !noticeOnly) || last === undefined) return;
+  if (forGen !== pressGen || errored || last === undefined) return;
   setSelection(rect);
   // SELECT URL, IN THE BROWSER ONLY (15d piece C2). In the GUI main opens the URL itself, so one
   // arriving on `file:` is ignored. AFTER the guards above, so a stale answer opens nothing.
@@ -1325,7 +1293,7 @@ window.tn3270.onSelect?.((rect, forGen, url) => {
  *
  * THE NOTICE IS A STATUS-LINE NOTICE (`showNotice`), since 2026-12-27: nothing on the screen
  * changed, so the selection stays visible beside it and the next press or keystroke dismisses it.
- * It was a copy notice (`paintMessage`) before, which covered the selection it left intact. A long
+ * It was painted full screen (`paintMessage`) before, which covered the selection it left intact. A long
  * URL is truncated at its end on one line (`fitNotice`); the selection still names the whole URL,
  * so the operator can copy it by hand.
  */
@@ -1407,9 +1375,8 @@ window.addEventListener('mousemove', (e) => {
 });
 
 // A RESIZE REDRAWS WHAT IS SHOWN. While a message is up (`errored`) that is the MESSAGE, re-wrapped
-// to the new size, and `noticeOnly` is left as it was (`paintMessage` does not touch it), so a copy
-// notice stays a notice and a real error stays an error. Painting `last` here instead erased the
-// message with `errored` still set: the click guard stayed up over a visible screen, and the GUI's
+// to the new size; otherwise the screen, with any status-line notice `paint` draws on it. Painting
+// `last` here instead erased the message with `errored` still set: the click guard stayed up over a visible screen, and the GUI's
 // main kept refusing View commands (`messageUp`) with no message left to explain it. 2026-12-01.
 window.addEventListener('resize', () => {
   if (errored && messageText !== undefined) paintMessage(messageText);
@@ -1521,8 +1488,7 @@ function copyByChord(): string | undefined {
  * A selection key (15d piece C2): the keydown listener's `selectionKey` arm and
  * `__tn3270SelectionKey` (the GUI's Edit menu) both end here, so the menu does what the key does.
  *
- * THE SAME REFUSALS AS A PRESS: nothing while a real error is up or before any frame. A copy notice
- * is lifted by whatever repaints.
+ * THE SAME REFUSALS AS A PRESS: nothing while a real error is up or before any frame.
  *
  * `none` (Escape, x3270's Unselect): with nothing selected nothing happens -- the keydown listener
  * has already returned that key UNCLAIMED before reaching here. `all`: the whole screen, not the OIA.
@@ -1539,7 +1505,7 @@ function copyByChord(): string | undefined {
  * CUT MUST NEVER LOSE TEXT, SO IN THE BROWSER IT BLANKS ONLY AFTER A CONFIRMED COPY (user rule).
  * The browser's copy is confirmed only on `copyByChord`'s cached path, which sets the text inside
  * the keystroke. Its fallback is asynchronous, and on a plain-`http` page the clipboard write can
- * FAIL AFTER THE FACT (`onCopyFailed`) -- by which time a `cut` sent alongside would already have
+ * FAIL AFTER THE FACT ("copy failed", a status-line notice) -- by which time a `cut` sent alongside would already have
  * blanked the cells, and the operator's text would be on neither the screen nor the clipboard. So
  * without the cached path the copy still runs (the clipboard gets the text if it can), but `cut` is
  * NOT sent, the selection is KEPT (so the prefetch in flight can land and a second press takes the
@@ -1562,14 +1528,12 @@ function copyByChord(): string | undefined {
  */
 function selectionKey(op: SelectionOp): void {
   const list = last;
-  if ((errored && !noticeOnly) || list === undefined) return;
+  if (errored || list === undefined) return;
   const size = screenSize(list);
   if (size === null) return;
   if (op === 'none') {
     if (selectedRect() === null) return;
     clearSelection();
-    errored = false;
-    noticeOnly = false;
     paint(list);
     return;
   }
@@ -1589,18 +1553,16 @@ function selectionKey(op: SelectionOp): void {
       showNotice(CUT_NOT_CONFIRMED);
       return;
     }
-    // A PENDING "press Cut again" IS NOW FALSE, so it goes (15d C2 review). It is normally gone
-    // already -- this keystroke's `dismissNotice` took it down -- but not when it was never drawn,
-    // or was covered by a "copy failed" message since (`noticeDrawn` false): `paint` below would
-    // then draw it over the cut it denies. ONLY THIS NOTICE: any other is still a true report of
-    // something that happened, unseen, and the gateway's own answer to this cut replaces it anyway.
-    if (notice === CUT_NOT_CONFIRMED) notice = null;
+    // A PENDING "press Cut again" CANNOT SURVIVE TO HERE (2026-12-28): only a browser Cut shows it,
+    // and a browser Cut is a keystroke, whose `dismissNotice` took the drawn notice down before this
+    // ran (the GUI's Edit menu reaches here with no keystroke, but never shows it); and nothing can
+    // leave one undrawn any more (`noticeDrawn`). Until today a "copy failed" message could cover it, undrawn,
+    // and this arm cleared exactly `CUT_NOT_CONFIRMED` (15d C2 review) so `paint` below would not
+    // draw it over the cut it denies; the line went with the message.
     // `text` ONLY WHEN THE BROWSER COPIED IT: the gateway refuses to blank unless the screen still
     // says it. The GUI's renderer has none to send (main copies, and cuts, the current screen).
     window.tn3270.sendAction(copied === undefined ? { kind: 'cut', rect } : { kind: 'cut', rect, text: copied });
     clearSelection();
-    errored = false;
-    noticeOnly = false;
     paint(list);
     return;
   }

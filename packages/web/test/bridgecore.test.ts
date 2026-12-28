@@ -523,7 +523,7 @@ describe('createBridge', () => {
     expect(socket.sent).toEqual([]);
   });
 
-  it('hands onCopyText a REPORT that goes to onCopyFailed, NOT onError, so the selection survives', async () => {
+  it('hands onCopyText a REPORT that goes to onNotice, NOT onError, so the selection survives', async () => {
     /**
      * THE LIVE PASS OF 2026-10-27 FOUND THE SILENCE. On a LAN address over plain `http` the browser
      * has no clipboard API, `writeClipboard` warned to `console.warn` alone, and the gateway's own
@@ -531,9 +531,10 @@ describe('createBridge', () => {
      *
      * AND 2026-11-03 FOUND THE CHANNEL WAS WRONG. The report used to be `dispatch('error')`, and
      * `renderer.ts`'s `onError` clears the selection and its prefetched text -- so the documented
-     * remedy, pressing copy again once the prefetch has answered, found nothing selected. It now
-     * goes to `onCopyFailed`, which the renderer paints as a notice that keeps the selection. The
-     * negative half is the point: an `onError` that also saw it would still clear the selection.
+     * remedy, pressing copy again once the prefetch has answered, found nothing selected. It went
+     * to its own `onCopyFailed` then, and since 2026-12-28 to `onNotice`, which the renderer draws
+     * on the status line, keeping the screen and the selection. The negative half is the point: an
+     * `onError` that also saw it would still clear the selection.
      */
     const socket = fakeSocket();
     const api = createBridge({
@@ -543,16 +544,16 @@ describe('createBridge', () => {
     const errors: string[] = [];
     const notices: string[] = [];
     api.onError((m) => errors.push(m));
-    api.onCopyFailed?.((m) => notices.push(m));
+    api.onNotice?.((m) => notices.push(m));
     deliver(socket, { kind: 'copyText', text: 'HELLO' });
     await settle();
-    expect(notices).toEqual(['copy failed: because']);
+    expect(notices, 'the gateway\'s text, unchanged').toEqual(['copy failed: because']);
     expect(errors, 'a copy report must not reach onError, which clears the selection').toEqual([]);
   });
 
-  it('falls back to onError when no onCopyFailed is registered, so the report is never lost', async () => {
+  it('falls back to onError when no onNotice is registered, so the copy report is never lost', async () => {
     /**
-     * A RENDERER THAT NEVER REGISTERS `onCopyFailed` -- an older build, any third client -- must
+     * A RENDERER THAT NEVER REGISTERS `onNotice` -- an older build, any third client -- must
      * still see the failure painted. `error` is queued, so even an `onError` registered after the
      * report arrives receives it; registered here before, which is the renderer's real order.
      */

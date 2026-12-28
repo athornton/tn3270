@@ -458,13 +458,13 @@ describe('the renderer bundle', () => {
   });
 
   /*
-    TWO MORE CUT RULES, 15d C2 review. (1) A CONFIRMED Cut takes down a pending
-    `CUT_NOT_CONFIRMED`: under a "copy failed" message that notice is stored undrawn, this press's
-    `dismissNotice` refuses it (`!noticeDrawn`), and the arm's `paint(list)` would draw "press Cut
-    again" over a cut that went through. Only that notice, and BEFORE the send and the repaint.
-    `browser-clicks.mjs`'s `webCutStaleNotice` is the screen-level witness. (2) An EMPTY answer
-    confirms: the cache does not hold '', so without the `answeredEmpty` branch a blank selection
-    could never be Cut (`browser-clicks.mjs`'s `webCutEmpty`).
+    ONE MORE CUT RULE, 15d C2 review: an EMPTY answer confirms. The cache does not hold '', so
+    without the `answeredEmpty` branch (pinned in the test above) a blank selection could never be
+    Cut (`browser-clicks.mjs`'s `webCutEmpty`). (A second rule here until 2026-12-28 -- a confirmed
+    Cut clearing a pending, UNDRAWN `CUT_NOT_CONFIRMED` -- went with the "copy failed" message that
+    could cover that notice: a browser Cut is a keystroke, whose `dismissNotice` takes a drawn
+    notice down first, and nothing leaves one undrawn now. `webCutStaleNotice` still drives the
+    sequence, a confirmed Cut after a refused copy, and finds no notice left.)
   */
   /*
     A FINISHED SELECTION ENDS ANY HELD DRAG, LEFT OR RIGHT (15d C2 review). `setSelection` -- Select
@@ -486,18 +486,6 @@ describe('the renderer bundle', () => {
       expect(i, `setSelection must set ${end.source}`).toBeGreaterThan(-1);
       expect(i, `and before showSelection`).toBeLessThan(show);
     }
-  });
-
-  it('a confirmed cut clears a pending CUT_NOT_CONFIRMED before it sends and repaints', () => {
-    const code = readFileSync(join(distDir, 'renderer.js'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .replace(/\/\/[^\n]*/g, ' ');
-    const body = code.slice(code.search(/function\s+selectionKey\s*\(/));
-    const guard = body.search(/showNotice\(\s*CUT_NOT_CONFIRMED\s*\)/);
-    const clear = body.search(/if\s*\(\s*notice\s*===\s*CUT_NOT_CONFIRMED\s*\)\s*notice\s*=\s*null;/);
-    const send = body.search(/window\.tn3270\.sendAction\([^;]*kind:\s*['"]cut['"]/);
-    expect(clear, 'the confirmed arm must clear exactly `CUT_NOT_CONFIRMED`').toBeGreaterThan(guard);
-    expect(send, 'before the cut is sent (and so before the arm\'s paint)').toBeGreaterThan(clear);
   });
 
   /*
@@ -542,15 +530,15 @@ describe('the renderer bundle', () => {
   });
 
   /*
-    THE BLINK TICK MUST NOT REPAINT OVER AN ERROR OR A COPY NOTICE, 2026-11-17 review finding.
+    THE BLINK TICK MUST NOT REPAINT OVER AN ERROR MESSAGE, 2026-11-17 review finding.
 
-    `paint(last)` draws the SCREEN; `onError`/`onCopyFailed` draw their message over the canvas
-    through `paintMessage`, which never touches `last` (see `errored`'s own docstring in
-    `renderer.ts`). A repaint with no gate, firing twice a second from the blink timer whenever the
-    last screen had a blinking cell, paints that stale screen right back over the message -- which
-    is exactly the trap `errored` exists to close for the keypad/mousedown guard, reopened here.
-    `errored` alone is the right gate, not `errored && !noticeOnly`: a copy notice is ALSO painted
-    by `paintMessage`, so either one up must hold off this repaint.
+    `paint(last)` draws the SCREEN; `onError` draws its message over the canvas through
+    `paintMessage`, which never touches `last` (see `errored`'s own docstring in `renderer.ts`). A
+    repaint with no gate, firing twice a second from the blink timer whenever the last screen had a
+    blinking cell, paints that stale screen right back over the message -- which is exactly the
+    trap `errored` exists to close for the keypad/mousedown guard, reopened here. (Until 2026-12-28
+    the "copy failed" report was painted the same way; it is a status-line notice now, which
+    `paint` itself draws.)
 
     A SOURCE-TEXT ASSERTION ON THE BUILT ARTIFACT, following the two cases above, for the same
     reason: `renderer.ts` touches `window` at module load, so no unit test can import it and drive
@@ -566,7 +554,7 @@ describe('the renderer bundle', () => {
       /repaint:\s*\(\)\s*=>\s*\{\s*if\s*\(\s*!errored\s*&&\s*last\s*!==\s*undefined\s*\)/.test(code),
       'renderer.js must gate the blinker\'s repaint callback on `!errored` before calling '
       + '`paint(last)`: without it, the 500 ms blink tick repaints the stale screen over whatever '
-      + '`onError` or `onCopyFailed` painted, on a two-per-second clock, for as long as that '
+      + '`onError` painted, on a two-per-second clock, for as long as that '
       + 'screen had a blinking cell.',
     ).toBe(true);
   });
@@ -660,11 +648,10 @@ describe('the renderer bundle', () => {
     });
 
     /*
-      NEVER DISMISSED UNSEEN (review finding, 2026-12-27). Under a "copy failed" message a notice is
-      stored but not drawn; the keystroke that lifts the message runs `dismissNotice` FIRST, which
-      threw the notice away before anyone saw it. `noticeDrawn` is set where `paint` draws it,
-      reset by `showNotice` and by `paintMessage`, and `dismissNotice` returns while it is false.
-      `browser-clicks.mjs`'s `webCutNoticeUnderCopyFailed` is the screen-level witness.
+      NEVER DISMISSED UNSEEN (review finding, 2026-12-27). `noticeDrawn` is set where `paint` draws
+      it, reset by `showNotice`, and `dismissNotice` returns while it is false. The finding was a
+      notice stored undrawn under a full-screen "copy failed" message; since 2026-12-28 nothing
+      covers a notice (next test), so this guards only the time before the first frame.
     */
     it('is never dismissed before it was drawn: dismissNotice returns while !noticeDrawn', () => {
       const c = code();
@@ -677,8 +664,43 @@ describe('the renderer bundle', () => {
       expect(fnBody(c, 'showNotice'), 'a new notice has not been drawn yet').toMatch(
         /notice\s*=\s*message;\s*noticeDrawn\s*=\s*false;/,
       );
-      expect(fnBody(c, 'paintMessage'), 'a message covers the notice').toMatch(/noticeDrawn\s*=\s*false;/);
       expect([...c.matchAll(/noticeDrawn\s*=\s*true/g)].length, 'set ONLY where paint draws it').toBe(1);
+    });
+
+    /*
+      NOTHING COVERS A NOTICE, 2026-12-28: the one full-screen painter, `paintMessage`, is reached
+      only by `onError` -- which clears `notice` before it paints -- and by the resize repaint of
+      that same error; `showNotice` refuses while `errored` is set, and otherwise repaints at once.
+      Which is why `paintMessage` no longer resets `noticeDrawn`.
+    */
+    it('cannot be covered by a message: onError clears it first, showNotice refuses while errored', () => {
+      const c = code();
+      expect(fnBody(c, 'showNotice'), 'showNotice must refuse while any message is up, then repaint').toMatch(
+        /^function\s+showNotice\s*\(message\)\s*\{\s*if\s*\(\s*errored\s*\)\s*return;\s*notice\s*=\s*message;\s*noticeDrawn\s*=\s*false;\s*if\s*\(\s*last\s*!==\s*undefined\s*\)\s*paint\(last\);/,
+      );
+      const start = c.search(/\.onError\(/);
+      const body = c.slice(start, c.indexOf('});', start));
+      const cleared = body.search(/notice\s*=\s*null/);
+      expect(cleared, 'onError must clear the notice').toBeGreaterThan(-1);
+      expect(body.search(/paintMessage\(/), 'BEFORE it paints its message').toBeGreaterThan(cleared);
+      expect([...c.matchAll(/paintMessage\(/g)].length,
+        'paintMessage: its declaration, onError and the resize listener, nothing else').toBe(3);
+      expect(c, 'and the full-screen copy notice\'s flag is gone').not.toMatch(/\bnoticeOnly\b/);
+    });
+
+    /*
+      THE BROWSER'S "COPY FAILED" IS A STATUS-LINE NOTICE, 2026-12-28. `bridgecore.ts` hands
+      `onCopyText`'s report to `onNotice`, which reaches `showNotice` (the pin below); the renderer
+      has no `onCopyFailed` handler left, so nothing can paint it full screen. A successful cached
+      copy takes the notice down (`onCopied`), for the browser's Edit > Copy, which has no keystroke
+      to do it. `browser-clicks.mjs`'s `webCopyRetry` is the screen-level witness.
+    */
+    it('has no copy-failed painter: no onCopyFailed, and a cached copy dismisses the notice', () => {
+      const c = code();
+      expect(c, 'no onCopyFailed handler').not.toMatch(/onCopyFailed/);
+      expect(c, 'onCopied confirms the copy, then takes the notice down').toMatch(
+        /onCopied:\s*\(\)\s*=>\s*\{\s*copyConfirmed\s*=\s*true;\s*dismissNotice\(\);\s*\}/,
+      );
     });
 
     it('a real error supersedes it: onError clears `notice`', () => {

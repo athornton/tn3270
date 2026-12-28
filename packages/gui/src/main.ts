@@ -12,7 +12,7 @@ import {
 } from '@tn3270/core';
 import {
   answerInfoFlag, monoModelNotice, versionText, windowTitle, nodePrefsFs, savePrefs, GUI_PREF_KEYS,
-  applyAction, applyGeometryChoice, describeConnectError, describeTlsError,
+  applyAction, describeConnectError, describeTlsError,
   resolveScheme,
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
@@ -46,6 +46,7 @@ import { userArgv } from './electronSwitches.js';
 import { aboutCodePage, aboutFont, aboutModel, aboutText } from './about.js';
 import { applyGuarded, isActionShaped } from './actionFunnel.js';
 import { handleCut, handleMouseAction, openUrl } from './mouseActions.js';
+import { applyMenuGeometry, callRenderer, type RendererCallDeps } from './menuActions.js';
 import { handleInsertSelection, pasteFrom, type PasteDeps } from './insertSelection.js';
 import {
   guiEffectiveArgv, guiPrefsToSave, menuPickPage, startupAppearance, startupHostsfile, startupModel, startupNoOther,
@@ -1209,8 +1210,10 @@ async function startSession(
    * both repaint `last`). A resize does NOT erase it: the renderer's `resize` listener repaints the
    * message, re-wrapped, while its `errored` is set (2026-12-01; it used to paint `last` over it and
    * leave this flag claiming a message nobody could see). So this flag and the window agree until
-   * the next frame. Notices that come through `fail` (Save's `saved N settings`, the model notice)
-   * set it too, and that is the rule: while one is visible, View is refused so it stays visible.
+   * the next frame. Notices that come through `fail` (Save's `saved N settings`) set it too, and
+   * that is the rule: while one is visible, View is refused so it stays visible. The model and
+   * oversize-reset notices do NOT (since 2026-12-28): they go on the status line (`notify`), which
+   * survives a frame, a font switch and a resize, so there is nothing for View to protect.
    * Someone who double-clicked a `.app` has no console, so that message is the only explanation.
    */
   let messageUp = false;
@@ -1218,6 +1221,18 @@ async function startSession(
   const fail = (message: string): void => {
     messageUp = true;
     failInWindow(message);
+  };
+  /**
+   * A NOTICE, NOT A FAILURE (2026-12-28): the model and oversize-reset notices, on the status line
+   * over `status-notice` (`preload.cts`'s `onNotice`), where the renderer keeps it across frames
+   * until the next key or click, and on stderr as `fail` writes them, for a run with a console.
+   * Before the first frame the renderer holds it and that frame draws it (`noticeDrawn`); a real
+   * error up at the time (`showNotice` drops one while `errored`) leaves stderr's copy only. The
+   * destroyed-window guard is `failInWindow`'s, for its reason.
+   */
+  const notify = (message: string): void => {
+    process.stderr.write(`${message}\n`);
+    if (!win.isDestroyed()) win.webContents.send('status-notice', message);
   };
   // THE HOSTS FILE'S MESSAGE at a launch with a host (item 16), FIRST, before anything below can
   // fail: a setup failure (`buildSession`, the atlas) or a connect failure later replaces it in the
@@ -1315,8 +1330,12 @@ async function startSession(
       userTls);
   // Before any connect, so the first connect's notice is printed too -- see the function.
   printGeometryNotices(session, process.stderr);
+  // A NOTICE, on the status line and stderr (`notify`), not `fail`'s full-screen message, which
+  // the first frame wiped. The renderer is loaded (`loadFile` was awaited) and holds it until that
+  // frame draws it. A hosts-file message `fail` put up above wins the window: `showNotice` drops a
+  // notice under a real message, and stderr keeps this one -- until today this one replaced it.
   const modelNote = monoModelNotice(args.model);
-  if (modelNote !== undefined) fail(modelNote);   // fail() also writes stderr
+  if (modelNote !== undefined) notify(modelNote);
 
   /**
    * The atlas is read HERE and shipped over IPC, not fetched by the renderer.
@@ -1966,6 +1985,17 @@ async function startSession(
     messageUp = false;
   };
   /**
+   * What the Edit menu's renderer calls hand `callRenderer` (`menuActions.ts`): a failure to the
+   * status line, as the paste warnings below, and a line on stdout. The send is guarded: a window
+   * gone when the call rejected has no renderer, and sending to it throws inside the catch.
+   */
+  const rendererCallDeps = (): RendererCallDeps => ({
+    run: (code) => win.webContents.executeJavaScript(code) as Promise<unknown>,
+    warn: (m) => { if (!win.isDestroyed()) win.webContents.send('status-notice', m); },
+    report: (l) => { process.stdout.write(`${l}\n`); },
+    explain: (err) => explain(err),
+  });
+  /**
    * What both pastes -- Edit -> Paste (`onPaste`) and `insertSelection` -- hand `pasteFrom`
    * (`insertSelection.ts`): the modes READ LATE, as Options has them when the read resolves; the
    * warning to the status line over `status-notice` (`preload.cts`'s `onNotice`), which the
@@ -2367,24 +2397,20 @@ async function startSession(
        * order-dependence rule -- a model the current oversize refuses is applied with oversize
        * None, and the returned notice says so. Every other refusal (`disconnect first`; `wait for
        * the connection attempt to finish`; an oversize below the model) throws, and goes where
-       * every other failure in this window goes.
+       * every other failure in this window goes: `fail()`.
        *
-       * THE RESET NOTICE IS NOT A FAILURE, AND STILL GOES THROUGH `fail()`. A status-line notice
-       * channel exists since 2026-12-27 (`status-notice`, `preload.cts`'s `onNotice`), carrying
-       * paste and cut warnings; this one has not been moved to it, so the red painter still shows
-       * it and the next frame wipes it like any message.
+       * THE RESET NOTICE AND THE MONO NOTICE ARE NOT FAILURES, AND GO ON THE STATUS LINE (`notify`,
+       * since 2026-12-28; through `fail()` until then, where the red painter blacked the screen out
+       * and the next frame wiped them). `applyMenuGeometry` (`menuActions.ts`) does the routing,
+       * so vitest can pin it.
        */
       onGeometry: ifLive((choice: GeometryChoice) => {
         const current = session.geometrySetting;
         if (current === undefined) return;
-        try {
-          const notice = applyGeometryChoice(current, choice, (next) => { session.setGeometry(next); });
-          if (notice !== undefined) fail(notice);
-          const modelNote = 'model' in choice ? monoModelNotice(choice.model) : undefined;
-          if (modelNote !== undefined) fail(modelNote);
-        } catch (err) {
-          fail(explain(err));
-        }
+        applyMenuGeometry(current, choice, {
+          setGeometry: (next) => { session.setGeometry(next); },
+          notice: notify, fail, explain: (err) => explain(err), modelNotice: monoModelNotice,
+        });
         refreshModelMenu();
       }),
       /**
@@ -2401,18 +2427,16 @@ async function startSession(
       /**
        * OPTIONS -> COLOR MODE: swap the model's prefix, applied at the next connect through the
        * Model menu's own path, which refuses while connected. No `monoModelNotice`: the user chose
-       * mono here, so there is nothing to warn about.
+       * mono here, so there is nothing to warn about. A reset notice goes on the status line and
+       * a refusal to `fail()`, as in `onGeometry`.
        */
       onColorMode: ifLive((color: boolean) => {
         const current = session.geometrySetting;
         if (current !== undefined) {
-          try {
-            const notice = applyGeometryChoice(current, { model: withColorMode(current.model, color) },
-              (next) => { session.setGeometry(next); });
-            if (notice !== undefined) fail(notice);
-          } catch (err) {
-            fail(explain(err));
-          }
+          applyMenuGeometry(current, { model: withColorMode(current.model, color) }, {
+            setGeometry: (next) => { session.setGeometry(next); },
+            notice: notify, fail, explain: (err) => explain(err),
+          });
         }
         refreshModelMenu();
         restyle(() => {});
@@ -2543,26 +2567,28 @@ async function startSession(
         if (transferHasFocus()) return;
         // THROUGH THE RENDERER, because the SELECTION lives there -- main knows the screen but not
         // what is selected on it. The global returns false when nothing is selected, which is not
-        // an error worth reporting: the operator pressed Copy with no selection.
-        void win.webContents.executeJavaScript('window.__tn3270Copy && window.__tn3270Copy()');
+        // an error worth reporting: the operator pressed Copy with no selection. A REJECTION is
+        // (a renderer-side exception): `callRenderer` catches, shows and logs it.
+        callRenderer('copy', 'window.__tn3270Copy && window.__tn3270Copy()', rendererCallDeps());
       }),
       /*
         EDIT -> CUT, SELECT ALL AND UNSELECT (15d piece C2): through the renderer for Copy's reason,
         the selection lives there, and gated on the transfer window's focus as Copy is. Cut there
         is the key's own path: the `copy` it sends, then `cut` (the arm in the action listener),
-        then the selection cleared. Nothing selected is no error: each simply does nothing.
+        then the selection cleared. Nothing selected is no error: each simply does nothing. Each
+        call CAUGHT, as Copy's is (`callRenderer`): `void` made a renderer exception unhandled.
       */
       onCut: ifLive(() => {
         if (transferHasFocus()) return;
-        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('cut')");
+        callRenderer('cut', "window.__tn3270SelectionKey && window.__tn3270SelectionKey('cut')", rendererCallDeps());
       }),
       onSelectAll: ifLive(() => {
         if (transferHasFocus()) return;
-        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('all')");
+        callRenderer('select all', "window.__tn3270SelectionKey && window.__tn3270SelectionKey('all')", rendererCallDeps());
       }),
       onUnselect: ifLive(() => {
         if (transferHasFocus()) return;
-        void win.webContents.executeJavaScript("window.__tn3270SelectionKey && window.__tn3270SelectionKey('none')");
+        callRenderer('unselect', "window.__tn3270SelectionKey && window.__tn3270SelectionKey('none')", rendererCallDeps());
       }),
       /**
        * ASYNC, BECAUSE ELECTRON 44's CLIPBOARD IS PROMISE-BASED AND THERE IS NO SYNC ALTERNATIVE.

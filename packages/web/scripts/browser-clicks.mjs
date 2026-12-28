@@ -194,6 +194,35 @@ const NOTICE_PIXELS_JS = `(() => {
 })()`;
 
 /**
+ * A PAGE EXPRESSION: the SCREEN region's pixels RIGHT NOW, as `{ hash, nonBlack, red }` -- every row
+ * above the OIA's top edge (found as `NOTICE_PIXELS_JS` finds it), `hash` an FNV-1a over their
+ * RGBA, `nonBlack` the pixels that are not pure black, and `red` the pixels in the old full-screen
+ * message's `#ff5555`. 2026-12-28, for the "copy failed" notice: a screen still drawn under it
+ * hashes as it did before the copy, where the message it replaced blacked the canvas out and
+ * wrote red text over it. The selection's inverse video is part of the screen, so an equal hash
+ * also says the highlight is unchanged.
+ */
+const SCREEN_PIXELS_JS = `(() => {
+  const c = document.querySelector('#screen');
+  const at = (r) => window.__tn3270CellCenter(r, 0);
+  if (c === null || at(0) === null || at(1) === null) return JSON.stringify({ problem: 'no frame drawn' });
+  let r = 0;
+  while (at(r + 1) !== null) r += 1;
+  const ch = at(1).y - at(0).y;
+  const oiaTop = Math.min(c.height, Math.round(at(r).y + ch / 2));
+  const d = c.getContext('2d').getImageData(0, 0, c.width, oiaTop).data;
+  let hash = 0x811c9dc5;
+  let nonBlack = 0;
+  let red = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    for (let k = 0; k < 4; k += 1) hash = Math.imul(hash ^ d[i + k], 0x01000193) >>> 0;
+    if (d[i] !== 0 || d[i + 1] !== 0 || d[i + 2] !== 0) nonBlack += 1;
+    if (d[i] === 0xff && d[i + 1] === 0x55 && d[i + 2] === 0x55) red += 1;
+  }
+  return JSON.stringify({ hash, nonBlack, red, width: c.width, oiaTop });
+})()`;
+
+/**
  * The GATEWAY's argv. `--replay` makes the run hostless AND is what permits `--log-actions`,
  * which `parseWebArgs` refuses without it -- a `type` action carries typed text and a gateway's
  * stdout is routinely a log file. `--listen 0` takes an ephemeral port, so a stale listener from a
@@ -677,17 +706,20 @@ const TRANSFER_CHECKS = [
     name: 'webCopyRetry',
     kind: 'live',
     what: 'a copy pressed BEFORE the prefetch answered -- whose async write the browser refuses -- '
-      + 'paints a "copy failed" notice that KEEPS the selection; once the prefetch answers, a '
-      + 'second Ctrl+Shift+C with NO re-drag copies the selected text to the REAL clipboard from '
-      + 'the cache and repaints the screen over the notice',
+      + 'puts the gateway\'s "copy failed" text on the STATUS LINE (amber on the OIA row, none on '
+      + 'the screen) with the screen\'s pixels UNCHANGED under it (not blacked out) and the '
+      + 'selection still drawn; once the prefetch answers, a second Ctrl+Shift+C with NO re-drag '
+      + 'copies the selected text to the REAL clipboard from the cache, and the notice is gone',
     mutant: 'EACH MEASURED 2026-11-03: bridgecore.ts  the copyText report back on its old route, '
       + '`dispatch(\'error\', m)` whatever is registered (15/16 with webNativeCopy also failing, '
       + 'this check on the SECOND PRESS: the clipboard keeps its sentinel and nothing is sent, '
-      + 'because onError cleared the selection and the notice then blocks webNativeCopy\'s drag)  '
-      + 'OR  renderer.ts  copiedFromCache without its `paint(last)` (15/16, this check only: the '
-      + 'copy works and the notice stays up).  NOT CAUGHT HERE: the mousedown and '
-      + 'prefetchSelection guards reverted to a bare `errored` -- this check never clicks under a '
-      + 'notice',
+      + 'because onError cleared the selection).  MEASURED 2026-12-28, baseline 46/46: renderer.ts  '
+      + 'onNotice painting a "copy failed" with paintMessage (37/46: this check names the missing '
+      + 'notice and the red, changed screen; eight more fail behind the errored it leaves set)  OR  '
+      + 'bridgecore.ts  the report sent to `dispatch(\'error\', m)` again (38/46, the same with the '
+      + 'selection lost)  OR  renderer.ts  onNotice clearing the selection for a "copy failed" '
+      + '(43/46: this check on the changed screen, the lost rect and the second press, with '
+      + 'webCutAfterCopyFailed and webCutStaleNotice)',
   },
   /*
     ONE CHARACTER, AND A CLICK THAT IS NOT A SELECTION, 2026-11-03.
@@ -775,35 +807,41 @@ const TRANSFER_CHECKS = [
       + 'check only)',
   },
   /*
-    A NOTICE RAISED UNDER A "COPY FAILED" MESSAGE IS NOT DISMISSED UNSEEN, 2026-12-27 (review
-    finding). The Cut's notice is stored but not drawn while the message covers the canvas, and the
-    keystroke that lifts the message used to dismiss it first.
+    A CUT AFTER A REFUSED COPY, 2026-12-28. Until then "copy failed" covered the canvas and a Cut's
+    notice raised under it was stored undrawn (`webCutNoticeUnderCopyFailed`, 2026-12-27, proved it
+    was not then dismissed unseen). Now both are status-line notices, and the newer replaces the
+    older, drawn at once.
   */
   {
-    name: 'webCutNoticeUnderCopyFailed',
+    name: 'webCutAfterCopyFailed',
     kind: 'live',
-    what: 'with the prefetch stashed and the clipboard refusing once, Ctrl+Shift+C paints "copy '
-      + 'failed"; a Cut then stores "copied, not cut: press Cut again" UNDRAWN (no amber); the first '
-      + 'Escape (Unselect) lifts the message and SHOWS the notice (global set, amber on the OIA row); '
-      + 'the second Escape clears it',
-    mutant: 'renderer.ts  dismissNotice without its `|| !noticeDrawn` guard (the first Escape '
-      + 'discards the notice unseen: null, 0 amber)',
+    what: 'with the prefetch stashed and the clipboard refusing once, Ctrl+Shift+C puts "copy '
+      + 'failed" on the status line (amber on the OIA row); a bare Shift leaves it; Ctrl+Shift+X '
+      + 'replaces it with "copied, not cut: press Cut again", drawn at once with the selection '
+      + 'still drawn; Escape (Unselect) clears it',
+    mutant: 'MEASURED 2026-12-28: renderer.ts  onNotice clearing the selection for a "copy failed" '
+      + '(43/46, with webCopyRetry and webCutStaleNotice: the Cut finds nothing selected, so no '
+      + 'notice)  OR  onNotice painting it with paintMessage (37/46: no notice at all)',
   },
   /*
-    A CONFIRMED CUT TAKES DOWN A STALE "press Cut again", 2026-12-27 (15d C2 review). The notice is
-    drawn, a "copy failed" message then covers it (undrawn), the prefetch lands, and Cut again is
-    confirmed and sends `cut` -- whose own repaint used to draw "press Cut again" over the cut it
-    denies, and in a connected session (no gateway notice behind it) left it there.
+    A CONFIRMED CUT LEAVES NO STALE "press Cut again", 2026-12-27 (15d C2 review). The notice is
+    drawn, the refused copy's "copy failed" then replaces it (until 2026-12-28 a full-screen message
+    covered it, undrawn), the prefetch lands, and Cut again is confirmed and sends `cut` -- whose own
+    repaint once drew an undrawn "press Cut again" over the cut it denies, and in a connected
+    session (no gateway notice behind it) left it there.
   */
   {
     name: 'webCutStaleNotice',
     kind: 'live',
     what: 'prefetch stashed: Cut shows "copied, not cut: press Cut again"; the fallback copy is '
-      + 'refused ("copy failed" covers the notice); the prefetch is released and Cut again sends '
+      + 'refused ("copy failed" replaces the notice, drawn); the prefetch is released and Cut again sends '
       + '`cut` carrying the copied text -- with that frame HELD, the notice is null and there is no '
       + 'amber; released, the gateway\'s "copied, not cut: not connected" is the notice',
     mutant: "MEASURED 2026-12-27, this check only: renderer.ts  selectionKey's `if (notice === CUT_NOT_CONFIRMED) notice = null;` removed "
-      + '(the held-cut read finds "press Cut again", amber on the OIA row)',
+      + '(the held-cut read found "press Cut again", amber on the OIA row). THAT LINE IS GONE since '
+      + '2026-12-28: the refused copy now REPLACES the notice instead of covering it undrawn, and the '
+      + 'Cut keystroke dismisses whatever is drawn. MEASURED 2026-12-28: renderer.ts  onNotice '
+      + 'clearing the selection for a "copy failed" (43/46: no cut is sent)',
   },
   {
     name: 'webNativeCopy',
@@ -3886,6 +3924,23 @@ async function runTransferPhase(url) {
               + `${extent}`);
       }
 
+      // THE STATUS-LINE NOTICE'S WITNESSES, shared by webCopyRetry and the webCut* checks below.
+      const noticePixels = async () => JSON.parse(await cdp.eval(NOTICE_PIXELS_JS));
+      /** The share of pure-white pixels over cells (r0,c0)-(r1,c1): the selection's inverse video. */
+      const whiteShare = async (r0, c0, r1, c1) => cdp.eval(`(() => {
+        const at = window.__tn3270CellCenter;
+        const a = at(${r0}, ${c0}), b = at(${r1}, ${c1}), n = at(${r0}, ${c0 + 1}), m = at(${r0 + 1}, ${c0});
+        if (a === null || b === null || n === null || m === null) return -1;
+        const hw = (n.x - a.x) / 2, hh = (m.y - a.y) / 2;
+        const x0 = Math.ceil(a.x - hw), y0 = Math.ceil(a.y - hh);
+        const w = Math.floor(b.x + hw) - x0, h = Math.floor(b.y + hh) - y0;
+        const d = document.querySelector('#screen').getContext('2d').getImageData(x0, y0, w, h).data;
+        let white = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) white += 1;
+        return white / (w * h);
+      })()`);
+      const screenPixels = async () => JSON.parse(await cdp.eval(SCREEN_PIXELS_JS));
+
       // ===== webCopyRetry ======================================================================
       //
       // THE DOCUMENTED REMEDY, DRIVEN: press copy before the prefetch has answered, see it fail,
@@ -3907,9 +3962,11 @@ async function runTransferPhase(url) {
       // before the prefetch lands. A secure `localhost` page has the API, so this is how the LAN
       // failure is reached here; `browser-lan-copy` covers the real plain-`http` page.
       //
-      // THE NOTICE IS WITNESSED ON THE CANVAS, NOT THE CONSOLE: `texts` is what the renderer's
-      // message painter drew, and `drawsSinceText` counts screen redraws since -- zero while the
-      // notice is up, positive once a repaint has replaced it.
+      // THE NOTICE IS WITNESSED ON THE CANVAS, NOT THE CONSOLE, since 2026-12-28 a STATUS-LINE
+      // NOTICE: the page's `__tn3270Notice()` and the notice's amber on the OIA row
+      // (`NOTICE_PIXELS_JS`), and the SCREEN region's pixels (`SCREEN_PIXELS_JS`) hashing as they
+      // did before the press -- the screen and the selection's highlight still drawn under it, where
+      // the full-screen message it replaced blacked the canvas out in red.
       const RETRY_WANT = COPY_WANT;
       const retrySentinel1 = `${SENTINEL}-retry-first`;
       const retrySentinel2 = `${SENTINEL}-retry-second`;
@@ -3932,17 +3989,21 @@ async function runTransferPhase(url) {
               return Promise.reject(new DOMException('refused once by the harness', 'NotAllowedError'));
             };
           })()`);
-          const textsBefore = await cdp.eval('window.__tn3270Probe.texts.length');
+          const screenBefore = await screenPixels();
+          const whiteBefore = await whiteShare(0, 0, 1, 11);
           const warnsBefore = await cdp.eval('window.__tn3270Probe.warns.length');
           const sentBefore = await cdp.eval('window.__tn3270Probe.sent.length');
           await press('C', 'KeyC', 67, CDP_CTRL | CDP_SHIFT);
-          let texts = [];
+          let failed = await noticePixels();
           for (let waited = 0; waited < 6000; waited += 150) {
-            texts = JSON.parse(await cdp.eval(
-              `JSON.stringify(window.__tn3270Probe.texts.slice(${textsBefore}))`));
-            if (texts.length > 0) break;
+            if (typeof failed.notice === 'string' && failed.notice.startsWith('copy failed')) break;
             await new Promise((r) => { setTimeout(r, 150); });
+            failed = await noticePixels();
           }
+          // Read AFTER the notice is up: one more paint has run by then, the notice's own.
+          const screenUp = await screenPixels();
+          const whileUp = await whiteShare(0, 0, 1, 11);
+          const rectUp = JSON.parse(await cdp.eval('JSON.stringify(window.__tn3270SelectedRect())'));
           const firstFrames = JSON.parse(await cdp.eval(
             `JSON.stringify(window.__tn3270Probe.sent.slice(${sentBefore}))`));
           const firstWarns = JSON.parse(await cdp.eval(
@@ -3956,15 +4017,16 @@ async function runTransferPhase(url) {
           const released = await cdp.eval('window.__tn3270Probe.releaseSelection()');
           const releaseLogs = await waitForLog(releaseMark, (l) => l.startsWith('selection: '), 3000);
           await new Promise((r) => { setTimeout(r, 150); });
-          const drawsWhileUp = await cdp.eval('window.__tn3270Probe.drawsSinceText');
+          const beforeSecond = await noticePixels();
           const secondMark = serverOut.length;
           const second = await chordCopy(retrySentinel2);
           await new Promise((r) => { setTimeout(r, 300); });
           const secondCopyLines = logsSince(secondMark).filter((l) => l.startsWith('copy: '));
-          const drawsAfter = await cdp.eval('window.__tn3270Probe.drawsSinceText');
+          const afterSecond = await noticePixels();
           retry = {
-            problem: '', written, texts, firstFrames, firstWarns, firstClip, stubSpent, released,
-            releaseLogs, drawsWhileUp, second, secondCopyLines, drawsAfter,
+            problem: '', written, screenBefore, whiteBefore, failed, screenUp, whileUp, rectUp,
+            firstFrames, firstWarns, firstClip, stubSpent, released, releaseLogs, beforeSecond, second,
+            secondCopyLines, afterSecond,
           };
         }
       } finally {
@@ -3978,6 +4040,8 @@ async function runTransferPhase(url) {
         })()`);
       }
       const retryLogs = logsSince(retryMark);
+      const retryFailedText = retry.problem === '' && typeof retry.failed.notice === 'string'
+        && retry.failed.notice.startsWith('copy failed') ? retry.failed.notice : undefined;
       const retryWhy = retry.problem !== '' ? [retry.problem] : [
         retry.written === '' ? ''
           : `the HARNESS could not put its first sentinel on the clipboard: ${String(retry.written)}`,
@@ -3987,37 +4051,55 @@ async function runTransferPhase(url) {
         retry.stubSpent === true ? ''
           : 'the harness\'s one-shot refusing writeText was never called, so the async write did not '
             + 'run and nothing was refused -- check bridge.ts onCopyText',
-        retry.texts.some((t) => t.startsWith('copy failed')) ? ''
-          : `the refused copy painted no "copy failed" notice (painted ${JSON.stringify(retry.texts)})`,
+        retryFailedText !== undefined ? ''
+          : `the refused copy put no "copy failed" notice on the status line (__tn3270Notice() is `
+            + `${JSON.stringify(retry.failed.notice)}) -- check bridgecore.ts routes onCopyText's report to onNotice`,
+        retryFailedText === undefined || (retry.failed.oia > 0 && retry.failed.above === 0) ? ''
+          : `the "copy failed" notice is not drawn on the OIA row (${retry.failed.oia} amber pixels there, `
+            + `${retry.failed.above} on the screen)`,
+        retry.screenUp.problem === undefined && retry.screenUp.red === 0 && retry.screenUp.nonBlack > 0
+          && retry.screenUp.hash === retry.screenBefore.hash ? ''
+          : `THE SCREEN IS NOT STILL DRAWN under the notice: its pixels hash ${retry.screenUp.hash} `
+            + `(${retry.screenBefore.hash} before the press), ${retry.screenUp.nonBlack} not black `
+            + `(${retry.screenBefore.nonBlack} before), ${retry.screenUp.red} in the error painter's red `
+            + '-- red means renderer.ts painted the copy report with paintMessage again; none, that the '
+            + 'screen under it changed (the selection lost?)',
+        retry.rectUp !== null && retry.whileUp > 0.3 ? ''
+          : `the selection is not still drawn under the notice (rect ${JSON.stringify(retry.rectUp)}, `
+            + `${retry.whileUp} of its cells' pixels white, ${retry.whiteBefore} before)`,
         retry.firstClip === retrySentinel1 ? ''
           : `the refused copy changed the clipboard anyway, to ${JSON.stringify(retry.firstClip)}`,
         retry.released === 1 && retry.releaseLogs.some((l) => l.startsWith('selection: ')) ? ''
           : `the stashed prefetch was not answered (released ${retry.released} frame(s)) -- a `
             + 'HARNESS fault, or the mouseup no longer prefetches',
-        retry.drawsWhileUp === 0 ? ''
-          : 'the notice was painted over BEFORE the second press, so its removal proves nothing',
+        retryFailedText === undefined || retry.beforeSecond.notice === retryFailedText ? ''
+          : `the notice was gone BEFORE the second press (${JSON.stringify(retry.beforeSecond)}), so its `
+            + 'removal proves nothing',
         retry.second.written === '' ? ''
           : `the HARNESS could not put its second sentinel on the clipboard: ${String(retry.second.written)}`,
         retry.second.clip === RETRY_WANT && retry.second.viaFallback === false
           && retry.secondCopyLines.length === 0 ? ''
           : 'THE SECOND PRESS, NO RE-DRAG, DID NOT COPY FROM THE CACHE: the clipboard reads '
             + `${JSON.stringify(retry.second.clip)} (want ${JSON.stringify(RETRY_WANT)}), the page sent `
-            + `${JSON.stringify(retry.second.frames)} -- check that renderer.ts's onCopyFailed keeps `
-            + 'the selection and that bridgecore.ts routes the report there, not to onError',
+            + `${JSON.stringify(retry.second.frames)} -- check that the copy report keeps the selection `
+            + '(bridgecore.ts routes it to onNotice, not onError; renderer.ts showNotice clears nothing)',
         // ONLY WHEN THE SECOND COPY WORKED: otherwise the clause above is the diagnosis, and a
         // notice still up is its consequence rather than a second defect.
-        retry.drawsAfter > 0 || retry.second.clip !== RETRY_WANT ? ''
-          : 'the second copy worked but the "copy failed" notice is STILL UP -- check renderer.ts '
-            + 'repaints `last` when a cached copy succeeds under a notice',
+        (retry.afterSecond.notice === null && retry.afterSecond.oia === 0) || retry.second.clip !== RETRY_WANT ? ''
+          : `the second copy worked but the notice is STILL UP (${JSON.stringify(retry.afterSecond)}) -- `
+            + 'check renderer.ts dismisses it on the keystroke',
       ].filter((w) => w !== '');
       if (retryWhy.length === 0) {
         ok(check('webCopyRetry'), 'with the prefetch stashed, the first Ctrl+Shift+C took the async '
-          + `path, its refused write painted ${JSON.stringify(retry.texts.find((t) => t.startsWith('copy failed')))}, `
-          + 'and the clipboard kept its sentinel; once the SAME prefetch frame was released and '
-          + `answered (${JSON.stringify(retry.releaseLogs.find((l) => l.startsWith('selection: ')))}), a `
+          + `path, its refused write put ${JSON.stringify(retryFailedText)} on the status line `
+          + `(${retry.failed.oia} amber pixels on the OIA row, none above), the screen's pixels `
+          + `unchanged under it (hash ${retry.screenUp.hash}, ${retry.screenUp.nonBlack} not black) and the `
+          + `selection still drawn (${retry.whileUp.toFixed(2)} of its pixels white), and the clipboard kept its `
+          + 'sentinel; once the SAME prefetch frame was released and answered '
+          + `(${JSON.stringify(retry.releaseLogs.find((l) => l.startsWith('selection: ')))}), a `
           + 'second press with NO re-drag copied from the cache -- no copy frame -- putting '
           + `${JSON.stringify(retry.second.clip)} on the clipboard over ${JSON.stringify(retrySentinel2)}, `
-          + `and the screen was redrawn over the notice (${retry.drawsAfter} glyph draws)`);
+          + `and the notice was gone (null, ${retry.afterSecond.oia} amber pixels)`);
       } else {
         no(check('webCopyRetry'), `a copy after a failed copy is broken: ${retryWhy.join('; ')}`,
           `the gateway logged ${JSON.stringify(retryLogs)}; the page warned `
@@ -4229,20 +4311,6 @@ async function runTransferPhase(url) {
       // Ends with every frame it provoked already arrived, so nothing lands in the next drag.
       const CUT_AGAIN = 'copied, not cut: press Cut again';
       const CUT_REFUSED = 'copied, not cut: not connected';
-      const noticePixels = async () => JSON.parse(await cdp.eval(NOTICE_PIXELS_JS));
-      /** The share of pure-white pixels over cells (r0,c0)-(r1,c1): the selection's inverse video. */
-      const whiteShare = async (r0, c0, r1, c1) => cdp.eval(`(() => {
-        const at = window.__tn3270CellCenter;
-        const a = at(${r0}, ${c0}), b = at(${r1}, ${c1}), n = at(${r0}, ${c0 + 1}), m = at(${r0 + 1}, ${c0});
-        if (a === null || b === null || n === null || m === null) return -1;
-        const hw = (n.x - a.x) / 2, hh = (m.y - a.y) / 2;
-        const x0 = Math.ceil(a.x - hw), y0 = Math.ceil(a.y - hh);
-        const w = Math.floor(b.x + hw) - x0, h = Math.floor(b.y + hh) - y0;
-        const d = document.querySelector('#screen').getContext('2d').getImageData(x0, y0, w, h).data;
-        let white = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) white += 1;
-        return white / (w * h);
-      })()`);
       const cutMark = serverOut.length;
       let cut = { problem: '' };
       try {
@@ -4343,13 +4411,15 @@ async function runTransferPhase(url) {
               + `the gateway logged ${JSON.stringify(logsSince(cutMark))}; ${extent}`);
       }
 
-      // ===== webCutNoticeUnderCopyFailed =======================================================
+      // ===== webCutAfterCopyFailed ============================================================
       //
-      // `webCopyRetry`'s refusal (prefetch stashed, `writeText` rejecting once) puts a "copy failed"
-      // message over the canvas; a Cut with nothing cached then stores its notice WITHOUT drawing it.
-      // Escape with a selection is Unselect, which repaints locally (no gateway traffic), so the
-      // first Escape lifts the message and must SHOW the notice; the second, with nothing selected,
-      // is unclaimed and must clear it. Read on the canvas as well as the global.
+      // `webCopyRetry`'s refusal (prefetch stashed, `writeText` rejecting once) puts "copy failed" on
+      // the status line. Until 2026-12-28 it was a full-screen message, and a Cut under it stored
+      // its notice UNDRAWN (`webCutNoticeUnderCopyFailed` measured that it was not then lost). Now
+      // nothing covers a notice: a bare Shift leaves "copy failed" up; the Cut keystroke takes it
+      // down and, with nothing cached, puts "press Cut again" up IN ITS PLACE, drawn at once over
+      // the OIA with the selection still drawn; Escape (Unselect) clears it. Read on the canvas as
+      // well as the global.
       let under = { problem: '' };
       try {
         await cdp.eval('window.__tn3270Probe.stashSelection = true; window.__tn3270Probe.stashed = [];');
@@ -4366,27 +4436,25 @@ async function runTransferPhase(url) {
               return Promise.reject(new DOMException('refused once by the harness', 'NotAllowedError'));
             };
           })()`);
-          const textsBefore = await cdp.eval('window.__tn3270Probe.texts.length');
           await press('C', 'KeyC', 67, CDP_CTRL | CDP_SHIFT);
-          let texts = [];
+          let failed = await noticePixels();
           for (let waited = 0; waited < 6000; waited += 150) {
-            texts = JSON.parse(await cdp.eval(
-              `JSON.stringify(window.__tn3270Probe.texts.slice(${textsBefore}))`));
-            if (texts.some((t) => t.startsWith('copy failed'))) break;
+            if (typeof failed.notice === 'string' && failed.notice.startsWith('copy failed')) break;
             await new Promise((r) => { setTimeout(r, 150); });
+            failed = await noticePixels();
           }
-          const failed = texts.some((t) => t.startsWith('copy failed'));
+          await press('Shift', 'ShiftLeft', 16, CDP_SHIFT);
+          await new Promise((r) => { setTimeout(r, 200); });
+          const afterShift = await noticePixels();
           await press('X', 'KeyX', 88, CDP_CTRL | CDP_SHIFT);
           // The Cut's own fallback copy round-trips (and now succeeds); give it time to land.
           await new Promise((r) => { setTimeout(r, 500); });
-          const hidden = await noticePixels();
-          await press('Escape', 'Escape', 27);
-          await new Promise((r) => { setTimeout(r, 200); });
           const shown = await noticePixels();
+          const shownWhite = await whiteShare(0, 0, 1, 11);
           await press('Escape', 'Escape', 27);
           await new Promise((r) => { setTimeout(r, 200); });
           const gone = await noticePixels();
-          under = { problem: '', failed, texts, hidden, shown, gone };
+          under = { problem: '', failed, afterShift, shown, shownWhite, gone };
         }
       } finally {
         await cdp.eval(`(() => {
@@ -4399,33 +4467,40 @@ async function runTransferPhase(url) {
         // The released prefetch's answer, so it cannot land in the next check's drag.
         await new Promise((r) => { setTimeout(r, 300); });
       }
+      const underFailed = under.problem === '' && typeof under.failed.notice === 'string'
+        && under.failed.notice.startsWith('copy failed');
       const underWhy = under.problem !== '' ? [under.problem] : [
-        under.failed ? '' : `the refused copy painted no "copy failed" message (painted ${JSON.stringify(under.texts)}) -- a HARNESS setup failure`,
-        under.hidden.notice === CUT_AGAIN && under.hidden.oia === 0 ? ''
-          : `under the message the Cut's notice should be stored and NOT drawn (${JSON.stringify(under.hidden)})`,
+        underFailed && under.failed.oia > 0 && under.failed.above === 0 ? ''
+          : `the refused copy did not put a drawn "copy failed" notice on the OIA row (${JSON.stringify(under.failed)})`,
+        !underFailed || (under.afterShift.notice === under.failed.notice && under.afterShift.oia > 0) ? ''
+          : `a bare Shift took the "copy failed" notice down (${JSON.stringify(under.afterShift)}) -- check isBareModifier`,
         under.shown.notice === CUT_AGAIN && under.shown.oia > 0 && under.shown.above === 0 ? ''
-          : `the Escape that lifted the message did not SHOW the pending notice (${JSON.stringify(under.shown)}) `
-            + '-- check renderer.ts dismissNotice\'s `!noticeDrawn` guard',
+          : `the Cut did not put ${JSON.stringify(CUT_AGAIN)} on the status line, drawn, in place of "copy failed" `
+            + `(${JSON.stringify(under.shown)})`,
+        under.shownWhite > 0.3 ? ''
+          : `the selection is not drawn under ${JSON.stringify(CUT_AGAIN)} (${under.shownWhite} of its cells' pixels white)`,
         under.gone.notice === null && under.gone.oia === 0 ? ''
-          : `the second Escape did not clear the notice (${JSON.stringify(under.gone)})`,
+          : `Escape did not clear the notice (${JSON.stringify(under.gone)})`,
       ].filter((w) => w !== '');
       if (underWhy.length === 0) {
-        ok(check('webCutNoticeUnderCopyFailed'), 'a Cut under a "copy failed" message stored '
-          + `${JSON.stringify(under.hidden.notice)} undrawn (0 amber pixels); the first Escape lifted the `
-          + `message and showed it (${under.shown.oia} amber pixels on the OIA row, none above); the `
-          + `second cleared it (${JSON.stringify(under.gone.notice)}, ${under.gone.oia} amber)`);
+        ok(check('webCutAfterCopyFailed'), `a refused copy put ${JSON.stringify(under.failed.notice)} on the `
+          + `status line (${under.failed.oia} amber pixels on the OIA row, none above); a bare Shift left it; `
+          + `the Cut replaced it with ${JSON.stringify(under.shown.notice)}, drawn at once (${under.shown.oia} `
+          + `amber pixels, the selection ${under.shownWhite.toFixed(2)} white); Escape cleared it `
+          + `(${JSON.stringify(under.gone.notice)}, ${under.gone.oia} amber)`);
       } else {
-        no(check('webCutNoticeUnderCopyFailed'), `a notice under a message is lost: ${underWhy.join('; ')}`,
-          under.problem !== '' ? `${under.problem}; ${extent}` : `painted ${JSON.stringify(under.texts)}; ${extent}`);
+        no(check('webCutAfterCopyFailed'), `a notice after a refused copy is wrong: ${underWhy.join('; ')}`,
+          under.problem !== '' ? `${under.problem}; ${extent}` : extent);
       }
 
       // ===== webCutStaleNotice ==================================================================
       //
       // The review's sequence (15d C2): prefetch STASHED, so Cut is unconfirmed and DRAWS "press
-      // Cut again"; its fallback copy is REFUSED once, so "copy failed" covers that notice
-      // (`noticeDrawn` false); the prefetch is released and lands; Cut again is CONFIRMED and sends
-      // `cut`, which is HELD here (`stashCut`) so the page is read before the gateway's own notice
-      // can replace anything. Then released: under `--replay` the answer is "not connected".
+      // Cut again"; its fallback copy is REFUSED once -- which until 2026-12-28 covered that notice
+      // with a full-screen message, undrawn, and now REPLACES it on the status line with "copy
+      // failed"; the prefetch is released and lands; Cut again is CONFIRMED and sends `cut`, which
+      // is HELD here (`stashCut`) so the page is read before the gateway's own notice can replace
+      // anything. Then released: under `--replay` the answer is "not connected".
       let stale = { problem: '' };
       try {
         await cdp.eval('window.__tn3270Probe.stashSelection = true; window.__tn3270Probe.stashed = [];');
@@ -4453,6 +4528,8 @@ async function runTransferPhase(url) {
           }
           const drewNotice = texts.includes(CUT_AGAIN);
           const failed = texts.some((t) => t.startsWith('copy failed'));
+          await new Promise((r) => { setTimeout(r, 150); });
+          const replaced = await noticePixels();
           const releaseMark = serverOut.length;
           const released = await cdp.eval('window.__tn3270Probe.releaseSelection()');
           await waitForLog(releaseMark, (l) => l.startsWith('selection: '), 3000);
@@ -4478,7 +4555,7 @@ async function runTransferPhase(url) {
           const after = await noticePixels();
           await press('Escape', 'Escape', 27);
           await new Promise((r) => { setTimeout(r, 200); });
-          stale = { problem: '', drewNotice, failed, texts, released, held, heldFrames, sentCut, inbound, after };
+          stale = { problem: '', drewNotice, failed, replaced, texts, released, held, heldFrames, sentCut, inbound, after };
         }
       } finally {
         await cdp.eval(`(() => {
@@ -4495,7 +4572,11 @@ async function runTransferPhase(url) {
         ? JSON.parse(stale.heldFrames[0]).action : undefined;
       const staleWhy = stale.problem !== '' ? [stale.problem] : [
         stale.drewNotice ? '' : `the first Cut never drew ${JSON.stringify(CUT_AGAIN)} (painted ${JSON.stringify(stale.texts)}) -- a HARNESS setup failure`,
-        stale.failed ? '' : `the refused copy painted no "copy failed" message (painted ${JSON.stringify(stale.texts)}) -- a HARNESS setup failure`,
+        stale.failed ? '' : `the refused copy painted no "copy failed" notice (painted ${JSON.stringify(stale.texts)}) -- a HARNESS setup failure`,
+        !stale.failed || (typeof stale.replaced.notice === 'string' && stale.replaced.notice.startsWith('copy failed')
+          && stale.replaced.oia > 0 && stale.replaced.above === 0) ? ''
+          : `the refused copy's "copy failed" did not replace ${JSON.stringify(CUT_AGAIN)} on the status line, drawn `
+            + `(${JSON.stringify(stale.replaced)})`,
         stale.released === 1 ? '' : `the stashed prefetch was not released (${stale.released} frame(s))`,
         heldCut !== undefined ? '' : `the confirmed Cut sent ${stale.heldFrames.length} cut frame(s), want 1`,
         heldCut === undefined || typeof heldCut.text === 'string' ? ''
@@ -4507,7 +4588,7 @@ async function runTransferPhase(url) {
           : `after the gateway answered the notice is ${JSON.stringify(stale.after)}, want ${JSON.stringify(CUT_REFUSED)}`,
       ].filter((w) => w !== '');
       if (staleWhy.length === 0) {
-        ok(check('webCutStaleNotice'), `a drawn ${JSON.stringify(CUT_AGAIN)} covered by "copy failed", then a `
+        ok(check('webCutStaleNotice'), `a drawn ${JSON.stringify(CUT_AGAIN)} replaced by ${JSON.stringify(stale.replaced.notice)}, then a `
           + `confirmed Cut: with its cut frame held (text ${JSON.stringify(heldCut.text)}) the notice was `
           + `${JSON.stringify(stale.held.notice)} with ${stale.held.oia} amber pixels; released, the wire brought `
           + `${JSON.stringify(stale.inbound)} and the notice is ${JSON.stringify(stale.after.notice)}`);

@@ -12,8 +12,9 @@ npm token anywhere — and reads the registry back to prove every package actual
 last step (disallowing tokens) has happened on every package.
 
 **npm publishing is proven end to end by release 0.1.3** (*Release history*). **The GitHub
-release is not yet proven**: that is release 0.1.4, the first tag run with the `github-release`
-job (`docs/superpowers/specs/2026-11-09-github-release-and-changelog-design.md`).
+release is proven by release 0.1.4**, the first tag run with the `github-release` job
+(`docs/superpowers/specs/2026-11-09-github-release-and-changelog-design.md`), and 0.2.0 ran the
+whole chain green first time, with the first signed macOS app.
 
 ## One-time setup (done, 2026-11-09)
 

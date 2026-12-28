@@ -27,6 +27,27 @@ describe('the GUI routes warnings to status-notice', () => {
     expect(main).toMatch(/const pasteDeps = \(\): PasteDeps => \(\{[\s\S]{0,200}warn:\s*\(m\)\s*=>\s*\{\s*win\.webContents\.send\('status-notice'/);
     expect(main).toMatch(/handleCut\(action, \{[\s\S]{0,100}warn:\s*\(m\)\s*=>\s*\{\s*win\.webContents\.send\('status-notice'/);
   });
+  /*
+    THE MODEL AND OVERSIZE-RESET NOTICES, 2026-12-28: through `fail()` (the full-screen message)
+    until today. `menuActions.test.ts` pins that `applyMenuGeometry` sends them to its `notice` dep
+    and refusals to `fail`; this pins what main hands it, and the startup mono notice.
+  */
+  it('the geometry notices go to notify, which sends status-notice and keeps stderr', () => {
+    const main = code('../src/main.ts');
+    expect(main).toMatch(/const notify = \(message: string\): void => \{\s*process\.stderr\.write\(`\$\{message\}\\n`\);\s*if \(!win\.isDestroyed\(\)\) win\.webContents\.send\('status-notice', message\);\s*\};/);
+    const calls = [...main.matchAll(/applyMenuGeometry\([\s\S]{0,300}?notice:\s*(\w+), fail,/g)].map((m) => m[1]);
+    // onGeometry, onColorMode.
+    expect(calls).toEqual(['notify', 'notify']);
+    expect(main).toMatch(/const modelNote = monoModelNotice\(args\.model\);\s*if \(modelNote !== undefined\) notify\(modelNote\);/);
+    expect(main, 'no geometry notice may reach fail()').not.toMatch(/fail\((notice|modelNote)\)/);
+  });
+  it('the Edit menu renderer calls are caught (callRenderer), none voided', () => {
+    const main = code('../src/main.ts');
+    expect(main).not.toMatch(/void\s+win\.webContents\.executeJavaScript/);
+    expect([...main.matchAll(/callRenderer\('([\w ]+)'/g)].map((m) => m[1]))
+      .toEqual(['copy', 'cut', 'select all', 'unselect']);
+    expect(main).toMatch(/const rendererCallDeps = \(\): RendererCallDeps => \(\{[\s\S]{0,200}warn: \(m\) => \{ if \(!win\.isDestroyed\(\)\) win\.webContents\.send\('status-notice', m\); \}/);
+  });
   it('the preload exposes onNotice on status-notice, and the renderer subscribes it', () => {
     expect(code('../src/preload.cts')).toMatch(/onNotice:[\s\S]{0,200}ipcRenderer\.on\('status-notice'/);
     expect(code('../../canvas/src/renderer.ts')).toMatch(/window\.tn3270\.onNotice\?\.\(/);

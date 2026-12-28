@@ -4,10 +4,11 @@
  * Supplies exactly what `preload.cts` supplies over IPC -- `onAtlas`, `onFrame`, `onError`,
  * `sendAction` -- so ONE `renderer.ts` serves both clients. Those four are the REQUIRED width, and
  * that is what this file's "four-function rule" means wherever it is cited below.
- * `BridgeApi` grew a fifth member on 2026-11-02, `fetchSelection`, and a sixth on 2026-11-03,
- * `onCopyFailed`, and both are OPTIONAL for exactly this reason: `preload.cts` implements neither,
- * so `renderer.ts` -- which was modified to use them -- tests for each before calling it, and the
- * one renderer stays shared between both clients. A REQUIRED member beyond the four would mean it
+ * `BridgeApi` grew a fifth member on 2026-11-02, `fetchSelection`, and has grown more since
+ * (`onNotice`, `onFlash`, `onSelect`), all OPTIONAL for exactly this reason: `preload.cts` need not
+ * implement them, so `renderer.ts` -- which was modified to use them -- tests for each before
+ * calling it, and the one renderer stays shared between both clients. (`onCopyFailed`, added
+ * 2026-11-03, was merged into `onNotice` on 2026-12-28.) A REQUIRED member beyond the four would mean it
  * had stopped being shared.
  *
  * THAT RULE IS ABOUT `BridgeApi` AND NOT ABOUT THIS FILE'S EXPORTS, which is worth spelling out
@@ -229,16 +230,17 @@ export interface BridgeDeps {
    * a real function here unconditionally, and the capability detection lives one level down in
    * `writeClipboard` below -- injected there, which is what gives the no-API route a test.
    *
-   * ## `report` PAINTS ON THE CANVAS, 2026-11-02, AS A NOTICE SINCE 2026-11-03
+   * ## `report` REACHES THE CANVAS, 2026-11-02, ON THE STATUS LINE SINCE 2026-12-28
    *
    * The live pass of 2026-10-27 found a copy that wrote nothing and told only `console.warn` --
    * while the gateway's `copy: N chars` read as success (it now says `sent N chars to the
    * browser`). So `report` reaches the canvas. Until 2026-11-03 it was `dispatch('error', ...)`,
    * and that was a defect: `renderer.ts`'s `onError` clears the selection and its prefetched text,
    * so the documented remedy -- press copy again once the prefetch has answered -- found nothing
-   * selected and did nothing. It now goes to `BridgeApi.onCopyFailed`, which paints the same
-   * message and KEEPS the selection; see that member. Absent a registered `onCopyFailed` it still
-   * falls back to `dispatch('error', ...)`, so the message is never lost.
+   * selected and did nothing. From 2026-11-03 it went to its own `onCopyFailed`, which painted the
+   * message full screen and kept the selection; since 2026-12-28 it goes to `BridgeApi.onNotice`,
+   * the status line, which keeps the selection AND leaves the screen drawn. Absent a registered
+   * `onNotice` it still falls back to `dispatch('error', ...)`, so the message is never lost.
    */
   readonly onCopyText?: (text: string, report: (message: string) => void) => void;
   /**
@@ -334,42 +336,33 @@ export interface BridgeApi {
    */
   fetchSelection?(rect: { top: number; left: number; bottom: number; right: number }): Promise<string>;
   /**
-   * A failed clipboard write, reported as a NOTICE and not as a screen failure. 2026-11-03.
-   *
-   * OPTIONAL FOR `fetchSelection`'s REASON: `preload.cts` does not implement it, and need not --
-   * Electron copies through IPC and `clipboard.writeText` in main, and never reports this way. The
-   * renderer registers it only where it exists, so the four REQUIRED functions stay the width.
-   *
-   * WHY A SEPARATE CHANNEL AND NOT `onError`: an error means the screen the operator was looking
-   * at is gone, so the renderer's `onError` clears the selection and its prefetched text. A copy
-   * that the browser refused changed nothing on the screen, and the remedy the docs give -- press
-   * copy again once the prefetch has answered -- needs that selection and that text to survive.
-   * Routed through `onError` it found neither, and the second press did nothing.
-   *
-   * NOT QUEUED, unlike `error`, and deliberately: the only sender is `onCopyText`'s `report`, which
-   * runs in reply to a `copy` the renderer itself sent -- so the renderer's module body has already
-   * run, and registered this, before any report can exist. A renderer that never registers one
-   * (an older build, any third client) gets the old route instead: the report falls back to
-   * `dispatch('error', ...)`, which IS queued, so the message is never lost. A queue here would
-   * park every report forever in a client that never registers.
-   */
-  onCopyFailed?(fn: (message: string) => void): void;
-  /**
    * A WARNING for the status line -- `paste stopped: ...`, `paste short: ...`, `copied, not cut:
-   * ...` -- from the gateway's `{kind:'notice'}`. 2026-12-27.
+   * ...` from the gateway's `{kind:'notice'}` (2026-12-27), and `copy failed: ...` from
+   * `onCopyText`'s `report` (2026-12-28) -- which the renderer draws over the OIA, keeping the
+   * screen, the selection and its prefetched text, and keeps across frames.
    *
    * OPTIONAL, and `preload.cts` implements the SAME METHOD over `status-notice`, so the one
    * `window.tn3270.onNotice?.(...)` in `renderer.ts` serves both clients (`onFlash`'s reason).
+   * Electron never reports a failed copy this way: it copies through IPC and `clipboard.writeText`
+   * in main.
    *
-   * WHY A SEPARATE CHANNEL AND NOT `onError`, `onCopyFailed`'s reason exactly: the renderer's
-   * `onError` blacks the screen out and clears the selection, and the repaint frame the gateway
-   * always sends after a paste or a cut cleared it again at once, so the warning was never seen.
-   * The renderer draws a notice over the OIA and keeps it across frames.
+   * WHY NOT `onError`: an error means the screen the operator was looking at is gone, so the
+   * renderer's `onError` blacks it out and clears the selection and its prefetched text. A paste or
+   * cut warning was then wiped at once by the repaint frame the gateway always sends behind it; and
+   * a copy the browser refused changed nothing on the screen, while the remedy the docs give --
+   * press copy again once the prefetch has answered -- needs that selection and that text to
+   * survive. Routed through `onError` the second press found neither and did nothing (2026-11-03).
    *
-   * NOT QUEUED, FOR `onCopyFailed`'s REASON: the gateway sends a notice only in reply to a `paste`
-   * or a `cut` the renderer itself sent, so the renderer's module body has already run and
-   * registered this. A renderer that never registers one (an older build, any third client) gets
-   * the notice as an `error` instead, which IS queued, so the warning is never lost.
+   * THE COPY REPORT HAD ITS OWN MEMBER, `onCopyFailed`, from 2026-11-03 to 2026-12-28, because the
+   * renderer then painted it full screen with special rules for lifting it. Once it was a notice
+   * like the others the second channel did nothing this one does not, and the gateway serves this
+   * file and the renderer together, so no page could be left registering only the old one.
+   *
+   * NOT QUEUED, unlike `error`, and deliberately: every sender answers something the renderer
+   * itself sent -- a `paste`, a `cut`, a `copy` -- so the renderer's module body has already run
+   * and registered this. A renderer that never registers one (an older build, any third client)
+   * gets the warning as an `error` instead, which IS queued, so it is never lost. A queue here
+   * would park every warning forever in a client that never registers.
    */
   onNotice?(fn: (message: string) => void): void;
   /**
@@ -514,7 +507,7 @@ export function writeClipboard(
  * A PLAIN OBJECT A CALLER OWNS, RATHER THAN STATE INSIDE `tone` ITSELF: a module-level cache
  * would leak ONE page's (or one test's) context into every other caller, including a second
  * `createBridge` in the very same test file. `createBridge` below holds exactly one of these for
- * the lifetime of the bridge, the same scope `flashFns` and `copyFailed` already have.
+ * the lifetime of the bridge, the same scope `flashFns` and `noticeFn` already have.
  */
 interface ToneCache {
   attempted: boolean;
@@ -587,10 +580,8 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
   // real `WebSocket.send` after close DISCARDS SILENTLY, so without this a late fetch would be sent
   // into nothing and wait forever, the close that rejects pending fetches having already run.
   let closed = false;
-  // THE RENDERER'S `onCopyFailed`, if it registered one. Not in `handlers`, because it is not
-  // queued -- see that member's docstring.
-  let copyFailed: ((message: string) => void) | undefined;
-  // THE RENDERER'S `onNotice`, if it registered one; not in `handlers` for `copyFailed`'s reason.
+  // THE RENDERER'S `onNotice`, if it registered one. Not in `handlers`, because it is not queued --
+  // see that member's docstring.
   let noticeFn: ((message: string) => void) | undefined;
   const setTitle = (t: string): void => {
     if (deps.setTitle !== undefined) deps.setTitle(t);
@@ -709,7 +700,7 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
         cut this answers. SHAPE-CHECKED like `alarm` and `select`: a non-string `message` is
         DROPPED with a debug line, never thrown and never painted -- `String(undefined)` on the
         status line would be a lie. Falls back to `error` where no `onNotice` is registered, so a
-        warning is never lost (`onCopyFailed`'s fallback).
+        warning is never lost.
       */
       if (msg.kind === 'notice') {
         const m = msg['message'];
@@ -724,9 +715,10 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
       // cannot be late, and a `dispatch`ed `copyText` would sit in the queue forever. Absent, the
       // text is dropped, which is correct for a client with no clipboard to write.
       if (msg.kind === 'copyText') {
-        // A NOTICE WHERE THE RENDERER TAKES ONE, keeping the selection; an error otherwise.
+        // A STATUS-LINE NOTICE WHERE THE RENDERER TAKES ONE, keeping the selection; an error
+        // otherwise. The same route a gateway `notice` takes, above.
         deps.onCopyText?.(String(msg['text']), (m) => {
-          if (copyFailed !== undefined) copyFailed(m);
+          if (noticeFn !== undefined) noticeFn(m);
           else dispatch('error', m);
         });
         return;
@@ -837,7 +829,6 @@ export function createBridge(deps: BridgeDeps): BridgeApi {
     onAtlas: (fn) => { register('atlas', fn as (p: unknown) => void); },
     onFrame: (fn) => { register('frame', fn as (p: unknown) => void); },
     onError: (fn) => { register('error', (p) => { fn(String(p)); }); },
-    onCopyFailed: (fn) => { copyFailed = fn; },
     onNotice: (fn) => { noticeFn = fn; },
     onFlash: (fn) => { flashFns.push(fn); },
     onSelect: (fn) => { selectFns.push(fn); },
