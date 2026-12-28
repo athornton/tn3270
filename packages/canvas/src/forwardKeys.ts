@@ -360,8 +360,9 @@ export interface ForwardCopyDeps {
   /**
    * Called after the CACHED path set its text and canceled the event -- the one route on which
    * this listener knows the copy succeeded. OPTIONAL. 2026-11-03: `renderer.ts` uses it to take
-   * down a "copy failed" notice, so the operator sees the retry worked. Not `onHandled`, which
-   * fires on the fallback too, where nothing has been copied yet.
+   * down a "copy failed" notice (on the status line since 2026-12-28), so the operator sees the
+   * retry worked. Not `onHandled`, which fires on the fallback too, where nothing has been copied
+   * yet.
    */
   readonly onCopied?: () => void;
 }
