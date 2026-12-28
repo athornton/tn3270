@@ -7,6 +7,119 @@ them into a new entry at the top of this file. See `docs/releasing.md`.
 
 <!-- scriv-insert-here -->
 
+<a id='changelog-0.3.0'></a>
+## 0.3.0 (2026-12-28)
+
+### Backwards-incompatible changes
+
+- **Paste now overlays by default, as x3270's does** (its `overlayPaste`), in the GUI, the web
+  gateway and the CLI: a block copied from a screen pastes back in place. A character that lands
+  on a field attribute or a protected cell is skipped over rather than stopping the paste, and a
+  newline goes to the next row at the column the paste started in, where it used to go to the next
+  input field. **`-nooverlaypaste`** (and, in the GUI, unchecking Options → Overlay Paste)
+  restores the old rules.
+- **`Shift-Insert` pastes** in the GUI, as x3270's does, instead of toggling insert mode; plain
+  `Insert` still toggles it. In the browser `Shift-Insert` is left to the browser.
+
+- **`Ctrl-Shift-A` is Select All**, in the GUI and the browser. It used to reach Attn, as a
+  shifted `Ctrl-A`; plain `Ctrl-A` is still Attn.
+- **`Escape` and the Shift-arrows act on the selection.** `Escape` clears a selection (with
+  nothing selected it is left to the browser, as before), and Shift-arrows extend the selection
+  where they used to move the cursor; plain arrows still move it.
+- **The right button no longer opens the browser's context menu over the screen**: it extends the
+  selection. The page around the screen keeps its menu.
+
+### New features
+
+- **A click moves the cursor**, in the GUI, the web gateway and the TUI: a primary-button click on
+  a screen cell puts the cursor there, in 3270 mode only and even while the keyboard is locked, as
+  x3270's does.
+- **A double click selects a word and a triple click the whole row**, in the GUI and the web
+  gateway, with x3270's 300 ms click interval and its character classes, so a double click on a
+  dataset name selects one qualifier, as in x3270. A non-display field reads as blanks.
+- **`-cc SPEC`** (GUI, saved as `cc`, and the web gateway), x3270's `charClass`: changes which
+  characters a double click's word spans, e.g. `-cc 46:48` to take a whole dataset name. A
+  malformed value stops startup naming `-cc`.
+- **On Linux the GUI writes every finished selection to PRIMARY**, so a middle click pastes it in
+  other programs, as x3270's does. The web page never sets it: a browser fills PRIMARY only from
+  a DOM text selection, which the canvas does not have, and a page has no API to write it.
+- **The TUI turns on xterm mouse reporting** for the click; with it on, your terminal's own
+  drag-to-select needs Shift held in most emulators (Option in iTerm2). **`-nomouse`** (saved as
+  `nomouse`) leaves the mouse to the terminal.
+
+- **A Ctrl-Shift click is the light pen**, in the GUI and the web gateway: a primary-button press
+  with Ctrl and Shift held selects the field under the pointer, as x3270's `MouseSelect` does, in
+  3270 mode only. On a detectable field a `?` designator turns to `>` and a `>` to `?`, a space or
+  null sends the Select AID and `&` sends Enter; anything else rings the bell. It is refused while
+  the keyboard is locked, as x3270's is, and it is not the light pen with Alt or Meta held too, so
+  a Windows AltGr cannot fire it. The TUI has no mouse light pen, as c3270 has none.
+- **Cursor Select**: the same selection at the cursor, as `CrSel` on the keypad, `Cur Sel` on the
+  3279 keyboard and Cursor Select in the TUI's `Ctrl-K` list, with no chord, as x3270 and c3270
+  bind none. Behind a locked keyboard it queues, as x3270's does.
+- **`CursorSelect()`** in the CLI, s3270's action, sending s3270's bytes.
+
+- **A middle click pastes** in the GUI, at the cursor: PRIMARY on Linux, as x3270's does, and the
+  clipboard on macOS and Windows, which have no PRIMARY. With Alt or Meta held it pastes without
+  keeping lines at the starting column (x3270's `-nomargin`).
+- **Options → Overlay Paste and Margined Paste** in the GUI, saved by Save Changed Options, and
+  the flags **`-nooverlaypaste`** and **`-marginedpaste`** in the GUI, the web gateway (for every
+  session) and the CLI. Margined paste keeps each pasted line at the starting column without
+  overlay. The TUI has neither: a terminal paste arrives as keystrokes, as in c3270.
+- **`PasteString([-nomargin,] hex)`** in the CLI, s3270's scripted paste.
+
+- **Extend the selection**, as x3270 does, in the GUI and the browser: a right press moves the
+  nearer edges of the selection to the cell pressed and a right drag keeps extending; Shift-arrows
+  grow it one cell at a time. With nothing selected both start from the cursor.
+- **Select All** (`Ctrl-Shift-A`, `Cmd-A` on macOS, Edit → Select All) and **Unselect** (`Escape`,
+  Edit → Unselect). On Linux the GUI writes the result to PRIMARY, as it does a drag's.
+- **Cut** (`Ctrl-Shift-X`, `Cmd-X` on macOS, Edit → Cut): copies the selection, then blanks its
+  unprotected cells and marks their fields modified. Unlike x3270's Cut, it blanks nothing while
+  the keyboard is locked, a transfer is running or keystrokes are queued: the text is still
+  copied, the alarm sounds, and the status line says `copied, not cut: keyboard locked`. In the
+  browser it blanks only once the copy is certain, and otherwise says
+  `copied, not cut: press Cut again`; a selection that copies as nothing is cut at once, and if
+  the host changed what was copied before the cut reached the gateway it blanks nothing and says
+  `copied, not cut: screen changed`.
+- **`Ctrl-Shift-V` pastes in the GUI on macOS**, exactly as Edit → Paste (`Cmd-V`) does there, so
+  the chord works on every platform as `Ctrl-Shift-C`, `Ctrl-Shift-X` and `Ctrl-Shift-A` do. Linux,
+  Windows and the browser are unchanged.
+- **Select URL**, behind **`-selecturl`** (the GUI and the web gateway) and, in the GUI, Options →
+  Select URLs, saved by Save Changed Options. A double click on an `http://` or `https://` URL
+  selects the whole URL and opens it in your web browser. It is off by default, where x3270's is
+  on: with it on, the host decides what a double click opens.
+
+### Bug fixes
+
+- **Read Modified for the Select AID now carries each modified field's address**, as x3270's does;
+  it used to stop after the cursor address, so the host could not tell which fields the light pen
+  had selected. The fields' data is still withheld, as x3270 withholds it.
+
+- **Typing, Dup or Field Mark with the cursor on a field's attribute byte is refused**, as x3270
+  refuses it, instead of overwriting the attribute and deleting the field.
+- **Tab from a field's attribute byte enters that field**, and **BackTab from one goes to the
+  previous field**, as x3270's do; Tab used to skip to the field after, and BackTab moved forward.
+- **A paste drops control characters** (other than backspace, form feed, newline, carriage return
+  and tab), as x3270's does, instead of typing a substitute for each one.
+- **A paste's warning counts the whole text** (`after N of M characters`), and under overlay a
+  short paste names the reasons that can still refuse a character.
+- **The Insert key works on macOS**: plain `Insert` toggles insert mode, in the GUI and the
+  browser, and `Shift-Insert` pastes in the GUI. macOS reports a PC keyboard's Insert key as Help,
+  and that key was ignored.
+
+- **Paste warnings stay on the status line** in the GUI and the browser. `paste stopped: ...` and
+  `paste short: ...` used to black out the whole screen in red and vanish with the repaint that
+  followed, before anyone could read them. They are now drawn in amber over the operator
+  information area, kept through repaints until your next key or click, and the screen and the
+  selection stay as they were. The new Cut and Select URL warnings (`copied, not cut: ...`, a
+  blocked popup in the browser, a URL the GUI could not open) are shown the same way, and so is
+  the browser's `copy failed: ...`, which blacked out the whole screen until now: your selection
+  stays highlighted under it, ready to copy again.
+- **The GUI's model notices are on the status line too.** A Model menu or Color Mode choice that
+  resets the oversize to None (`oversize is now None: ...`) and the first `3278-` model of a run
+  (`-model 3278-2-E now means a mono 3278, ...`, at startup or from the menu) are shown the same
+  way, and still printed to stderr. They used to black out the screen and vanish with the next
+  repaint.
+
 <a id='changelog-0.2.0'></a>
 ## 0.2.0 (2026-12-18)
 

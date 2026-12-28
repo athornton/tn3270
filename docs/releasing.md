@@ -8,8 +8,9 @@
 npm token anywhere — and reads the registry back to prove every package actually landed), then
 `github-release` (creates the GitHub release `vX.Y.Z` with the run's native installers, a
 `SHA256SUMS` and notes built from `CHANGELOG.md`; see *The GitHub release* below). The
-*Fallback* section below, run by hand, is what this replaces; keep it until the one-time setup's
-last step (disallowing tokens) has happened on every package.
+*Fallback* section below, run by hand, is what this replaces. Since the one-time setup's last
+step (2026-12-28) no token can publish; the fallback is now a logged-in publish with a
+two-factor code.
 
 **npm publishing is proven end to end by release 0.1.3** (*Release history*). **The GitHub
 release is proven by release 0.1.4**, the first tag run with the `github-release` job
@@ -24,10 +25,11 @@ whole chain green first time, with the first signed macOS app.
 2. On npmjs.com, each of the eight `@tn3270/*` packages' Settings → Trusted publishing → GitHub
    Actions: owner `athornton`, repository `tn3270`, workflow `package.yml`, environment `npm`.
    Done by the user, 2026-11-09: npm publish ON, dist-tag OFF, stage publish ON.
-3. **Still to do, now that the first CI publish has actually worked** (0.1.3): on each package,
-   Publishing access → "Require two-factor authentication and disallow tokens". Trusted
-   publishers keep working after this; it is what finally retires the *Fallback* below, since a
-   token-based `npm publish` would then be refused.
+3. On each package, Publishing access → "Require two-factor authentication and disallow tokens"
+   (what `npm access set mfa=publish` sets). **Done by the user on all eight, 2026-12-28.**
+   Trusted publishers keep working; a token-based `npm publish` is now refused, so the *Fallback*
+   below needs a logged-in account and its two-factor code. The setting is not public: check it
+   on each package's Settings page on npmjs.com.
 
 Renaming `.github/workflows/package.yml` or the `npm` GitHub environment breaks every one of the
 eight trusted-publisher entries above — they name this file and that environment literally, not
@@ -205,8 +207,9 @@ and published as-is, never packed fresh on whatever machine is doing the publish
 
 ## Fallback: publish by hand
 
-Until every package's "Require two-factor authentication and disallow tokens" (One-time setup,
-step 3) is set, a token-based manual publish still works, so keep this as a fallback.
+Since 2026-12-28 every package requires two-factor authentication and refuses tokens (One-time
+setup, step 3), so this works only from a logged-in `npm` session, with your two-factor code at
+each `npm publish`. No access token, automation or granular, can publish.
 
 ### Prerequisites
 
