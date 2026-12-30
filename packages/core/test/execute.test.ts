@@ -50,6 +50,103 @@ describe('write commands', () => {
   });
 });
 
+describe('screen-loss priming (x3270 trace_primed, Common/ctlr.c:1419,:2187)', () => {
+  it('a Write overwriting a non-blank cell fires onLoss once, and unprimes', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, 0xc2);
+    expect(losses).toBe(1);
+    expect(s.primed).toBe(false);
+  });
+
+  it('a Write into only-blank cells fires nothing', () => {
+    const s = new Screen();
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, 0xc1, 0xc2);
+    expect(losses).toBe(0);
+  });
+
+  it('several non-blank overwrites within one Write fire onLoss only once', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    s.setChar(1, 0xc2);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, 0xc3, 0xc4);
+    expect(losses).toBe(1);
+  });
+
+  it('two separate Write commands each fire onLoss once -- a new write re-primes', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, 0xc2);
+    expect(losses).toBe(1);
+    run(s, SnaCmd.W, 0x00, 0xc3);
+    expect(losses).toBe(2);
+  });
+
+  it('Erase/Write fires onLoss once for the clear, and not again for its own data', () => {
+    // ctlr_erase's ctlr_clear(true) runs BEFORE the Write that follows primes
+    // the screen, so the write's own data -- landing on cells the clear just
+    // blanked -- cannot fire a second time.
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.EW, 0x00, 0xc2, 0xc3);
+    expect(losses).toBe(1);
+  });
+
+  it('Erase/Write on an already-empty screen fires nothing', () => {
+    const s = new Screen();
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.EW, 0x00, 0xc1);
+    expect(losses).toBe(0);
+  });
+
+  it('the EraseAllUnprotected command fires onLoss on an unformatted screen', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.EAU);
+    expect(losses).toBe(1);
+  });
+
+  it('the EraseAllUnprotected command fires nothing on a formatted screen -- not a loss trigger there', () => {
+    const s = new Screen();
+    run(s, SnaCmd.W, 0x00, Order.SF, 0x00, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.EAU);
+    expect(losses).toBe(0);
+  });
+
+  it('leaves the screen unprimed after a program check, so a later local edit is not mistaken for a host write', () => {
+    // Regression guard for the try/finally around the token loop: without it,
+    // an ExecuteError thrown mid-write (here, an RA stop address past the
+    // buffer) would unwind past the `screen.primed = false;` at the end of
+    // execute(), leaving the screen primed indefinitely -- so that the very
+    // next setChar, host write or not, would be wrongly treated as the first
+    // loss-causing byte of a still-open host write.
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    expect(() => run(s, SnaCmd.W, 0x00, Order.RA, 0x0f, 0xff, 0x5c)).toThrow(ExecuteError);
+    expect(s.primed).toBe(false);
+    expect(losses).toBe(0);
+    s.setChar(0, 0xc2); // e.g. a keystroke, applied directly as Keyboard would
+    expect(losses).toBe(0);
+  });
+});
+
 describe('WCC handling', () => {
   it('resets MDT in unprotected fields when bit 7 is set', () => {
     const s = new Screen();

@@ -369,6 +369,165 @@ describe('clearing', () => {
   });
 });
 
+describe('hasData (x3270 ctlr_any_data)', () => {
+  it('is false on a freshly constructed screen', () => {
+    expect(new Screen().hasData()).toBe(false);
+  });
+
+  it('is false on a screen holding only field attributes and spaces', () => {
+    const s = new Screen();
+    s.setFieldAttribute(0, FA.PROTECT);
+    s.setChar(1, 0x40); // EBCDIC space
+    expect(s.hasData()).toBe(false);
+  });
+
+  it('is true once any cell holds a non-blank character', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    expect(s.hasData()).toBe(true);
+  });
+});
+
+describe('screen-loss priming (x3270 trace_primed / ctlr_add)', () => {
+  it('does nothing while not primed, however data changes', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setChar(0, 0xc2); // overwrites a non-blank cell, but primed is false
+    expect(losses).toBe(0);
+    expect(s.primed).toBe(false);
+  });
+
+  it('fires once, before the change, for a primed write over a non-blank cell, and unprimes', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    s.primed = true;
+    let seenDuringCallback: number | undefined;
+    let losses = 0;
+    s.onLoss = () => { losses++; seenDuringCallback = s.cellAt(5).ebcdic; };
+    s.setChar(5, 0xc2);
+    expect(losses).toBe(1);
+    expect(seenDuringCallback).toBe(0xc1); // the OLD value, not the new one
+    expect(s.cellAt(5).ebcdic).toBe(0xc2);
+    expect(s.primed).toBe(false);
+  });
+
+  it('a primed write into a blank cell (NUL or space) does not fire, and stays primed', () => {
+    const s = new Screen();
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setChar(5, 0xc1); // was NUL
+    expect(losses).toBe(0);
+    expect(s.primed).toBe(true);
+    s.setChar(6, 0xc2); // was also NUL -- still nothing to lose
+    expect(losses).toBe(0);
+  });
+
+  it('a primed rewrite with the same character and GE flag does not fire, and stays primed', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setChar(5, 0xc1); // identical byte, identical GE (false) -- no "change" at all
+    expect(losses).toBe(0);
+    expect(s.primed).toBe(true);
+  });
+
+  it('a primed write over a field attribute position does not fire, and stays primed', () => {
+    const s = new Screen();
+    s.setFieldAttribute(5, 0);
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    // x3270 reads the old character at a field-attribute position as NUL
+    // (ctlr_add never assigns `oc` on that branch), so this never fires --
+    // even though overwriting it, like any attribute-destroying write, IS a
+    // "change" in every other sense.
+    s.setChar(5, 0xc1);
+    expect(losses).toBe(0);
+    expect(s.primed).toBe(true);
+  });
+
+  it('a primed write that changes only the GE flag counts as a change', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1); // non-GE
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setChar(5, 0xc1, true); // same byte, now GE -- x3270's cs differs
+    expect(losses).toBe(1);
+    expect(s.primed).toBe(false);
+  });
+
+  it('several non-blank overwrites in one primed stretch fire onLoss only once', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    s.setChar(6, 0xc2);
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setChar(5, 0xc3);
+    s.setChar(6, 0xc4);
+    expect(losses).toBe(1);
+  });
+});
+
+describe('clear(snap)', () => {
+  it('without an argument (or snap=false), never fires onLoss, matching every caller that predates this', () => {
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.clear();
+    expect(losses).toBe(0);
+    s.setChar(0, 0xc1);
+    s.clear(false);
+    expect(losses).toBe(0);
+  });
+
+  it('snap=true on an empty screen fires nothing -- there is no data to lose', () => {
+    const s = new Screen();
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.clear(true);
+    expect(losses).toBe(0);
+  });
+
+  it('snap=true on a screen with data fires onLoss once, before the buffer is wiped', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    let losses = 0;
+    let sawDataDuringCallback = false;
+    s.onLoss = () => { losses++; sawDataDuringCallback = s.hasData(); };
+    s.clear(true);
+    expect(losses).toBe(1);
+    expect(sawDataDuringCallback).toBe(true);
+    expect(s.hasData()).toBe(false); // gone after clear() returns
+  });
+
+  it('eraseAllUnprotected on an unformatted screen snaps (x3270 ctlr.c:1443-1445 passes true)', () => {
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.eraseAllUnprotected();
+    expect(losses).toBe(1);
+  });
+
+  it('eraseAllUnprotected on a FORMATTED screen never snaps -- it is not a loss trigger', () => {
+    const s = new Screen();
+    s.setFieldAttribute(0, 0);
+    s.setChar(1, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.eraseAllUnprotected();
+    expect(losses).toBe(0);
+  });
+});
+
 describe('field partition invariants', () => {
   // These exist because a hand-rolled membership check (start <= a < start+length)
   // fooled me into reporting a bug against a live host that did not exist. That

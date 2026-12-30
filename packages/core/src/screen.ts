@@ -1,4 +1,4 @@
-import { FA, MODEL_2 } from './constants.js';
+import { FA, MODEL_2, EBCDIC_SPACE } from './constants.js';
 import { DEFAULT_CODE_PAGE, type CodePage } from './codepage.js';
 import { geToUnicode } from './apl.js';
 
@@ -131,6 +131,15 @@ function checkGeometry(rows: number, cols: number): void {
 /** Marker in the attribute array meaning "this position is not an attribute". */
 const NOT_ATTR = -1;
 
+/**
+ * x3270's `IsBlank` (`Common/ctlr.c:138`): `(c == EBC_null) || (c == EBC_space)`.
+ * Used only by the screen-loss priming below — a cell counts as "data" when it
+ * is neither.
+ */
+function isBlank(ebcdic: number): boolean {
+  return ebcdic === 0x00 || ebcdic === EBCDIC_SPACE;
+}
+
 export class Screen {
   /**
    * The CURRENT geometry, which Erase/Write and Erase/Write Alternate switch
@@ -189,6 +198,36 @@ export class Screen {
   private codePage: CodePage;
   /** Set by the session from its model and `-mono`; see `ScreenSnapshot.mode3279`. */
   mode3279 = true;
+
+  /**
+   * x3270's `trace_primed` (`Common/ctlr.c:1419`, `:2187`): true for the
+   * duration of a host Write, Erase/Write or Erase/Write Alternate, from the
+   * moment `execute` starts applying it to the moment it finishes — the only
+   * window in which `setChar` below treats a changed, non-blank cell as data
+   * about to be lost. `execute` is the sole writer of this flag; it is public
+   * and directly settable, the same contract `cursor` already has, rather than
+   * hidden behind `prime()`/`unprime()` methods that would just forward the
+   * assignment. False the rest of the time — in particular, for every local
+   * keystroke `Keyboard` applies via `setChar`, which is exactly why
+   * "keystrokes play no part" falls out for free rather than needing its own
+   * check.
+   */
+  primed = false;
+
+  /**
+   * Fires once, synchronously, the instant this screen is about to lose data
+   * it would otherwise never get the chance to show — x3270's screen-trace
+   * snap point, called from `setChar` (a primed write over a non-blank cell)
+   * and `clear` (`snap`, a clear of a screen that `hasData()`). ALWAYS called
+   * BEFORE the loss, while the data is still there to read: a caller installs
+   * this as a closure over this very `Screen` and takes its own `snapshot()`
+   * inside the hook. Takes no argument for that reason — passing `this` would
+   * invite a caller to hold onto a live `Screen` rather than snapshotting it,
+   * which is the one thing this hook exists to make unnecessary. `Session`
+   * (a later task) turns this into `onScreenLost`, a named event with a
+   * snapshot payload; this is the mechanism, not the API a front end sees.
+   */
+  onLoss?: () => void;
 
   constructor(opts: ScreenOptions = {}) {
     const rows = opts.rows ?? MODEL_2.rows;
@@ -382,9 +421,46 @@ export class Screen {
    */
   setChar(addr: number, ebcdic: number, ge = false): void {
     this.check(addr);
+    if (this.primed) this.checkLoss(addr, ebcdic, ge);
     this.chars[addr] = ebcdic & 0xff;
     this.attrs[addr] = NOT_ATTR;
     this.ges[addr] = ge ? 1 : 0;
+  }
+
+  /**
+   * x3270's `ctlr_add` loss check (`Common/ctlr.c:2741-2753`), called from
+   * `setChar` BEFORE the mutation below, only while `primed`:
+   *
+   * ```
+   * if (ea_buf[baddr].fa || ea_buf[baddr].ucs4 ||
+   *     ((oc = ea_buf[baddr].ec) != c || ea_buf[baddr].cs != cs)) {
+   *     if (trace_primed && !IsBlank(oc)) { trace_screen(false); ...; trace_primed = false; }
+   *     ...
+   * }
+   * ```
+   *
+   * `ucs4` is not modeled here (no caller ever sets a cell from it), so the
+   * condition collapses to: the position was a field attribute, OR the
+   * character or GE flag actually differs. A byte identical in both to what
+   * is already there matches neither disjunct and so never reaches the blank
+   * check at all — "rewriting a cell with the same character emits nothing".
+   *
+   * `oc` mirrors x3270's own short-circuit exactly: on the `fa` branch `oc`
+   * is never assigned and keeps its initialized value of 0 (NUL, which
+   * `IsBlank` treats as blank) — so "writing over a field attribute position
+   * records nothing", not because the position holds no data, but because
+   * x3270 never looks at what it held.
+   */
+  private checkLoss(addr: number, ebcdic: number, ge: boolean): void {
+    const wasAttr = this.attrs[addr]! >= 0;
+    const newGe = ge ? 1 : 0;
+    const changed = wasAttr || this.chars[addr] !== (ebcdic & 0xff) || this.ges[addr] !== newGe;
+    if (!changed) return;
+    const oldChar = wasAttr ? 0x00 : this.chars[addr]!;
+    if (!isBlank(oldChar)) {
+      this.onLoss?.();
+      this.primed = false;
+    }
   }
 
   isFieldAttribute(addr: number): boolean {
@@ -418,6 +494,20 @@ export class Screen {
 
   isFormatted(): boolean {
     for (let i = 0; i < this.size; i++) if (this.attrs[i]! >= 0) return true;
+    return false;
+  }
+
+  /**
+   * Is there anything on the screen worth saving before it is lost? x3270's
+   * `ctlr_any_data` (`Common/ctlr.c:2671-2686`): true if any cell's character
+   * is non-blank. A field attribute position always reads as NUL here
+   * (`setFieldAttribute` keeps `chars[addr]` at 0x00), so a screen of bare
+   * field attributes and no typed or written data has none. (x3270's version
+   * also tests a UCS-4 override field this codebase does not model; see the
+   * note on `checkLoss`.)
+   */
+  hasData(): boolean {
+    for (let i = 0; i < this.size; i++) if (!isBlank(this.chars[i]!)) return true;
     return false;
   }
 
@@ -523,8 +613,27 @@ export class Screen {
 
   // ---- clearing ----
 
-  /** Erase/Write and the Clear key: everything goes, including attributes. */
-  clear(): void {
+  /**
+   * Erase/Write and the Clear key: everything goes, including attributes.
+   *
+   * `snap`: true for the callers that are themselves an x3270 screen-loss
+   * trigger — Erase/Write and Erase/Write Alternate, through `ctlr_erase`
+   * (`Common/ctlr.c:546-552`, called BEFORE the write that follows is
+   * primed, which is why one write emits for the clear and not again for
+   * its own data), the Clear key (`Common/kybd.c:2894`), and Erase All
+   * Unprotected / Erase Input on an unformatted screen (`Common/ctlr.c:1347`,
+   * via `eraseAllUnprotected` below) — false for everything else, in
+   * particular BIND, UNBIND and a geometry change, none of which the design
+   * calls a loss trigger. Mirrors `ctlr_clear(can_snap)`
+   * (`Common/ctlr.c:2693-2700`): fire `onLoss` first, while the data is
+   * still there to snapshot, and only when there is any — clearing an
+   * already-blank screen loses nothing. Defaults to false so every existing
+   * caller that predates this mechanism, and every caller for which x3270
+   * itself passes `can_snap=false` or never calls `ctlr_clear` at all, is
+   * unaffected by omitting the argument.
+   */
+  clear(snap = false): void {
+    if (snap && this.hasData()) this.onLoss?.();
     this.chars.fill(0x00);
     this.attrs.fill(NOT_ATTR);
     // EW/EWA "resets any extended field attributes and character attributes
@@ -547,11 +656,16 @@ export class Screen {
    * MDT. Field attributes themselves survive. On an unformatted screen there
    * are no field attributes to preserve — the whole buffer is, by definition,
    * unprotected — so this clears everything, matching x3270's
-   * `else { ctlr_clear(true); }` at `ctlr.c:1443-1445`.
+   * `else { ctlr_clear(true); }` at `ctlr.c:1443-1445` — `true`, hence
+   * `clear(true)` below: an unformatted EAU (or the Erase Input key on one)
+   * is a loss trigger in its own right, per the design
+   * ("Erase All Unprotected or the Erase Input key on an UNFORMATTED
+   * screen ... on a formatted one they erase only the input fields and
+   * record nothing").
    */
   eraseAllUnprotected(): void {
     if (!this.isFormatted()) {
-      this.clear();
+      this.clear(true);
       return;
     }
     for (const f of this.fields()) {

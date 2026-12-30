@@ -339,13 +339,16 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
     // stays false for the whole session.
     case 'EraseWrite':
       result.resized = screen.useDefaultSize();
-      screen.clear();
+      // snap=true: ctlr_erase calls ctlr_clear(true) (Common/ctlr.c:546-552),
+      // BEFORE the Write that follows primes the screen below — one write
+      // can emit for the clear and not again for its own data.
+      screen.clear(true);
       result.releasesEnterInhibit = true;
       break;
 
     case 'EraseWriteAlternate':
       result.resized = screen.useAlternateSize();
-      screen.clear();
+      screen.clear(true);
       result.releasesEnterInhibit = true;
       break;
 
@@ -353,6 +356,14 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
       result.releasesEnterInhibit = true;
       break;
   }
+
+  // Only Write, Erase/Write and Erase/Write Alternate reach here — every
+  // other command returned above. That is exactly x3270's set of
+  // ctlr_write callers (process_ds's CMD_W/CMD_EW/CMD_EWA), and ctlr_write
+  // primes at its very top, before even WCC processing (`trace_primed =
+  // true;`, Common/ctlr.c:1419) and unprimes at its very end (:2187) —
+  // reproduced below as the bracketing of the token loop.
+  screen.primed = true;
 
   const wcc = record.wcc ?? 0;
   // WCC reset-MDT is UNCONDITIONAL: manual Table 3-2 bit 7 says "all MDT bits in
@@ -374,43 +385,57 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
   // This declaration IS reset trigger 2.
   const sa: SaState = {};
 
-  for (const token of record.tokens) {
-    // Tally the orders we drop, here rather than in applyToken because
-    // applyToken has no access to the result.
-    //
-    // The commands that return before this loop cannot deliver a deferred token
-    // that matters: WSF parses to structuredField tokens only, and NoOp, EAU and
-    // Read Buffer/Read Modified/Read Modified All carry no data field at all
-    // (NOP is "sent with no WCC or data", pages.txt:1730; EAU's format at
-    // pages.txt:1951-1958 has no data field), so an SA or MF riding along in one
-    // is a malformed record the real hardware would never see. Deferred tokens
-    // on those six paths therefore go uncounted, and that is the whole of the
-    // gap — verified by walking every case in the switch above.
-    // An exhaustive switch, not an if/else chain: 8017c49 narrowed
-    // deferred.order to SA|MF, so the never guard turns "a third deferred order
-    // was added and nothing counts it" into a compile error. Without it such an
-    // order would be silently uncounted, and a zero here would then mean "we
-    // never saw one" when it actually meant "we never looked" — the precise
-    // failure these counters exist to rule out.
-    if (token.kind === 'deferred') {
-      switch (token.order) {
-        case Order.SA:
-          // ONLY the types still dropped, now that four of them are applied
-          // below. Counting an implemented type would make a nonzero here mean
-          // "some SA arrived" rather than "an SA was thrown away", and the
-          // session's `ignored orders:` trace line reports it as the latter.
-          // The predicate is shared with the case that does the applying, so the
-          // two cannot drift; see saTypeImplemented.
-          if (!saTypeImplemented(token.data[0]!)) result.setAttributeIgnored++;
-          break;
-        case Order.MF: result.modifyFieldIgnored++; break;
-        default: { const _never: never = token.order; void _never; }
+  // try/finally, not a bare loop: x3270 reaches `trace_primed = false;`
+  // (ctlr.c:2187) even after an aborted write — every ABORT_WRITE breaks out
+  // of the token switch, not out of the function, and falls through to the
+  // same unconditional epilogue a clean write takes. A ParsedRecord here can
+  // instead make applyToken throw ExecuteError (requireOnScreen, an SBA/RA/EUA
+  // past the buffer end) and unwind out of this function entirely; without the
+  // finally, `screen.primed` would stay true across that throw, and the NEXT
+  // thing to call `setChar` — not necessarily another host write, possibly a
+  // local keystroke `Keyboard` applies afterward — would be wrongly treated as
+  // still inside a primed host write.
+  try {
+    for (const token of record.tokens) {
+      // Tally the orders we drop, here rather than in applyToken because
+      // applyToken has no access to the result.
+      //
+      // The commands that return before this loop cannot deliver a deferred token
+      // that matters: WSF parses to structuredField tokens only, and NoOp, EAU and
+      // Read Buffer/Read Modified/Read Modified All carry no data field at all
+      // (NOP is "sent with no WCC or data", pages.txt:1730; EAU's format at
+      // pages.txt:1951-1958 has no data field), so an SA or MF riding along in one
+      // is a malformed record the real hardware would never see. Deferred tokens
+      // on those six paths therefore go uncounted, and that is the whole of the
+      // gap — verified by walking every case in the switch above.
+      // An exhaustive switch, not an if/else chain: 8017c49 narrowed
+      // deferred.order to SA|MF, so the never guard turns "a third deferred order
+      // was added and nothing counts it" into a compile error. Without it such an
+      // order would be silently uncounted, and a zero here would then mean "we
+      // never saw one" when it actually meant "we never looked" — the precise
+      // failure these counters exist to rule out.
+      if (token.kind === 'deferred') {
+        switch (token.order) {
+          case Order.SA:
+            // ONLY the types still dropped, now that four of them are applied
+            // below. Counting an implemented type would make a nonzero here mean
+            // "some SA arrived" rather than "an SA was thrown away", and the
+            // session's `ignored orders:` trace line reports it as the latter.
+            // The predicate is shared with the case that does the applying, so the
+            // two cannot drift; see saTypeImplemented.
+            if (!saTypeImplemented(token.data[0]!)) result.setAttributeIgnored++;
+            break;
+          case Order.MF: result.modifyFieldIgnored++; break;
+          default: { const _never: never = token.order; void _never; }
+        }
+      }
+      addr = applyToken(screen, token, addr, () => { wroteSinceOrder = true; }, wroteSinceOrder, sa);
+      if (token.kind !== 'data' && token.kind !== 'ge' && token.kind !== 'ra') {
+        wroteSinceOrder = false;
       }
     }
-    addr = applyToken(screen, token, addr, () => { wroteSinceOrder = true; }, wroteSinceOrder, sa);
-    if (token.kind !== 'data' && token.kind !== 'ge' && token.kind !== 'ra') {
-      wroteSinceOrder = false;
-    }
+  } finally {
+    screen.primed = false;
   }
 
   return result;
