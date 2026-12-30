@@ -25,7 +25,7 @@
  * atlas bake also read; `viewScale.ts` already imports that barrel.
  */
 
-import { win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { APPEARANCES, type Appearance } from './viewScale.js';
 import { FONT_LABELS, FONT_NAMES, type FontName } from '@tn3270/canvas';
 import { recentLabel, type RecentHost } from './recentHosts.js';
@@ -543,11 +543,14 @@ function fileConnectionItems(f: FileMenu, handlers: MenuHandlers | undefined): M
  * continuous form. Both saves go straight to the OS save dialog -- no small dialog any more
  * (decided 2026-12-30) -- so this builder has no `Once`/`Continuously` picker to draw.
  *
- * `win32.basename`, NOT the bare `basename` every other file in this package imports: it strips
- * either separator regardless of the HOST platform, which matters because the path in `m.tracing`
- * is a Windows one exactly when `platform` is `'win32'`, not when the process happens to be
- * running on Windows (every test here runs on Linux). `path.basename` alone is host-dependent and
- * would leave a Windows path whole when run anywhere else.
+ * `(platform === 'win32' ? win32 : posix).basename`, NOT the bare `basename` every other file in
+ * this package imports and NOT an unconditional `win32.basename` either. `path.basename` alone is
+ * HOST-dependent, which is wrong here: the path in `m.tracing` is a Windows one exactly when
+ * `platform` is `'win32'`, not when the process happens to be running on Windows (every test here
+ * runs on Linux). But `win32.basename` unconditionally is ALSO wrong, the opposite way: on Linux
+ * and macOS `\` is a legal filename character, so `/home/u/a\b.txt` must label as `a\b.txt`, not
+ * have everything up to the last `\` stripped as if it were a directory separator. `posix.basename`
+ * only ever splits on `/`, which is exactly what a non-Windows path needs.
  */
 function screenItems(
   platform: Platform, m: ScreenMenu, handlers: MenuHandlers | undefined,
@@ -567,7 +570,7 @@ function screenItems(
       // this checked with nothing running.
       label: m.tracing === undefined
         ? 'Save Screen Contents Continuously…'
-        : `Save Screen Contents Continuously (to ${win32.basename(m.tracing)})`,
+        : `Save Screen Contents Continuously (to ${(platform === 'win32' ? win32 : posix).basename(m.tracing)})`,
       id: 'save-screen-trace', type: 'checkbox', checked: m.tracing !== undefined,
       ...(handlers?.onSaveScreenTrace !== undefined ? { click: handlers.onSaveScreenTrace } : {}),
     },
@@ -988,9 +991,7 @@ export function buildMenuTemplate(
   const screen = screenMenu !== undefined ? screenItems(platform, screenMenu, handlers) : [];
   const sep: MenuItemTemplate = { type: 'separator' };
   // On macOS, connection and screen share ONE File menu of their own, after the app menu, a
-  // separator between the two groups only when both are present -- `as const` on an inline
-  // `{ type: 'separator' }` does not reliably typecheck against `MenuItemTemplate` here, which is
-  // why `sep` above is a typed constant instead.
+  // separator between the two groups only when both are present.
   const macItems: MenuItemTemplate[] = [
     ...connection,
     ...(connection.length > 0 && screen.length > 0 ? [sep] : []),

@@ -1006,11 +1006,21 @@ describe('the screen items (15e piece A; File -> Print Screen / Save Screen Cont
     expect(printAccelerator('win32')).toBe('Ctrl+Shift+P');
   });
 
-  it('linux: holds print-screen, save-screen, save-screen-trace, in order, after connection and before save/quit', () => {
-    const screenMenu: ScreenMenu = { tracing: undefined };
-    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, freeFile, screenMenu)[0]!;
+  it.each(['linux', 'win32'] as const)(
+    '%s: holds print-screen, save-screen, save-screen-trace, in order, after connection and before save/quit', (p) => {
+      const screenMenu: ScreenMenu = { tracing: undefined };
+      const file = buildMenuTemplate(p, handlers, undefined, undefined, undefined, freeFile, screenMenu)[0]!;
+      expect(ids(file)).toEqual([
+        'file-connect', 'file-recent', 'file-disconnect', 'separator',
+        'print-screen', 'save-screen', 'save-screen-trace', 'separator',
+        'save-options', 'separator', 'quit',
+      ]);
+    },
+  );
+
+  it('linux: with a ScreenMenu and NO FileMenu, holds the three screen items before save/quit, with no leading separator', () => {
+    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, undefined, { tracing: undefined })[0]!;
     expect(ids(file)).toEqual([
-      'file-connect', 'file-recent', 'file-disconnect', 'separator',
       'print-screen', 'save-screen', 'save-screen-trace', 'separator',
       'save-options', 'separator', 'quit',
     ]);
@@ -1036,14 +1046,26 @@ describe('the screen items (15e piece A; File -> Print Screen / Save Screen Cont
     });
   });
 
-  it('names the file by its basename alone on a Windows path too, backslashes included', () => {
+  it('names the file by its basename on a Windows path, backslashes included, when platform is win32', () => {
     // Run on Linux, like every test here: `path.basename` alone is host-dependent and would leave
-    // a backslash path whole. The implementation uses `path.win32.basename`, which strips either
-    // separator regardless of the host -- this is what catches a regression back to the bare one.
+    // a backslash path whole. The implementation picks `path.win32.basename` exactly when
+    // `platform === 'win32'`, which strips either separator regardless of the host.
     const file = buildMenuTemplate('win32', handlers, undefined, undefined, undefined, freeFile,
       { tracing: 'C:\\x\\t.txt' })[0]!;
     const item = file.submenu!.find((i) => i.id === 'save-screen-trace')!;
     expect(item.label).toBe('Save Screen Contents Continuously (to t.txt)');
+  });
+
+  it('keeps a backslash as PART OF THE NAME on linux and darwin, where it is a legal filename character', () => {
+    // `\` is not a separator on Linux or macOS, so `win32.basename` unconditionally would be
+    // WRONG here, the opposite mistake from the host-dependent one above: it would strip
+    // everything up to the last `\` as if it were a directory, losing `a\b.txt`'s real name.
+    for (const p of ['linux', 'darwin'] as const) {
+      const t = buildMenuTemplate(p, handlers, undefined, undefined, undefined, freeFile, { tracing: '/home/u/a\\b.txt' });
+      const file = t.find((m) => m.label === 'File')!;
+      const item = file.submenu!.find((i) => i.id === 'save-screen-trace')!;
+      expect(item.label, p).toBe('Save Screen Contents Continuously (to a\\b.txt)');
+    }
   });
 
   it('wires each item to its own handler, and omits click without one', () => {
