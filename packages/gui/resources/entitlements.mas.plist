@@ -10,6 +10,10 @@
 <key>com.apple.security.app-sandbox</key><true/>
 <key>com.apple.security.network.client</key><true/>
 <key>com.apple.security.files.user-selected.read-write</key><true/>
+<!-- 15e piece A, File -> Print Screen: the App Sandbox refuses the system print dialog without
+     this. Save Screen Contents needs nothing new: the file comes from the OS save dialog, which
+     files.user-selected.read-write above already covers. -->
+<key>com.apple.security.print</key><true/>
 <key>com.apple.security.cs.allow-jit</key><true/>
 <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
 <key>com.apple.security.application-groups</key><array><string>H68TN685J4.io.github.athornton.tn3270</string></array>

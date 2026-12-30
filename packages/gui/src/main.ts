@@ -17,9 +17,10 @@ import {
   startTransfer, transferCommand, DEFAULT_TLS, DEFAULT_SCHEME, SCHEME_NAMES,
   hostsFilePath, hostsMessage, hostsSeamLine, loadHostsFile, nodeHostsFs,
   newClickState, parseCharClass, DEFAULT_CHAR_CLASS,
-  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type PasteModes, type TlsRemedy,
+  type Action, type GeometryChoice, type HostEntry, type HostsLoad, type PasteModes, type PrintOptions,
+  type TlsRemedy,
 } from '@tn3270/frontend';
-import { nodeTransferFiles } from '@tn3270/node-files';
+import { nodePrintIo, nodeTransferFiles } from '@tn3270/node-files';
 import {
   drawList, blankColumns, extractText, readAtlas, DEFAULT_FONT, FONT_NAMES, NOTICE_BACKGROUND_RGB,
   type FontName,
@@ -55,6 +56,7 @@ import { commandLineTls, loginNotice, resolveStartup } from './startupHosts.js';
 import { quitOnChord } from './quitChord.js';
 import { probeLine } from './probe.js';
 import { describeFileError } from './seamFile.js';
+import { printScreen, ScreenSaver } from './screenSave.js';
 
 /**
  * Electron main: the Session, the socket and the window live here.
@@ -234,6 +236,21 @@ const SEAM = Object.freeze({
    * variables, and no scenario does.
    */
   transferPath: process.env['TN3270_GUI_TRANSFER_PATH'] ?? '',
+  /**
+   * `TN3270_GUI_SCREEN_PATH=/tmp/s.txt`: what Save Screen Contents' save dialog returns (both the
+   * one-shot and the continuous item), INSTEAD OF SHOWING (15e piece A), for `transferPath`'s
+   * reason: a modal nobody can click hangs the harness. Its own variable rather than
+   * `transferPath`, so a scenario can drive a transfer and a screen save in one run. Empty shows
+   * the dialog.
+   */
+  screenPath: process.env['TN3270_GUI_SCREEN_PATH'] ?? '',
+  /**
+   * `TN3270_GUI_PRINT_CAPTURE=/tmp/p.html`: Print Screen writes the page it would print here, says
+   * `print: captured N bytes` on stdout, and prints nothing (15e piece A). Electron cannot print
+   * under Xvfb with nobody to answer the system dialog, and the HTML is what decides the page.
+   * Empty prints for real.
+   */
+  printCapture: process.env['TN3270_GUI_PRINT_CAPTURE'] ?? '',
   /**
    * A SEVENTH TEST SEAM: `TN3270_GUI_KEYS='wait:CP READ,l,o,g,o,n,Enter'` makes a `wait:TEXT`
    * step in the KEYS list block until the host has painted TEXT on the screen.
@@ -2371,6 +2388,136 @@ async function startSession(
     }).finally(() => { runningDialogDriving = false; });
   }
 
+  /**
+   * FILE -> SAVE SCREEN CONTENTS AND PRINT SCREEN (15e piece A). `screenSave.ts` holds the logic;
+   * this is the Electron half: the save dialog (or its seam), the file system, the print window.
+   * `scheme` and `highlightBold` are read per use, so an Options change applies to the next save
+   * or print; a continuous save takes them once, when it starts.
+   *
+   * `notify` IS THE ONE ABOVE: stderr AND the status line, which is the spec's "the reason also on
+   * stderr" for `screen save stopped: <reason>`. Its destroyed-window guard is what makes a
+   * `stop()` from the window's `closed` handler below safe to notify.
+   */
+  const printOptions = (): PrintOptions => ({ scheme, ...(highlightBold ? { highlightBold: true } : {}) });
+  /**
+   * THE DIALOG'S DEFAULT IS A FULL PATH, Documents plus the name. A bare `screen.txt` resolves
+   * against the process's cwd, which for a packaged app launched from the Finder or a desktop
+   * entry is `/` -- a directory the user cannot write and never meant. Nothing in this app keeps
+   * a last-used directory (the transfer window's `saveDialogOptions` passes the host file's bare
+   * name and nothing else), so there is none to reuse.
+   */
+  const screenDefaultPath = (name: string): string => {
+    try {
+      return join(app.getPath('documents'), name);
+    } catch {
+      // `getPath` throws on failure (electron.d.ts:1385-1386, `app.getPath`); home, then.
+      return join(app.getPath('home'), name);
+    }
+  };
+  const screenSaver = new ScreenSaver({
+    source: session,
+    io: nodePrintIo,
+    chooseFile: async (title, defaultName) => {
+      // THE STUB SUBSTITUTES THE WHOLE DIALOG, as `SEAM.transferPath` does, for its reason.
+      if (SEAM.screenPath !== '') return SEAM.screenPath;
+      if (win.isDestroyed()) return undefined;
+      // `win` FIRST, the `showSaveDialog(window, options)` overload: the dialog belongs to the
+      // terminal, as the transfer window's belong to it. `filePath` is '' on cancel
+      // (`SaveDialogReturnValue`), hence the `canceled` check, as the transfer window's.
+      // NEVER REJECTS. `ScreenSaver` awaits this inside `try/finally` with no `catch`, so a
+      // rejection would escape `saveOnce`/`toggleContinuous` -- an unhandled rejection from the
+      // menu's `void`, and the continuous checkbox left checked with nothing running, because the
+      // cancel path's `changed()` is skipped. Treated as a cancel, with the reason said.
+      try {
+        const r = await dialog.showSaveDialog(win, {
+          title, defaultPath: screenDefaultPath(defaultName),
+          filters: [{ name: 'Text', extensions: ['txt'] }, { name: 'HTML', extensions: ['html', 'htm'] }],
+        });
+        return r.canceled ? undefined : r.filePath;
+      } catch (err) {
+        notify(`screen save failed: ${explain(err)}`);
+        return undefined;
+      }
+    },
+    printOptions,
+    notify,
+    /**
+     * HARMLESS DURING QUIT AND CLOSE, which is where `stop()` calls it from as well as the menu.
+     * `installMenu` builds and installs the application menu and writes item states; it opens no
+     * window and touches `win` only through `refreshViewMenu`/`drawnNow`, which guard on
+     * `isDestroyed`. The guard here skips even that once the window is gone, when there is no
+     * menu worth rebuilding, and `live` keeps it from installing the menu the startup dialog
+     * deliberately lacks (no trace can start before `live`: the items are `ifLive`).
+     */
+    changed: () => { if (live && !win.isDestroyed()) installMenu(); },
+  });
+  /*
+    QUIT AND WINDOW CLOSE BOTH STOP A CONTINUOUS SAVE (the spec: the last screen, the HTML footer,
+    the file closed). TWO HOOKS, for the lesson `tw.on('closed')` above records ("closing a parent
+    skips the child close"): one teardown path is not every teardown path. A Quit (Cmd-Q, Ctrl-],
+    File -> Quit) reaches `before-quit` first. A window close reaches `closed`, and only reaches
+    `before-quit` if `window-all-closed` follows -- which another window still open would prevent,
+    leaving the trace running with no terminal. `stop()` is idempotent (the second hook finds
+    nothing) and writes synchronously before its first await, so the process exiting right after
+    loses nothing. Never rejects: `ScreenTraceWriter.stop()` catches everything.
+
+    REGISTERED HERE, NOT BESIDE THE TRANSFER WINDOW'S `before-quit` ABOVE: a listener there would
+    name `screenSaver` before this line, and a quit after an early `return` from this function
+    would throw a ReferenceError (TDZ) out of the quit.
+
+    A DISCONNECT DOES NOT STOP IT -- see the `session.on('disconnect')` listener below.
+  */
+  app.on('before-quit', () => { void screenSaver.stop(); });
+  win.on('closed', () => { void screenSaver.stop(); });
+  /**
+   * The page, printed from a HIDDEN window through the system print dialog. Never shown, and
+   * destroyed on EVERY path -- a `loadURL` rejection, a failed print, a cancel -- by the `finally`.
+   * JavaScript off: the page is ours, but there is nothing in it to run.
+   *
+   * ONE AT A TIME: a second Print Screen while the first's dialog is up is declined, not stacked
+   * behind it as a second hidden window and a second dialog.
+   */
+  let printing = false;
+  const printHtml = async (html: string): Promise<void> => {
+    if (SEAM.printCapture !== '') {
+      // A throw here (a missing directory) reaches `printScreen`'s catch: `print failed: ...` on
+      // stderr and the status line, as a real print failure would.
+      writeFileSync(SEAM.printCapture, html);
+      process.stdout.write(`print: captured ${Buffer.byteLength(html)} bytes\n`);
+      return;
+    }
+    if (printing) return;
+    printing = true;
+    // `icon` on a window never shown, for `icon.test.ts`'s rule that every `new BrowserWindow`
+    // here has it: one rule with no exception to remember.
+    const pw = new BrowserWindow({
+      show: false,
+      icon: layout.icon,
+      webPreferences: { javascript: false, sandbox: true },
+    });
+    try {
+      await pw.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      await new Promise<void>((resolveP, reject) => {
+        /*
+          THE CALLBACK'S REASONS (electron.d.ts:19057-19061, Electron 44.10.2): "Invalid printer
+          settings", "Print job canceled", "Print job failed". ONE SPELLING ON EVERY PLATFORM: they
+          come from one function, `PrintReasonFromPrintStatus`, in Electron's shared
+          `patches/chromium/printing.patch` (print_view_manager_base.cc), not from per-platform
+          code -- and it is "canceled", one l, and the whole phrase, not a bare "cancelled".
+          A cancel is not a failure and says nothing. The same function returns '' for an unknown
+          status, which would otherwise be a `print failed: ` with no reason.
+        */
+        pw.webContents.print({}, (ok, reason) => {
+          if (ok || reason === 'Print job canceled') resolveP();
+          else reject(new Error(reason === '' ? 'unknown reason' : reason));
+        });
+      });
+    } finally {
+      printing = false;
+      if (!pw.isDestroyed()) pw.destroy();
+    }
+  };
+
   const menuHandlers: MenuHandlers = {
       /** File -> Connect... (15b C): the Connect dialog over this running window. */
       onConnect: ifLive(() => { openRunningDialog(); }),
@@ -2621,6 +2768,16 @@ async function startSession(
         */
         void pasteFrom(() => clipboard.readText(), pasteDeps());
       }),
+      /*
+        FILE -> PRINT SCREEN AND SAVE SCREEN CONTENTS (15e piece A). None of the three rejects, so
+        `void` creates no unhandled rejection: `printScreen` catches everything `print` throws;
+        `saveOnce` catches its write and close; `toggleContinuous` and `stop` catch the open and
+        `ScreenTraceWriter.stop()` never rejects; and `chooseFile` above never rejects, which is
+        the one await in them outside a `catch`.
+      */
+      onPrintScreen: ifLive(() => { void printScreen({ source: session, printOptions, print: printHtml, notify }); }),
+      onSaveScreen: ifLive(() => { void screenSaver.saveOnce(); }),
+      onSaveScreenTrace: ifLive(() => { void screenSaver.toggleContinuous(); }),
     };
   /*
     CTRL-SHIFT-V, the macOS GUI's second spelling of Edit -> Paste (2026-12-27). The renderer claims
@@ -2641,7 +2798,10 @@ async function startSession(
   });
   /** The template with every menu's state as it is now. Rebuilt when the recent list changes. */
   const buildAppMenu = (): Menu => Menu.buildFromTemplate(
-    [...buildMenuTemplate(process.platform, menuHandlers, geometryMenu(), optionsMenu(), viewMenu(), fileMenu())],
+    [...buildMenuTemplate(
+      process.platform, menuHandlers, geometryMenu(), optionsMenu(), viewMenu(), fileMenu(),
+      { tracing: screenSaver.tracing },
+    )],
   );
   let appMenu = buildAppMenu();
   /**
@@ -2700,6 +2860,10 @@ async function startSession(
    * an honest ending instead, and bump the generation so that stale timeout cannot contradict it.
    */
   session.on('disconnect', () => { transfer?.shutdown('sessionLost'); });
+  // A DISCONNECT DOES NOT STOP A CONTINUOUS SCREEN SAVE (15e piece A, the spec's "While
+  // continuous"), so there is no `screenSaver` listener here: the file stays open and a reconnect
+  // keeps appending to it. Only the checkbox, a write failure, Quit and window close stop it (see
+  // `screenSaver`'s `before-quit` and `closed` hooks).
 
   /**
    * Every action the renderer sends, logged for the chord harness -- and ONLY while BOTH

@@ -100,6 +100,12 @@ describe('store stand-in config', () => {
     expect(d['com.apple.security.network.server']).toBeUndefined();
   });
 
+  it('the main entitlements grant print (File -> Print Screen) and user-selected read-write (Save Screen Contents)', () => {
+    const d = plist('entitlements.mas.plist');
+    expect(d['com.apple.security.print']).toBe(true);
+    expect(d['com.apple.security.files.user-selected.read-write']).toBe(true);
+  });
+
   it('the main entitlements carry the team-prefixed application-groups entry', () => {
     const d = plist('entitlements.mas.plist');
     expect(d['com.apple.security.application-groups']).toEqual(['H68TN685J4.io.github.athornton.tn3270']);
