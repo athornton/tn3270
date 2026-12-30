@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { transformSync } from 'esbuild';
 import { nodePrintIo } from '../src/index.js';
 
 /** Single-quotes for `sh`, the same escaping the CLI (Task 7) needs for a path with spaces. */
@@ -19,10 +20,13 @@ describe('nodePrintIo', () => {
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'tn3270-print-')); });
   afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-  it('openFile(path, false) TRUNCATES: a second open starts over', async () => {
+  it('openFile(path, false) TRUNCATES: a second, shorter write starts over rather than overwriting a prefix', async () => {
     const p = join(dir, 'a.txt');
+    // 'xyz' then 'y' -- 'y' alone would still read back as 'y' even WITHOUT truncation (it
+    // overwrites the file's first byte at offset 0 either way), which would prove nothing. The
+    // first write must be LONGER than the second for a missing O_TRUNC to leave a 'yz' tail.
     const first = nodePrintIo.openFile(p, false);
-    first.write('x');
+    first.write('xyz');
     await first.close();
     const second = nodePrintIo.openFile(p, false);
     second.write('y');
@@ -39,6 +43,14 @@ describe('nodePrintIo', () => {
     second.write('y');
     await second.close();
     expect(readFileSync(p, 'utf8')).toBe('xy');
+  });
+
+  it('openFile: write after close() throws, rather than silently landing in whatever file has since reused that fd', async () => {
+    const p = join(dir, 'closed.txt');
+    const sink = nodePrintIo.openFile(p, false);
+    sink.write('x');
+    await sink.close();
+    expect(() => sink.write('y')).toThrow(/write after close/);
   });
 
   it('openFile on a missing directory throws synchronously, saying ENOENT', () => {
@@ -65,8 +77,10 @@ describe('nodePrintIo', () => {
   it('a failure message carries the command\'s stderr', async () => {
     // The command text itself must not contain "oops" -- it is echoed into the failure message
     // too (naming the command that failed), which would let this pass even if stderr were never
-    // captured. `rev` produces "oops" from "spoo" at RUN time, so only captured stderr has it.
-    const sink = nodePrintIo.openCommand('echo spoo | rev >&2; exit 1');
+    // captured. `printf 'o%s\n' ops` assembles "oops" at RUN time, so only captured stderr has
+    // it; unlike `rev`, `printf` is a POSIX shell builtin, so this also runs on windows-latest's
+    // `sh` without depending on an external binary being on PATH there.
+    const sink = nodePrintIo.openCommand("printf 'o%s\\n' ops >&2; exit 1");
     await expect(sink.close()).rejects.toThrow(/oops/);
   });
 
@@ -88,12 +102,24 @@ describe('nodePrintIo', () => {
    * NODE CHILD PROCESS runs `nodePrintIo.openCommand('echo leaked')` and this test captures that
    * child's own stdout: with 'inherit', the grandchild's fd 1 is the Node child's fd 1, which
    * `spawnSync`'s 'pipe' captures right here.
+   *
+   * The child runs plain JS, transpiled from print.ts with `esbuild` (a root devDependency) --
+   * not the `.ts` source directly. Node's own type stripping is not on every CI job's Node (the
+   * 20.19 floor in engines has none, and fails with ERR_UNKNOWN_FILE_EXTENSION), so relying on it
+   * here would break that job. `print.ts`'s only non-`node:` import is `import type` (`PrintIo`,
+   * `TraceSink` from `@tn3270/frontend`), which `esbuild`'s TS loader erases on sight, so the
+   * output needs nothing beyond `node:` modules to run. The compiled file is imported by a
+   * `pathToFileURL(...).href`, never a raw path: a raw Windows path like `D:\...` is not a valid
+   * module specifier (ERR_UNSUPPORTED_ESM_URL_SCHEME on windows-latest).
    */
   it('the command\'s stdout does not reach this process -- or, transitively, a parent that spawned it', () => {
+    const printSrc = readFileSync(fileURLToPath(new URL('../src/print.ts', import.meta.url)), 'utf8');
+    const { code } = transformSync(printSrc, { loader: 'ts', format: 'esm' });
+    const compiled = join(dir, 'print.compiled.mjs');
+    writeFileSync(compiled, code);
     const script = join(dir, 'print-child.mjs');
-    const printTs = fileURLToPath(new URL('../src/print.ts', import.meta.url));
     writeFileSync(script, `
-      const { nodePrintIo } = await import(${JSON.stringify(printTs)});
+      const { nodePrintIo } = await import(${JSON.stringify(pathToFileURL(compiled).href)});
       const sink = nodePrintIo.openCommand('echo leaked');
       sink.write('irrelevant to stdout');
       await sink.close();
