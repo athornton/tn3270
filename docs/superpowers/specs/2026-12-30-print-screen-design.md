@@ -40,8 +40,11 @@ cannot disagree:
 
 `Session` emits `screenLost` with a snapshot of the screen as it stands, by x3270's rule: an AID
 sets `primed`; the next host write that would change a non-blank cell emits once, before the
-change, and clears `primed`; a Clear, an Erase/Write or an Erase All Unprotected that would erase
-data emits the same way whether primed or not, as `ctlr_clear(can_snap)` does. A disconnect emits
+change, and clears `primed`; a screen with data that is about to be cleared emits whether primed
+or not, as `ctlr_clear(true)` does (`Common/ctlr.c:2693-2700`): an Erase/Write or Erase/Write
+Alternate (`ctlr_erase`, :548-552), the Clear key (`Common/kybd.c:2894`), and an Erase All
+Unprotected on an UNFORMATTED screen (`Common/ctlr.c:1347`; on a formatted one it erases only the
+input fields and records nothing). NVT-mode clears pass `false` and record nothing. A disconnect emits
 nothing. Core writes no files. (The same event is the hook a later scrollback, milestone 15g,
 needs.)
 
