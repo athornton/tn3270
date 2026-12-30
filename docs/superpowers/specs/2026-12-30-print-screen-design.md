@@ -112,6 +112,12 @@ case-insensitive, until the first word that is not one; then at most one name.
 - `gdi`, `dialog`, `nodialog`, `wordpad`: refused with `PrintText(): X is for Windows only`. (On
   Unix s3270 takes them as a command name; refusing is the friendlier reading, and the one its
   ScreenTrace already gives.)
+- An open failure is `PrintText(): NAME: reason` (`popup_an_errno(errno, AnPrintText "(): %s",
+  name)`, print_screen.c:501). For a `command` target, `NAME` is the UNEXPANDED command (the
+  argument, or the `lpr` default, as given) -- s3270's own asymmetry: the open call itself runs on
+  the `%E%`-expanded string, but this message reads back the pre-expansion variable, apparently by
+  omission rather than design. The file name has no such asymmetry to begin with: file names are
+  never `%E%`-expanded.
 
 **`ScreenTrace()`**, by s3270's keyword table (`Common/screentrace.c:651-694`, :725-850):
 
@@ -124,18 +130,44 @@ case-insensitive, until the first word that is not one; then at most one name.
   `ScreenTrace(): Keyword conflict (A, B)`; anything else is `ScreenTrace(): Syntax error`.
 - A file is opened for APPEND (`Common/screentrace.c:285`), type from `text`/`html` or the name's
   suffix, default text; with no name, `/tmp/x3scr.PID.txt` (or `.html`), x3270's default
-  (:443-466), with `-1`, `-2`... if that exists.
+  (:443-466). x3270 finds that name by creating it `O_EXCL|O_CREAT`, mode 0600, and retrying with
+  `-1`, `-2`... on `EEXIST` -- not a check-then-open race (`Common/util.c:566-594`, the `$UNIQUE`
+  retry loop that `screentrace_default_file`'s own `do_subst` call runs); this port does the same,
+  through `PrintIo.openFile`'s `'exclusive'` mode.
+- An explicit file name's leading `~/` expands to the caller's home directory
+  (`do_subst(DS_TILDE)`, screentrace.c:284) -- but ONLY that form. x3270's fuller tilde expansion
+  (bare `~`, and `~user` for someone else's home directory) and its `$VAR`/`$UNIQUE` substitution
+  of the same string are both NOT implemented here; an explicit name containing either is passed
+  through literally. `PrintText()`'s file name is never substituted at all (print_screen.c calls
+  no `do_subst` on it), so this applies to `ScreenTrace()` alone.
 - `printer` streams text screens to the command (default `lpr`) as they are recorded, separated by
-  form feeds, and closes its stdin at `off`.
+  form feeds, and closes its stdin at `off`. **A command that dies mid-trace is detected only at
+  the next write's failure to flow through to a `close()`, or at `off`, not immediately**:
+  `nodePrintIo`'s command sink drops a write once the child has exited rather than throwing
+  (`node-files/src/print.ts`), so a screen recorded between the death and the next `off` is
+  silently lost from the trace, the same way a write into a closed pipe would be.
+- Opening the file or command fails with `NAME: reason` (`popup_an_errno(errno, "%s", xtfn)`,
+  screentrace.c:340-343) -- NO `ScreenTrace():` prefix, unlike `PrintText()`'s open failure above;
+  `NAME` is the name as actually opened (tilde- and, for a printer, `%E%`-expanded). A failure
+  writing the HTML head is `Screen trace start failed` (`popup_an_error`, screentrace.c:367-368),
+  also prefix-free and with no name in it at all; this port appends `: reason` to that literal,
+  a kept deviation, since the reason is the only clue a script gets for why its trace never
+  started.
 - Starting while on: `ScreenTrace(): Screen tracing is already enabled.` `off` records the current
   screen if it has data, closes, and answers `Screen tracing complete. Trace file is NAME.` or
-  `Screen tracing to printer complete.`; `off` while off: `Screen tracing is already disabled.`
+  `Screen tracing to printer complete.`; `off` while off is ALWAYS `Screen tracing is already
+  disabled.`, s3270's own wording with no prefix -- including right after a self-stop (below):
+  s3270's own `screentrace_off` does not distinguish the two, since a self-stop has already
+  toggled tracing off by the time anything calls `off` again.
 - `rtf`: `ScreenTrace(): RTF is not supported; use html`. `gdi`, `dialog`, `nodialog`, `wordpad`:
   `ScreenTrace(): X is for Windows only`, s3270's own message.
-- Quit and end of input stop a running trace as `off` does.
+- Quit and end of input stop a running trace as `off` does, with no reply to produce; a failure
+  doing so is written to stderr instead (there is no command left to answer), and does not change
+  the process's exit status -- s3270 ties no exit status to a failed print or trace either.
 
 A command that cannot start or exits non-zero fails the action with its exit status; a trace whose
-file or command fails stops, and the next ScreenTrace() reply says why.
+file or command fails stops itself, and the next BARE `ScreenTrace()` -- not `off`, which always
+gives its own fixed wording above -- reply says why, once.
 
 ## Testing
 
