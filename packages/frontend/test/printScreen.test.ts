@@ -67,12 +67,24 @@ describe('screenToHtml', () => {
     expect(h).toMatch(new RegExp(`<span style="[^"]*color:${red}[^"]*">\\s*AB`));
   });
 
-  it('modi puts a modified field in italics, and only with modi', () => {
-    // SF 0x41: PROTECT off (0x20 clear), intensity 0 (normal), MODIFY on (0x01) -- unprotected,
-    // MDT already set. WCC 0xc2 has WCC.RESET_MDT (0x01) clear, so the field's own MDT bit
-    // stands rather than being cleared by the write.
-    const snap = snapOf([SnaCmd.EW, 0xc2 /* WCC without reset-MDT */, Order.SF, 0x41, 0xc1, 0xc2]);
-    expect(screenToHtml(snap, { modifiedItalic: true })).toContain('font-style:italic');
+  it('modi puts a modified field in italics, and only its own cells', () => {
+    // Field 1 (modified): SF 0xc1 -- PROTECT off (0x20 clear), intensity 0 (normal), MODIFY on
+    // (0x01) -- unprotected, MDT already set; then 'AB'. (0xc1 rather than 0x41: Field.attr's own
+    // doc, screen.ts, notes the base architecture requires the top two bits on, so a real host's
+    // plain "unprotected" byte arrives as 0xC0, not 0x00 -- 0xc1 is that byte with MDT added.)
+    // Field 2 (not modified): SF 0x40 -- PROTECT off, intensity 0, MODIFY off; then 'CD'.
+    // WCC 0xc2 has WCC.RESET_MDT (0x01) clear, so field 1's own MDT bit stands rather than being
+    // cleared by the write.
+    const snap = snapOf([
+      SnaCmd.EW, 0xc2 /* WCC without reset-MDT */,
+      Order.SF, 0xc1, 0xc1, 0xc2, // field 1, modified: 'AB'
+      Order.SF, 0x40, 0xc3, 0xc4, // field 2, not modified: 'CD'
+    ]);
+    const h = screenToHtml(snap, { modifiedItalic: true });
+    // The italic span's content is exactly "AB": field 1's own attribute cell (a blank) and
+    // field 2's cells are not swept into it.
+    expect(h).toMatch(/<span style="[^"]*font-style:italic[^"]*">AB<\/span>/);
+    expect((h.match(/font-style:italic/g) ?? []).length).toBe(1);
     expect(screenToHtml(snap)).not.toContain('font-style:italic');
   });
 
@@ -80,6 +92,35 @@ describe('screenToHtml', () => {
     const h = screenToHtml(snapOf([SnaCmd.EW, WCC, 0xc1]), { caption: 'A<B' });
     expect(h).toContain('<title>A&lt;B</title>');
     expect(h).toContain('<p>A&lt;B</p>');
+  });
+
+  it('the oia line, not inside any span, is still visible: pre has a default color', () => {
+    const h = screenToHtml(snapOf([SnaCmd.EW, WCC, 0xc1]), { oia: '4A  OIA' });
+    const white = hex(schemeRgb(resolveScheme(), 0xf7));
+    expect(h).toMatch(new RegExp(`pre\\{[^}]*color:${white}`));
+    expect(h).toContain('4A  OIA\n</pre>');
+  });
+
+  // SFE's three remaining highlighting values (constants.ts XAH), each via `XA.HIGHLIGHTING`
+  // (0x41): no color pair is sent, so fg/bg are the default map's green-on-black for an
+  // unprotected normal field (core/render.ts DEFAULT_COLORS, Color.GREEN/NEUTRAL_BLACK) and each
+  // test below pins the ONE styleOf clause it exercises -- deleting that clause drops the
+  // asserted style text and fails the test.
+  it('SFE reverse (XAH.REVERSE, 0xF2) swaps foreground and background', () => {
+    const h = screenToHtml(snapOf([SnaCmd.EW, WCC, Order.SFE, 0x01, 0x41, 0xf2, 0xc1, 0xc2]));
+    const black = hex(schemeRgb(resolveScheme(), 0xf0));
+    const green = hex(schemeRgb(resolveScheme(), 0xf4));
+    expect(h).toMatch(new RegExp(`<span style="color:${black};background:${green}[^"]*">\\s*AB`));
+  });
+
+  it('SFE underscore (XAH.UNDERSCORE, 0xF4) underlines', () => {
+    const h = screenToHtml(snapOf([SnaCmd.EW, WCC, Order.SFE, 0x01, 0x41, 0xf4, 0xc1, 0xc2]));
+    expect(h).toMatch(/<span style="[^"]*text-decoration:underline[^"]*">\s*AB/);
+  });
+
+  it('SFE intensify (XAH.INTENSIFY, 0xF8) is drawn bold', () => {
+    const h = screenToHtml(snapOf([SnaCmd.EW, WCC, Order.SFE, 0x01, 0x41, 0xf8, 0xc1, 0xc2]));
+    expect(h).toMatch(/<span style="[^"]*font-weight:bold[^"]*">\s*AB/);
   });
 });
 
@@ -93,6 +134,19 @@ const fixtures = join(here, '..', '..', 'fixtures');
 const traces = readdirSync(join(fixtures, 'traces')).filter((f) => f.endsWith('.trace'));
 const printDir = join(fixtures, 'print');
 describe('print goldens', () => {
+  // `it.each([])` would silently generate zero tests -- an empty or misconfigured trace list
+  // would pass the whole suite having checked nothing. Assert the golden set matches the trace
+  // set exactly, so a missing trace, an orphaned golden, AND an empty traces directory all fail.
+  it('has exactly one golden pair per trace fixture', () => {
+    const expected = traces.map((f) => f.replace(/\.trace$/, '')).sort();
+    expect(expected.length).toBeGreaterThan(0);
+    const present = readdirSync(printDir);
+    const txt = present.filter((f) => f.endsWith('.txt')).map((f) => f.replace(/\.txt$/, '')).sort();
+    const html = present.filter((f) => f.endsWith('.html')).map((f) => f.replace(/\.html$/, '')).sort();
+    expect(txt).toEqual(expected);
+    expect(html).toEqual(expected);
+  });
+
   it.each(traces)('%s', (name) => {
     const session = new Session({ connect: () => { throw new Error('replay must not open a socket'); } });
     session.replay(readFileSync(join(fixtures, 'traces', name), 'utf8'));
@@ -111,10 +165,12 @@ describe('print goldens', () => {
 
   // Not vacuous: an ISPF screen genuinely uses several colors, so a renderer that collapsed
   // everything to one color (e.g. a broken scheme lookup) would still pass every other
-  // assertion above and only be caught here.
+  // assertion above and only be caught here. Matched against `<span style="color:`
+  // specifically -- NOT a bare `color:`, which would also match the stylesheet's `p{color:...}`
+  // caption rule (always one single color) and could pass even if every span came out identical.
   it('mvs-tk5-tso-ispf.html has several distinct colors', () => {
     const html = readFileSync(join(printDir, 'mvs-tk5-tso-ispf.html'), 'utf8');
-    const colors = new Set(Array.from(html.matchAll(/color:(#[0-9a-f]{6})/g), (m) => m[1]));
+    const colors = new Set(Array.from(html.matchAll(/<span style="color:(#[0-9a-f]{6})/g), (m) => m[1]));
     expect(colors.size).toBeGreaterThanOrEqual(2);
   });
 });

@@ -3,21 +3,34 @@
  * ScreenTrace: one rendering, so the page, the file and the CLI cannot disagree.
  *
  * x3270's renderer is `Common/fprint_screen.c`. Kept from it: a caption is the first line and a
- * blank (text, `fprint_screen_body`'s `P_TEXT` case at :328) or a `<p>` (HTML, :319); `modi`
- * italicizes modified fields in HTML only (`fa_ital = mi && FA_IS_MODIFIED(fa)`, :474); a reverse
- * cell swaps foreground and background for HTML (:788-793). Ours rather than its: trailing blanks
- * are trimmed per row (Copy's rule, `canvas/src/selection.ts` `extractText`, restated here because
- * frontend cannot import canvas), every row is kept even if blank in the middle (x3270 only
- * suppresses output for a WHOLLY blank screen under `P_TEXT` without `FPS_EVEN_IF_EMPTY`,
- * :888-890 -- a case this module does not special-case, so every screen renders at full height),
- * and HTML colors come from our palette, not its named-color table.
+ * blank (text, the `P_TEXT` case in `fprint_screen_start`, :208 for the function and :328 for the
+ * caption itself) or a `<p>` (HTML, :319); `modi` italicizes modified fields in HTML only
+ * (`fa_ital = mi && FA_IS_MODIFIED(fa)`, :474); a reverse cell swaps foreground and background for
+ * HTML (:793-798); every row is kept even if blank in the middle, not just the screens that have
+ * data in them -- x3270's per-row newline bookkeeping in `fprint_screen_body`'s main loop runs
+ * unconditionally and is flushed at :891-903. The ONE thing x3270 skips is emitting anything at
+ * all for a WHOLLY blank screen under `P_TEXT` without `FPS_EVEN_IF_EMPTY` (:886) -- a case this
+ * module does not special-case, so an all-blank screen still renders at full height here, unlike
+ * x3270's default PrintText.
+ *
+ * Ours rather than its: trailing blanks are trimmed per TEXT row (Copy's rule,
+ * `canvas/src/selection.ts` `extractText`, restated here because frontend cannot import canvas) --
+ * but NOT per HTML row: a row's trailing cells can carry a non-black background (a reverse-video
+ * or SFE-colored field reaching the edge of the screen), and trimming them would silently shorten
+ * a colored bar the host actually drew; HTML colors come from our palette, not its named-color
+ * table.
  *
  * BLINK IS NOT DRAWN: a printed page cannot blink, so `ResolvedCell.blink` is read nowhere in
  * this module.
  *
- * Cursor position is not highlighted either, unlike x3270's HTML renderer (which reverses it
- * specially, fprint_screen.c:787-791) -- neither the plan nor the design spec asks for it, and a
- * saved/printed page has no cursor to point at.
+ * CURSOR POSITION IS NOT MARKED AT ALL, unlike x3270's HTML renderer, which gives the cursor cell
+ * a red background rather than reversing it (fprint_screen.c:789-792) -- neither the plan nor the
+ * design spec asks for a cursor indicator, and a saved/printed page has no cursor to point at.
+ *
+ * Every loop below indexes a resolved cell as `r * snap.cols + c`, which assumes
+ * `snap.cells.length === snap.rows * snap.cols` -- a guarantee `Screen.snapshot()` makes
+ * (screen.ts). `cellsOf` checks it once, so a malformed hand-built snapshot fails there with a
+ * clear message instead of silently reading `undefined` deep inside a row loop.
  */
 import { resolve, type ResolvedCell, type ScreenSnapshot } from '@tn3270/core';
 import { resolveScheme, schemeRgb, type Scheme } from './palette.js';
@@ -36,6 +49,11 @@ export interface PrintOptions {
 }
 
 function cellsOf(snap: ScreenSnapshot, opts: PrintOptions): ResolvedCell[] {
+  if (snap.cells.length !== snap.rows * snap.cols) {
+    throw new RangeError(
+      `screen snapshot shape mismatch: ${snap.cells.length} cells for ${snap.rows}x${snap.cols}`,
+    );
+  }
   return resolve(snap, opts.highlightBold === true ? { highlightBold: true } : {});
 }
 
@@ -63,13 +81,25 @@ export function escapeHtml(s: string): string {
 const css = (scheme: Scheme, code: number): string =>
   `#${schemeRgb(scheme, code).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 
-/** The document's start, up to and including `<body>`. */
+/**
+ * The document's start, up to and including `<body>`.
+ *
+ * `pre` gets a default `color:`, NOT just `body`'s background: every cell in `htmlScreen`'s own
+ * output is wrapped in a `<span>` that sets its own `color`, but the `oia` line is written
+ * straight into the `<pre>` with no span at all (see `htmlScreen` below) -- without a default it
+ * inherits the browser's initial black text color, which is invisible on the black-by-default
+ * page. 0xF7 Neutral White, the same color already used for the caption's `<p>`: it renders as a
+ * bright, clearly-visible color in all four schemes (white in `default`/`3279`/`x3270`, lime in
+ * `green`), where 0xF4 Green -- the other plausible pick -- renders as a dim mid-green in the
+ * `green` scheme itself, i.e. the one scheme most likely to be read on a dark terminal.
+ */
 export function htmlHead(title: string, scheme: Scheme = resolveScheme()): string {
   const bg = css(scheme, 0xf0);
+  const fg = css(scheme, 0xf7);
   return '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n'
     + `<title>${escapeHtml(title)}</title>\n`
-    + `<style>body{background:${bg};margin:1em}pre{font-family:monospace;margin:0 0 1em 0}`
-    + `p{color:${css(scheme, 0xf7)};font-family:sans-serif}</style>\n</head>\n<body>\n`;
+    + `<style>body{background:${bg};margin:1em}pre{font-family:monospace;margin:0 0 1em 0;color:${fg}}`
+    + `p{color:${fg};font-family:sans-serif}</style>\n</head>\n<body>\n`;
 }
 
 export const HTML_FOOT = '</body>\n</html>\n';
