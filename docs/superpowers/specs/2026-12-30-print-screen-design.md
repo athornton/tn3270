@@ -36,26 +36,29 @@ cannot disagree:
 - **Separators in a continuous file:** text screens are separated by a row of `=` as wide as the
   screen, as x3270's are (`Common/fprint_screen.c:518-531`); a form feed is used only for a
   printer target (`Common/screentrace.c:363`). HTML is one document, one block per screen.
-- **`caption` / `modi`** (CLI options): `caption` becomes the HTML title and a first text line;
-  `modi` is accepted and has no effect on text or HTML, as in s3270.
+- **Options, for the CLI's PrintText:** `caption` is a first line (text) or a heading and the title
+  (HTML), with `%T%` replaced by a timestamp, as x3270's is; `modi` puts modified fields in italics
+  in HTML (`Common/fprint_screen.c`, `fa_ital = mi && FA_IS_MODIFIED(fa)`) and does nothing to
+  text; `oia` adds the status line's text as a last line.
 
 ## Core (`packages/core`): `screenLost`
 
 `Session` emits `screenLost` with a snapshot of the screen as it stands, by x3270's rule:
 
-- **Per host write:** a 3270 Write, Erase/Write or Erase/Write Alternate (whether a plain record
-  or inside a Write Structured Field) is primed when it starts (`ctlr_write`, `Common/ctlr.c:1419`)
+- **Per host write:** a 3270 Write, Erase/Write or Erase/Write Alternate is primed when it starts (`ctlr_write`, `Common/ctlr.c:1419`)
   and unprimed when it ends (:2187). While primed, the first order or data byte that would change
   a character cell whose current character is non-blank (not NUL, not space) emits once, before
-  the change, and unprimes (`ctlr_add`, :2741-2753). A cell is changed when its character or
+  the change, and unprimes (`ctlr_add`, :2741-2753). (x3270 also primes the writes inside an
+  Outbound 3270DS structured field, `Common/sf.c:585-606`; this client does not implement that
+  structured field, or Erase/Reset, so there is nothing to prime.) A cell is changed when its character or
   character set differs; writing over a field attribute position records nothing (x3270 reads the
   old character as 0 there). Setting attributes alone records nothing.
 - **Clears:** a screen with data that is about to be cleared emits, as `ctlr_clear(true)` does
   (:2693-2700): an Erase/Write or Erase/Write Alternate (`ctlr_erase`, :546-552, before the write
-  is primed, so one write can emit for the clear and not again for its data), the Erase/Reset
-  structured field (`Common/sf.c:352-356`), the Clear key
-  (`Common/kybd.c:2894`), and an Erase All Unprotected on an UNFORMATTED screen (:1347; on a
-  formatted one it erases only the input fields and records nothing). NVT-mode clears record
+  is primed, so one write can emit for the clear and not again for its data), the Clear key
+  (`Common/kybd.c:2894`), and an Erase All Unprotected or the Erase Input key on an UNFORMATTED
+  screen (`Common/ctlr.c:1347`, `Common/kybd.c:3110`; on a formatted one they erase only the input
+  fields and record nothing). NVT-mode clears record
   nothing.
 - **Nothing else emits:** not keystrokes, not AIDs, not a disconnect, not BIND, UNBIND or a
   geometry change. Core writes no files. (The same event is the hook a later scrollback,
@@ -88,20 +91,46 @@ each supply a file or a pipe. A write failure stops the writer and reports the r
 
 ## The CLI
 
-- `PrintText(string)`: the text as the action's output.
-- `PrintText(file, NAME)` with `text`|`html` (or chosen from a `.html`/`.htm` name), `replace`|
-  `append` (default replace).
-- `PrintText(command, CMD)`, and a bare `PrintText()`, pipe the text to the command (`lpr` by
-  default, s3270's `printTextCommand`).
-- `modi`, `caption TEXT`, `secure`, `nodialog` accepted as s3270 accepts them (`secure` and
-  `nodialog` have no effect here).
-- `ScreenTrace(on[, file], NAME[, text|html])`; `ScreenTrace(on, printer[, CMD])` collects the
-  screens and pipes them, separated by form feeds, to the command at `off`; `ScreenTrace(off)`;
-  `ScreenTrace()` and `ScreenTrace(info)` report the status. Starting while on is refused with
-  s3270's message.
-- Refused: `rtf` (`RTF is not supported; use html`); `gdi`, `dialog`, `wordpad` with s3270's
-  "is for Windows only"; unknown keywords by name, as the CLI's other actions refuse them.
-- A command that cannot start or exits non-zero fails the action with its exit status.
+**`PrintText()`**, by s3270's parser (`Common/print_screen.c:255-391`): keywords in any order,
+case-insensitive, until the first word that is not one; then at most one name.
+
+- `file` and `command` end the keywords; the next word is the name. `string` returns the screen as
+  the action's output (`data:` lines). With none of the three, the mode is `command`.
+- `html` (or a file name ending `.html`/`.htm`) for HTML, else text. `rtf`, or a `.rtf` name, is
+  refused: `PrintText(): RTF is not supported; use html`.
+- `replace` and `append` (the default is APPEND, :241) need `file`: otherwise
+  `PrintText(): file-related option(s) given when not printing to file`.
+- `modi`, `oia`, `caption TEXT` as in Rendering; `secure` accepted with no effect (it gates a GUI
+  dialog this client does not have); a name starting `@` has the `@` dropped, as s3270 does.
+- A command name defaults to `lpr` (s3270's `printTextCommand`); `%E%` in it becomes the program
+  name. The command runs under `sh -c` with the rendering on its stdin.
+- s3270's errors, in its words: `contradictory option 'X'`, `missing caption parameter`,
+  `extra argument with 'string'`, `extra arguments`, `missing filename`.
+- `gdi`, `dialog`, `nodialog`, `wordpad`: refused with `PrintText(): X is for Windows only`. (On
+  Unix s3270 takes them as a command name; refusing is the friendlier reading, and the one its
+  ScreenTrace already gives.)
+
+**`ScreenTrace()`**, by s3270's keyword table (`Common/screentrace.c:651-694`, :864-990):
+
+- No arguments: `Screen tracing is enabled, file: NAME.` (or `with print command: CMD.`) or
+  `Screen tracing is disabled.` `info` makes that the reply to any call.
+- `on` (optional: any of the others implies it), `file` or `printer`, `text` or `html`, and a last
+  word that is not a keyword is the name. Conflicting keywords are refused as s3270 does,
+  `ScreenTrace(): Keyword conflict (A, B)`; anything else is `ScreenTrace(): Syntax error`.
+- A file is opened for APPEND (`Common/screentrace.c:285`), type from `text`/`html` or the name's
+  suffix, default text; with no name, `/tmp/x3scr.PID.txt` (or `.html`), x3270's default
+  (:443-466), with `-1`, `-2`... if that exists.
+- `printer` streams text screens to the command (default `lpr`) as they are recorded, separated by
+  form feeds, and closes its stdin at `off`.
+- Starting while on: `ScreenTrace(): Screen tracing is already enabled.` `off` records the current
+  screen if it has data, closes, and answers `Screen tracing complete. Trace file is NAME.` or
+  `Screen tracing to printer complete.`; `off` while off: `Screen tracing is already disabled.`
+- `rtf`: `ScreenTrace(): RTF is not supported; use html`. `gdi`, `dialog`, `nodialog`, `wordpad`:
+  `ScreenTrace(): X is for Windows only`, s3270's own message.
+- Quit and end of input stop a running trace as `off` does.
+
+A command that cannot start or exits non-zero fails the action with its exit status; a trace whose
+file or command fails stops, and the next ScreenTrace() reply says why.
 
 ## Testing
 
