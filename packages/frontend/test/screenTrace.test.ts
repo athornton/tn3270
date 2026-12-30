@@ -164,21 +164,33 @@ describe('ScreenTraceWriter, errors', () => {
   });
 
   it('html: a write that throws never writes the footer; a later stop() does not call onError again', async () => {
-    const { sink, text, closed } = memorySink(2); // write #1 is the head (succeeds); #2 is s1's content (fails)
+    // A one-shot failure, unlike `memorySink`: call #2 (s1's content) throws and is not kept, but
+    // every OTHER call -- including a later attempt at the footer, if the writer wrongly tried one
+    // -- succeeds and IS kept. `memorySink`'s own "throw if this would be the Nth push" rule would
+    // throw on every call after the first failure (the array never grows past call #1), which
+    // would hide a writer that keeps trying to write after it failed.
+    let calls = 0;
+    const parts: string[] = [];
+    let closed = 0;
+    const sink: TraceSink = {
+      write: (s) => { calls++; if (calls === 2) throw new Error('disk full'); parts.push(s); },
+      close: async () => { closed++; },
+    };
     const { source, lose } = handSource(s2);
     const errors: string[] = [];
     const w = new ScreenTraceWriter(source, {
       format: 'html', sink, separator: 'rule', onError: (reason) => { errors.push(reason); },
     });
-    lose(s1); // triggers the failing write
+    lose(s1); // triggers the failing write (call #2)
     expect(errors).toEqual(['disk full']);
-    lose(s2); // a later loss writes nothing
-    await w.stop();
-    expect(text()).not.toContain('</html>');
-    expect(text()).not.toContain('<pre>'); // the failing write's content never landed either
+    lose(s2); // a later loss writes nothing (no call #3 here)
+    await w.stop(); // if the footer were written despite the failure, that would be call #3
+    const text = parts.join('');
+    expect(text).not.toContain('</html>');
+    expect(text).not.toContain('<pre>'); // the failing write's content never landed either
     await w.stop(); // idempotent
     expect(errors).toEqual(['disk full']); // never called a second time
-    expect(closed()).toBe(1);
+    expect(closed).toBe(1);
   });
 
   it('close() rejecting is reported through onError once and sets .error', async () => {
