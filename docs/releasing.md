@@ -738,9 +738,10 @@ probe fails does not release, because `release-check` needs `package`.
   launches through the alias. The default manifest is `Windows.FullTrustApplication`, so this is
   package identity with redirected AppData and registry writes, not a strict sandbox.
 
-Each route then gets package-smoke's two checks (`scripts/package-checks.mjs`, shared with
-package-smoke): replay `synthetic-ispf-like.trace` and draw the golden, and with no host, have the
-Connect dialog reach a throwaway telnet server. On macOS the trace and the user-data directory are
+Each route then gets package-smoke's checks (`scripts/package-checks.mjs` `CHECKS`, shared with
+package-smoke): replay `synthetic-ispf-like.trace` and draw the golden; with no host, have the
+Connect dialog reach a throwaway telnet server; and save the replayed screen (`savesScreen`, under
+"The rule" below). On macOS the trace and the user-data directory are
 staged inside the container, where the sandbox allows them.
 
 **The host list on both routes** (spec `2026-12-02-host-list-design.md`, *Testing*). Before its
@@ -761,7 +762,7 @@ happen:
 
 Reading outside the container is deliberately unsupported under MAS (a file picker or a
 security-scoped bookmark is deferred). So the check pins the refusal and its wording, and no
-entitlement is added. Windows has no third check, because a full-trust MSIX reads any path and the
+entitlement is added. Windows has no such check, because a full-trust MSIX reads any path and the
 suffix never applies there.
 
 Cleanup runs on every path: processes by PID (never by name), the container and the scratch on
@@ -885,6 +886,19 @@ host list's file reads. On both routes the app reads the default `ibm_hosts` ins
 On macOS the sandbox refuses a `-hostsfile` outside the container and the app reports it; the
 host list needs no entitlement for that. File transfer's file dialogs, for example, rely on
 `files.user-selected.read-write`, which no check exercises yet.
+
+**Save Screen Contents** (print-screen plan Task 11b). The probe cannot click a save dialog, so
+both checks use the `TN3270_GUI_SCREEN_PATH` seam, which returns a path instead of showing the
+dialog, and replay `synthetic-ispf-like.trace` with `TN3270_GUI_KEYS=wait:OPTION ===>,menu:save-screen`.
+`savesScreen`, in `CHECKS` and so on every package-smoke route as well as both probe routes, names
+`screen.txt` in the launch's user-data directory (inside the container on macOS); the file must
+match `packages/fixtures/print/synthetic-ispf-like.txt` byte for byte. `saveOutsideSandbox`, on
+the mac route only (`MAC_CHECKS`), names a file in the probe's scratch, outside the container: the
+file must not appear, the app must print `screen save failed: EPERM: ...` naming it (EACCES is
+accepted too), and it must still exit 0. Together they prove that the save path runs in the
+confined app and that a refusal is reported. They do not prove the grant a real save needs,
+`files.user-selected.read-write`, because no dialog is shown; nor Print Screen, which needs
+`com.apple.security.print` (now in `entitlements.mas.plist`), because nothing prints.
 
 ### Placeholders until submission
 

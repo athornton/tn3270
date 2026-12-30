@@ -2,13 +2,15 @@
 /**
  * Smoke test of the PACKAGED native app (`npm run package:gui` -> `artifacts/gui/`) on the OS it
  * runs on. Each route launches the artifact the way a user would get it, and each route gets the
- * same two checks:
+ * same checks (package-checks.mjs CHECKS):
  *
  *   1. it replays `synthetic-ispf-like.trace` with shot.mjs case 1's argv and draws the
  *      synthetic-ispf golden (see "THE GOLDEN, ON EVERY OS" below);
  *   2. launched with NO host -- the double-click route -- it opens the Connect dialog, and the
  *      dialog's submit reaches a throwaway telnet server in plaintext (`IAC WILL TERMINAL-TYPE`
- *      comes back to the server's `IAC DO TERMINAL-TYPE`).
+ *      comes back to the server's `IAC DO TERMINAL-TYPE`);
+ *   3. it replays the same trace and clicks File -> Save Screen Contents, the save dialog's seam
+ *      naming a file in its userData, which must hold the trace's text golden.
  *
  *     node scripts/package-smoke.mjs [--keep]
  *
@@ -56,7 +58,7 @@
  *
  * Every launch on every OS gets a fresh `--user-data-dir`, and every launch is bounded and killed
  * by PID; THE GOLDEN, ON EVERY OS and the kill rules are in package-checks.mjs, which holds the
- * two checks and their launch plumbing (moved there so store-probe.mjs runs the same checks).
+ * checks and their launch plumbing (moved there so store-probe.mjs runs the same checks).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';

@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CHECKS, GOLDEN, HOSTS_ENTRIES, HOSTS_FILE, HOSTS_TEXT, NO_SEAMS, TRACE, defaultStage, dialogConnects, drawsGolden, exitedWithin,
-  hostsErrorLine, hostsOutsideSandbox, hostsReadLine, hostsSeen, outsideNoticeRe, probeSeen, routeDefaults, stageHostsFile, start,
-  switches, type Route,
+  CHECKS, GOLDEN, HOSTS_ENTRIES, HOSTS_FILE, HOSTS_TEXT, NO_SEAMS, SCREEN_ARGS, SCREEN_FILE, SCREEN_GOLDEN, SCREEN_KEYS, TRACE,
+  defaultStage, dialogConnects, drawsGolden, exitedWithin, hostsErrorLine, hostsOutsideSandbox, hostsReadLine, hostsSeen,
+  outsideNoticeRe, probeSeen, routeDefaults, saveOutsideSandbox, savesScreen, screenRefusedRe, screenSaveEnv, stageHostsFile,
+  start, switches, type Route,
 } from '../../../scripts/package-checks.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -33,7 +34,10 @@ describe('package-checks route defaults (package-smoke\'s behavior)', () => {
       .toEqual({ stage, probe: true, processDir: 'C:\\Program Files\\WindowsApps\\P' });
   });
   it('NO_SEAMS clears every seam, the probe one included', () => {
-    expect(NO_SEAMS).toMatchObject({ TN3270_GUI_PROBE: '', TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_CONNECT: '' });
+    expect(NO_SEAMS).toMatchObject({
+      TN3270_GUI_PROBE: '', TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_CONNECT: '',
+      TN3270_GUI_SCREEN_PATH: '', TN3270_GUI_PRINT_CAPTURE: '',
+    });
     expect(Object.values(NO_SEAMS).every((v) => v === '')).toBe(true);
   });
   it('switches end with the given userData, and add --no-sandbox only on a Linux host', () => {
@@ -52,7 +56,27 @@ describe('package-checks route defaults (package-smoke\'s behavior)', () => {
     expect(CHECKS.map(([n]) => n)).toEqual([
       'replays a trace and draws the synthetic-ispf golden',
       'with no host, opens the Connect dialog and connects',
+      'saves a replayed screen through the save-dialog seam, into its own data',
     ]);
+    expect(CHECKS.map(([, fn]) => fn)).toEqual([drawsGolden, dialogConnects, savesScreen]);
+  });
+  it('a screen-save launch: the user arguments, the replay, the keys ending in menu:save-screen, and the seam path', () => {
+    expect(SCREEN_ARGS).toEqual(['-model', '3278-2-E', '-insecure', '127.0.0.1:1']);
+    expect(SCREEN_FILE).toBe('screen.txt');
+    expect(SCREEN_KEYS).toBe('wait:OPTION ===>,menu:save-screen');
+    expect(screenSaveEnv('/t/in.trace', '/u/screen.txt')).toEqual({
+      TN3270_GUI_REPLAY: '/t/in.trace', TN3270_GUI_KEYS: SCREEN_KEYS, TN3270_GUI_SCREEN_PATH: '/u/screen.txt', TN3270_GUI_WAIT_MS: '10000',
+    });
+    expect(SCREEN_GOLDEN).toBe(join(repo, 'packages', 'fixtures', 'print', 'synthetic-ispf-like.txt'));
+  });
+  it('screenRefusedRe: an EPERM or EACCES refusal naming the path, on its own line; nothing else', () => {
+    const re = screenRefusedRe('/o.x/screen.txt');
+    expect("a\nscreen save failed: EPERM: operation not permitted, open '/o.x/screen.txt'\r\nb").toMatch(re);
+    expect("screen save failed: EACCES: permission denied, open '/o.x/screen.txt'\n").toMatch(re);
+    expect("screen save failed: ENOENT: no such file or directory, open '/o.x/screen.txt'\n").not.toMatch(re);
+    expect("screen save failed: EPERM: operation not permitted, open '/elsewhere/screen.txt'\n").not.toMatch(re);
+    expect("screen save failed: EPERM: operation not permitted, open '/oAx/screen.txt'\n").not.toMatch(re); // `.` is literal
+    expect("noise screen save failed: EPERM: operation not permitted, open '/o.x/screen.txt'\n").not.toMatch(re);
   });
   it('hostsSeen takes the LAST line-start hosts: line, or null', () => {
     expect(hostsSeen('a\nhosts: none (/x/ibm_hosts)\r\nb\nhosts: error (/y)\n')).toBe('hosts: error (/y)');
@@ -89,9 +113,24 @@ import { join } from 'node:path';
 import net from 'node:net';
 const e = process.env;
 appendFileSync(e.FAKE_OUT, JSON.stringify({ argv: process.argv.slice(2), REPLAY: e.TN3270_GUI_REPLAY, SHOT: e.TN3270_GUI_SHOT,
-  PROBE: e.TN3270_GUI_PROBE, CONNECT: e.TN3270_GUI_CONNECT }) + '\\n');
+  PROBE: e.TN3270_GUI_PROBE, CONNECT: e.TN3270_GUI_CONNECT, KEYS: e.TN3270_GUI_KEYS, SCREEN: e.TN3270_GUI_SCREEN_PATH }) + '\\n');
 if (e.TN3270_GUI_PROBE === '1') process.stdout.write('probe: sandbox=fake.id windowsStore=false\\n');
-if (e.TN3270_GUI_REPLAY) {
+if (e.TN3270_GUI_REPLAY && e.TN3270_GUI_KEYS.endsWith('menu:save-screen')) {
+  // Save Screen Contents' part. FAKE_SAVE picks the outcome:
+  //   write   the replayed screen's text (FAKE_SCREEN_TEXT) to the seam's path, as the app does;
+  //   wrong   some other text there;
+  //   denied  the sandbox's refusal on stderr, nothing written (main.ts notify);
+  //   enoent  a refusal that is not the sandbox's;
+  //   crash   the refusal, then exit 1.
+  readFileSync(e.TN3270_GUI_REPLAY);
+  const mode = e.FAKE_SAVE || 'write';
+  const p = e.TN3270_GUI_SCREEN_PATH;
+  if (mode === 'write') writeFileSync(p, e.FAKE_SCREEN_TEXT);
+  else if (mode === 'wrong') writeFileSync(p, 'not the screen\\n');
+  else if (mode === 'enoent') process.stderr.write("screen save failed: ENOENT: no such file or directory, open '" + p + "'\\n");
+  else process.stderr.write("screen save failed: EPERM: operation not permitted, open '" + p + "'\\n");
+  if (mode === 'crash') process.exitCode = 1;
+} else if (e.TN3270_GUI_REPLAY) {
   readFileSync(e.TN3270_GUI_REPLAY);
   writeFileSync(e.TN3270_GUI_SHOT + '.sha256', e.FAKE_HASH + '\\n');
   process.stdout.write('shot: ' + e.TN3270_GUI_SHOT + ' 720x350\\n');
@@ -144,11 +183,13 @@ describe('package-checks drive the route\'s stage and probe', () => {
   });
   const route = (extra: Partial<Route> = {}): Route => ({
     exe: process.execPath, prefix: [fake], installDir: tmp,
-    env: { FAKE_OUT: out, FAKE_HASH: readFileSync(GOLDEN, 'utf8').trim() }, ...extra,
+    env: { FAKE_OUT: out, FAKE_HASH: readFileSync(GOLDEN, 'utf8').trim(), FAKE_SCREEN_TEXT: readFileSync(SCREEN_GOLDEN, 'utf8') }, ...extra,
   });
   const lastSeen = () => {
     const lines = readFileSync(out, 'utf8').trim().split('\n');
-    return JSON.parse(lines[lines.length - 1] ?? '{}') as { argv: string[]; REPLAY?: string; SHOT?: string; PROBE?: string; CONNECT?: string };
+    return JSON.parse(lines[lines.length - 1] ?? '{}') as {
+      argv: string[]; REPLAY?: string; SHOT?: string; PROBE?: string; CONNECT?: string; KEYS?: string; SCREEN?: string;
+    };
   };
   const userDataOf = (argv: string[]) => argv.find((a) => a.startsWith('--user-data-dir='))!.slice('--user-data-dir='.length);
 
@@ -234,6 +275,67 @@ describe('package-checks drive the route\'s stage and probe', () => {
   ])('hostsOutsideSandbox FAILs when the app reports %s', async (mode, why) => {
     const work = mkdtempSync(join(tmp, 'w-'));
     await expect(hostsOutsideSandbox(route({ probe: true, env: { ...route().env, FAKE_HOSTS: mode } }), work)).rejects.toThrow(why);
+  }, 30_000);
+  it('savesScreen: the stage\'s trace and userData, the seam path in that userData, and the golden passes', async () => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    const box = join(tmp, 'container-screen', 'Data');
+    const stage = () => {
+      mkdirSync(join(box, 'p'), { recursive: true });
+      return { trace: TRACE, shot: join(box, 'p', 's.png'), userData: join(box, 'p', 'ud') };
+    };
+    expect(await savesScreen(route({ stage, probe: true }), work)).toEqual({ note: '', probe: 'probe: sandbox=fake.id windowsStore=false' });
+    const s = lastSeen();
+    expect(s.argv.slice(0, SCREEN_ARGS.length)).toEqual([...SCREEN_ARGS]);
+    expect(s.argv).toContain(`--user-data-dir=${join(box, 'p', 'ud')}`);
+    expect(s).toMatchObject({ REPLAY: TRACE, KEYS: SCREEN_KEYS, SCREEN: join(box, 'p', 'ud', SCREEN_FILE), SHOT: '' });
+    // package-smoke's route: the default stage, the file in the launch's fresh userData.
+    expect(await savesScreen(route(), work)).toEqual({ note: '', probe: null });
+    const d = lastSeen();
+    expect(d.SCREEN).toBe(join(userDataOf(d.argv), SCREEN_FILE));
+    expect(d.SCREEN!.startsWith(join(work, 'screen-'))).toBe(true);
+  }, 30_000);
+
+  it.each([
+    ['wrong', /is not .*synthetic-ispf-like\.txt: got "not the screen\\n"/],
+    ['denied', /no .*screen\.txt was written/],
+    ['crash', /expected exit 0 after the save; got exit 1/],
+  ])('savesScreen FAILs when the app %s', async (mode, why) => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    await expect(savesScreen(route({ env: { ...route().env, FAKE_SAVE: mode } }), work)).rejects.toThrow(why);
+  }, 30_000);
+
+  it('saveOutsideSandbox: the seam names a file in work, the stage gives the rest, and the refusal passes', async () => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    const box = join(tmp, 'container-screen-out', 'Data');
+    const stage = () => {
+      mkdirSync(join(box, 'p'), { recursive: true });
+      return { trace: join(box, 'p', 'in.trace'), shot: join(box, 'p', 's.png'), userData: join(box, 'p', 'ud') };
+    };
+    mkdirSync(join(box, 'p'), { recursive: true });
+    copyFileSync(TRACE, join(box, 'p', 'in.trace'));
+    const res = await saveOutsideSandbox(route({ stage, probe: true, env: { ...route().env, FAKE_SAVE: 'denied' } }), work);
+    const s = lastSeen();
+    const outside = s.SCREEN!;
+    expect(outside.startsWith(join(work, 'screen-outside-'))).toBe(true);
+    expect(outside.endsWith(`${sep}${SCREEN_FILE}`)).toBe(true);
+    expect(outside.startsWith(box)).toBe(false);
+    expect(s).toMatchObject({ REPLAY: join(box, 'p', 'in.trace'), KEYS: SCREEN_KEYS });
+    expect(s.argv).toContain(`--user-data-dir=${join(box, 'p', 'ud')}`);
+    expect(res).toEqual({
+      note: `screen save failed: EPERM: operation not permitted, open '${outside}'`,
+      probe: 'probe: sandbox=fake.id windowsStore=false',
+    });
+  }, 30_000);
+
+  it.each([
+    // The sandbox did not confine: the app wrote outside the container.
+    ['write', /missing: no .*screen\.txt \(the sandbox let the app write outside its container\); a "screen save failed: EPERM/],
+    // Refused, but not by the sandbox.
+    ['enoent', /missing: a "screen save failed: EPERM: \.\.\. .*screen\.txt" line;/],
+    ['crash', /missing: exit 0 \(the app carried on after the refusal\)/],
+  ])('saveOutsideSandbox FAILs when the app reports %s', async (mode, why) => {
+    const work = mkdtempSync(join(tmp, 'w-'));
+    await expect(saveOutsideSandbox(route({ probe: true, env: { ...route().env, FAKE_SAVE: mode } }), work)).rejects.toThrow(why);
   }, 30_000);
 });
 

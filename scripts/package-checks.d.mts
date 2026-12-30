@@ -57,4 +57,20 @@ export function stageHostsFile(userData: string): string;
 export function hostsSeen(stdout: string): string | null;
 /** The mac route's third check (store-probe MAC_CHECKS): -hostsfile outside the container. */
 export const hostsOutsideSandbox: Check;
+/** Task 10's text golden for TRACE: what `savesScreen`'s file must hold. */
+export const SCREEN_GOLDEN: string;
+/** The save's file name (`.txt`, so the app writes text). */
+export const SCREEN_FILE: string;
+/** The keys seam's steps: a `wait:` on the trace's last screen, then `menu:save-screen`. */
+export const SCREEN_KEYS: string;
+/** A screen-save launch's user arguments, before the switches. */
+export const SCREEN_ARGS: readonly string[];
+/** The seams a screen-save launch sets: replay, keys, the save dialog's stand-in, and the wait bound. */
+export function screenSaveEnv(trace: string, screenPath: string): Record<string, string>;
+/** main.ts `notify`'s `screen save failed: EPERM|EACCES ... <path>` line. */
+export function screenRefusedRe(path: string): RegExp;
+/** CHECKS' third: Save Screen Contents through the seam into the stage's userData, matching SCREEN_GOLDEN. */
+export const savesScreen: Check;
+/** The mac route's fifth check (store-probe MAC_CHECKS): a screen save outside the container, refused. */
+export const saveOutsideSandbox: Check;
 export const CHECKS: ReadonlyArray<readonly [string, Check]>;

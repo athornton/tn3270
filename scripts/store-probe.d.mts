@@ -66,7 +66,7 @@ export type Launch = (route: Route, args: string[], opts: {
   display?: (env: Record<string, string | undefined>) => Promise<Record<string, string | undefined>>;
 }) => Promise<Launched>;
 export const STAY_MS: number;
-/** The mac route's checks: package-checks' CHECKS, then hostsOutsideSandbox. */
+/** The mac route's checks: package-checks' CHECKS, then hostsOutsideSandbox and saveOutsideSandbox. */
 export const MAC_CHECKS: ReadonlyArray<readonly [string, Check]>;
 export const launchForProbe: Launch;
 

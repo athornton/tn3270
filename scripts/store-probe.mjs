@@ -2,20 +2,21 @@
 /**
  * The store probe (store-probe spec, and its Amendment 2026-11-12): the app, confined as each
  * store confines it, must prove the confinement from inside the process and pass package-smoke's
- * two checks (package-checks.mjs). On macOS it must also pass a third check: MAC_CHECKS' -hostsfile
- * outside the container, refused and reported (host-list spec, Testing). Nothing built here is
- * ever uploaded.
+ * checks (package-checks.mjs CHECKS: the golden, the Connect dialog, a screen save into its own
+ * data). On macOS it must also pass MAC_CHECKS' two refusals: a -hostsfile and a screen save
+ * outside the container, each refused and reported (host-list spec, Testing; print-screen plan
+ * Task 11b). Nothing built here is ever uploaded.
  *
  *     node scripts/store-probe.mjs [artifacts/gui]
  *
  * macOS: `<dir>/mas-universal/TN3270.app` (Electron's MAS build, made by a separate CI step) is
  * copied into scratch, given ElectronTeamID, ad-hoc signed inside out with
  * `packages/gui/resources/entitlements.mas*.plist`, verified, launched once to prove the App
- * Sandbox, then given the two checks with every input staged inside its container, and a third
- * (MAC_CHECKS: a -hostsfile outside the container, refused and reported). Windows: the
+ * Sandbox, then given CHECKS with every input staged inside its container, and MAC_CHECKS' two
+ * refusals (a -hostsfile and a screen save outside the container). Windows: the
  * one `TN3270-*-win-x64.appx` is copied into scratch, signed with a throwaway self-signed
  * certificate by the newest Windows SDK signtool, installed, launched through its app execution
- * alias to prove package identity, then given the two checks. Both are ports of the CI spike's
+ * alias to prove package identity, then given CHECKS. Both are ports of the CI spike's
  * proven paths (mac variant D, run 43115293433; Windows, run 43112504521; the spec's Amendment
  * 2026-11-12 has what each spike run settled). The spike scripts, scripts/spike/mac-sandbox.sh and
  * scripts/spike/win-appx.ps1, were removed in store-probe plan Task 8; read them at bcdb031, the
@@ -42,7 +43,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { homedir, tmpdir } from 'node:os';
 import { posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKS, LAUNCH_MS, TRACE, hostsOutsideSandbox, probeSeen, start, stop, switches } from './package-checks.mjs';
+import { CHECKS, LAUNCH_MS, TRACE, hostsOutsideSandbox, probeSeen, saveOutsideSandbox, start, stop, switches } from './package-checks.mjs';
 import { CheckFailed, sleep, until } from './smoke-lib.mjs';
 import { runCommand } from './verify-signatures.mjs';
 
@@ -294,14 +295,17 @@ function reporter(io, route, required) {
 }
 
 /**
- * The mac route's checks: package-checks' two, then a -hostsfile naming a file OUTSIDE the
- * container, which the sandbox must refuse and the app must report (host-list spec, Testing
- * "Store probe"). Windows runs CHECKS alone. A full-trust MSIX reads any path, so there is no
- * refusal to prove, and the sandbox suffix never applies.
+ * The mac route's checks: package-checks' CHECKS, then two that name a file OUTSIDE the
+ * container, which the sandbox must refuse and the app must report: a -hostsfile (host-list spec,
+ * Testing "Store probe"), and a Save Screen Contents through the save dialog's seam (print-screen
+ * plan Task 11b; it does NOT prove the dialog grant files.user-selected.read-write, see
+ * package-checks' "SAVE SCREEN CONTENTS"). Windows runs CHECKS alone. A full-trust MSIX reads and
+ * writes any path, so there is no refusal to prove, and the sandbox suffix never applies.
  */
 export const MAC_CHECKS = Object.freeze([
   ...CHECKS,
   ['a -hostsfile outside the container is refused, saying so, and the app still connects', hostsOutsideSandbox],
+  ['a screen save outside the container is refused, and the app says so', saveOutsideSandbox],
 ]);
 
 /** The checks a route must pass: its own list's names, whatever io.checks holds. */
@@ -437,7 +441,8 @@ export function signInsideOut(app, ent, { run, fs }) {
  *      invalid copy (a signing failure, a --verify problem, no app-sandbox) launches nothing;
  *   7. the confinement launch (the spike's `bare`: --disable-gpu, TN3270_GUI_PROBE=1), which must
  *      hold, then the container; judged by judgeMacConfinement;
- *   8. the checks on macRoute (MAC_CHECKS: package-checks' two, then hostsOutsideSandbox), every probe line judged;
+ *   8. the checks on macRoute (MAC_CHECKS: package-checks' CHECKS, then hostsOutsideSandbox and
+ *      saveOutsideSandbox), every probe line judged;
  *   9. cleanup: the processes running from scratch (ps, kill -9 by PID, re-listed), the
  *      container, the scratch.
  */

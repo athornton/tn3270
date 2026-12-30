@@ -16,8 +16,12 @@ import {
 } from './helpers/storeProbeWorld.js';
 import { CHECKS } from '../../../scripts/package-checks.mjs';
 
-/** MAC_CHECKS' third ok line (host-list spec, Testing "Store probe"). */
+/** MAC_CHECKS' -hostsfile ok line (host-list spec, Testing "Store probe"). */
 const OUTSIDE = 'a -hostsfile outside the container is refused, saying so, and the app still connects';
+/** CHECKS' screen-save ok line, on both routes (print-screen plan Task 11b). */
+const SAVES = 'saves a replayed screen through the save-dialog seam, into its own data';
+/** MAC_CHECKS' screen-save refusal ok line (print-screen plan Task 11b). */
+const SAVE_OUTSIDE = 'a screen save outside the container is refused, and the app says so';
 
 /**
  * The display step for fake, display-less apps: the environment unchanged. Without it, on Linux
@@ -192,13 +196,16 @@ describe('routes: target-platform paths on any host (verify-signatures lesson, C
 // ---------------------------------------------------------------------------------------------
 // Task 5: the drivers and main, against fake worlds (helpers/storeProbeWorld.ts).
 
-describe('the mac route adds the outside-the-container hosts file check (host-list spec, Testing "Store probe")', () => {
-  it('MAC_CHECKS is package-checks\' CHECKS, then hostsOutsideSandbox; Windows runs CHECKS alone', async () => {
+describe('the mac route adds the outside-the-container checks (host-list spec, Testing "Store probe"; print-screen Task 11b)', () => {
+  it('MAC_CHECKS is package-checks\' CHECKS, then hostsOutsideSandbox and saveOutsideSandbox; Windows runs CHECKS alone', async () => {
     expect(MAC_CHECKS.slice(0, CHECKS.length)).toEqual(CHECKS);
-    expect(MAC_CHECKS.slice(CHECKS.length).map(([n, fn]) => [n, fn.name])).toEqual([[OUTSIDE, 'hostsOutsideSandbox']]);
+    expect(MAC_CHECKS.slice(CHECKS.length).map(([n, fn]) => [n, fn.name]))
+      .toEqual([[OUTSIDE, 'hostsOutsideSandbox'], [SAVE_OUTSIDE, 'saveOutsideSandbox']]);
     const w = winWorld();
     expect(await main([WIN_DIR], w.io)).toBe(0);
-    expect(w.out.filter((l) => l.startsWith('ok ')).some((l) => l.includes(OUTSIDE))).toBe(false);
+    const oks = w.out.filter((l) => l.startsWith('ok '));
+    expect(oks.some((l) => l.includes(OUTSIDE) || l.includes(SAVE_OUTSIDE))).toBe(false);
+    expect(oks).toContain(`ok win-msix: ${SAVES}`);
   });
 });
 
@@ -279,7 +286,10 @@ describe('main on macOS (a port of mac-sandbox.sh variant D)', () => {
     // The outside-the-container check gets the scratch as `work`. That lies outside the container
     // because store-probe's scratch() makes it under RUNNER_TEMP or the OS temp dir.
     expect(at(e, `check dialogConnects ${MAC_WORK}`)).toBeLessThan(at(e, `check hostsOutsideSandbox ${MAC_WORK}`));
-    expect(at(e, `check hostsOutsideSandbox ${MAC_WORK}`)).toBeLessThan(at(e, 'run ps'));
+    expect(at(e, `check dialogConnects ${MAC_WORK}`)).toBeLessThan(at(e, `check savesScreen ${MAC_WORK}`));
+    expect(at(e, `check savesScreen ${MAC_WORK}`)).toBeLessThan(at(e, `check hostsOutsideSandbox ${MAC_WORK}`));
+    expect(at(e, `check hostsOutsideSandbox ${MAC_WORK}`)).toBeLessThan(at(e, `check saveOutsideSandbox ${MAC_WORK}`));
+    expect(at(e, `check saveOutsideSandbox ${MAC_WORK}`)).toBeLessThan(at(e, 'run ps'));
     expect(e.slice(-2)).toEqual([`rm ${CONTAINER}`, `rm ${MAC_WORK}`]);
     // The confinement launch is the spike's `bare` one, on the copy's executable.
     expect(w.launchArgs).toEqual([['--disable-gpu']]);
@@ -290,9 +300,12 @@ describe('main on macOS (a port of mac-sandbox.sh variant D)', () => {
       `ok mac-sandbox: confined (the app reports sandbox=io.github.athornton.tn3270; ${CONTAINER} exists)`,
       'ok mac-sandbox: replays a trace and draws the synthetic-ispf golden',
       'ok mac-sandbox: with no host, opens the Connect dialog and connects',
+      `ok mac-sandbox: ${SAVES}`,
       `ok mac-sandbox: ${OUTSIDE}`,
+      `ok mac-sandbox: ${SAVE_OUTSIDE}`,
     ]);
-    for (const p of ['copy', 'sign', 'verify', 'confine', 'check drawsGolden', 'check dialogConnects', 'check hostsOutsideSandbox', 'cleanup', 'total']) {
+    for (const p of ['copy', 'sign', 'verify', 'confine', 'check drawsGolden', 'check dialogConnects', 'check savesScreen',
+      'check hostsOutsideSandbox', 'check saveOutsideSandbox', 'cleanup', 'total']) {
       expect(w.out.some((l) => new RegExp(`^time ${p}: \\d+\\.\\ds$`).test(l)), p).toBe(true);
     }
   });
@@ -434,7 +447,7 @@ describe('main on Windows (a port of win-appx.ps1)', () => {
     expect(await main([WIN_DIR], w.io)).toBe(0);
     expect(w.events.filter((e) => e.startsWith('run ') || e === 'launch' || e.startsWith('check ') || e.startsWith('rm ')).map((e) => e.replace(/ C:\\.*$/, ''))).toEqual([
       'run installed', 'run certificate', 'run signtool', 'run Add-AppxPackage', 'run Get-AppxPackage', 'run alias',
-      'launch', 'run GetPackageFullName', 'check drawsGolden', 'check dialogConnects',
+      'launch', 'run GetPackageFullName', 'check drawsGolden', 'check dialogConnects', 'check savesScreen',
       'run reap', 'run Remove-AppxPackage', 'run cert-remove My', 'run cert-remove TrustedPeople',
       'rm', 'rm', 'rm',
     ]);
@@ -468,8 +481,9 @@ describe('main on Windows (a port of win-appx.ps1)', () => {
       'ok win-msix: confined (the app reports windowsStore=true; the alias-started process is TN3270.Probe_0.1.4.0_x64__5j71tdef09jdy)',
       'ok win-msix: replays a trace and draws the synthetic-ispf golden',
       'ok win-msix: with no host, opens the Connect dialog and connects',
+      `ok win-msix: ${SAVES}`,
     ]);
-    for (const p of ['certificate', 'sign', 'install', 'confine', 'check drawsGolden', 'check dialogConnects', 'cleanup', 'total']) {
+    for (const p of ['certificate', 'sign', 'install', 'confine', 'check drawsGolden', 'check dialogConnects', 'check savesScreen', 'cleanup', 'total']) {
       expect(w.out.some((l) => new RegExp(`^time ${p}: \\d+\\.\\ds$`).test(l)), p).toBe(true);
     }
   });
@@ -879,9 +893,13 @@ describe('the confinement must HOLD, the reaps must be re-listed, the success mu
     expect(fails(w.out)).toEqual([
       expect.stringMatching(/never shown to pass: replays a trace and draws the synthetic-ispf golden$/),
       expect.stringMatching(/never shown to pass: with no host, opens the Connect dialog and connects$/),
-      ...(mac ? [expect.stringMatching(/never shown to pass: a -hostsfile outside the container is refused, saying so, and the app still connects$/)] : []),
+      expect.stringMatching(/never shown to pass: saves a replayed screen through the save-dialog seam, into its own data$/),
+      ...(mac ? [
+        expect.stringMatching(/never shown to pass: a -hostsfile outside the container is refused, saying so, and the app still connects$/),
+        expect.stringMatching(/never shown to pass: a screen save outside the container is refused, and the app says so$/),
+      ] : []),
     ]);
-    expect(w.out).toContain(`${mac ? 'mac-sandbox: 2 of 5' : 'win-msix: 1 of 3'} required ok lines`);
+    expect(w.out).toContain(`${mac ? 'mac-sandbox: 2 of 7' : 'win-msix: 1 of 4'} required ok lines`);
   });
 });
 

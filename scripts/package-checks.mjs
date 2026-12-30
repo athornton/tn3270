@@ -1,5 +1,5 @@
 /**
- * The two checks every packaged-app route gets, and their launch plumbing: MOVED here from
+ * The checks every packaged-app route gets, and their launch plumbing: MOVED here from
  * `package-smoke.mjs`, not copied, so `store-probe.mjs` runs the very same checks on its routes.
  *
  *   1. `drawsGolden`: it replays `synthetic-ispf-like.trace` with shot.mjs case 1's argv and draws
@@ -8,10 +8,13 @@
  *      dialog, and the dialog's submit reaches a throwaway telnet server in plaintext
  *      (`IAC WILL TERMINAL-TYPE` comes back to the server's `IAC DO TERMINAL-TYPE`). It stages
  *      `ibm_hosts` in the stage's userData first, and a probe route must also say it read it
- *      (see "THE HOST LIST" at `HOSTS_FILE`).
+ *      (see "THE HOST LIST" at `HOSTS_FILE`);
+ *   3. `savesScreen`: it replays the same trace and clicks File -> Save Screen Contents, with the
+ *      save dialog's seam naming a file in the stage's userData, which must then hold the trace's
+ *      text golden (see "SAVE SCREEN CONTENTS" at `SCREEN_GOLDEN`).
  *
- * `hostsOutsideSandbox` is a third check that is NOT in CHECKS. Only store-probe's mac route runs
- * it (store-probe.mjs MAC_CHECKS), because only the App Sandbox refuses a path.
+ * `hostsOutsideSandbox` and `saveOutsideSandbox` are NOT in CHECKS. Only store-probe's mac route
+ * runs them (store-probe.mjs MAC_CHECKS), because only the App Sandbox refuses a path.
  *
  * Each check is `fn(route, work)` and resolves `{ note, probe }` (`note` is '' or text for the ok
  * line; `probe` below), or throws `CheckFailed`. `work` is the route's scratch directory; each
@@ -82,7 +85,7 @@ export const LAUNCH_MS = 120_000;
 export const NO_SEAMS = Object.freeze({
   TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_KEYS: '', TN3270_GUI_CLICKS: '',
   TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
-  TN3270_GUI_PROBE: '', TN3270_GUI_CLICK: '',
+  TN3270_GUI_PROBE: '', TN3270_GUI_CLICK: '', TN3270_GUI_SCREEN_PATH: '', TN3270_GUI_PRINT_CAPTURE: '',
 });
 
 /** package-smoke's staging: the repository trace, and the capture and userData in `dir`. */
@@ -360,7 +363,117 @@ export async function hostsOutsideSandbox(r, work) {
   return { note: want, probe: d.probe ? probeSeen(p.stdout) : null };
 }
 
+/*
+ * SAVE SCREEN CONTENTS, ON THE PACKAGED ROUTES (print-screen plan Task 11b; docs/releasing.md,
+ * "The rule"). The probe cannot click a save dialog, so both checks use main.ts's
+ * `TN3270_GUI_SCREEN_PATH` seam, which returns a path INSTEAD OF showing the dialog. They prove
+ * that the save path (the menu item, ScreenSaver.saveOnce, nodePrintIo's write) runs in the
+ * packaged, and on the probe routes the confined, app, and that a refusal is reported. They do
+ * NOT prove `com.apple.security.files.user-selected.read-write`: that grant is what lets a
+ * sandboxed app write where the user picked in a REAL dialog, and no dialog is shown here. Nor do
+ * they prove Print Screen or `com.apple.security.print`: nothing here prints.
+ *
+ *   - `savesScreen` (in CHECKS, so every package-smoke route and both probe routes): the file
+ *     named is in the stage's userData, the app's own data, and it must hold SCREEN_GOLDEN.
+ *   - `saveOutsideSandbox` (store-probe's mac route only, MAC_CHECKS): the file named is OUTSIDE
+ *     the container; it must not be created, and the app must say `screen save failed: ...`.
+ *
+ * THE ORDER IS main.ts's, NOT A WAIT. `TN3270_GUI_REPLAY` paints the whole trace synchronously
+ * (`session.replay`) and only then runs `maybeSendKeys`, so `menu:save-screen` cannot precede the
+ * last frame. The `wait:` step is a guard on that ordering, not a delay: it matches on its first
+ * poll, and a timeout exits non-zero (main.ts, SEAM.waitMs). After its keys the app quits by
+ * itself (`quitIfKeysOnly`, exit 0); the check still waits for that, then kills by PID and asserts
+ * no survivor, as drawsGolden does.
+ *
+ * THE FILE IS THE WITNESS, NOT STDOUT, for package-smoke's AppImage (see drawsGolden). Its exit
+ * code is reliable there, and drawsGolden already requires it.
+ */
+/** Task 10's text golden for TRACE (packages/frontend/test/printScreen.test.ts regenerates it). */
+export const SCREEN_GOLDEN = join(root, 'packages', 'fixtures', 'print', 'synthetic-ispf-like.txt');
+/** The save's file name: `.txt`, so ScreenSaver writes text (screenSave.ts formatOfPath). */
+export const SCREEN_FILE = 'screen.txt';
+/** TRACE's last screen shows ` OPTION ===>` (SCREEN_GOLDEN's second line). */
+export const SCREEN_KEYS = 'wait:OPTION ===>,menu:save-screen';
+/** The user's arguments, first (drawsGolden's comment); the host is never dialed under the replay seam. */
+export const SCREEN_ARGS = Object.freeze(['-model', '3278-2-E', '-insecure', '127.0.0.1:1']);
+/** The seams a screen-save launch sets: the replay, the keys, and the dialog's stand-in. */
+export const screenSaveEnv = (trace, screenPath) => ({
+  TN3270_GUI_REPLAY: trace, TN3270_GUI_KEYS: SCREEN_KEYS, TN3270_GUI_SCREEN_PATH: screenPath, TN3270_GUI_WAIT_MS: '10000',
+});
+/** main.ts `notify`'s stderr line when the save is refused for want of permission. */
+export const screenRefusedRe = (path) =>
+  new RegExp(`^screen save failed: (EPERM|EACCES)\\b.*${escapeRe(path)}.*\\r?$`, 'm');
+
+/**
+ * One screen-save launch: the stage's trace and userData, `pathOf(userData, dir)` as the seam's
+ * path. Bounded, killed by PID, survivors a FAIL. Resolves the launch's result and its path.
+ */
+async function screenSaveLaunch(r, dir, pathOf) {
+  if (!existsSync(TRACE)) fail(`the input trace ${TRACE} is missing from the repository`);
+  const d = routeDefaults(r);
+  const { trace, userData } = d.stage(dir);
+  const screen = pathOf(userData, dir);
+  const p = await start(r, [...SCREEN_ARGS, ...switches(userData)], screenSaveEnv(trace, screen), dir);
+  p.child.stdin.end();
+  const exited = await exitedWithin(p, LAUNCH_MS);
+  const survivors = await stop(r, p);
+  const { code, signal } = await p.closed;
+  const res = { code, signal, stdout: p.stdout, stderr: `${p.stderr}${p.error?.message ?? ''}`, timedOut: !exited };
+  if (survivors.length > 0) fail(`survived the kill: ${survivors.join(' ')}`);
+  return { res, screen, probe: d.probe ? probeSeen(res.stdout) : null };
+}
+
+/**
+ * Check 4 (in CHECKS): Save Screen Contents over a replay, through the dialog seam, into the
+ * stage's userData. The file must hold SCREEN_GOLDEN byte for byte. On macOS's probe route the
+ * userData is inside the container; on win-msix it is in the launch's directory under the probe's
+ * scratch, where drawsGolden's capture and dialogConnects' ibm_hosts already are (a full-trust
+ * MSIX writes there unvirtualized; the precedent is drawsGolden reading back the app's .sha256).
+ * See "SAVE SCREEN CONTENTS" above for what this does not prove.
+ */
+export async function savesScreen(r, work) {
+  if (!existsSync(SCREEN_GOLDEN)) fail(`the golden ${SCREEN_GOLDEN} is missing from the repository`);
+  const want = readFileSync(SCREEN_GOLDEN, 'utf8');
+  // A fresh directory each run, so a file left by an earlier run cannot be what passes.
+  const dir = mkdtempSync(join(work, 'screen-'));
+  const { res, screen, probe } = await screenSaveLaunch(r, dir, (userData) => {
+    mkdirSync(userData, { recursive: true });
+    return join(userData, SCREEN_FILE);
+  });
+  if (res.code !== 0) fail(`expected exit 0 after the save; got ${said(res)}`);
+  if (!existsSync(screen)) fail(`no ${screen} was written (the save path did not run, or failed); got ${said(res)}`);
+  const got = readFileSync(screen, 'utf8');
+  if (got !== want) fail(`${screen} is not ${SCREEN_GOLDEN}: got ${JSON.stringify(got.slice(0, 200))}`);
+  return { note: '', probe };
+}
+
+/**
+ * Check 5, run only on the macOS App Sandbox route (store-probe.mjs MAC_CHECKS), as
+ * hostsOutsideSandbox: the seam names a file in `work`, OUTSIDE the container (store-probe's
+ * scratch is under RUNNER_TEMP or the OS temp dir), while the trace and userData stay inside. The
+ * sandbox must refuse the write: the file is not created, and the app says
+ * `screen save failed: EPERM: ...` naming the path (EACCES accepted too, as the host list's test
+ * does; anything else, ENOENT say, is not a sandbox refusal). The directory exists, made by this
+ * unconfined script, so an unconfined app would have written the file: that is a FAIL. The app
+ * then quits normally: exit 0 is required, so a refusal that crashed it fails too.
+ */
+export async function saveOutsideSandbox(r, work) {
+  const dir = mkdtempSync(join(work, 'screen-outside-'));
+  const outside = join(dir, SCREEN_FILE);
+  const { res, probe } = await screenSaveLaunch(r, dir, () => outside);
+  const out = `${res.stdout}\n${res.stderr}`;
+  const checks = [
+    [`no ${outside} (the sandbox let the app write outside its container)`, !existsSync(outside)],
+    [`a "screen save failed: EPERM: ... ${outside}" line`, screenRefusedRe(outside).test(out)],
+    ['exit 0 (the app carried on after the refusal)', res.code === 0],
+  ];
+  const missing = checks.filter(([, ok]) => !ok).map(([what]) => what);
+  if (missing.length > 0) fail(`missing: ${missing.join('; ')}; ${said(res)}`);
+  return { note: screenRefusedRe(outside).exec(out)[0].replace(/\r$/, ''), probe };
+}
+
 export const CHECKS = Object.freeze([
   ['replays a trace and draws the synthetic-ispf golden', drawsGolden],
   ['with no host, opens the Connect dialog and connects', dialogConnects],
+  ['saves a replayed screen through the save-dialog seam, into its own data', savesScreen],
 ]);
