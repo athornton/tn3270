@@ -496,6 +496,53 @@ describe('ScreenTrace()', () => {
     expect(await runner.close()).toBeUndefined();
   });
 
+  it(
+    'two concurrent runner.close() calls share one in-flight close, rather than the second ' +
+    'seeing the trace already claimed and resolving early: a real bug caught live by a ' +
+    "process surviving the CLI's own exit (main.ts's EPIPE handler racing its end-of-input " +
+    'finally block), fixed by Runner tracking its own in-flight close() promise.',
+    async () => {
+      let closeCalls = 0;
+      let resolveSinkClose: (() => void) | undefined;
+      const io: PrintIo = {
+        openFile: () => { throw new Error('not used'); },
+        openCommand: () => ({
+          write: () => {},
+          close: async () => new Promise<void>((resolve) => {
+            closeCalls++;
+            resolveSinkClose = resolve;
+          }),
+        }),
+        tmpdir: '/tmp',
+        pid: 4242,
+        homedir: '/home/fake',
+      };
+      const { runner, conn } = printRunner({ print: io });
+      await connectWithAb(runner, conn);
+      await runner.run('ScreenTrace(on,printer)');
+
+      const first = runner.close();
+      const second = runner.close();
+      // Give both calls a chance to run their synchronous prelude before the sink's close()
+      // settles. If the second call did not share the first's in-flight promise, it would
+      // already have resolved to `undefined` by now -- WITHOUT waiting for the sink at all.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(closeCalls).toBe(1); // the sink's close() ran exactly once, not twice.
+
+      let secondSettledEarly = false;
+      void second.then(() => { secondSettledEarly = true; });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(secondSettledEarly).toBe(false); // still waiting on the real close, not bogus-done.
+
+      resolveSinkClose?.();
+      const [firstResult, secondResult] = await Promise.all([first, second]);
+      expect(firstResult).toBeUndefined();
+      expect(secondResult).toBeUndefined();
+    },
+  );
+
   it('fails without a print option, mirroring Transfer()\'s no-files wording', async () => {
     const conn = new FakeConnection();
     const session = new Session({ connect: () => conn });

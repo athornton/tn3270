@@ -143,6 +143,17 @@ export class Runner {
   private trace: { writer: ScreenTraceWriter; target: 'file' | 'printer'; name: string } | undefined;
   /** Why the last trace stopped by itself; said once, by the next ScreenTrace() reply. */
   private traceStopped: string | undefined;
+  /**
+   * `close()`'s own in-flight call, if one is running. main.ts can call `close()` TWICE at once
+   * -- once from the main loop's `finally` at end of input, and once (racing it) from the EPIPE
+   * handler's best-effort shutdown -- and without this, the SECOND call would see `this.trace`
+   * already claimed by the first and resolve with `undefined` at once, as if there were nothing
+   * to close. A caller awaiting that bogus immediate result (the EPIPE handler's `Promise.race`)
+   * would then call `process.exit()` while the FIRST call's `writer.stop()` is still running,
+   * abandoning it mid-flight and orphaning its child process. Measured, not guessed: a real run
+   * with `| head -1` left a `sleep 30` child running after the CLI process had already exited.
+   */
+  private closing: Promise<string | undefined> | undefined;
 
   constructor(private readonly session: Session, opts: RunnerOptions = {}) {
     this.clock = opts.clock ?? (() => Date.now());
@@ -170,11 +181,17 @@ export class Runner {
    * moments. `undefined` either way if there was nothing running.
    */
   async close(): Promise<string | undefined> {
+    if (this.closing !== undefined) return this.closing;
     const t = this.trace;
     this.trace = undefined;
     if (t === undefined) return undefined;
-    await t.writer.stop();
-    return t.writer.error;
+    const p = (async () => {
+      await t.writer.stop();
+      return t.writer.error;
+    })();
+    this.closing = p;
+    void p.finally(() => { if (this.closing === p) this.closing = undefined; });
+    return p;
   }
 
   private printIo(action: string): PrintIo {
