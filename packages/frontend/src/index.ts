@@ -225,3 +225,7 @@ export { checkMouseAction, checkRect } from './actionShape.js';
 // Print Screen, Save Screen Contents, PrintText and ScreenTrace's rendering (15e piece A).
 export { screenToText, screenToHtml, htmlHead, htmlScreen, HTML_FOOT, escapeHtml } from './printScreen.js';
 export type { PrintOptions } from './printScreen.js';
+
+// Continuous screen saving (15e piece A, Task 4): x3270's screen trace over `Session.onScreenLost`.
+export { ScreenTraceWriter } from './screenTrace.js';
+export type { TraceSink, PrintIo, ScreenLostSource, ScreenTraceOptions } from './screenTrace.js';
