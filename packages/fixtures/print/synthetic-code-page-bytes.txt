@@ -1,0 +1,24 @@
+ CODE PAGE BYTES 41-FE
+
+4X    âäàáãåçñ¢.<(+|
+5X  &éêëèíîïìß!$*);¬
+6X  -/ÂÄÀÁÃÅÇÑ¦,%_>?
+7X  øÉÊËÈÍÎÏÌ`:#@'="
+8X  Øabcdefghi«»ðýþ±
+9X  °jklmnopqrªºæ¸Æ¤
+AX  µ~stuvwxyz¡¿Ð[Þ®
+BX  ^£¥·©§¶¼½¾Ý¨¯]´×
+CX  {ABCDEFGHI­ôöòóõ
+DX  }JKLMNOPQR¹ûüùúÿ
+EX  \÷STUVWXYZ²ÔÖÒÓÕ
+FX  0123456789³ÛÜÙÚ
+
+
+
+
+
+
+
+
+
+

@@ -221,3 +221,7 @@ export type { LightpenSession, LightpenResult } from './lightpen.js';
 // check, one copy for the gateway's `decodeClientMessage` and the GUI's action listener (Task 8):
 // see actionShape.ts.
 export { checkMouseAction, checkRect } from './actionShape.js';
+
+// Print Screen, Save Screen Contents, PrintText and ScreenTrace's rendering (15e piece A).
+export { screenToText, screenToHtml, htmlHead, htmlScreen, HTML_FOOT, escapeHtml } from './printScreen.js';
+export type { PrintOptions } from './printScreen.js';
