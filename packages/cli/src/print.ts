@@ -1,9 +1,9 @@
 /**
  * s3270's PrintText() and ScreenTrace() argument grammars, ported. PrintText:
- * Common/print_screen.c:255-391. ScreenTrace: the `stk` table and loop, Common/screentrace.c:651-694
- * and :725-850. Both minus RTF, which is refused by name (the spec, decision 3), and minus the
- * Windows-only keywords (`gdi`, `dialog`, `nodialog`, `wordpad`), refused with ScreenTrace's own
- * "is for Windows only" in both actions.
+ * Common/print_screen.c:255-391. ScreenTrace: the `stk` masks (screentrace.c:651-669), its table
+ * (:677-698) and the parse loop (:725-850). Both minus RTF, which is refused by name (the spec,
+ * decision 3), and minus the Windows-only keywords (`gdi`, `dialog`, `nodialog`, `wordpad`),
+ * refused with ScreenTrace's own "is for Windows only" in both actions.
  */
 
 export type PrintFormat = 'text' | 'html';
@@ -60,7 +60,7 @@ export function parsePrintText(args: readonly string[]): PrintTextRequest {
   const err = (m: string) => new Error(`PrintText(): ${m}`);
 
   let mode: 'file' | 'command' | 'string' | undefined;
-  let format: PrintFormat | undefined;
+  let ptype: PrintFormat | 'rtf' | undefined;
   let replace = false;
   let fileOptions = false;
   let modifiedItalic = false;
@@ -76,13 +76,16 @@ export function parsePrintText(args: readonly string[]): PrintTextRequest {
       i++;
       break;
     } else if (a === 'html') {
-      if (format !== undefined) throw err(`contradictory option '${args[i]}'`);
-      format = 'html';
+      if (ptype !== undefined) throw err(`contradictory option '${args[i]}'`);
+      ptype = 'html';
     } else if (a === 'rtf') {
-      // s3270 treats 'rtf' exactly like 'html' here (contradiction check, then set the type);
-      // the port refuses RTF outright, so the contradiction check still runs first.
-      if (format !== undefined) throw err(`contradictory option '${args[i]}'`);
-      throw err(RTF);
+      // s3270 just records ptype = P_RTF here and keeps parsing (print_screen.c:272-278,
+      // the same contradiction-check-then-assign shape as 'html' at :265-271); it never refuses
+      // RTF in the loop. So a later error in the argument list still wins: 'rtf,rtf' is
+      // "contradictory option 'rtf'", 'rtf,a,b' is "extra arguments", etc. The port's own
+      // refusal is deferred to the same point as the '.rtf' suffix check below.
+      if (ptype !== undefined) throw err(`contradictory option '${args[i]}'`);
+      ptype = 'rtf';
     } else if (a === 'replace') {
       replace = true;
       fileOptions = true;
@@ -129,15 +132,19 @@ export function parsePrintText(args: readonly string[]): PrintTextRequest {
     name = 'lpr';
   }
 
-  // Infer the type from the file suffix.
-  if (mode === 'file' && format === undefined && name !== undefined) {
-    const t = typeOfName(name);
-    if (t === 'rtf') throw err(RTF);
-    if (t === 'html') format = 'html';
+  // Infer the type from the file suffix (print_screen.c:413-423).
+  if (mode === 'file' && ptype === undefined && name !== undefined) {
+    ptype = typeOfName(name);
   }
 
+  // RTF is refused by name (the spec's decision 3): unlike s3270, which happily sets ptype =
+  // P_RTF from either the 'rtf' keyword or a '.rtf' suffix and prints it, this port refuses it
+  // here, once both sources have had their say and nothing later in the argument list has
+  // already failed for some other reason.
+  if (ptype === 'rtf') throw err(RTF);
+
   // Figure out the default format, if still not selected.
-  format ??= 'text';
+  const format: PrintFormat = ptype ?? 'text';
 
   // Starting a name with '@' suppresses the pop-up dialog (which this client never shows
   // anyway); the '@' itself is dropped. This happens after suffix inference, as in the C.
@@ -157,7 +164,7 @@ export function parsePrintText(args: readonly string[]): PrintTextRequest {
   return { mode, command: name!, format, options };
 }
 
-/** Keyword masks, s3270's `stk` table (screentrace.c:651-694). */
+/** Keyword masks, s3270's `stk` table (screentrace.c:651-669). */
 const ON = 0x1;
 const OFF = 0x2;
 const INFO = 0x4;
@@ -183,7 +190,10 @@ interface StkEntry {
   readonly mutex: number;
 }
 
-/** Table order matters: `stkName` returns the FIRST entry (in this order) present in a mask. */
+/**
+ * The keyword table (screentrace.c:677-698). Table order matters: `stkName` returns the FIRST
+ * entry (in this order) present in a mask.
+ */
 const STK: readonly StkEntry[] = [
   { keyword: 'on', mask: ON, mutex: ON | OFF },
   { keyword: 'off', mask: OFF, mutex: OFF | ON | FILE_SET | PRINTER_SET },
@@ -237,8 +247,8 @@ export function parseScreenTrace(args: readonly string[]): ScreenTraceRequest {
   if (kwMask & OFF) return { kind: 'off' };
 
   if (kwMask & (PRINTER | GDI | DIALOG | NODIALOG)) {
-    // Send to printer: always text (GDI is refused above, so this client never gets here with
-    // a GDI-flavored request).
+    // Send to printer: always text (screentrace.c:796; GDI is refused above, so this client
+    // never gets here with a GDI-flavored request).
     return { kind: 'on', target: 'printer', format: 'text', name };
   }
 
@@ -254,12 +264,30 @@ export function parseScreenTrace(args: readonly string[]): ScreenTraceRequest {
   return { kind: 'on', target: 'file', format, name };
 }
 
-/** x3270's caption timestamp (Common/fprint_screen.c:232-246): the FIRST %T% only, local time. */
+/**
+ * x3270's caption timestamp (Common/fprint_screen.c:232-246): the FIRST %T% only, local time,
+ * `%04d-%02d-%02d %02d:%02d:%02d` (year is zero-padded to 4 digits too, not just 2).
+ */
 export function expandCaption(caption: string, nowMs: number): string {
   const at = caption.indexOf('%T%');
   if (at < 0) return caption;
   const d = new Date(nowMs);
-  const p = (n: number) => String(n).padStart(2, '0');
-  const ts = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const year = String(d.getFullYear()).padStart(4, '0');
+  const ts = `${year}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
   return caption.slice(0, at) + ts + caption.slice(at + 3);
+}
+
+/**
+ * Expands the FIRST `%E%` in a print/trace command to the program name. s3270 does this for
+ * PrintText's command (print_screen.c:477-484) and ScreenTrace's printer command
+ * (screentrace.c:302-316): both `strstr` for the first occurrence only and splice the program
+ * name in there, leaving any later `%E%` in the string untouched. Not wired into either parser
+ * here -- s3270 expands it only when the command actually runs, not while parsing the argument
+ * list, and in this port that is the runner's job.
+ */
+export function expandProgramName(command: string, programName: string): string {
+  const at = command.indexOf('%E%');
+  if (at < 0) return command;
+  return command.slice(0, at) + programName + command.slice(at + 3);
 }
