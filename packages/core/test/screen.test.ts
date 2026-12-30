@@ -473,6 +473,47 @@ describe('screen-loss priming (x3270 trace_primed / ctlr_add)', () => {
     s.setChar(6, 0xc4);
     expect(losses).toBe(1);
   });
+
+  it('a primed setFieldAttribute over a non-blank character fires onLoss once, and unprimes', () => {
+    // x3270's ctlr_add_fa (Common/ctlr.c:2803-2806) stores a NUL through
+    // ctlr_add -- the same loss check a plain write goes through -- before
+    // it stores the new attribute. An earlier version of setFieldAttribute
+    // ran no check at all, matching a stale plan/spec claim that SF/SFE
+    // never records; that claim was wrong.
+    const s = new Screen();
+    s.setChar(5, 0xc1);
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setFieldAttribute(5, FA.PROTECT);
+    expect(losses).toBe(1);
+    expect(s.primed).toBe(false);
+  });
+
+  it('a primed setFieldAttribute over a blank cell fires nothing, and stays primed', () => {
+    const s = new Screen();
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setFieldAttribute(5, FA.PROTECT); // was NUL
+    expect(losses).toBe(0);
+    expect(s.primed).toBe(true);
+  });
+
+  it('a primed setFieldAttribute over an existing field attribute fires nothing, and stays primed', () => {
+    // Mirrors the setChar/wasAttr case above: checkLoss forces the OLD
+    // character to blank whenever the position already held an attribute,
+    // regardless of which call -- setChar or setFieldAttribute -- is doing
+    // the overwriting.
+    const s = new Screen();
+    s.setFieldAttribute(5, 0);
+    s.primed = true;
+    let losses = 0;
+    s.onLoss = () => losses++;
+    s.setFieldAttribute(5, FA.PROTECT);
+    expect(losses).toBe(0);
+    expect(s.primed).toBe(true);
+  });
 });
 
 describe('clear(snap)', () => {

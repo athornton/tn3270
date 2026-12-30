@@ -91,9 +91,10 @@ describe('screen-loss priming (x3270 trace_primed, Common/ctlr.c:1419,:2187)', (
   });
 
   it('Erase/Write fires onLoss once for the clear, and not again for its own data', () => {
-    // ctlr_erase's ctlr_clear(true) runs BEFORE the Write that follows primes
-    // the screen, so the write's own data -- landing on cells the clear just
-    // blanked -- cannot fire a second time.
+    // The clear and the Write that follows it never both emit for the SAME
+    // data: not because the clear runs before the write is primed, but
+    // because the write's own data lands on cells this very clear just
+    // blanked, so checkLoss's IsBlank(oc) reads true for every one of them.
     const s = new Screen();
     s.setChar(0, 0xc1);
     let losses = 0;
@@ -103,9 +104,13 @@ describe('screen-loss priming (x3270 trace_primed, Common/ctlr.c:1419,:2187)', (
   });
 
   it('Erase/Write Alternate fires onLoss once for the clear, same as Erase/Write', () => {
-    // ctlr_erase(true) is the shared path behind both EW and EWA (ctlr.c:546-552);
-    // this pins that EWA's own screen.clear(true) call site carries the same
-    // snap=true, not just EW's.
+    // This pins only that EWA's own screen.clear(true) call site carries the
+    // same snap=true as EW's -- a default Screen() has equal default and
+    // alternate sizes, so useAlternateSize() here is a no-op resize and this
+    // test exercises no size change at all. The size-changing case -- an
+    // alternate size that actually differs, where the resize must not run
+    // before the clear or the data would already be gone -- is covered
+    // separately below ("a size-changing Erase/Write Alternate records...").
     const s = new Screen();
     s.setChar(0, 0xc1);
     let losses = 0;
@@ -120,6 +125,42 @@ describe('screen-loss priming (x3270 trace_primed, Common/ctlr.c:1419,:2187)', (
     s.onLoss = () => losses++;
     run(s, SnaCmd.EW, 0x00, 0xc1);
     expect(losses).toBe(0);
+  });
+
+  it('a size-changing Erase/Write Alternate records once, with the pre-change text, and Erase/Write back records once more', () => {
+    // Regression guard: useDefaultSize/useAlternateSize reallocate a fresh,
+    // zeroed buffer when the size actually changes (Screen.allocate). An
+    // earlier version of execute() called clear(true) AFTER the resize, so
+    // by the time it ran hasData() was already false and onLoss never fired
+    // -- a size-changing EW/EWA lost the old screen unrecorded. x3270's
+    // ctlr_erase calls ctlr_clear(true) (Common/ctlr.c:552) BEFORE it
+    // switches ROWS/COLS, which is why clear(true) must run first here too.
+    const s = new Screen({ alternateRows: 43, alternateCols: 80 }); // default 24x80, alternate 43x80
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    let seenRows: number | undefined;
+    let seenChar: number | undefined;
+    s.onLoss = () => {
+      losses++;
+      seenRows = s.rows; // the OLD size: onLoss must run before the resize
+      seenChar = s.cellAt(0).ebcdic; // the pre-change text, not yet cleared
+    };
+
+    const ewa = run(s, SnaCmd.EWA, 0x00); // 24x80 -> 43x80, an actual resize
+    expect(losses).toBe(1);
+    expect(seenRows).toBe(24);
+    expect(seenChar).toBe(0xc1);
+    expect(ewa.resized).toBe(true);
+    expect(s.rows).toBe(43);
+    expect(s.hasData()).toBe(false);
+
+    // Back to the default size, with fresh data: EW resizes too (43x80 ->
+    // 24x80) and must record THIS screen's data before it disappears as well.
+    s.setChar(0, 0xc2);
+    const ew = run(s, SnaCmd.EW, 0x00);
+    expect(losses).toBe(2);
+    expect(ew.resized).toBe(true);
+    expect(s.rows).toBe(24);
   });
 
   it('the EraseAllUnprotected command fires onLoss on an unformatted screen', () => {
@@ -137,6 +178,35 @@ describe('screen-loss priming (x3270 trace_primed, Common/ctlr.c:1419,:2187)', (
     let losses = 0;
     s.onLoss = () => losses++;
     run(s, SnaCmd.EAU);
+    expect(losses).toBe(0);
+  });
+
+  it('SF over a non-blank character fires onLoss once', () => {
+    // x3270's ctlr_add_fa (Common/ctlr.c:2803-2806) stores a NUL through
+    // ctlr_add before it stores the new attribute, so SF/SFE over a
+    // non-blank character runs the same loss check a plain write does.
+    const s = new Screen();
+    run(s, SnaCmd.W, 0x00, 0xc1); // plain data at address 0
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, Order.SF, FA.PROTECT, 0xc2);
+    expect(losses).toBe(1);
+  });
+
+  it('SF over a blank cell fires nothing', () => {
+    const s = new Screen();
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, Order.SF, FA.PROTECT, 0xc2);
+    expect(losses).toBe(0);
+  });
+
+  it('SF over an existing field attribute fires nothing', () => {
+    const s = new Screen();
+    run(s, SnaCmd.W, 0x00, Order.SF, 0x00); // field attribute at 0
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.W, 0x00, Order.SF, FA.PROTECT); // SF again, same address
     expect(losses).toBe(0);
   });
 

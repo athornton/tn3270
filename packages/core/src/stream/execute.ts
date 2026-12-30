@@ -338,17 +338,25 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
     // the two sizes are equal, so both still clear the same buffer and `resized`
     // stays false for the whole session.
     case 'EraseWrite':
-      result.resized = screen.useDefaultSize();
-      // snap=true: ctlr_erase calls ctlr_clear(true) (Common/ctlr.c:546-552),
-      // BEFORE the Write that follows primes the screen below — one write
-      // can emit for the clear and not again for its own data.
+      // Record BEFORE switching size, not after: ctlr_erase calls
+      // ctlr_clear(true) (Common/ctlr.c:552) BEFORE it switches ROWS/COLS.
+      // Clearing after the resize, as an earlier version of this code did,
+      // let a size-changing EW/EWA lose data unrecorded -- useDefaultSize /
+      // useAlternateSize reallocate a freshly zeroed buffer when the size
+      // actually changes, so hasData() would already be false by the time
+      // clear(true) ran, and onLoss would never fire. This clear and the
+      // Write that follows it never both emit for the SAME data -- not
+      // because the clear runs before the write is primed, but because the
+      // write's own data lands on cells THIS clear just blanked, so
+      // checkLoss's IsBlank(oc) reads true for every one of them.
       screen.clear(true);
+      result.resized = screen.useDefaultSize();
       result.releasesEnterInhibit = true;
       break;
 
     case 'EraseWriteAlternate':
-      result.resized = screen.useAlternateSize();
       screen.clear(true);
+      result.resized = screen.useAlternateSize();
       result.releasesEnterInhibit = true;
       break;
 

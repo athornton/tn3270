@@ -217,8 +217,9 @@ export class Screen {
   /**
    * Fires once, synchronously, the instant this screen is about to lose data
    * it would otherwise never get the chance to show — x3270's screen-trace
-   * snap point, called from `setChar` (a primed write over a non-blank cell)
-   * and `clear` (`snap`, a clear of a screen that `hasData()`). ALWAYS called
+   * snap point, called from `setChar` and `setFieldAttribute` (a primed
+   * write, of a character or a field attribute, over a non-blank cell) and
+   * `clear` (`snap`, a clear of a screen that `hasData()`). ALWAYS called
    * BEFORE the loss, while the data is still there to read: a caller installs
    * this as a closure over this very `Screen` and takes its own `snapshot()`
    * inside the hook. Takes no argument for that reason — passing `this` would
@@ -226,6 +227,15 @@ export class Screen {
    * which is the one thing this hook exists to make unnecessary. `Session`
    * (a later task) turns this into `onScreenLost`, a named event with a
    * snapshot payload; this is the mechanism, not the API a front end sees.
+   *
+   * CONTRACT: a listener must not throw. This fires from the middle of
+   * `execute` applying a host write — `checkLoss` is called before the byte
+   * it is about to let through actually lands — so a throw here propagates
+   * out through `setChar`/`setFieldAttribute` and `execute`, leaving that
+   * host write half-applied (some tokens processed, the rest never reached)
+   * with no way to resume it. `Session` (a later task) is expected to catch
+   * per listener when it turns this into `onScreenLost`, so one bad listener
+   * cannot take the whole write down with it.
    */
   onLoss?: () => void;
 
@@ -481,6 +491,14 @@ export class Screen {
 
   setFieldAttribute(addr: number, attr: number): void {
     this.check(addr);
+    // x3270's `ctlr_add_fa` (`Common/ctlr.c:2803-2806`) first does
+    // `ctlr_add(baddr, EBC_null, cs)` -- a plain write of NUL through the
+    // SAME loss check every other write goes through -- before it stores the
+    // new attribute. Reproduced here as the identical call `setChar(addr,
+    // 0x00)` would make: a field attribute landing on a non-blank character
+    // records it, one going over an existing attribute does not (`wasAttr`
+    // forces `checkLoss`'s `oldChar` to the blank it always reads there).
+    if (this.primed) this.checkLoss(addr, 0x00, false);
     this.attrs[addr] = attr & 0xff;
     // An attribute position displays as a blank and holds no character.
     this.chars[addr] = 0x00;
@@ -623,19 +641,21 @@ export class Screen {
    *
    * `snap`: true for the callers that are themselves an x3270 screen-loss
    * trigger — Erase/Write and Erase/Write Alternate, through `ctlr_erase`
-   * (`Common/ctlr.c:546-552`, called BEFORE the write that follows is
-   * primed, which is why one write emits for the clear and not again for
-   * its own data), the Clear key (`Common/kybd.c:2894`), and Erase All
+   * (`Common/ctlr.c:546-552`, called BEFORE the write that follows switches
+   * size and is primed), the Clear key (`Common/kybd.c:2894`), and Erase All
    * Unprotected / Erase Input on an unformatted screen (`Common/ctlr.c:1347`,
    * via `eraseAllUnprotected` below) — false for everything else, in
    * particular BIND, UNBIND and a geometry change, none of which the design
-   * calls a loss trigger. Mirrors `ctlr_clear(can_snap)`
-   * (`Common/ctlr.c:2693-2700`): fire `onLoss` first, while the data is
-   * still there to snapshot, and only when there is any — clearing an
-   * already-blank screen loses nothing. Defaults to false so every existing
-   * caller that predates this mechanism, and every caller for which x3270
-   * itself passes `can_snap=false` or never calls `ctlr_clear` at all, is
-   * unaffected by omitting the argument.
+   * calls a loss trigger. A clear and the write that follows it never both
+   * emit for the SAME data: not because of priming order, but because the
+   * write's own data lands on cells this very `clear` just blanked, so
+   * `checkLoss`'s `IsBlank(oc)` reads true for every one of them. Mirrors
+   * `ctlr_clear(can_snap)` (`Common/ctlr.c:2693-2700`): fire `onLoss` first,
+   * while the data is still there to snapshot, and only when there is any —
+   * clearing an already-blank screen loses nothing. Defaults to false so
+   * every existing caller that predates this mechanism, and every caller
+   * for which x3270 itself passes `can_snap=false` or never calls
+   * `ctlr_clear` at all, is unaffected by omitting the argument.
    */
   clear(snap = false): void {
     if (snap && this.hasData()) this.onLoss?.();
