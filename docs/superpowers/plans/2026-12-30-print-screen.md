@@ -109,11 +109,13 @@ change and nothing else does.
   and the cell's OLD character is not blank (`IsBlank`, :138: NUL or space) and the cell actually
   changes. It then unprimes.
 - **Clears.** `ctlr_clear(true)` (:2693-2700) records whenever the screen has data, primed or not.
-- **Not checked.** `ctlr_add_fa` performs no check.
+- **Field attributes too.** `ctlr_add_fa` stores a NUL through `ctlr_add` first
+  (`Common/ctlr.c:2803-2806`), so SF/SFE over a non-blank character records. (Corrected
+  2026-12-30 by review; an earlier draft said it did not check.)
 
 Here every host character write goes through `Screen.setChar` (execute.ts :496, :510, :525, :550,
-:575). The field attribute path is `setFieldAttribute`, which does not check, as `ctlr_add_fa`
-does not.
+:575). The field attribute path is `setFieldAttribute`, which must run the same check as
+`setChar(addr, 0x00)`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -179,7 +181,7 @@ describe('Screen loss hook (x3270 trace_primed)', () => {
     expect(lost).toEqual([]);
   });
 
-  it('a field attribute written over a character records nothing (ctlr_add_fa has no check)', () => {
+  it('a field attribute written over a character records once (ctlr_add_fa stores a NUL via ctlr_add)', () => {
     const { lost, run } = harness();
     run(SnaCmd.W, WCC, ...SBA0, A, B);
     run(SnaCmd.W, WCC, ...SBA0, Order.SF, 0x60);

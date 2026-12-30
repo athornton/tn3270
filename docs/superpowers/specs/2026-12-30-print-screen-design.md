@@ -52,7 +52,10 @@ cannot disagree:
   Outbound 3270DS structured field, `Common/sf.c:585-606`; this client does not implement that
   structured field, or Erase/Reset, so there is nothing to prime.) A cell is changed when its character or
   character set differs; writing over a field attribute position records nothing (x3270 reads the
-  old character as 0 there). Setting attributes alone records nothing.
+  old character as 0 there). A field attribute (SF, SFE) written over a non-blank character DOES
+  record: `ctlr_add_fa` first stores a NUL through `ctlr_add` (:2803-2806). Setting extended
+  attributes alone (SA) records nothing. An Erase/Write that also changes the screen size records
+  before resizing, as `ctlr_erase` clears (:552) before it switches sizes.
 - **Clears:** a screen with data that is about to be cleared emits, as `ctlr_clear(true)` does
   (:2693-2700): an Erase/Write or Erase/Write Alternate (`ctlr_erase`, :546-552, before the write
   is primed, so one write can emit for the clear and not again for its data), the Clear key
@@ -140,7 +143,8 @@ file or command fails stops, and the next ScreenTrace() reply says why.
   hidden fields, colors, highlighting, NULs and escaping.
 - **`screenLost`:** unit tests for each rule (a write into blank cells emits nothing; a write over
   non-blank cells emits once however many it changes; rewriting a cell with the same character
-  emits nothing; writing over a field attribute emits nothing; Erase/Write, Clear and an
+  emits nothing; writing over a field attribute emits nothing; SF over a character emits once; a size-changing
+  Erase/Write Alternate emits; Erase/Write, Clear and an
   unformatted EAU emit when the screen has data and not when it is empty; a formatted EAU emits
   nothing; keystrokes emit nothing), and a test over a real VM/370 recording asserting the screens
   come out in order.
