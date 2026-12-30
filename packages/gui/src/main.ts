@@ -4235,8 +4235,14 @@ async function maybeMiddle(win: BrowserWindow, session: Session): Promise<void> 
  * `__tn3270CellCenter`s); `right:r:c` a right press and release at a cell (the renderer's
  * right-button extend); `key:CHORD` the keys seam's `keyDown`/`char`/`keyUp` of a `parseKeySpec`
  * chord (`char` only for a bare key, for that seam's reason), so the renderer's `keydown` and
- * `actionForKey` run -- a `sendInputEvent`'d chord reaches no menu accelerator (`menu.ts`'s
- * `copyAccelerator`), so Ctrl+Shift+X here is the renderer's arm and not Edit -> Cut; `menu:ID`
+ * `actionForKey` run. **NOT "a `sendInputEvent`'d chord reaches no menu accelerator" -- that was
+ * this note's claim through 2026-12-27 and is now measured FALSE in general** (`menu.ts`'s
+ * `copyAccelerator` doc, 2026-12-27 and 2026-12-30: an UNCLAIMED chord delivered this way does
+ * reach `Menu`'s accelerator matching, twice measured with a control). What this step actually
+ * proves is narrower: Ctrl+Shift+X is CLAIMED by the renderer (`canvas/src/keys.ts`'s Cut
+ * binding), so the renderer's own arm runs regardless of whether Edit -> Cut's accelerator ALSO
+ * fires -- which remains unmeasured, exactly as `copyAccelerator`'s note says, and harmless either
+ * way (a doubled Cut finds nothing selected the second time); `menu:ID`
  * the keys seam's `item.click()` on the application menu's item with that id; `dbl:r:c`
  * `maybeClick`'s two press/release pairs at one cell, so the renderer's click counter, main's
  * `resolveClick` and its URL pass run. EVERY spec is parsed before any step runs, and a bad one is

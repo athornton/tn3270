@@ -271,8 +271,17 @@ export async function startServer({ silent = false } = {}) {
  * order -- a host that answers Enter with a second screen, so a harness can prove a continuous
  * screen trace survives the host replacing the screen mid-run. Checked on every chunk against the
  * ACCUMULATED record count (`conn.replied`), the same accumulation `records()` itself reads, so a
- * record split across TCP chunks still triggers its reply exactly once. Empty (the default) sends
- * nothing back, which is every other caller's behavior today.
+ * record split across TCP chunks still triggers its reply exactly once.
+ *
+ * GATED ON `screenSentAt`, NOT ON `screenAt`. `screenAt` is set the moment IS arrives, before the
+ * 300 ms delay below actually writes `screen` to the socket -- a window in which a client cannot
+ * legitimately have typed anything (it has not seen a screen to type into yet), but parsing
+ * `conn.bytes` as records before the screen even went out would count whatever telnet negotiation
+ * bytes happen to follow IS as if they were 3270 records. `screenSentAt` is set at the one moment
+ * that matters: after `sock.write(screen)` has actually run.
+ *
+ * SKIPPED ENTIRELY when `replies` is empty (every caller but `print.mjs`'s continuous case), so
+ * `inboundRecords` is not re-parsed, on every chunk, of every connection, for nothing.
  */
 export async function startHost({ screen = HOST_SCREEN, replies = [] } = {}) {
   let last;
@@ -297,7 +306,7 @@ export async function startHost({ screen = HOST_SCREEN, replies = [] } = {}) {
           if (!sock.destroyed) { sock.write(screen); conn.screenSentAt = Date.now(); }
         }, 300);
       }
-      if (conn.screenAt >= 0) {
+      if (replies.length > 0 && conn.screenSentAt !== undefined) {
         const n = inboundRecords(conn.bytes.subarray(conn.screenAt)).length;
         while (conn.replied < Math.min(n, replies.length)) sock.write(replies[conn.replied++]);
       }
@@ -427,6 +436,25 @@ export const PASTE_SCREEN = Buffer.from([
 export const TRACE_SCREEN_2 = Buffer.from([
   0xF5, 0xC3,
   0x11, ...addr12(0), 0x1D, 0xF0, 0xE2, 0xC3, 0xD9, 0xC5, 0xC5, 0xD5, 0x40, 0xE3, 0xE6, 0xD6,
+  IAC, EOR,
+]);
+
+/**
+ * A SECOND REPLY OF THE OTHER KIND, for `startHost({ replies: [TRACE_WRITE_2] })`:
+ * `packages/gui/scripts/print.mjs`'s own checkLoss case. `TRACE_SCREEN_2` above is an Erase/Write,
+ * which clears the WHOLE buffer first (`Screen.clear(true)`) and so exercises `clear`'s own loss
+ * record, not `checkLoss`'s per-cell one. This is a plain WRITE (command 0xF1, no erase): it lands
+ * straight on top of HOST_SCREEN's own `HELLO TN3270`, at row 0 columns 1-5, overwriting `HELLO`
+ * with `WRITE` and leaving ` TN3270` (columns 6-12) and every other cell -- row 2's typed field
+ * included -- untouched. `Screen.setChar`'s `checkLoss` is what notices that overwrite and fires
+ * the loss record, once, for the whole write (it unprimes itself on the first changed, non-blank
+ * cell: `W` over `H`).
+ *
+ * EBCDIC (cp037): W=0xE6, R=0xD9, I=0xC9, T=0xE3, E=0xC5, spelling `WRITE`.
+ */
+export const TRACE_WRITE_2 = Buffer.from([
+  0xF1, 0xC3,
+  0x11, ...addr12(1), 0xE6, 0xD9, 0xC9, 0xE3, 0xC5,
   IAC, EOR,
 ]);
 

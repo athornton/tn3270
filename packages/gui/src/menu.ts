@@ -116,6 +116,17 @@ export interface MenuItemTemplate {
  * on the keydown did not: the paste came once, and removing the `preventDefault()` doubled it.
  * So under sendInputEvent at least, a claimed chord does not ALSO fire its accelerator. Why the
  * copy control run above saw no click is not known; real keys are still unmeasured.
+ *
+ * **2026-12-30, A SECOND, INDEPENDENT CONFIRMATION** (`scripts/print.mjs`'s chord case, for
+ * `printAccelerator` below, never claimed by the page): the same shape again -- a sendInputEvent'd
+ * `Ctrl+Shift+P` the page does not claim reached the menu accelerator, and a control renaming it
+ * to `Ctrl+Shift+F12` made the case fail. **So the 2026-10-27 claim above, "does not trigger menu
+ * accelerators at all", is now wrong on two counts, not one, and should be read as describing
+ * whatever that one control run hit -- a focus or window mismatch, perhaps -- rather than a
+ * property of `sendInputEvent` itself.** Whether Ctrl-Shift-C/X/A double-fire when the renderer
+ * CLAIMS them (this accelerator's own open question, restated just above) is still unmeasured:
+ * both `Ctrl+Shift+V` runs and this one used a chord the page leaves UNCLAIMED, which is a
+ * narrower case than copy's.
  */
 export function copyAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+C' : 'Ctrl+Shift+C';
