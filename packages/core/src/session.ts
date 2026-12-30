@@ -777,12 +777,23 @@ export class Session {
 
   /**
    * Call `fn` with a snapshot of the screen just before data on it is lost, by x3270's screen-trace
-   * rule (Common/ctlr.c:1419, :2187, :2693-2700, :2741-2753): at most once per host write, before
-   * it first replaces a non-blank character -- including a field attribute (SF, SFE) written over
-   * a non-blank character, which `ctlr_add_fa` records the same way a plain character write would
-   * (:2803-2806) -- and before a clear of a screen with data (Erase/Write, Erase/Write Alternate,
-   * the Clear key, EAU or Erase Input on an unformatted screen). Never for typing, a disconnect,
-   * BIND, UNBIND or a geometry change. Returns the unsubscribe.
+   * rule (Common/ctlr.c:1419, :2187, :2693-2700, :2741-2753). TWO INDEPENDENT triggers, each capped
+   * at most once per write:
+   *
+   * - The OVERWRITE rule: before the first order or character within the write that would replace
+   *   a non-blank cell -- including a field attribute (SF, SFE) written over a non-blank character,
+   *   which `ctlr_add_fa` records the same way a plain character write would (:2803-2806).
+   * - The CLEAR rule: before a clear of a screen that already has data (Erase/Write, Erase/Write
+   *   Alternate, the Clear key, EAU or Erase Input on an unformatted screen).
+   *
+   * A single Erase/Write or Erase/Write Alternate can therefore fire TWICE: once for its own clear
+   * (if the screen had data before it), and once more if the write's data then overwrites a cell
+   * the SAME write already wrote -- e.g. `EW` with data `B`, `SBA(0)`, `A`, on a screen that already
+   * holds data: the clear fires for the pre-existing data, then the `A` over the `B` this write just
+   * placed at address 0 fires the overwrite rule, because the clear (unconditional on `primed`) and
+   * the overwrite check (gated on it) are unrelated mechanisms that both happen to run inside one
+   * write. Never for typing, a disconnect, BIND, UNBIND or a geometry change. Returns the
+   * unsubscribe.
    *
    * A throwing listener is caught and traced (see the constructor's installation of
    * `screen.onLoss`); it does not stop the write or any other listener.

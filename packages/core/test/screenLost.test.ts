@@ -112,6 +112,7 @@ describe('Session.onScreenLost', () => {
     const { session, conn } = newSession();
     await session.connect('localhost', 3270);
     conn.negotiate();
+    session.trace.setEnabled(true);
     const seen: ScreenSnapshot[] = [];
     // Registered BEFORE the one that records, so a throw here can only be proven harmless if
     // the second listener still runs.
@@ -123,5 +124,22 @@ describe('Session.onScreenLost', () => {
     // The second write landed -- the throw inside the first write's onLoss did not leave it
     // half-applied.
     expect(firstBytes(session.screen.snapshot(), 1)).toEqual([B]);
+    // The throw itself is not silently swallowed -- it reaches the trace, the way other internal
+    // problems do (`session.test.ts`'s reconnect-failure test reads the trace the same way).
+    expect(session.trace.toText()).toContain('onScreenLost listener threw: boom');
+  });
+
+  it('an Erase/Write with data fires twice: once for its own clear, once for a self-overwrite', async () => {
+    const { session, conn, lost } = await connected();
+    // Seed the screen with data so the SECOND write's own Erase/Write has something to clear.
+    conn.host(SnaCmd.EW, WCC, A, T.IAC, T.EOR);
+    lost.length = 0;
+    // `EW` with data `B`, `SBA(0)`, `A`: the clear fires once for the pre-existing `A` (screen
+    // blanked, address pointer reset to 0); `B` then lands on that now-blank cell 0 (no event --
+    // IsBlank(oc) reads true); `SBA` rewinds the pointer back to address 0; `A` then overwrites
+    // the `B` this SAME write just placed there, which is non-blank, firing the overwrite rule --
+    // the two triggers in `onScreenLost`'s doc are independent and both ran inside one write.
+    conn.host(SnaCmd.EW, WCC, B, Order.SBA, 0x40, 0x40, A, T.IAC, T.EOR);
+    expect(lost.map((s) => firstBytes(s, 1))).toEqual([[A], [B]]);
   });
 });
