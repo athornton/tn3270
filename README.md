@@ -1468,7 +1468,7 @@ on the invocation and cannot be written into the script.
 `Attn` `Reset` `SysReq` `CursorSelect` · `Up` `Down` `Left` `Right` `Home` `Tab` `BackTab` `Newline`
 `MoveCursor` · `BackSpace` `Erase` `Delete` `Insert` `ToggleInsert` `EraseEOF` `EraseInput` `Dup` `FieldMark` ·
 `ScreenText` `ScreenJson` `Ascii` `Snap` · `Trace` `TraceText` `Replay` · `Transfer`
-· `PasteString` · `Wait` · `Set`
+· `PasteString` · `Wait` · `Set` · `PrintText` `ScreenTrace`
 
 **`Set(model,<model>)`, `Set(oversize,<spec>)`, or both as one call,
 `Set(model,<model>,oversize,<spec>)`** change the model and/or the oversize while running,

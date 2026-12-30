@@ -6,10 +6,16 @@ import {
 import {
   tcpConnect, DEFAULT_TLS, resolveHostSpec, transferCommand, describeNonStart, screenRows,
   convertsLineEnds, withLineEnds, withRemap, applyPaste, X3270_PASTE_MODES,
+  ScreenTraceWriter, screenToHtml, screenToText,
   type PasteModes, type TlsOptions, type TransferFiles, type TransferRequest,
+  type PrintIo, type PrintOptions, type TraceSink,
 } from '@tn3270/frontend';
 import { parseCommand } from './commands.js';
+import { parsePrintText, parseScreenTrace, expandCaption, expandProgramName, type PrintFormat, type PrintTextOptions } from './print.js';
 import { formatStatus } from './status.js';
+
+/** The CLI's own bin name (packages/cli/package.json's `bin` key), for `%E%` substitution. */
+const PROGRAM_NAME = 'tn3270-cli';
 
 /**
  * Executes s3270 commands against a session.
@@ -56,6 +62,11 @@ export interface RunnerOptions {
    * main.ts supplies the real one. See `TransferFiles`.
    */
   files?: TransferFiles;
+  /**
+   * The file system and `sh -c`, for `PrintText()` and `ScreenTrace()`. Absent by default, for
+   * the reason `files` is: runner.ts imports no `node:` module. main.ts supplies `nodePrintIo`.
+   */
+  print?: PrintIo;
   /** Overall Transfer() timeout in seconds. See TRANSFER_TIMEOUT_MS. */
   transferSeconds?: number;
   /** Per-frame Transfer() timeout in seconds. See TRANSFER_FRAME_TIMEOUT_MS. */
@@ -121,17 +132,23 @@ export class Runner {
   private readonly clock: () => number;
   private readonly defaultWait: number;
   private readonly files: TransferFiles | undefined;
+  private readonly print: PrintIo | undefined;
   private readonly tlsEnabled: boolean;
   private readonly transferMs: number;
   private readonly transferFrameMs: number;
   private readonly pasteModes: PasteModes;
   /** Bumped whenever the host writes, so Wait(Output) can observe it. */
   private outputCount = 0;
+  /** The running ScreenTrace, if any. */
+  private trace: { writer: ScreenTraceWriter; target: 'file' | 'printer'; name: string } | undefined;
+  /** Why the last trace stopped by itself; said once, by the next ScreenTrace() reply. */
+  private traceStopped: string | undefined;
 
   constructor(private readonly session: Session, opts: RunnerOptions = {}) {
     this.clock = opts.clock ?? (() => Date.now());
     this.defaultWait = opts.defaultWaitSeconds ?? 30;
     this.files = opts.files;
+    this.print = opts.print;
     this.transferMs = opts.transferSeconds !== undefined
       ? opts.transferSeconds * 1000 : TRANSFER_TIMEOUT_MS;
     this.transferFrameMs = opts.transferFrameSeconds !== undefined
@@ -139,6 +156,51 @@ export class Runner {
     this.tlsEnabled = opts.tlsEnabled ?? true;
     this.pasteModes = opts.pasteModes ?? X3270_PASTE_MODES;
     this.session.on('screen', () => { this.outputCount++; });
+  }
+
+  /**
+   * Stop a running trace as `ScreenTrace(off)` does, with no reply to produce. main.ts calls
+   * this at Quit and at end of input, so a trace does not lose its final screen and so a
+   * command sink (a child process's pipes) does not keep the event loop alive after the
+   * process should have exited.
+   */
+  async close(): Promise<void> {
+    const t = this.trace;
+    this.trace = undefined;
+    if (t !== undefined) await t.writer.stop();
+  }
+
+  private printIo(action: string): PrintIo {
+    if (this.print === undefined) {
+      throw new Error(`${action}() requires the file system; construct the Runner with a \`print\` option`);
+    }
+    return this.print;
+  }
+
+  private printOptions(o: PrintTextOptions): PrintOptions {
+    return {
+      ...(o.caption !== undefined ? { caption: expandCaption(o.caption, this.clock()) } : {}),
+      ...(o.oia ? { oia: this.session.oia.toText() } : {}),
+      ...(o.modifiedItalic ? { modifiedItalic: true } : {}),
+    };
+  }
+
+  /** `ScreenTrace()`'s own reply with no arguments: the current state, or why it stopped. */
+  private traceStatus(): string {
+    if (this.trace !== undefined) {
+      return `Screen tracing is enabled, ${this.trace.target === 'file' ? 'file' : 'with print command'}: ${this.trace.name}.`;
+    }
+    const why = this.traceStopped;
+    this.traceStopped = undefined;
+    return why === undefined ? 'Screen tracing is disabled.' : `Screen tracing is disabled (it stopped: ${why}).`;
+  }
+
+  /** x3270's default screen-trace file name: `screentrace_default_file` (screentrace.c:443-466). */
+  private defaultTraceName(io: PrintIo, format: PrintFormat): string {
+    const ext = format === 'html' ? 'html' : 'txt';
+    let name = `${io.tmpdir}/x3scr.${io.pid}.${ext}`;
+    for (let n = 1; io.exists(name); n++) name = `${io.tmpdir}/x3scr.${io.pid}-${n}.${ext}`;
+    return name;
   }
 
   /** Run one command line and return the complete s3270 reply. */
@@ -589,6 +651,104 @@ export class Runner {
       case 'Wait':
         await this.wait(args);
         return;
+
+      case 'PrintText': {
+        const req = parsePrintText(args);
+        const snap = s.screen.snapshot();
+        const o = this.printOptions(req.options);
+        const body = req.format === 'html' ? screenToHtml(snap, o) : screenToText(snap, o);
+        if (req.mode === 'string') {
+          data.push(...body.replace(/\n$/, '').split('\n'));
+          return;
+        }
+        const io = this.printIo('PrintText');
+        let sink: TraceSink;
+        let target: string;
+        if (req.mode === 'file') {
+          target = req.name;
+          try {
+            sink = io.openFile(req.name, req.append);
+          } catch (e) {
+            throw new Error(`PrintText(): ${target}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        } else {
+          target = expandProgramName(req.command, PROGRAM_NAME);
+          try {
+            sink = io.openCommand(target);
+          } catch (e) {
+            throw new Error(`PrintText(): ${target}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+        try {
+          sink.write(body);
+        } finally {
+          await sink.close();
+        }
+        return;
+      }
+
+      case 'ScreenTrace': {
+        const req = parseScreenTrace(args);
+        if (req.kind === 'show') {
+          data.push(this.traceStatus());
+          return;
+        }
+        if (req.kind === 'off') {
+          const t = this.trace;
+          if (t === undefined) {
+            const why = this.traceStopped;
+            this.traceStopped = undefined;
+            throw new Error(why === undefined
+              ? 'Screen tracing is already disabled.'
+              : `Screen tracing stopped: ${why}`);
+          }
+          this.trace = undefined;
+          await t.writer.stop();
+          if (t.writer.error !== undefined) throw new Error(`ScreenTrace(): ${t.name}: ${t.writer.error}`);
+          data.push(t.target === 'file'
+            ? `Screen tracing complete. Trace file is ${t.name}.`
+            : 'Screen tracing to printer complete.');
+          return;
+        }
+        if (this.trace !== undefined) throw new Error('ScreenTrace(): Screen tracing is already enabled.');
+        const io = this.printIo('ScreenTrace');
+        const name = req.target === 'printer'
+          ? expandProgramName(req.name ?? 'lpr', PROGRAM_NAME)
+          : (req.name ?? this.defaultTraceName(io, req.format));
+        let sink: TraceSink;
+        try {
+          sink = req.target === 'file' ? io.openFile(name, true) : io.openCommand(name);
+        } catch (e) {
+          throw new Error(`ScreenTrace(): ${name}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        let entry: { writer: ScreenTraceWriter; target: 'file' | 'printer'; name: string } | undefined;
+        const writer: ScreenTraceWriter = new ScreenTraceWriter(s, {
+          format: req.format,
+          sink,
+          separator: req.target === 'printer' ? 'formfeed' : 'rule',
+          onError: (reason) => {
+            // Guarded by `entry` first, so a failure inside the constructor (HTML's head) is
+            // never read here before `entry` (or `writer`) exists -- the constructor never
+            // calls `onError` anyway (ScreenTraceWriter's class doc, frontend/src/screenTrace.ts),
+            // but `off`, above, clears `this.trace` BEFORE awaiting `stop()`, which is the other
+            // reason this checks `this.trace === entry` rather than just `entry !== undefined`:
+            // a failure during THAT stop() must not re-report itself as a self-inflicted abort.
+            if (entry !== undefined && this.trace === entry) {
+              this.trace = undefined;
+              this.traceStopped = reason;
+              void writer.stop();
+            }
+          },
+        });
+        if (writer.error !== undefined) {
+          await writer.stop();
+          throw new Error(`ScreenTrace(): ${name}: ${writer.error}`);
+        }
+        entry = { writer, target: req.target, name };
+        this.trace = entry;
+        data.push(this.traceStatus());
+        return;
+      }
 
       default:
         throw new Error(`unimplemented command: ${name}`);

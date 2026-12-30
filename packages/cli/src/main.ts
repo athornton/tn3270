@@ -12,7 +12,7 @@ import {
   OVERSIZE_USAGE, TLS_USAGE,
   type PasteModes, type TlsFlags, type TlsOptions,
 } from '@tn3270/frontend';
-import { nodeTransferFiles } from '@tn3270/node-files';
+import { nodeTransferFiles, nodePrintIo } from '@tn3270/node-files';
 import { parseCommand } from './commands.js';
 
 export class UsageError extends Error {
@@ -274,6 +274,7 @@ async function main(): Promise<void> {
   if (modelNote !== undefined) process.stderr.write(`${modelNote}\n`);
   const runner = new Runner(session, {
     files: nodeTransferFiles,
+    print: nodePrintIo,
     tlsEnabled: args.tls?.kind !== 'plaintext',
     pasteModes: pasteModesOf(args),
   });
@@ -306,6 +307,10 @@ async function main(): Promise<void> {
     if (runner.shouldQuit) break;
   }
 
+  // Quit and end of input both stop a running ScreenTrace as ScreenTrace(off) does, so its
+  // last screen is not lost and its command sink's child process does not keep the event
+  // loop alive after this process should have exited.
+  await runner.close();
   session.disconnect();
 }
 
