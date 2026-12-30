@@ -46,6 +46,9 @@ export class ScreenSaver {
    */
   async saveOnce(): Promise<void> {
     if (this.choosing) return;
+    // Taken NOW, before the dialog: the file holds the screen the user saw when they chose this
+    // menu item, not whatever the host has put up by the time they finish picking a name.
+    const snap = this.deps.source.screen.snapshot();
     this.choosing = true;
     let path: string | undefined;
     try {
@@ -54,12 +57,29 @@ export class ScreenSaver {
       this.choosing = false;
     }
     if (path === undefined) return;
-    const snap = this.deps.source.screen.snapshot();
     const o = this.deps.printOptions();
     const body = formatOfPath(path) === 'html' ? screenToHtml(snap, o) : screenToText(snap, o);
     try {
       const sink = this.deps.io.openFile(path, 'truncate');
-      try { sink.write(body); } finally { await sink.close(); }
+      // A write failure is the one to report: the file is corrupt or truncated either way, and
+      // the write's reason is the more useful one. `close()` is still awaited even after a write
+      // failure -- the sink may hold a file descriptor that must be released -- but a SECOND
+      // failure there is only reported when the write itself succeeded; letting a `close()`
+      // rejection win unconditionally (the previous `try { write } finally { await close }` did
+      // exactly that, since a throw from a `finally` block replaces one already in flight from its
+      // `try`) would silently swap the real reason for an unrelated one.
+      let err: unknown;
+      try {
+        sink.write(body);
+      } catch (e) {
+        err = e;
+      }
+      try {
+        await sink.close();
+      } catch (e) {
+        if (err === undefined) err = e;
+      }
+      if (err !== undefined) throw err;
     } catch (e) {
       this.deps.notify(`screen save failed: ${reasonOf(e)}`);
     }

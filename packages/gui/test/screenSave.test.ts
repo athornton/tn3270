@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Screen, execute, parseRecord, SnaCmd, type ScreenSnapshot } from '@tn3270/core';
-import { screenToHtml, screenToText, SCHEMES, type PrintIo, type ScreenLostSource } from '@tn3270/frontend';
+import {
+  screenToHtml, screenToText, htmlHead, htmlScreen, HTML_FOOT, SCHEMES,
+  type PrintIo, type ScreenLostSource,
+} from '@tn3270/frontend';
 import { ScreenSaver, formatOfPath, printScreen, type ScreenSaveDeps, type PrintDeps } from '../src/screenSave.js';
 
 function snapOf(...records: number[][]): ScreenSnapshot {
@@ -121,15 +124,36 @@ describe('ScreenSaver.saveOnce', () => {
     expect(notices).toEqual([]);
   });
 
-  it('an .html choice writes screenToHtml', async () => {
+  it('an .html choice writes screenToHtml, with the current print options applied', async () => {
     const { source } = handSource(s1);
     const { io, files } = memoryIo();
     const { chooseFile } = queuedChooser('/x/s.html');
     const { notify } = notifier();
     const { changed } = changer();
-    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => ({}), notify, changed };
+    const opts = { scheme: SCHEMES.green! };
+    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => opts, notify, changed };
     await new ScreenSaver(deps).saveOnce();
-    expect(files.get('/x/s.html')).toBe(screenToHtml(s1));
+    expect(files.get('/x/s.html')).toBe(screenToHtml(s1, opts));
+  });
+
+  it('snapshots the screen before the dialog, not after: a later redraw is not what gets saved', async () => {
+    let current = s1;
+    const source: ScreenLostSource = {
+      onScreenLost: () => () => {},
+      screen: { snapshot: () => current, hasData: () => true },
+    };
+    const { io, files } = memoryIo();
+    const chooser = deferredChooser();
+    const { notify } = notifier();
+    const { changed } = changer();
+    const deps: ScreenSaveDeps = {
+      source, io, chooseFile: chooser.chooseFile, printOptions: () => ({}), notify, changed,
+    };
+    const p = new ScreenSaver(deps).saveOnce();
+    current = s2; // the host redraws while the save dialog is still open
+    chooser.resolve('/x/s.txt');
+    await p;
+    expect(files.get('/x/s.txt')).toBe(screenToText(s1));
   });
 
   it('canceled: nothing opened, no notice', async () => {
@@ -156,6 +180,38 @@ describe('ScreenSaver.saveOnce', () => {
     await new ScreenSaver(deps).saveOnce();
     expect(notices).toEqual(['screen save failed: EACCES: permission denied']);
   });
+
+  it('a write failure wins over a close failure: the write reason is reported', async () => {
+    const { source } = handSource(s1);
+    const io: Pick<PrintIo, 'openFile'> = {
+      openFile: () => ({
+        write: () => { throw new Error('disk full'); },
+        close: () => Promise.reject(new Error('close boom')),
+      }),
+    };
+    const { chooseFile } = queuedChooser('/x/s.txt');
+    const { notify, notices } = notifier();
+    const { changed } = changer();
+    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => ({}), notify, changed };
+    await new ScreenSaver(deps).saveOnce();
+    expect(notices).toEqual(['screen save failed: disk full']);
+  });
+
+  it('a close failure is reported only when the write itself succeeded', async () => {
+    const { source } = handSource(s1);
+    const io: Pick<PrintIo, 'openFile'> = {
+      openFile: () => ({
+        write: () => {},
+        close: () => Promise.reject(new Error('close boom')),
+      }),
+    };
+    const { chooseFile } = queuedChooser('/x/s.txt');
+    const { notify, notices } = notifier();
+    const { changed } = changer();
+    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => ({}), notify, changed };
+    await new ScreenSaver(deps).saveOnce();
+    expect(notices).toEqual(['screen save failed: close boom']);
+  });
 });
 
 describe('ScreenSaver.toggleContinuous', () => {
@@ -181,6 +237,56 @@ describe('ScreenSaver.toggleContinuous', () => {
     const rule = `${'='.repeat(s1.cols)}\n`;
     expect(files.get('/x/t.txt')).toBe(screenToText(s1) + rule + screenToText(s2));
     expect(closed.get('/x/t.txt')).toBe(1);
+  });
+
+  it('continuous html: one head, two screens in loss order, one footer', async () => {
+    const { source, lose } = handSource(s2, true); // s2 is "current", recorded by stop()
+    const { io, files } = memoryIo();
+    const { chooseFile } = queuedChooser('/x/t.html');
+    const { notify } = notifier();
+    const { changed } = changer();
+    const scheme = SCHEMES.green!;
+    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => ({ scheme }), notify, changed };
+    const saver = new ScreenSaver(deps);
+    await saver.toggleContinuous();
+    lose(s1); // the loss
+    await saver.toggleContinuous(); // stop: records s2
+    const o = { scheme };
+    // 'Screen trace' is ScreenTraceWriter's own title (packages/frontend/src/screenTrace.ts), not
+    // chosen here -- read from the source rather than invented for this test.
+    expect(files.get('/x/t.html')).toBe(
+      htmlHead('Screen trace', scheme) + htmlScreen(s1, o) + htmlScreen(s2, o) + HTML_FOOT,
+    );
+  });
+
+  it('a failing open notifies once, rebuilds once, and never traces', async () => {
+    const { source } = handSource(s1);
+    const failOpen = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    const { io } = memoryIo({ failOpen });
+    const { chooseFile } = queuedChooser('/x/t.txt');
+    const { notify, notices } = notifier();
+    const { changed, count } = changer();
+    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => ({}), notify, changed };
+    const saver = new ScreenSaver(deps);
+    await saver.toggleContinuous();
+    expect(notices).toEqual(['screen save failed: EACCES: permission denied']);
+    expect(count()).toBe(1);
+    expect(saver.tracing).toBeUndefined();
+  });
+
+  it('a failing html head notifies once, rebuilds once, never traces, and closes once', async () => {
+    const { source } = handSource(s1, false);
+    const { io, closed } = memoryIo({ failWriteAt: 1 }); // the head write is the very first write
+    const { chooseFile } = queuedChooser('/x/t.html');
+    const { notify, notices } = notifier();
+    const { changed, count } = changer();
+    const deps: ScreenSaveDeps = { source, io, chooseFile, printOptions: () => ({}), notify, changed };
+    const saver = new ScreenSaver(deps);
+    await saver.toggleContinuous();
+    expect(notices).toEqual(['screen save failed: disk full']);
+    expect(count()).toBe(1);
+    expect(saver.tracing).toBeUndefined();
+    expect(closed.get('/x/t.html')).toBe(1);
   });
 
   it('canceled: tracing stays undefined, but changed() IS called (undo the checkbox)', async () => {
