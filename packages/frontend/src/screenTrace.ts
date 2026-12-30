@@ -17,14 +17,21 @@ export interface TraceSink {
 
 /** The Node half, injected so `frontend` stays free of `node:fs` (`@tn3270/node-files` has it). */
 export interface PrintIo {
-  /** Create or truncate (`append` false) or append to a file. Throws if it cannot be opened. */
-  openFile(path: string, append: boolean): TraceSink;
+  /**
+   * Open a file. `'truncate'` and `'append'` throw if it cannot be opened (a missing
+   * directory, say). `'exclusive'` ALSO throws if the path already exists -- atomically, with
+   * no separate existence check first -- for the caller doing x3270's own default-name search
+   * (a `$UNIQUE` retry loop over `O_EXCL|O_CREAT`, Common/util.c:578-591): that throw's
+   * `.code` is `'EEXIST'`, the same shape Node's own `fs` errors have.
+   */
+  openFile(path: string, mode: 'truncate' | 'append' | 'exclusive'): TraceSink;
   /** `sh -c command` with the text on its stdin; `close()` rejects on a non-zero exit. */
   openCommand(command: string): TraceSink;
-  exists(path: string): boolean;
   /** For x3270's default trace file name, `/tmp/x3scr.PID.txt`. */
   readonly tmpdir: string;
   readonly pid: number;
+  /** For `~/`-expansion of an explicit ScreenTrace file name (`expandTilde`, cli/src/print.ts). */
+  readonly homedir: string;
 }
 
 /** What the writer needs of a session. `Session` satisfies it. */

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,26 +20,26 @@ describe('nodePrintIo', () => {
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'tn3270-print-')); });
   afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-  it('openFile(path, false) TRUNCATES: a second, shorter write starts over rather than overwriting a prefix', async () => {
+  it("openFile(path, 'truncate') TRUNCATES: a second, shorter write starts over rather than overwriting a prefix", async () => {
     const p = join(dir, 'a.txt');
     // 'xyz' then 'y' -- 'y' alone would still read back as 'y' even WITHOUT truncation (it
     // overwrites the file's first byte at offset 0 either way), which would prove nothing. The
     // first write must be LONGER than the second for a missing O_TRUNC to leave a 'yz' tail.
-    const first = nodePrintIo.openFile(p, false);
+    const first = nodePrintIo.openFile(p, 'truncate');
     first.write('xyz');
     await first.close();
-    const second = nodePrintIo.openFile(p, false);
+    const second = nodePrintIo.openFile(p, 'truncate');
     second.write('y');
     await second.close();
     expect(readFileSync(p, 'utf8')).toBe('y');
   });
 
-  it('openFile(path, true) APPENDS', async () => {
+  it("openFile(path, 'append') APPENDS", async () => {
     const p = join(dir, 'b.txt');
-    const first = nodePrintIo.openFile(p, true);
+    const first = nodePrintIo.openFile(p, 'append');
     first.write('x');
     await first.close();
-    const second = nodePrintIo.openFile(p, true);
+    const second = nodePrintIo.openFile(p, 'append');
     second.write('y');
     await second.close();
     expect(readFileSync(p, 'utf8')).toBe('xy');
@@ -47,7 +47,7 @@ describe('nodePrintIo', () => {
 
   it('openFile: write after close() throws, rather than silently landing in whatever file has since reused that fd', async () => {
     const p = join(dir, 'closed.txt');
-    const sink = nodePrintIo.openFile(p, false);
+    const sink = nodePrintIo.openFile(p, 'truncate');
     sink.write('x');
     await sink.close();
     expect(() => sink.write('y')).toThrow(/write after close/);
@@ -57,7 +57,31 @@ describe('nodePrintIo', () => {
     // `w.openFile` promises a throw if the file cannot be opened (frontend's screenTrace.ts) --
     // not a rejection later, so `ScreenTraceWriter`'s constructor (which calls it synchronously
     // for an HTML header) sees the failure before it has even returned.
-    expect(() => nodePrintIo.openFile(join(dir, 'missing-dir', 'x.txt'), false)).toThrow(/ENOENT/);
+    expect(() => nodePrintIo.openFile(join(dir, 'missing-dir', 'x.txt'), 'truncate')).toThrow(/ENOENT/);
+  });
+
+  it("openFile(path, 'exclusive') succeeds, mode 0o600, when the path is new", async () => {
+    const p = join(dir, 'excl.txt');
+    const sink = nodePrintIo.openFile(p, 'exclusive');
+    sink.write('z');
+    await sink.close();
+    expect(readFileSync(p, 'utf8')).toBe('z');
+    // x3270's own mode for its default trace file (Common/util.c:581): 0600, not whatever
+    // umask would otherwise leave 'w'/'wx' at.
+    expect(statSync(p).mode & 0o777).toBe(0o600);
+  });
+
+  it("openFile(path, 'exclusive') throws EEXIST against a path that already exists, atomically", async () => {
+    // This is x3270's own default-trace-file retry loop's termination condition
+    // (Common/util.c:578-591): `open(... O_EXCL ...)` failing with EEXIST, not a separate
+    // existence check races could get wrong, is what tells the caller to try the next name.
+    const p = join(dir, 'taken.txt');
+    writeFileSync(p, 'already here');
+    expect(() => nodePrintIo.openFile(p, 'exclusive')).toThrow(
+      expect.objectContaining({ code: 'EEXIST' }),
+    );
+    // The existing file must be untouched.
+    expect(readFileSync(p, 'utf8')).toBe('already here');
   });
 
   it('openCommand pipes writes to the command\'s stdin, in order, and close() waits for it to finish', async () => {

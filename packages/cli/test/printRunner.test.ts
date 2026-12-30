@@ -21,15 +21,24 @@ class FakeConnection implements Connection {
   }
 }
 
-/** A fake PrintIo, as the task's own draft gives it: files and `sh -c` commands, in memory. */
+/**
+ * A fake PrintIo: files and `sh -c` commands, in memory. `existing` pre-seeds the file map, for
+ * an 'exclusive' open to collide with.
+ */
 function fakeIo(existing: string[] = []) {
   const files = new Map<string, string>();
+  for (const p of existing) files.set(p, '');
   const commands: { command: string; text: string; exit: number }[] = [];
   let nextExit = 0;
   const io: PrintIo = {
-    openFile: (path, append) => {
+    openFile: (path, mode) => {
       if (path.startsWith('/nope/')) throw new Error(`ENOENT: no such file or directory, open '${path}'`);
-      if (!append) files.set(path, '');
+      if (mode === 'exclusive' && files.has(path)) {
+        const e = new Error(`EEXIST: file already exists, open '${path}'`) as NodeJS.ErrnoException;
+        e.code = 'EEXIST';
+        throw e;
+      }
+      if (mode !== 'append') files.set(path, '');
       return {
         write: (s) => { files.set(path, (files.get(path) ?? '') + s); },
         close: async () => {},
@@ -43,9 +52,9 @@ function fakeIo(existing: string[] = []) {
         close: async () => { if (rec.exit !== 0) throw new Error(`${command} exited ${rec.exit}`); },
       };
     },
-    exists: (p) => files.has(p) || existing.includes(p),
     tmpdir: '/tmp',
     pid: 4242,
+    homedir: '/home/fake',
   };
   return { io, files, commands, failNext: (code: number) => { nextExit = code; } };
 }
@@ -68,8 +77,13 @@ function printRunner(opts: { print?: PrintIo | undefined; clock?: () => number }
 async function connectWithAb(runner: Runner, conn: FakeConnection): Promise<void> {
   await runner.run('Connect(localhost:3270)');
   conn.negotiate();
-  conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, 0xc1, 0xc2, T.IAC, T.EOR);
+  paintAb(conn);
   conn.sent = [];
+}
+
+/** Erase/Write "AB" over whatever is there, the direct route to firing `onScreenLost`. */
+function paintAb(conn: FakeConnection): void {
+  conn.host(SnaCmd.EW, 0xc3, Order.SF, 0x00, 0xc1, 0xc2, T.IAC, T.EOR);
 }
 
 /** Overwrite the screen with "CD", the direct route to firing `onScreenLost`. */
@@ -83,6 +97,33 @@ function lastLine(reply: string): string {
 
 function dataLines(reply: string): string[] {
   return reply.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice('data: '.length));
+}
+
+/** A PrintIo whose file sink fails on its SECOND write() call -- the second screen of a trace,
+ * since the first screen's record() is one write (no separator yet) and the second's is two
+ * (separator, then body). Used for the self-stop tests. */
+function selfStoppingIo() {
+  const files = new Map<string, string>();
+  let closed = false;
+  let writeCount = 0;
+  const io: PrintIo = {
+    openFile: (path, mode) => {
+      if (mode !== 'append') files.set(path, '');
+      return {
+        write: (s) => {
+          writeCount++;
+          if (writeCount === 2) throw new Error('ENOSPC: no space left on device');
+          files.set(path, (files.get(path) ?? '') + s);
+        },
+        close: async () => { closed = true; },
+      };
+    },
+    openCommand: () => { throw new Error('not used'); },
+    tmpdir: '/tmp',
+    pid: 4242,
+    homedir: '/home/fake',
+  };
+  return { io, files, closed: () => closed };
 }
 
 describe('PrintText()', () => {
@@ -103,18 +144,21 @@ describe('PrintText()', () => {
     expect(lastLine(reply)).toBe('ok');
   });
 
-  it('file,NAME twice appends by default; replace holds it once', async () => {
+  it('file,NAME twice appends by default (exactly the text twice); replace holds it once', async () => {
     const { io, files } = fakeIo();
-    const { runner, conn } = printRunner({ print: io });
+    const { runner, session, conn } = printRunner({ print: io });
     await connectWithAb(runner, conn);
-    await runner.run('PrintText(file,/x/a.txt)');
-    await runner.run('PrintText(file,/x/a.txt)');
-    const text = files.get('/x/a.txt')!;
-    const once = text.length / 2;
-    expect(text.slice(0, once)).toBe(text.slice(once));
+    const once = screenToText(session.screen.snapshot());
 
-    await runner.run('PrintText(replace,file,/x/a.txt)');
-    expect(files.get('/x/a.txt')).toBe(text.slice(0, once));
+    const reply1 = await runner.run('PrintText(file,/x/a.txt)');
+    expect(lastLine(reply1)).toBe('ok');
+    const reply2 = await runner.run('PrintText(file,/x/a.txt)');
+    expect(lastLine(reply2)).toBe('ok');
+    expect(files.get('/x/a.txt')).toBe(once.repeat(2));
+
+    const reply3 = await runner.run('PrintText(replace,file,/x/a.txt)');
+    expect(lastLine(reply3)).toBe('ok');
+    expect(files.get('/x/a.txt')).toBe(once);
   });
 
   it('with no mode at all: one command, lpr, given the text', async () => {
@@ -138,6 +182,24 @@ describe('PrintText()', () => {
     expect(reply).toContain('exited 2');
   });
 
+  it('a multi-line close() failure becomes one data: line per line, not one malformed line', async () => {
+    const io: PrintIo = {
+      openFile: () => { throw new Error('not used'); },
+      openCommand: () => ({
+        write: () => {},
+        close: async () => { throw new Error('cat exited 1: line one\nline two'); },
+      }),
+      tmpdir: '/tmp', pid: 4242, homedir: '/home/fake',
+    };
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    const reply = await runner.run('PrintText(command,"cat > /dev/null")');
+    const lines = reply.split('\n');
+    expect(lines).toContain('data: cat exited 1: line one');
+    expect(lines).toContain('data: line two');
+    expect(lastLine(reply)).toBe('error');
+  });
+
   it('a file that cannot be opened fails with PrintText(): NAME: reason', async () => {
     const { io } = fakeIo();
     const { runner, conn } = printRunner({ print: io });
@@ -145,6 +207,42 @@ describe('PrintText()', () => {
     const reply = await runner.run('PrintText(file,/nope/a)');
     expect(lastLine(reply)).toBe('error');
     expect(reply).toContain('PrintText(): /nope/a: ENOENT');
+  });
+
+  it('a command that cannot be opened names the UNEXPANDED command, as s3270 does', async () => {
+    // print_screen.c:466-501: the open call itself runs on the %E%-expanded string, but the
+    // one message this path can fail with reads back `name`, the argument as given -- not
+    // what was actually opened. Apparently by omission rather than design (its file-target
+    // counterpart has no such distinction to get wrong), but s3270's wording nonetheless.
+    const io: PrintIo = {
+      openFile: () => { throw new Error('not used'); },
+      openCommand: () => { throw new Error('ENXIO: no such device or address'); },
+      tmpdir: '/tmp', pid: 4242, homedir: '/home/fake',
+    };
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    const reply = await runner.run('PrintText(command,"doit %E%")');
+    expect(lastLine(reply)).toBe('error');
+    expect(reply).toContain('PrintText(): doit %E%: ENXIO');
+    expect(reply).not.toContain('tn3270-cli');
+  });
+
+  it('a sink write failure still closes the sink, and fails the action', async () => {
+    let closed = false;
+    const io: PrintIo = {
+      openFile: () => ({
+        write: () => { throw new Error('ENOSPC: no space left on device'); },
+        close: async () => { closed = true; },
+      }),
+      openCommand: () => { throw new Error('not used'); },
+      tmpdir: '/tmp', pid: 4242, homedir: '/home/fake',
+    };
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    const reply = await runner.run('PrintText(file,/x/t.txt)');
+    expect(lastLine(reply)).toBe('error');
+    expect(reply).toContain('ENOSPC');
+    expect(closed).toBe(true);
   });
 
   it('%E% in an explicit command expands to the program name, tn3270-cli', async () => {
@@ -217,6 +315,17 @@ describe('ScreenTrace()', () => {
     expect(second).toContain('CD');
   });
 
+  it('a leading ~/ in an explicit file name expands to the home directory', async () => {
+    const { io, files } = fakeIo();
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    const reply = await runner.run('ScreenTrace(on,~/t.txt)');
+    expect(dataLines(reply)[0]).toBe('Screen tracing is enabled, file: /home/fake/t.txt.');
+    overwriteWithCd(conn);
+    await runner.run('ScreenTrace(off)');
+    expect(files.get('/home/fake/t.txt')).toContain('AB');
+  });
+
   it('on with no name defaults to /tmp/x3scr.PID.txt, or -1 if that exists', async () => {
     const { io: io1 } = fakeIo();
     const { runner: runner1, conn: conn1 } = printRunner({ print: io1 });
@@ -279,6 +388,16 @@ describe('ScreenTrace()', () => {
     expect(reply).not.toContain('ScreenTrace():');
   });
 
+  it('a trace file that cannot be opened fails with NAME: reason, no prefix', async () => {
+    const { io } = fakeIo();
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    const reply = await runner.run('ScreenTrace(on,/nope/t.txt)');
+    expect(lastLine(reply)).toBe('error');
+    expect(reply).toContain('/nope/t.txt: ENOENT');
+    expect(reply).not.toContain('ScreenTrace():');
+  });
+
   it('a printer command that exits non-zero fails on, and fails the next off', async () => {
     const { io, failNext } = fakeIo();
     const { runner, conn } = printRunner({ print: io });
@@ -297,13 +416,84 @@ describe('ScreenTrace()', () => {
     expect(dataLines(showReply)[0]).toBe('Screen tracing is disabled.');
   });
 
-  it("runner.close() with a trace on writes the trace's final screen", async () => {
+  it(
+    'a sink that fails writing the second screen self-stops: off (right after) says plain '
+    + '"already disabled", the next ScreenTrace() says why once, then plain "disabled"; the '
+    + 'sink is closed either way',
+    async () => {
+      const { io, closed } = selfStoppingIo();
+      const { runner, conn } = printRunner({ print: io });
+      await connectWithAb(runner, conn);
+
+      await runner.run('ScreenTrace(on,/x/t.txt)');
+      overwriteWithCd(conn); // "AB" lost -> first record, ONE write (no separator yet): ok.
+      paintAb(conn); // "CD" lost -> second record: the separator is the SECOND write: throws.
+      conn.sent = [];
+
+      const offReply = await runner.run('ScreenTrace(off)');
+      expect(lastLine(offReply)).toBe('error');
+      expect(dataLines(offReply)[0]).toBe('Screen tracing is already disabled.');
+
+      const show1 = await runner.run('ScreenTrace()');
+      expect(dataLines(show1)[0]).toBe(
+        'Screen tracing is disabled (it stopped: ENOSPC: no space left on device).',
+      );
+      const show2 = await runner.run('ScreenTrace()');
+      expect(dataLines(show2)[0]).toBe('Screen tracing is disabled.');
+
+      expect(closed()).toBe(true);
+    },
+  );
+
+  it('a new trace started after a self-stop does not leak the old stop reason', async () => {
+    const { io, closed } = selfStoppingIo();
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+
+    await runner.run('ScreenTrace(on,/x/bad.txt)');
+    overwriteWithCd(conn); // write #1: ok
+    paintAb(conn); // write #2 (separator): throws -> self-stop, traceStopped set
+    conn.sent = [];
+    expect(closed()).toBe(true);
+
+    // A second trace, on a DIFFERENT name so its own first write (the only one it needs) is
+    // the FIRST write the fake sees for THAT name's own sink -- selfStoppingIo's failure
+    // counter is global across all opened files, matching only the SECOND write overall, so
+    // this one trace's single write succeeds.
+    const onReply = await runner.run('ScreenTrace(on,/x/good.txt)');
+    expect(lastLine(onReply)).toBe('ok');
+    const offReply = await runner.run('ScreenTrace(off)');
+    expect(lastLine(offReply)).toBe('ok');
+    expect(dataLines(offReply)[0]).toBe('Screen tracing complete. Trace file is /x/good.txt.');
+
+    // The next bare ScreenTrace() must not resurrect the FIRST trace's stop reason.
+    const showReply = await runner.run('ScreenTrace()');
+    expect(dataLines(showReply)[0]).toBe('Screen tracing is disabled.');
+  });
+
+  it("runner.close() with a trace on writes the trace's final screen, and reports no failure", async () => {
     const { io, files } = fakeIo();
     const { runner, conn } = printRunner({ print: io });
     await connectWithAb(runner, conn);
     await runner.run('ScreenTrace(on,/x/close.txt)');
-    await runner.close();
+    const closeError = await runner.close();
     expect(files.get('/x/close.txt')).toContain('AB');
+    expect(closeError).toBeUndefined();
+  });
+
+  it('runner.close() returns the failure closing a trace, if closing it failed', async () => {
+    const { io, failNext } = fakeIo();
+    failNext(4); // BEFORE opening: fakeIo's command sink captures the exit code at open time.
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    await runner.run('ScreenTrace(on,printer)');
+    const closeError = await runner.close();
+    expect(closeError).toContain('exited 4');
+  });
+
+  it('runner.close() returns undefined when nothing is running', async () => {
+    const { runner } = printRunner();
+    expect(await runner.close()).toBeUndefined();
   });
 
   it('fails without a print option, mirroring Transfer()\'s no-files wording', async () => {
@@ -329,15 +519,18 @@ describe('ScreenTrace()', () => {
         close: async () => { closed = true; },
       }),
       openCommand: () => { throw new Error('not used'); },
-      exists: () => false,
-      tmpdir: '/tmp',
-      pid: 4242,
+      tmpdir: '/tmp', pid: 4242, homedir: '/home/fake',
     };
     const { runner, conn } = printRunner({ print: io });
     await connectWithAb(runner, conn);
     const reply = await runner.run('ScreenTrace(on,html,/x/head.html)');
     expect(lastLine(reply)).toBe('error');
-    expect(reply).toContain('ScreenTrace(): /x/head.html: ENOSPC');
+    // s3270's own wording, bare (screentrace.c:367-368): "Screen trace start failed", with no
+    // name and no "ScreenTrace():" prefix. This port appends ": reason" -- a kept deviation,
+    // documented in the design spec's CLI section.
+    expect(reply).toContain('Screen trace start failed: ENOSPC');
+    expect(reply).not.toContain('/x/head.html');
+    expect(reply).not.toContain('ScreenTrace():');
     expect(closed).toBe(true);
     // The failed attempt must not have left a trace running.
     const showReply = await runner.run('ScreenTrace()');

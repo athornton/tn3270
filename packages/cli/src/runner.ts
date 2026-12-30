@@ -11,7 +11,7 @@ import {
   type PrintIo, type PrintOptions, type TraceSink,
 } from '@tn3270/frontend';
 import { parseCommand } from './commands.js';
-import { parsePrintText, parseScreenTrace, expandCaption, expandProgramName, type PrintFormat, type PrintTextOptions } from './print.js';
+import { parsePrintText, parseScreenTrace, expandCaption, expandProgramName, expandTilde, type PrintTextOptions } from './print.js';
 import { formatStatus } from './status.js';
 
 /** The CLI's own bin name (packages/cli/package.json's `bin` key), for `%E%` substitution. */
@@ -159,15 +159,22 @@ export class Runner {
   }
 
   /**
-   * Stop a running trace as `ScreenTrace(off)` does, with no reply to produce. main.ts calls
-   * this at Quit and at end of input, so a trace does not lose its final screen and so a
-   * command sink (a child process's pipes) does not keep the event loop alive after the
-   * process should have exited.
+   * Stop a running trace as `ScreenTrace(off)` does, with no `data:`/status reply to produce --
+   * there is no command left to answer. main.ts calls this at Quit and at end of input, so a
+   * trace does not lose its final screen and so a command sink (a child process's pipes) does
+   * not keep the event loop alive after the process should have exited.
+   *
+   * Returns the failure, if closing it failed (the final write, or the sink's own `close()` --
+   * a printer command exiting non-zero, say), so a caller that still has somewhere to report
+   * it (main.ts writes it to stderr) is not left silently swallowing a failed trace's last
+   * moments. `undefined` either way if there was nothing running.
    */
-  async close(): Promise<void> {
+  async close(): Promise<string | undefined> {
     const t = this.trace;
     this.trace = undefined;
-    if (t !== undefined) await t.writer.stop();
+    if (t === undefined) return undefined;
+    await t.writer.stop();
+    return t.writer.error;
   }
 
   private printIo(action: string): PrintIo {
@@ -195,14 +202,6 @@ export class Runner {
     return why === undefined ? 'Screen tracing is disabled.' : `Screen tracing is disabled (it stopped: ${why}).`;
   }
 
-  /** x3270's default screen-trace file name: `screentrace_default_file` (screentrace.c:443-466). */
-  private defaultTraceName(io: PrintIo, format: PrintFormat): string {
-    const ext = format === 'html' ? 'html' : 'txt';
-    let name = `${io.tmpdir}/x3scr.${io.pid}.${ext}`;
-    for (let n = 1; io.exists(name); n++) name = `${io.tmpdir}/x3scr.${io.pid}-${n}.${ext}`;
-    return name;
-  }
-
   /** Run one command line and return the complete s3270 reply. */
   async run(line: string): Promise<string> {
     const started = this.clock();
@@ -216,7 +215,12 @@ export class Runner {
       }
     } catch (err) {
       ok = false;
-      data.push(err instanceof Error ? err.message : String(err));
+      // SPLIT ON '\n': a command sink's close() can reject with "<cmd> exited N: <stderr>",
+      // and captured stderr (node-files/src/print.ts's STDERR_CAP) can span several lines.
+      // Without this, every line after the first loses its `data: ` prefix and reads as a
+      // bare continuation of the status line rather than part of the reply.
+      const message = err instanceof Error ? err.message : String(err);
+      data.push(...message.split('\n'));
     }
 
     const elapsed = (this.clock() - started) / 1000;
@@ -232,7 +236,7 @@ export class Runner {
    * reply must carry a status line, even ones that never reached dispatch().
    */
   errorReply(message: string): string {
-    return [`data: ${message}`, formatStatus(this.session, this.host, undefined), 'error'].join('\n');
+    return [...message.split('\n').map((l) => `data: ${l}`), formatStatus(this.session, this.host, undefined), 'error'].join('\n');
   }
 
   /** Replay trace text directly — used by Replay() and by tests. */
@@ -663,20 +667,23 @@ export class Runner {
         }
         const io = this.printIo('PrintText');
         let sink: TraceSink;
-        let target: string;
         if (req.mode === 'file') {
-          target = req.name;
           try {
-            sink = io.openFile(req.name, req.append);
+            sink = io.openFile(req.name, req.append ? 'append' : 'truncate');
           } catch (e) {
-            throw new Error(`PrintText(): ${target}: ${e instanceof Error ? e.message : String(e)}`);
+            throw new Error(`PrintText(): ${req.name}: ${e instanceof Error ? e.message : String(e)}`);
           }
         } else {
-          target = expandProgramName(req.command, PROGRAM_NAME);
+          // THE ERROR NAMES THE UNEXPANDED COMMAND, s3270's own asymmetry
+          // (print_screen.c:466-501): the open call itself runs on the %E%-expanded string
+          // (`expanded_name`), but the one message this path can fail with --
+          // `popup_an_errno(errno, AnPrintText "(): %s", name)` -- reads back `name`, the
+          // argument (or the `lpr` default) as given, not what was actually opened.
+          const command = expandProgramName(req.command, PROGRAM_NAME);
           try {
-            sink = io.openCommand(target);
+            sink = io.openCommand(command);
           } catch (e) {
-            throw new Error(`PrintText(): ${target}: ${e instanceof Error ? e.message : String(e)}`);
+            throw new Error(`PrintText(): ${req.command}: ${e instanceof Error ? e.message : String(e)}`);
           }
         }
         try {
@@ -695,16 +702,14 @@ export class Runner {
         }
         if (req.kind === 'off') {
           const t = this.trace;
-          if (t === undefined) {
-            const why = this.traceStopped;
-            this.traceStopped = undefined;
-            throw new Error(why === undefined
-              ? 'Screen tracing is already disabled.'
-              : `Screen tracing stopped: ${why}`);
-          }
+          // s3270's own wording either way (screentrace.c:622-624): a self-stopped trace has
+          // ALREADY been toggled off by the time anyone calls off() again, so this is not a
+          // distinct case there, and it is not one here either -- the "why" is for the next
+          // bare ScreenTrace() alone (below), once.
+          if (t === undefined) throw new Error('Screen tracing is already disabled.');
           this.trace = undefined;
           await t.writer.stop();
-          if (t.writer.error !== undefined) throw new Error(`ScreenTrace(): ${t.name}: ${t.writer.error}`);
+          if (t.writer.error !== undefined) throw new Error(`${t.name}: ${t.writer.error}`);
           data.push(t.target === 'file'
             ? `Screen tracing complete. Trace file is ${t.name}.`
             : 'Screen tracing to printer complete.');
@@ -712,14 +717,41 @@ export class Runner {
         }
         if (this.trace !== undefined) throw new Error('ScreenTrace(): Screen tracing is already enabled.');
         const io = this.printIo('ScreenTrace');
-        const name = req.target === 'printer'
-          ? expandProgramName(req.name ?? 'lpr', PROGRAM_NAME)
-          : (req.name ?? this.defaultTraceName(io, req.format));
+        let name = '';
         let sink: TraceSink;
         try {
-          sink = req.target === 'file' ? io.openFile(name, true) : io.openCommand(name);
+          if (req.target === 'printer') {
+            name = expandProgramName(req.name ?? 'lpr', PROGRAM_NAME);
+            sink = io.openCommand(name);
+          } else if (req.name !== undefined) {
+            // `~/`-expansion only (`do_subst(DS_TILDE)`, screentrace.c:284) -- see the design
+            // spec's CLI section for what x3270's fuller tilde and $VAR substitution this port
+            // does not implement.
+            name = expandTilde(req.name, io.homedir);
+            sink = io.openFile(name, 'append');
+          } else {
+            // x3270's own default-name search (screentrace_default_file, screentrace.c:443-466,
+            // and the $UNIQUE retry loop that actually finds a free name, util.c:566-594):
+            // claim a name by creating it EXCLUSIVELY, retrying with -1, -2... on EEXIST, rather
+            // than checking existence first and racing whatever else might create it between
+            // the check and the open.
+            const ext = req.format === 'html' ? 'html' : 'txt';
+            for (let n = 0; ; n++) {
+              name = n === 0 ? `${io.tmpdir}/x3scr.${io.pid}.${ext}` : `${io.tmpdir}/x3scr.${io.pid}-${n}.${ext}`;
+              try {
+                sink = io.openFile(name, 'exclusive');
+                break;
+              } catch (e) {
+                if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue;
+                throw e;
+              }
+            }
+          }
         } catch (e) {
-          throw new Error(`ScreenTrace(): ${name}: ${e instanceof Error ? e.message : String(e)}`);
+          // s3270's own wording (popup_an_errno(errno, "%s", xtfn), screentrace.c:340-343): the
+          // NAME, then the reason, with NO "ScreenTrace():" prefix -- unlike PrintText's
+          // equivalent, which embeds one (print_screen.c:501).
+          throw new Error(`${name}: ${e instanceof Error ? e.message : String(e)}`);
         }
         let entry: { writer: ScreenTraceWriter; target: 'file' | 'printer'; name: string } | undefined;
         const writer: ScreenTraceWriter = new ScreenTraceWriter(s, {
@@ -727,12 +759,13 @@ export class Runner {
           sink,
           separator: req.target === 'printer' ? 'formfeed' : 'rule',
           onError: (reason) => {
-            // Guarded by `entry` first, so a failure inside the constructor (HTML's head) is
-            // never read here before `entry` (or `writer`) exists -- the constructor never
-            // calls `onError` anyway (ScreenTraceWriter's class doc, frontend/src/screenTrace.ts),
-            // but `off`, above, clears `this.trace` BEFORE awaiting `stop()`, which is the other
-            // reason this checks `this.trace === entry` rather than just `entry !== undefined`:
-            // a failure during THAT stop() must not re-report itself as a self-inflicted abort.
+            // ScreenTraceWriter's own contract (its class doc, frontend/src/screenTrace.ts) is
+            // that `onError` is NEVER called during construction, only afterward, so `entry` is
+            // always defined by the time this runs -- there is no constructor-time TDZ risk
+            // here to guard against. The guard's real job is `off`'s reentrancy, above: `off`
+            // clears `this.trace` BEFORE awaiting `stop()`, so a failure during THAT stop() call
+            // must not re-report itself here as a self-inflicted abort, which is why this
+            // checks `this.trace === entry` rather than just `entry !== undefined`.
             if (entry !== undefined && this.trace === entry) {
               this.trace = undefined;
               this.traceStopped = reason;
@@ -742,10 +775,15 @@ export class Runner {
         });
         if (writer.error !== undefined) {
           await writer.stop();
-          throw new Error(`ScreenTrace(): ${name}: ${writer.error}`);
+          // s3270's own wording, bare (popup_an_error("Screen trace start failed"),
+          // screentrace.c:367-368); this port appends ": reason" to it, which s3270's literal
+          // does not -- a kept deviation (design spec, CLI section), since the reason is the
+          // only clue a script gets for why its trace never started.
+          throw new Error(`Screen trace start failed: ${writer.error}`);
         }
         entry = { writer, target: req.target, name };
         this.trace = entry;
+        this.traceStopped = undefined;
         data.push(this.traceStatus());
         return;
       }

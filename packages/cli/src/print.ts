@@ -291,3 +291,17 @@ export function expandProgramName(command: string, programName: string): string 
   if (at < 0) return command;
   return command.slice(0, at) + programName + command.slice(at + 3);
 }
+
+/**
+ * x3270's tilde (home directory) expansion (`do_subst(DS_TILDE)`, called on ScreenTrace's file
+ * name at screentrace.c:284; `tilde_subst`, Common/util.c:605-654), narrowed to the one form
+ * this port implements: a leading `~/` maps to the caller's home directory. Bare `~` (no slash,
+ * x3270's "this user" case) and `~user` (someone else's home directory, by `getpwnam`) are not
+ * implemented, nor is the `$VAR`/`$UNIQUE` substitution `do_subst` also runs on the same string
+ * -- both are deviations noted in the design spec's CLI section. Applied to ScreenTrace's
+ * explicit file names only: PrintText's file name is never substituted at all (print_screen.c
+ * calls no `do_subst` on it).
+ */
+export function expandTilde(name: string, homedir: string): string {
+  return name.startsWith('~/') ? homedir + name.slice(1) : name;
+}

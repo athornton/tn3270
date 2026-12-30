@@ -253,12 +253,32 @@ export function buildSession(args: CliArgs): Session {
  * command semantics live in runner.ts, which is unit-tested.
  */
 async function main(): Promise<void> {
+  // Set as soon as the runner exists, purely for the EPIPE handler below -- it has to be
+  // declared before that handler, which is itself registered before the runner exists, so
+  // there is no real event loop turn in between for the two assignments to race.
+  let runnerForEpipe: Runner | undefined;
+
   // A closed stdout is a normal way for a pipeline to end — `| head -5`, or an
   // automation harness that stops reading. Without this, the write throws an
   // unhandled EPIPE and the process dies with a stack trace instead of exiting
   // quietly, which is both ugly and easy to mistake for a crash in the client.
+  //
+  // BEST EFFORT, BOUNDED: a running ScreenTrace is stopped so its sink (a file, or a
+  // command's child process) is not left dangling -- but stdout is already gone, so there is
+  // no reply stream left to report a failure on (unlike the normal end-of-input path below,
+  // which still has one), and a close() that never settles (a printer command that never
+  // exits) must not hang the process's own exit forever. 2 s is generous for a local file or
+  // pipe close and short enough that a stuck one does not read as a real hang.
   process.stdout.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EPIPE') process.exit(0);
+    if (err.code === 'EPIPE') {
+      const r = runnerForEpipe;
+      if (r === undefined) { process.exit(0); return; }
+      void Promise.race([
+        r.close().catch(() => undefined),
+        new Promise((resolve) => { setTimeout(resolve, 2000); }),
+      ]).finally(() => { process.exit(0); });
+      return;
+    }
     throw err;
   });
 
@@ -278,40 +298,52 @@ async function main(): Promise<void> {
     tlsEnabled: args.tls?.kind !== 'plaintext',
     pasteModes: pasteModesOf(args),
   });
+  runnerForEpipe = runner;
 
   const rl = createInterface({ input: process.stdin, terminal: false });
 
-  for await (const line of rl) {
-    // Replay(file) needs the file system, so it is handled here rather than in
-    // the runner, which stays I/O-free for testability.
-    let handled = false;
-    try {
-      const cmd = parseCommand(line);
-      if (cmd?.name === 'Replay') {
-        const path = cmd.args[0];
-        if (path === undefined) throw new Error('Replay needs a file name');
-        process.stdout.write(await runner.runReplayText(readFileSync(path, 'utf8')) + '\n');
+  // TRY/FINALLY, NOT A BARE LOOP: a stdin read error propagates out of the `for await` as an
+  // exception, and without the finally that would skip runner.close() and session.disconnect()
+  // entirely, leaving a running trace's last screen unwritten and its sink's child process (if
+  // any) holding the event loop open. The error itself still propagates afterward, to
+  // main().catch() below.
+  try {
+    for await (const line of rl) {
+      // Replay(file) needs the file system, so it is handled here rather than in
+      // the runner, which stays I/O-free for testability.
+      let handled = false;
+      try {
+        const cmd = parseCommand(line);
+        if (cmd?.name === 'Replay') {
+          const path = cmd.args[0];
+          if (path === undefined) throw new Error('Replay needs a file name');
+          process.stdout.write(await runner.runReplayText(readFileSync(path, 'utf8')) + '\n');
+          handled = true;
+        }
+      } catch (err) {
+        // Every reply must carry a status line, even one that failed before
+        // reaching the runner (a missing file name, or readFileSync's ENOENT).
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stdout.write(runner.errorReply(msg) + '\n');
         handled = true;
       }
-    } catch (err) {
-      // Every reply must carry a status line, even one that failed before
-      // reaching the runner (a missing file name, or readFileSync's ENOENT).
-      const msg = err instanceof Error ? err.message : String(err);
-      process.stdout.write(runner.errorReply(msg) + '\n');
-      handled = true;
-    }
 
-    if (!handled) {
-      process.stdout.write(await runner.run(line) + '\n');
+      if (!handled) {
+        process.stdout.write(await runner.run(line) + '\n');
+      }
+      if (runner.shouldQuit) break;
     }
-    if (runner.shouldQuit) break;
+  } finally {
+    // Quit and end of input (and a stdin error, via the try/finally above) all stop a running
+    // ScreenTrace as ScreenTrace(off) does, so its last screen is not lost and its command
+    // sink's child process does not keep the event loop alive after this process should have
+    // exited. A failure stopping it (the sink's close() itself failing) has no reply stream
+    // left to answer on, so it goes to stderr instead; s3270 ties no exit status to a failed
+    // print or trace either, so this does not change ours.
+    const closeError = await runner.close();
+    if (closeError !== undefined) process.stderr.write(`${closeError}\n`);
+    session.disconnect();
   }
-
-  // Quit and end of input both stop a running ScreenTrace as ScreenTrace(off) does, so its
-  // last screen is not lost and its command sink's child process does not keep the event
-  // loop alive after this process should have exited.
-  await runner.close();
-  session.disconnect();
 }
 
 main().catch((err: unknown) => {

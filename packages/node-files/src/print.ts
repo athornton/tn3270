@@ -7,15 +7,22 @@
  * s3270 reply stream, and a print command that echoes would corrupt it. Its stderr is kept for
  * the failure message.
  */
-import { openSync, writeSync, closeSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { openSync, writeSync, closeSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import type { PrintIo, TraceSink } from '@tn3270/frontend';
 
-function fileSink(path: string, append: boolean): TraceSink {
-  // `openSync` throws synchronously (ENOENT for a missing directory, among others) -- exactly
-  // the contract `PrintIo.openFile` promises, with no try/catch needed here.
-  const fd = openSync(path, append ? 'a' : 'w');
+const FLAGS = { truncate: 'w', append: 'a', exclusive: 'wx' } as const;
+
+function fileSink(path: string, mode: 'truncate' | 'append' | 'exclusive'): TraceSink {
+  // `openSync` throws synchronously (ENOENT for a missing directory, EEXIST for 'exclusive'
+  // against a path that already exists, among others) -- exactly the contract
+  // `PrintIo.openFile` promises, with no try/catch needed here: the thrown error is a real
+  // `fs` error either way, so its `.code` already has the shape callers rely on (EEXIST).
+  // Mode 0o600 on 'exclusive' only, matching x3270's own default-trace-file claim
+  // (`open(ob, O_WRONLY | O_EXCL | O_CREAT, 0600)`, Common/util.c:581); 'truncate' and
+  // 'append' keep Node's default (0o666 & ~umask), as before this option existed.
+  const fd = mode === 'exclusive' ? openSync(path, FLAGS[mode], 0o600) : openSync(path, FLAGS[mode]);
   let open = true;
   return {
     write: (text) => {
@@ -80,10 +87,10 @@ function commandSink(command: string): TraceSink {
 export const nodePrintIo: PrintIo = {
   openFile: fileSink,
   openCommand: commandSink,
-  exists: (path) => existsSync(path),
   // `os.tmpdir()`, not `/tmp`: x3270's default trace directory is `/tmp`, and `tmpdir()` is that
   // on Linux unless `TMPDIR` is set -- but on macOS it is the per-user directory, which is the
   // better answer there.
   tmpdir: tmpdir(),
   pid: process.pid,
+  homedir: homedir(),
 };
