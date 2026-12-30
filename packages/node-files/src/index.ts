@@ -36,3 +36,5 @@ export const nodeTransferFiles: TransferFiles = {
 };
 
 export { isMain } from './isMain.js';
+
+export { nodePrintIo } from './print.js';
