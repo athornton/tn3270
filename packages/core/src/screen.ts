@@ -641,8 +641,8 @@ export class Screen {
    *
    * `snap`: true for the callers that are themselves an x3270 screen-loss
    * trigger — Erase/Write and Erase/Write Alternate, through `ctlr_erase`
-   * (`Common/ctlr.c:546-552`, called BEFORE the write that follows switches
-   * size and is primed), the Clear key (`Common/kybd.c:2894`), and Erase All
+   * (`Common/ctlr.c:546-552`, called before `ctlr_erase` itself switches
+   * size, and before the write that follows is primed), the Clear key (`Common/kybd.c:2894`), and Erase All
    * Unprotected / Erase Input on an unformatted screen (`Common/ctlr.c:1347`,
    * via `eraseAllUnprotected` below) — false for everything else, in
    * particular BIND, UNBIND and a geometry change, none of which the design

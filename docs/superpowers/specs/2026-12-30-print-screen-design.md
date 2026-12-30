@@ -57,8 +57,8 @@ cannot disagree:
   attributes alone (SA) records nothing. An Erase/Write that also changes the screen size records
   before resizing, as `ctlr_erase` clears (:552) before it switches sizes.
 - **Clears:** a screen with data that is about to be cleared emits, as `ctlr_clear(true)` does
-  (:2693-2700): an Erase/Write or Erase/Write Alternate (`ctlr_erase`, :546-552, before the write
-  is primed, so one write can emit for the clear and not again for its data), the Clear key
+  (:2693-2700): an Erase/Write or Erase/Write Alternate (`ctlr_erase`, :546-552; one write
+  emits for the clear and not again for its data, because its data lands on cells just blanked), the Clear key
   (`Common/kybd.c:2894`), and an Erase All Unprotected or the Erase Input key on an UNFORMATTED
   screen (`Common/ctlr.c:1347`, `Common/kybd.c:3110`; on a formatted one they erase only the input
   fields and record nothing). NVT-mode clears record
