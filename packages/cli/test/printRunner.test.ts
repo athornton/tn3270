@@ -288,6 +288,13 @@ describe('ScreenTrace()', () => {
     const reply = await runner.run('ScreenTrace(off)');
     expect(lastLine(reply)).toBe('error');
     expect(reply).toContain('exited 1');
+    // The failure was already reported BY this very off() reply -- it must not also be
+    // recorded as a self-inflicted abort that a later ScreenTrace() repeats. That is what the
+    // `this.trace === entry` guard in the writer's `onError` is for: `off` has already cleared
+    // `this.trace` before awaiting `stop()`, so the re-entrant `onError` from `stop()`'s own
+    // failing close() must see itself as stale and do nothing.
+    const showReply = await runner.run('ScreenTrace()');
+    expect(dataLines(showReply)[0]).toBe('Screen tracing is disabled.');
   });
 
   it("runner.close() with a trace on writes the trace's final screen", async () => {
