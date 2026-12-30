@@ -265,11 +265,21 @@ export async function startServer({ silent = false } = {}) {
  * `records()` is the ORACLE: the most recent connection's inbound 3270 records after its screen
  * went out (see `inboundRecords`). `screenSentAt()` says when that screen was written, so a harness
  * can wait on it rather than sleep past the 300 ms. One client per host is the intended use.
+ *
+ * `replies`, added for `packages/gui/scripts/print.mjs`'s continuous-save case: each inbound
+ * record after the screen went out gets the NEXT entry of `replies` written back, once each, in
+ * order -- a host that answers Enter with a second screen, so a harness can prove a continuous
+ * screen trace survives the host replacing the screen mid-run. Checked on every chunk against the
+ * ACCUMULATED record count (`conn.replied`), the same accumulation `records()` itself reads, so a
+ * record split across TCP chunks still triggers its reply exactly once. Empty (the default) sends
+ * nothing back, which is every other caller's behavior today.
  */
-export async function startHost({ screen = HOST_SCREEN } = {}) {
+export async function startHost({ screen = HOST_SCREEN, replies = [] } = {}) {
   let last;
   const srv = await listen((sock) => {
-    const conn = { bytes: Buffer.alloc(0), ttypeSent: false, screenAt: -1, screenSentAt: undefined };
+    const conn = {
+      bytes: Buffer.alloc(0), ttypeSent: false, screenAt: -1, screenSentAt: undefined, replied: 0,
+    };
     last = conn;
     sock.write(Buffer.from([IAC, DO, TTYPE]));
     return (b) => {
@@ -286,6 +296,10 @@ export async function startHost({ screen = HOST_SCREEN } = {}) {
         setTimeout(() => {
           if (!sock.destroyed) { sock.write(screen); conn.screenSentAt = Date.now(); }
         }, 300);
+      }
+      if (conn.screenAt >= 0) {
+        const n = inboundRecords(conn.bytes.subarray(conn.screenAt)).length;
+        while (conn.replied < Math.min(n, replies.length)) sock.write(replies[conn.replied++]);
       }
     };
   });
@@ -397,6 +411,22 @@ export const PASTE_SCREEN = Buffer.from([
   0x11, ...addr12(23 * 80), 0x1D, UNPROT,
   0x11, ...addr12(23 * 80 + 41), 0x1D, PROT,
   0x11, ...addr12(3 * 80 + 11), 0x13,
+  IAC, EOR,
+]);
+
+/**
+ * A SECOND SCREEN, for `startHost({ replies: [TRACE_SCREEN_2] })`: `packages/gui/scripts/print.mjs`'s
+ * continuous-save case, which types into HOST_SCREEN's field and presses Enter, needs the host to
+ * answer with something ELSE so the trace file shows the screen it replaced as well as the one
+ * showing at stop. Erase/Write, protected `SCREEN TWO` at row 1 -- no unprotected field and no IC,
+ * since nothing in that case types again after this screen paints.
+ *
+ * EBCDIC (cp037): S=0xE2, C=0xC3, R=0xD9, E=0xC5, N=0xD5, space=0x40, T=0xE3, W=0xE6, O=0xD6,
+ * spelling `SCREEN TWO`.
+ */
+export const TRACE_SCREEN_2 = Buffer.from([
+  0xF5, 0xC3,
+  0x11, ...addr12(0), 0x1D, 0xF0, 0xE2, 0xC3, 0xD9, 0xC5, 0xC5, 0xD5, 0x40, 0xE3, 0xE6, 0xD6,
   IAC, EOR,
 ]);
 
