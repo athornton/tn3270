@@ -4,10 +4,16 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Screen, Session, execute, parseRecord, SnaCmd, type ScreenSnapshot } from '@tn3270/core';
 import { ScreenTraceWriter, type TraceSink, type ScreenLostSource } from '../src/screenTrace.js';
-import { screenToText } from '../src/printScreen.js';
+import { screenToText, HTML_FOOT } from '../src/printScreen.js';
 
 function snapOf(...records: number[][]): ScreenSnapshot {
   const screen = new Screen();
+  for (const r of records) execute(screen, parseRecord(Uint8Array.from(r)));
+  return screen.snapshot();
+}
+/** Like `snapOf`, but at a non-default size, for the separator-width test. */
+function wideSnapOf(rows: number, cols: number, ...records: number[][]): ScreenSnapshot {
+  const screen = new Screen({ rows, cols });
   for (const r of records) execute(screen, parseRecord(Uint8Array.from(r)));
   return screen.snapshot();
 }
@@ -75,6 +81,27 @@ describe('ScreenTraceWriter, text', () => {
     await w.stop();
     expect(text()).toBe(screenToText(s1) + '\f' + screenToText(s2));
   });
+
+  it('a rule separator is as wide as the (non-80-column) screen', async () => {
+    const wide1 = wideSnapOf(27, 132, [SnaCmd.EW, WCC, 0xc1]);
+    const wide2 = wideSnapOf(27, 132, [SnaCmd.EW, WCC, 0xc2]);
+    const { sink, text } = memorySink();
+    const { source, lose } = handSource(wide2, false);
+    const w = new ScreenTraceWriter(source, { format: 'text', sink, separator: 'rule' });
+    lose(wide1);
+    lose(wide2);
+    await w.stop();
+    expect(text()).toBe(screenToText(wide1) + `${'='.repeat(132)}\n` + screenToText(wide2));
+  });
+
+  it('stop() without awaiting still writes the final screen and closes, synchronously', () => {
+    const { sink, text, closed } = memorySink();
+    const { source } = handSource(s1);
+    const w = new ScreenTraceWriter(source, { format: 'text', sink, separator: 'rule' });
+    void w.stop();
+    expect(text()).toBe(screenToText(s1));
+    expect(closed()).toBe(1);
+  });
 });
 
 describe('ScreenTraceWriter, html', () => {
@@ -90,6 +117,17 @@ describe('ScreenTraceWriter, html', () => {
     expect(out.endsWith('</html>\n')).toBe(true);
     expect(out.match(/<pre>/g)?.length).toBe(3);
     expect(out.match(/<!DOCTYPE/g)?.length).toBe(1);
+  });
+
+  it('stop() without awaiting still writes the final screen and the footer, synchronously', () => {
+    const { sink, text, closed } = memorySink();
+    const { source } = handSource(s1);
+    const w = new ScreenTraceWriter(source, { format: 'html', sink, separator: 'rule' });
+    void w.stop();
+    const out = text();
+    expect(out.match(/<pre>/g)?.length).toBe(1);
+    expect(out.endsWith(HTML_FOOT)).toBe(true);
+    expect(closed()).toBe(1);
   });
 });
 
@@ -124,6 +162,84 @@ describe('ScreenTraceWriter, errors', () => {
     expect(text()).toBe(once);
     expect(closed()).toBe(1);
   });
+
+  it('html: a write that throws never writes the footer; a later stop() does not call onError again', async () => {
+    const { sink, text, closed } = memorySink(2); // write #1 is the head (succeeds); #2 is s1's content (fails)
+    const { source, lose } = handSource(s2);
+    const errors: string[] = [];
+    const w = new ScreenTraceWriter(source, {
+      format: 'html', sink, separator: 'rule', onError: (reason) => { errors.push(reason); },
+    });
+    lose(s1); // triggers the failing write
+    expect(errors).toEqual(['disk full']);
+    lose(s2); // a later loss writes nothing
+    await w.stop();
+    expect(text()).not.toContain('</html>');
+    expect(text()).not.toContain('<pre>'); // the failing write's content never landed either
+    await w.stop(); // idempotent
+    expect(errors).toEqual(['disk full']); // never called a second time
+    expect(closed()).toBe(1);
+  });
+
+  it('close() rejecting is reported through onError once and sets .error', async () => {
+    const sink: TraceSink = { write: () => {}, close: async () => { throw new Error('exit 1'); } };
+    const { source } = handSource(s1, false);
+    const errors: string[] = [];
+    const w = new ScreenTraceWriter(source, {
+      format: 'text', sink, separator: 'rule', onError: (reason) => { errors.push(reason); },
+    });
+    await w.stop();
+    expect(errors).toEqual(['exit 1']);
+    expect(w.error).toBe('exit 1');
+  });
+
+  it('close() rejecting after an earlier write failure keeps the first reason and does not call onError again', async () => {
+    const sink: TraceSink = {
+      write: () => { throw new Error('disk full'); },
+      close: async () => { throw new Error('exit 1'); },
+    };
+    const { source, lose } = handSource(s1, false);
+    const errors: string[] = [];
+    const w = new ScreenTraceWriter(source, {
+      format: 'text', sink, separator: 'rule', onError: (reason) => { errors.push(reason); },
+    });
+    lose(s1);
+    expect(errors).toEqual(['disk full']);
+    await w.stop(); // close() also rejects now, but the writer already failed
+    expect(errors).toEqual(['disk full']); // not called again for close()'s rejection
+    expect(w.error).toBe('disk full'); // kept the FIRST reason, not close()'s
+  });
+
+  it('a re-entrant stop() from onError, during stop() s own final write, closes exactly once', async () => {
+    const { sink, closed } = memorySink(1); // the only write is the final record's content
+    const { source } = handSource(s1); // hasData defaults true, so stop() records s1
+    const errors: string[] = [];
+    let w!: ScreenTraceWriter;
+    w = new ScreenTraceWriter(source, {
+      format: 'text', sink, separator: 'rule',
+      onError: (reason) => { errors.push(reason); void w.stop(); },
+    });
+    await w.stop();
+    expect(errors).toEqual(['disk full']);
+    expect(closed()).toBe(1);
+  });
+
+  it('a failing HTML head write does not call onError during construction; a later stop() still closes once', async () => {
+    const { sink, closed } = memorySink(1); // the head write is the very first write
+    const { source } = handSource(s1, false);
+    const errors: string[] = [];
+    const w = new ScreenTraceWriter(source, {
+      format: 'html', sink, separator: 'rule', onError: (reason) => { errors.push(reason); },
+    });
+    // The constructor did not throw (we got here), and did not call onError even though the
+    // head write failed: `w` is not yet bound in the caller's scope while the constructor runs,
+    // so an `onError` that touched `w` would throw "Cannot access 'w' before initialization".
+    expect(errors).toEqual([]);
+    expect(w.error).toBe('disk full');
+    await w.stop();
+    expect(closed()).toBe(1);
+    expect(errors).toEqual([]); // still never called
+  });
 });
 
 describe('ScreenTraceWriter, over a real VM/370 recording', () => {
@@ -140,17 +256,19 @@ describe('ScreenTraceWriter, over a real VM/370 recording', () => {
     const screens = text().split(rule);
     const firstNonBlank = screens.map((s) => s.split('\n').find((l) => l.trim() !== '') ?? '(blank)');
 
-    // Measured and checked by hand on 2026-12-30: ran this test with a console.log of each
-    // screen's first non-blank line as it was recorded, and read the trace's own commentary
-    // (packages/cli/scripts/record-vm.txt) against it. That script's own header explains the
-    // first two screens: this host sends the Hercules/Aethra emulator banner, then an input
-    // field, then the VM/370 logo drawn OVER the banner within 5ms of connecting -- so the
-    // banner (non-blank) is lost first, under the overwrite rule, and the logo is lost second
-    // when the first Enter's dismissal overwrites it. RUNNING/CP READ then alternate across the
-    // two dismissing Enters; LOGON CMSUSER stays the visible command line across CP's several
-    // internal screen rewrites while it processes the (redacted) password and IPLs CMS; "Ready;"
-    // is CMS's own prompt once QUERY TERMINAL confirms CMS is up; LOGOFF is the last command the
-    // session still holds data for when replay ends, recorded by stop()'s own "has data" check.
+    // Measured and checked by hand on 2026-12-30, then independently re-checked by decoding all
+    // 48 records of the trace and applying x3270's rule record by record. The mechanism is the
+    // CLEAR rule, not the overwrite rule, for the first two screens: records 1 and 3 are both
+    // 0xF5 Erase/Write, so the Hercules/Aethra emulator banner is lost when the SECOND EW (the
+    // VM/370 logo) clears the screen out from under it, and the logo itself is lost when the
+    // next EW (dismissing it, after the first Enter) clears the screen again. RUNNING/CP READ
+    // then alternate across the two dismissing Enters; the six LOGON CMSUSER screens are CP's
+    // status-area flips (CP READ/RUNNING/VM READ/MORE...) -- plain Writes over the non-blank
+    // status cells, which lose each flip under the OVERWRITE rule while "LOGON CMSUSER" itself,
+    // elsewhere on the screen, is untouched and so stays the first non-blank line every time;
+    // "Ready;" is CMS's own prompt once QUERY TERMINAL confirms CMS is up; LOGOFF is the last
+    // command the session still holds data for when replay ends, recorded by stop()'s own
+    // "has data" check.
     expect(w.count).toBe(14);
     expect(firstNonBlank).toEqual([
       ' Hercules Version  : 4.6.0.10954-Aethra-g8424c6a0',

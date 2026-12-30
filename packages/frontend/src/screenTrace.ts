@@ -58,15 +58,35 @@ function printForTrace(print: PrintOptions | undefined): PrintOptions {
   return rest;
 }
 
+/**
+ * x3270's screentrace over `Session.onScreenLost`.
+ *
+ * TWO RE-ENTRANCY CONTRACTS, both load-bearing for callers that run `onError` or inspect `.error`
+ * synchronously (Tasks 7 and 9 both do):
+ *
+ * - **A failure during construction never calls `onError`.** `new ScreenTraceWriter(...)` has not
+ *   returned yet, so a caller's `const w = new ScreenTraceWriter(...)` has not bound `w` -- an
+ *   `onError` that touches `w` (directly, or by calling `w.stop()`) would hit `w`'s temporal dead
+ *   zone and throw out of the constructor, which would also skip closing the sink. A construction
+ *   failure is still recorded (`.error` is set before the constructor returns); callers that care
+ *   check `.error` immediately after constructing, rather than relying on `onError`.
+ * - **`onError` may call `stop()` re-entrantly** (reporting a failure is a natural place to shut
+ *   the writer down). `stop()` marks itself stopped and unsubscribes BEFORE it writes the final
+ *   screen, so a re-entrant call made from inside that very write sees itself as already stopped
+ *   and returns immediately, without touching the sink's `close()` a second time.
+ */
 export class ScreenTraceWriter {
   private screens = 0;
   private failed: string | undefined;
   private stopped = false;
   private readonly unsubscribe: () => void;
+  /** False until the constructor body has finished -- see the class doc's first contract. */
+  private built = false;
 
   constructor(private readonly source: ScreenLostSource, private readonly opts: ScreenTraceOptions) {
     this.unsubscribe = source.onScreenLost((snap) => { this.record(snap); });
     if (opts.format === 'html') this.write(htmlHead('Screen trace', opts.print?.scheme));
+    this.built = true;
   }
 
   /** Screens written so far. */
@@ -87,11 +107,18 @@ export class ScreenTraceWriter {
     if (this.failed !== undefined) return;
     this.failed = reason;
     this.unsubscribe();
-    this.opts.onError?.(reason);
+    // Not during construction -- see the class doc's first contract: `w` is still in its TDZ.
+    if (this.built) this.opts.onError?.(reason);
   }
 
-  private record(snap: ScreenSnapshot): void {
-    if (this.stopped || this.failed !== undefined) return;
+  /**
+   * `final` is `stop()`'s own call recording the screen then showing: it must run even though
+   * `stop()` has already marked this writer `stopped` (and unsubscribed) by the time it calls
+   * this -- see the class doc's second contract. No other caller passes `true`.
+   */
+  private record(snap: ScreenSnapshot, final = false): void {
+    if (this.failed !== undefined) return;
+    if (!final && this.stopped) return;
     const print = printForTrace(this.opts.print);
     if (this.opts.format === 'html') {
       this.write(htmlScreen(snap, print));
@@ -106,12 +133,20 @@ export class ScreenTraceWriter {
    * Record the current screen if it has data, finish, close. Idempotent. Everything up to the
    * sink's `close()` runs synchronously, so a caller that cannot await (Electron's `before-quit`)
    * still gets the last screen written.
+   *
+   * MARKS ITSELF STOPPED BEFORE THE FINAL RECORD, not after: the final write can fail, `fail` can
+   * call `onError`, and `onError` can call `stop()` right back -- if that re-entrant call still
+   * saw `stopped === false` it would run its own `close()`, and then this call would run a SECOND
+   * `close()` once the re-entrant one returned. Setting `stopped` first makes the re-entrant call
+   * a no-op, so exactly one call reaches `close()`.
    */
   async stop(): Promise<void> {
     if (this.stopped) return;
-    if (this.failed === undefined && this.source.screen.hasData()) this.record(this.source.screen.snapshot());
     this.stopped = true;
     this.unsubscribe();
+    if (this.failed === undefined && this.source.screen.hasData()) {
+      this.record(this.source.screen.snapshot(), true);
+    }
     if (this.opts.format === 'html') this.write(HTML_FOOT);
     try {
       await this.opts.sink.close();
