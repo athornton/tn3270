@@ -11,10 +11,13 @@
 2. **The GUI prints through the system print dialog only.** No print command, so the store builds
    and the direct builds share one path; macOS's dialog also gives Save as PDF.
 3. **Formats: text and HTML.** No RTF: the CLI refuses it by name.
-4. **Continuous saving uses x3270's rule** (`Common/ctlr.c:2693-2700`, `:2740-2756`): an AID primes
-   the trace, and the screen is recorded once, as it stands, just before the host first changes
-   a non-blank cell after that, or clears the screen. One entry per screen, as it looked when it
-   went away, including what was typed.
+4. **Continuous saving uses x3270's rule** (`Common/ctlr.c:1419`, `:2187`, `:2693-2700`,
+   `:2741-2753`; `Common/screentrace.c:571-573`): each host write may record the screen once, as
+   it stands, just before it first replaces a non-blank character; a clear of a screen with data
+   records it; stopping records the screen then showing. Keystrokes and AIDs play no part. Output
+   that only fills blank space is recorded later, complete, when it is erased or overwritten; a
+   host that keeps rewriting a non-blank field records a screen per rewrite. (Re-decided
+   2026-12-30: an earlier draft described an AID-primed rule, which is not what x3270 does.)
 5. **The CLI takes s3270's `PrintText()` and `ScreenTrace()` grammar, minus RTF**, including a bare
    `PrintText()` piping to `lpr`.
 
@@ -38,20 +41,31 @@ cannot disagree:
 
 ## Core (`packages/core`): `screenLost`
 
-`Session` emits `screenLost` with a snapshot of the screen as it stands, by x3270's rule: an AID
-sets `primed`; the next host write that would change a non-blank cell emits once, before the
-change, and clears `primed`; a screen with data that is about to be cleared emits whether primed
-or not, as `ctlr_clear(true)` does (`Common/ctlr.c:2693-2700`): an Erase/Write or Erase/Write
-Alternate (`ctlr_erase`, :548-552), the Clear key (`Common/kybd.c:2894`), and an Erase All
-Unprotected on an UNFORMATTED screen (`Common/ctlr.c:1347`; on a formatted one it erases only the
-input fields and records nothing). NVT-mode clears pass `false` and record nothing. A disconnect emits
-nothing. Core writes no files. (The same event is the hook a later scrollback, milestone 15g,
-needs.)
+`Session` emits `screenLost` with a snapshot of the screen as it stands, by x3270's rule:
+
+- **Per host write:** a 3270 Write, Erase/Write or Erase/Write Alternate (whether a plain record
+  or inside a Write Structured Field) is primed when it starts (`ctlr_write`, `Common/ctlr.c:1419`)
+  and unprimed when it ends (:2187). While primed, the first order or data byte that would change
+  a character cell whose current character is non-blank (not NUL, not space) emits once, before
+  the change, and unprimes (`ctlr_add`, :2741-2753). A cell is changed when its character or
+  character set differs; writing over a field attribute position records nothing (x3270 reads the
+  old character as 0 there). Setting attributes alone records nothing.
+- **Clears:** a screen with data that is about to be cleared emits, as `ctlr_clear(true)` does
+  (:2693-2700): an Erase/Write or Erase/Write Alternate (`ctlr_erase`, :546-552, before the write
+  is primed, so one write can emit for the clear and not again for its data), the Erase/Reset
+  structured field (`Common/sf.c:352-356`), the Clear key
+  (`Common/kybd.c:2894`), and an Erase All Unprotected on an UNFORMATTED screen (:1347; on a
+  formatted one it erases only the input fields and records nothing). NVT-mode clears record
+  nothing.
+- **Nothing else emits:** not keystrokes, not AIDs, not a disconnect, not BIND, UNBIND or a
+  geometry change. Core writes no files. (The same event is the hook a later scrollback,
+  milestone 15g, needs.)
 
 ## The trace writer (`packages/frontend`)
 
 `ScreenTraceWriter({ format: 'text' | 'html', sink, separator })` subscribes to `screenLost`,
-renders each screen, writes the separators, and on `stop()` finishes the document (HTML's closing
+renders each screen, writes the separators, and on `stop()` records the screen then showing if it
+has data (as turning x3270's trace off does, `Common/screentrace.c:571-573`), finishes the document (HTML's closing
 tags) and closes the sink. The sink is an interface (`write(s)`, `close()`), so the GUI and the CLI
 each supply a file or a pipe. A write failure stops the writer and reports the reason once.
 
@@ -93,9 +107,12 @@ each supply a file or a pipe. A write failure stops the writer and reports the r
 
 - **Renderers:** golden files from replayed fixture traces, text and HTML per screen, covering
   hidden fields, colors, highlighting, NULs and escaping.
-- **`screenLost`:** unit tests for each rule (no emit without an AID; one emit per replaced screen;
-  Clear and Erase/Write with and without a prime; partial writes after an AID emit once), and a
-  test over a real VM/370 recording asserting the screens come out in order.
+- **`screenLost`:** unit tests for each rule (a write into blank cells emits nothing; a write over
+  non-blank cells emits once however many it changes; rewriting a cell with the same character
+  emits nothing; writing over a field attribute emits nothing; Erase/Write, Clear and an
+  unformatted EAU emit when the screen has data and not when it is empty; a formatted EAU emits
+  nothing; keystrokes emit nothing), and a test over a real VM/370 recording asserting the screens
+  come out in order.
 - **CLI:** script tests for every keyword and refusal; the pipe against a fake command that
   records its stdin.
 - **GUI:** a harness seam drives Save Screen Contents once and continuously over a replay and a
