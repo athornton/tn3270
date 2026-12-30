@@ -63,7 +63,10 @@ describe('nodePrintIo', () => {
   });
 
   it('a failure message carries the command\'s stderr', async () => {
-    const sink = nodePrintIo.openCommand('echo oops >&2; exit 1');
+    // The command text itself must not contain "oops" -- it is echoed into the failure message
+    // too (naming the command that failed), which would let this pass even if stderr were never
+    // captured. `rev` produces "oops" from "spoo" at RUN time, so only captured stderr has it.
+    const sink = nodePrintIo.openCommand('echo spoo | rev >&2; exit 1');
     await expect(sink.close()).rejects.toThrow(/oops/);
   });
 
