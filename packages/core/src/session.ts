@@ -3,7 +3,7 @@ import {
   EBCDIC_AMPERSAND, EBCDIC_GREATER, EBCDIC_QUESTION, EBCDIC_SPACE, Tn3270eDataType, Tn3270eFunc, Tn3270eResponseFlag,
   Tn3270eSense, VALID_AIDS, pfAID, paAID,
 } from './constants.js';
-import { Screen } from './screen.js';
+import { Screen, type ScreenSnapshot } from './screen.js';
 import { Keyboard } from './keyboard.js';
 import { OERR_CLEARS, type KeyAction, type RunResult } from './keyAction.js';
 import { Oia, KeyboardState } from './oia.js';
@@ -284,6 +284,8 @@ export class Session {
   private telnet: TelnetLayer | undefined;
   private error: string | undefined;
   private readonly listeners = new Map<SessionEvent, Set<() => void>>();
+  /** `onScreenLost`'s listeners. Their own set: `SessionEvent` listeners take no arguments. */
+  private readonly lostListeners = new Set<(snap: ScreenSnapshot) => void>();
   /**
    * The DFT transfer in flight, if any. `undefined` means a `SF_TRANSFER_DATA`
    * frame is unexpected — which x3270 also treats as a no-op rather than an
@@ -589,6 +591,23 @@ export class Session {
     }
     this.keyboard = new Keyboard(this.screen, this.oia, this.codePage);
     this.screen.mode3279 = this.colorMode();
+
+    // The screen is built once, above, and never replaced, so the hook is installed once.
+    // `Screen.onLoss`'s contract is "must not throw" -- a throw here would propagate out of
+    // `setChar`/`setFieldAttribute`/`clear` mid-mutation and leave a host write half-applied
+    // (see that field's own doc comment) -- so each listener is called in its own try/catch:
+    // one bad listener loses only itself, not the write, and not the other listeners.
+    this.screen.onLoss = () => {
+      if (this.lostListeners.size === 0) return;
+      const snap = this.screen.snapshot();
+      for (const fn of [...this.lostListeners]) {
+        try {
+          fn(snap);
+        } catch (err) {
+          this.trace.note(`onScreenLost listener threw: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    };
   }
 
   /**
@@ -754,6 +773,25 @@ export class Session {
    */
   off(event: SessionEvent, fn: () => void): void {
     this.listeners.get(event)?.delete(fn);
+  }
+
+  /**
+   * Call `fn` with a snapshot of the screen just before data on it is lost, by x3270's screen-trace
+   * rule (Common/ctlr.c:1419, :2187, :2693-2700, :2741-2753): at most once per host write, before
+   * it first replaces a non-blank character -- including a field attribute (SF, SFE) written over
+   * a non-blank character, which `ctlr_add_fa` records the same way a plain character write would
+   * (:2803-2806) -- and before a clear of a screen with data (Erase/Write, Erase/Write Alternate,
+   * the Clear key, EAU or Erase Input on an unformatted screen). Never for typing, a disconnect,
+   * BIND, UNBIND or a geometry change. Returns the unsubscribe.
+   *
+   * A throwing listener is caught and traced (see the constructor's installation of
+   * `screen.onLoss`); it does not stop the write or any other listener.
+   *
+   * Replay runs the same `execute`, so a replayed trace emits as a live session would.
+   */
+  onScreenLost(fn: (snap: ScreenSnapshot) => void): () => void {
+    this.lostListeners.add(fn);
+    return () => { this.lostListeners.delete(fn); };
   }
 
   /**
@@ -2390,7 +2428,11 @@ export class Session {
 
     // The Clear key blanks the buffer locally as well as telling the host.
     if (aid === AID.CLEAR) {
-      this.screen.clear();
+      // `snap = true`: the Clear key is one of x3270's screen-trace triggers, `ctlr_clear(true)`
+      // called from `Clear_action` (Common/kybd.c:2894) before `key_AID(AID_CLEAR)` three lines
+      // later. A screen already blank (e.g. a second Clear in a row) records nothing -- `clear`'s
+      // own `snap && this.hasData()` guard.
+      this.screen.clear(true);
       this.emit('screen');
     }
 
