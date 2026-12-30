@@ -82,12 +82,15 @@ each supply a file or a pipe. A write failure stops the writer and reports the r
   loads `screenToHtml` of the current screen into a hidden window and calls
   `webContents.print()`, the system dialog. A canceled dialog or a failed print does nothing
   beyond a status-line notice for the failure.
-- **File → Save Screen Contents…** opens a small dialog: **Once** or **Continuously**, **Text** or
-  **HTML**, and **Save…**, which opens the OS save dialog (the OS confirms a replace; a file chosen
-  there is what the store sandboxes allow).
-- **While continuous:** the menu item is checked and reads `Save Screen Contents (to FILE)`;
-  choosing it again stops and closes the file. Quit and window close also close it. A disconnect
-  does not stop it, so a reconnect keeps appending. Not saved in options.
+- **File → Save Screen Contents…** goes straight to the OS save dialog and writes the screen
+  once. **File → Save Screen Contents Continuously…**, a checkbox, does the same and keeps
+  recording. The format comes from the chosen name: `.html` or `.htm` (any case) is HTML, anything
+  else text. The OS confirms a replace; a file chosen there is what the store sandboxes allow.
+  (Decided 2026-12-30, replacing an earlier small Once/Continuously dialog.)
+- **While continuous:** the checkbox is checked and reads
+  `Save Screen Contents Continuously (to FILE)`; choosing it again stops and closes the file. Quit
+  and window close also close it. A disconnect does not stop it, so a reconnect keeps appending.
+  Not saved in options.
 - **No printer target for continuous saving.**
 - **Errors:** a write failure stops continuous saving with a status-line notice
   `screen save stopped: <reason>`, the reason also on stderr.

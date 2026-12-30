@@ -2264,6 +2264,31 @@ git commit -m "gui: print.mjs harness for Print Screen and Save Screen Contents;
 
 ---
 
+### Task 11b: A store-probe check for Save Screen Contents
+
+**Decided 2026-12-30:** the user asked for a probe check (docs/releasing.md's rule, about :876).
+
+**Files:** `scripts/package-checks.mjs` (where `hostsOutsideSandbox` and `CHECKS` live),
+`scripts/store-probe.mjs` (`MAC_CHECKS`), their `.d.mts`, and the tests that pin the check lists
+(`packages/core/test/packageChecks.test.ts`, `storeProbe.test.ts`).
+
+The probe cannot click a save dialog, so the check uses the `TN3270_GUI_SCREEN_PATH` seam. It
+proves the save path runs in the confined app, and that a refusal is reported; it does NOT prove
+`files.user-selected.read-write` or `print` (say so in the check's comment and in releasing.md).
+
+- **Both routes:** with a replayed trace, `TN3270_GUI_KEYS=wait:…,menu:save-screen` and the
+  seam naming a file in the stage's own data (where the host-list check's `user-data` is), the
+  file appears and holds the replayed screen's text.
+- **mac only**, added to `MAC_CHECKS` like `hostsOutsideSandbox`: the seam naming a file OUTSIDE
+  the container; the file is not created, and stdout or stderr carries the
+  `screen save failed: …` notice (EPERM).
+
+Model both on the existing checks exactly (launch, held, judged twice). Run the pure tests; the
+real routes run only in CI's store-probe job, so push and read that job's log before calling it
+done (memory "Check CI after every push").
+
+---
+
 ### Task 12: Docs
 
 **Files:**
@@ -2275,9 +2300,8 @@ git commit -m "gui: print.mjs harness for Print Screen and Save Screen Contents;
 - `changelog.d/`: a fragment. Check `_template.md.jinja` and an existing fragment in git history
   for the shape (`git log --diff-filter=A --name-only -- changelog.d | head`).
 - `docs/releasing.md`: under the store-probe rule (about :876), the entitlements this needs and
-  why: `print`, plus the existing `files.user-selected.read-write`. Also say whether a probe check
-  is added. **Ask the controller.** The probe cannot drive a real save dialog, so the question is
-  open.
+  why: `print`, plus the existing `files.user-selected.read-write`. Also name the probe check Task 11b
+  adds, and what it does not prove (the dialog grant and `print`).
 
 - [ ] **Step 1: The parity rows**
 
