@@ -1085,16 +1085,35 @@ describe('the screen items (15e piece A; File -> Print Screen / Save Screen Cont
   });
 
   it('without a ScreenMenu, the template is UNCHANGED -- every existing caller keeps its exact menu', () => {
-    // Deep-equal against the template built with no seventh argument at all, not merely "no
-    // print-screen id found": a stray separator or an empty extra array would pass a shallower
-    // check and still be a different template.
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
-      for (const fm of [undefined, freeFile] as const) {
-        const before = buildMenuTemplate(platform, handlers, undefined, undefined, undefined, fm);
-        const after = buildMenuTemplate(platform, handlers, undefined, undefined, undefined, fm, undefined);
-        expect(after).toEqual(before);
-      }
+    // NOT a comparison against a call with an explicit seventh argument of `undefined`: JS cannot
+    // tell "omitted" from "passed as undefined" for an ordinary parameter, so that comparison
+    // would hold even if the implementation read `screenMenu ?? someDefault` and always built the
+    // screen items anyway -- caught by hand, see this commit's mutation log. The real baseline is
+    // what the File menu's submenu held before this task touched the file, written out here as a
+    // flat (id, type, label) array per item, so a stray separator or an unexpectedly non-empty
+    // screen array shows up as a difference in both length and content.
+    const flat = (m: MenuItemTemplate): unknown[] => m.submenu!.map((i) => [i.id, i.type, i.label]);
+    const file = (t: readonly MenuItemTemplate[]): MenuItemTemplate | undefined => t.find((m) => m.label === 'File');
+
+    for (const platform of ['linux', 'win32'] as const) {
+      expect(flat(file(buildMenuTemplate(platform, handlers))!)).toEqual([
+        ['save-options', undefined, 'Save Changed Options'], [undefined, 'separator', undefined],
+        ['quit', undefined, 'Quit'],
+      ]);
+      expect(flat(file(buildMenuTemplate(platform, handlers, undefined, undefined, undefined, freeFile))!)).toEqual([
+        ['file-connect', undefined, 'Connect…'], ['file-recent', undefined, 'Recent'],
+        ['file-disconnect', undefined, 'Disconnect'], [undefined, 'separator', undefined],
+        ['save-options', undefined, 'Save Changed Options'], [undefined, 'separator', undefined],
+        ['quit', undefined, 'Quit'],
+      ]);
     }
+    // darwin has NO separate File menu at all without a FileMenu (Save and Quit live in the app
+    // menu instead), and exactly the three connection items with one, neither touched by this task.
+    expect(file(buildMenuTemplate('darwin', handlers))).toBeUndefined();
+    expect(flat(file(buildMenuTemplate('darwin', handlers, undefined, undefined, undefined, freeFile))!)).toEqual([
+      ['file-connect', undefined, 'Connect…'], ['file-recent', undefined, 'Recent'],
+      ['file-disconnect', undefined, 'Disconnect'],
+    ]);
   });
 });
 
