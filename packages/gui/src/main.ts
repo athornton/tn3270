@@ -241,14 +241,17 @@ const SEAM = Object.freeze({
    * one-shot and the continuous item), INSTEAD OF SHOWING (15e piece A), for `transferPath`'s
    * reason: a modal nobody can click hangs the harness. Its own variable rather than
    * `transferPath`, so a scenario can drive a transfer and a screen save in one run. Empty shows
-   * the dialog.
+   * the dialog. A seam run does NOT exercise the dialog, its default path, its filters or
+   * `chooseFile`'s destroyed-window check.
    */
   screenPath: process.env['TN3270_GUI_SCREEN_PATH'] ?? '',
   /**
    * `TN3270_GUI_PRINT_CAPTURE=/tmp/p.html`: Print Screen writes the page it would print here, says
    * `print: captured N bytes` on stdout, and prints nothing (15e piece A). Electron cannot print
-   * under Xvfb with nobody to answer the system dialog, and the HTML is what decides the page.
-   * Empty prints for real.
+   * under Xvfb with nobody to answer the system dialog. The HTML is half of what decides the
+   * page; the print options (`printBackground`) are the other half, and this seam never reaches
+   * them. Empty prints for real. A seam run does NOT exercise the hidden BrowserWindow, `loadURL`,
+   * the print options or the `printing` one-at-a-time guard.
    */
   printCapture: process.env['TN3270_GUI_PRINT_CAPTURE'] ?? '',
   /**
@@ -2407,6 +2410,12 @@ async function startSession(
    * name and nothing else), so there is none to reuse.
    */
   const screenDefaultPath = (name: string): string => {
+    // UNDER THE MAS SANDBOX, THE BARE NAME: a sandboxed app's `getPath('documents')` most likely
+    // names a folder inside its own container, not the user's Documents -- UNVERIFIED here, and
+    // owed to the live macOS check. With no directory in `defaultPath`, macOS's save panel opens
+    // its own last-used folder, and the cwd problem above is a Finder/desktop-launch one that the
+    // panel does not have.
+    if (process.mas === true) return name;
     try {
       return join(app.getPath('documents'), name);
     } catch {
@@ -2479,6 +2488,8 @@ async function startSession(
    */
   let printing = false;
   const printHtml = async (html: string): Promise<void> => {
+    // A gone terminal has nothing to print from, and is no parent for the print window.
+    if (SEAM.printCapture === '' && win.isDestroyed()) return;
     if (SEAM.printCapture !== '') {
       // A throw here (a missing directory) reaches `printScreen`'s catch: `print failed: ...` on
       // stderr and the status line, as a real print failure would.
@@ -2488,16 +2499,32 @@ async function startSession(
     }
     if (printing) return;
     printing = true;
-    // `icon` on a window never shown, for `icon.test.ts`'s rule that every `new BrowserWindow`
-    // here has it: one rule with no exception to remember.
-    const pw = new BrowserWindow({
-      show: false,
-      icon: layout.icon,
-      webPreferences: { javascript: false, sandbox: true },
-    });
+    // CONSTRUCTED INSIDE THE `try`, so a throw from the constructor still reaches the `finally`
+    // and clears `printing`; otherwise one failure would decline every Print Screen after it.
+    let pw: BrowserWindow | undefined;
     try {
-      await pw.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      // `parent: win`, as every other window here: it cannot outlive the terminal. Closing the
+      // parent destroys it; the `closed` listener below is what settles a print still pending
+      // then. `icon` on a window never shown, for `icon.test.ts`'s rule that every
+      // `new BrowserWindow` here has it: one rule with no exception to remember.
+      pw = new BrowserWindow({
+        parent: win,
+        show: false,
+        icon: layout.icon,
+        webPreferences: { javascript: false, sandbox: true },
+      });
+      const w = pw;
+      await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
       await new Promise<void>((resolveP, reject) => {
+        // THE PARENT CLOSED MID-PRINT: settle as a cancel. Electron does not promise the print
+        // callback for a destroyed `webContents`, and a promise left pending would hold
+        // `printing` -- harmless only because the app is going too. `resolveP` after the callback
+        // already settled it is a no-op. MEASURED (2026-12-30, Xvfb): `win.close()` just after
+        // `print()` fired this `closed` FIRST and the callback (a failure) after it, so the
+        // failure was not reported; `win.close()` before `loadURL` left the load unsettled or
+        // rejected with `pw` destroyed, and the `catch` below said nothing. No unhandled
+        // rejection either way. (`win.destroy()` does NOT take this child with it; `close()` does.)
+        w.once('closed', () => { resolveP(); });
         /*
           THE CALLBACK'S REASONS (electron.d.ts:19057-19061, Electron 44.10.2): "Invalid printer
           settings", "Print job canceled", "Print job failed". ONE SPELLING ON EVERY PLATFORM: they
@@ -2505,16 +2532,31 @@ async function startSession(
           `patches/chromium/printing.patch` (print_view_manager_base.cc), not from per-platform
           code -- and it is "canceled", one l, and the whole phrase, not a bare "cancelled".
           A cancel is not a failure and says nothing. The same function returns '' for an unknown
-          status, which would otherwise be a `print failed: ` with no reason.
+          status, which would otherwise be a `print failed: ` with no reason. The d.ts list is
+          "some possible" reasons, not all: MEASURED on this Linux box with no CUPS printer, the
+          callback gave `false, "Failed to enumerate printers"` (printing_utils.cc), which is
+          reported like any other failure.
         */
-        pw.webContents.print({}, (ok, reason) => {
+        /*
+          `printBackground: true`: Electron's default is false (electron.d.ts:25146-25148), which
+          drops the black page and every span's background -- and reverse video is marked by
+          background alone, so it would print as plain text. The printout is the page we render
+          (the spec: a monospace <pre> on black), at the cost of ink; Save Screen Contents' text
+          format is the plain-paper choice.
+        */
+        w.webContents.print({ printBackground: true }, (ok, reason) => {
           if (ok || reason === 'Print job canceled') resolveP();
           else reject(new Error(reason === '' ? 'unknown reason' : reason));
         });
       });
+    } catch (err) {
+      // Destroyed under us -- the terminal closed during `loadURL` or the print -- is the app
+      // going away, not a print failure to report. Anything else is `printScreen`'s to report.
+      if (pw?.isDestroyed() === true) return;
+      throw err;
     } finally {
       printing = false;
-      if (!pw.isDestroyed()) pw.destroy();
+      if (pw !== undefined && !pw.isDestroyed()) pw.destroy();
     }
   };
 

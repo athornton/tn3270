@@ -81,7 +81,9 @@ each supply a file or a pipe. A write failure stops the writer and reports the r
   `canvas/src/keys.ts` today; the menu accelerator owns the chord, the page claims nothing). It
   loads `screenToHtml` of the current screen into a hidden window and calls
   `webContents.print()`, the system dialog. A canceled dialog or a failed print does nothing
-  beyond a status-line notice for the failure.
+  beyond a status-line notice for the failure. Backgrounds are printed (`printBackground: true`),
+  so the page is the black one `screenToHtml` renders and reverse video survives; Save Screen
+  Contents' text format is the plain-paper choice.
 - **File → Save Screen Contents…** goes straight to the OS save dialog and writes the screen
   once. **File → Save Screen Contents Continuously…**, a checkbox, does the same and keeps
   recording. The format comes from the chosen name: `.html` or `.htm` (any case) is HTML, anything
