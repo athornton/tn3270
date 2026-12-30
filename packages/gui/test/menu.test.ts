@@ -5,8 +5,8 @@ import {
 import type { GeometryChoice, HostEntry } from '@tn3270/frontend';
 import {
   buildMenuTemplate, modelMenuStates, applyChoiceStates, optionsMenuStates, viewMenuStates, fileMenuStates,
-  codePageMenuStates, pasteChordRoute,
-  type FileMenu,
+  codePageMenuStates, pasteChordRoute, printAccelerator,
+  type FileMenu, type ScreenMenu,
   type MutableChoice, type GeometryMenu, type OptionsMenu, type MenuItemTemplate, type ViewMenu,
 } from '../src/menu.js';
 import { SCHEME_NAMES } from '@tn3270/frontend';
@@ -804,6 +804,8 @@ describe('the View menu scale, Font and Appearance items', () => {
   });
 
   it('no accelerator in the whole template is used twice', () => {
+    // `screenMenu` is passed (Task 8) so Print Screen's accelerator is in this walk too: a
+    // collision between it and an existing chord would otherwise go unnoticed here.
     for (const platform of ['darwin', 'linux', 'win32'] as const) {
       const accels: string[] = [];
       const walk = (items: readonly Item[]): void => {
@@ -812,9 +814,11 @@ describe('the View menu scale, Font and Appearance items', () => {
           if (i.submenu !== undefined) walk(i.submenu);
         }
       };
-      walk(buildMenuTemplate(platform, undefined, undefined, undefined, view()) as Item[]);
-      expect(accels.length, platform).toBeGreaterThanOrEqual(3);
+      walk(buildMenuTemplate(platform, undefined, undefined, undefined, view(), undefined,
+        { tracing: undefined }) as Item[]);
+      expect(accels.length, platform).toBeGreaterThanOrEqual(4);
       expect(new Set(accels).size, `${platform}: ${accels.join(' ')}`).toBe(accels.length);
+      expect(accels, platform).toContain(platform === 'darwin' ? 'Cmd+P' : 'Ctrl+Shift+P');
     }
   });
 
@@ -979,6 +983,118 @@ describe('the File menu (15b C; x3270 menubar.c:650, :668)', () => {
   it('without a FileMenu, the File menu is what it was', () => {
     expect(ids(buildMenuTemplate('linux', handlers)[0]!)).toEqual(['save-options', 'separator', 'quit']);
     expect(buildMenuTemplate('darwin', handlers).some((m) => m.label === 'File')).toBe(false);
+  });
+});
+
+/**
+ * File -> Print Screen, Save Screen Contents and its continuous checkbox (15e piece A). No small
+ * Once/Continuously dialog any more: both saves go straight to the OS save dialog (spec,
+ * 2026-12-30).
+ */
+describe('the screen items (15e piece A; File -> Print Screen / Save Screen Contents)', () => {
+  const noop = (): void => {};
+  const handlers = {
+    onCopy: noop, onPaste: noop, onKeypad: noop, onKeyboard: noop, onAbout: noop, onSaveOptions: noop,
+    onPrintScreen: noop, onSaveScreen: noop, onSaveScreenTrace: noop,
+  };
+  const freeFile: FileMenu = { connected: false, connecting: false, recent: [], hosts: [], noOther: false };
+  const ids = (m: MenuItemTemplate): (string | undefined)[] => m.submenu!.map((i) => i.id ?? i.type);
+
+  it('printAccelerator: Cmd+P on macOS, Ctrl+Shift+P on Linux and Windows', () => {
+    expect(printAccelerator('darwin')).toBe('Cmd+P');
+    expect(printAccelerator('linux')).toBe('Ctrl+Shift+P');
+    expect(printAccelerator('win32')).toBe('Ctrl+Shift+P');
+  });
+
+  it('linux: holds print-screen, save-screen, save-screen-trace, in order, after connection and before save/quit', () => {
+    const screenMenu: ScreenMenu = { tracing: undefined };
+    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, freeFile, screenMenu)[0]!;
+    expect(ids(file)).toEqual([
+      'file-connect', 'file-recent', 'file-disconnect', 'separator',
+      'print-screen', 'save-screen', 'save-screen-trace', 'separator',
+      'save-options', 'separator', 'quit',
+    ]);
+  });
+
+  it('linux: print-screen carries Ctrl+Shift+P', () => {
+    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, freeFile, { tracing: undefined })[0]!;
+    expect(file.submenu!.find((i) => i.id === 'print-screen')!.accelerator).toBe('Ctrl+Shift+P');
+  });
+
+  it('save-screen-trace is an unchecked checkbox, labeled "Save Screen Contents Continuously…", while idle', () => {
+    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, freeFile, { tracing: undefined })[0]!;
+    const item = file.submenu!.find((i) => i.id === 'save-screen-trace')!;
+    expect(item).toMatchObject({ type: 'checkbox', checked: false, label: 'Save Screen Contents Continuously…' });
+  });
+
+  it('save-screen-trace is checked and names the file while tracing', () => {
+    const file = buildMenuTemplate('linux', handlers, undefined, undefined, undefined, freeFile,
+      { tracing: '/home/u/screens.txt' })[0]!;
+    const item = file.submenu!.find((i) => i.id === 'save-screen-trace')!;
+    expect(item).toMatchObject({
+      type: 'checkbox', checked: true, label: 'Save Screen Contents Continuously (to screens.txt)',
+    });
+  });
+
+  it('names the file by its basename alone on a Windows path too, backslashes included', () => {
+    // Run on Linux, like every test here: `path.basename` alone is host-dependent and would leave
+    // a backslash path whole. The implementation uses `path.win32.basename`, which strips either
+    // separator regardless of the host -- this is what catches a regression back to the bare one.
+    const file = buildMenuTemplate('win32', handlers, undefined, undefined, undefined, freeFile,
+      { tracing: 'C:\\x\\t.txt' })[0]!;
+    const item = file.submenu!.find((i) => i.id === 'save-screen-trace')!;
+    expect(item.label).toBe('Save Screen Contents Continuously (to t.txt)');
+  });
+
+  it('wires each item to its own handler, and omits click without one', () => {
+    const got: string[] = [];
+    const wired = {
+      ...handlers,
+      onPrintScreen: () => { got.push('print'); },
+      onSaveScreen: () => { got.push('save'); },
+      onSaveScreenTrace: () => { got.push('trace'); },
+    };
+    const file = buildMenuTemplate('linux', wired, undefined, undefined, undefined, freeFile, { tracing: undefined })[0]!;
+    for (const id of ['print-screen', 'save-screen', 'save-screen-trace']) file.submenu!.find((i) => i.id === id)!.click!();
+    expect(got).toEqual(['print', 'save', 'trace']);
+    const { onPrintScreen: _p, onSaveScreen: _s, onSaveScreenTrace: _t, ...bareHandlers } = handlers;
+    const bare = buildMenuTemplate('linux', bareHandlers, undefined, undefined, undefined, freeFile,
+      { tracing: undefined })[0]!;
+    for (const id of ['print-screen', 'save-screen', 'save-screen-trace']) {
+      expect(Object.prototype.hasOwnProperty.call(bare.submenu!.find((i) => i.id === id)!, 'click'), id).toBe(false);
+    }
+  });
+
+  it('darwin: with handlers and a ScreenMenu but NO FileMenu, a File menu after the app menu holds the three items', () => {
+    const t = buildMenuTemplate('darwin', handlers, undefined, undefined, undefined, undefined, { tracing: undefined });
+    // `handlers` carries `onAbout`, so the app menu is the spelled-out 'TN3270' one and not
+    // Electron's stock `appMenu` role -- see the "About TN3270" describe block above.
+    expect(t[0]!.label).toBe('TN3270');
+    expect(t[1]!.label).toBe('File');
+    expect(ids(t[1]!)).toEqual(['print-screen', 'save-screen', 'save-screen-trace']);
+    expect(t[1]!.submenu!.find((i) => i.id === 'print-screen')!.accelerator).toBe('Cmd+P');
+  });
+
+  it('darwin: connection and screen share one File menu, separated, when both are present', () => {
+    const t = buildMenuTemplate('darwin', handlers, undefined, undefined, undefined, freeFile, { tracing: undefined });
+    expect(t[1]!.label).toBe('File');
+    expect(ids(t[1]!)).toEqual([
+      'file-connect', 'file-recent', 'file-disconnect', 'separator',
+      'print-screen', 'save-screen', 'save-screen-trace',
+    ]);
+  });
+
+  it('without a ScreenMenu, the template is UNCHANGED -- every existing caller keeps its exact menu', () => {
+    // Deep-equal against the template built with no seventh argument at all, not merely "no
+    // print-screen id found": a stray separator or an empty extra array would pass a shallower
+    // check and still be a different template.
+    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+      for (const fm of [undefined, freeFile] as const) {
+        const before = buildMenuTemplate(platform, handlers, undefined, undefined, undefined, fm);
+        const after = buildMenuTemplate(platform, handlers, undefined, undefined, undefined, fm, undefined);
+        expect(after).toEqual(before);
+      }
+    }
   });
 });
 

@@ -25,6 +25,7 @@
  * atlas bake also read; `viewScale.ts` already imports that barrel.
  */
 
+import { win32 } from 'node:path';
 import { APPEARANCES, type Appearance } from './viewScale.js';
 import { FONT_LABELS, FONT_NAMES, type FontName } from '@tn3270/canvas';
 import { recentLabel, type RecentHost } from './recentHosts.js';
@@ -183,6 +184,22 @@ export function selectAllAccelerator(platform: Platform): string {
   return platform === 'darwin' ? 'Cmd+A' : 'Ctrl+Shift+A';
 }
 
+/**
+ * File -> Print Screen's chord: `Cmd-P` on macOS, `Ctrl-Shift-P` elsewhere. Split for the reason
+ * Copy is: plain `Ctrl-P` could be a 3270 chord one day, and the `Ctrl-Shift` family is where this
+ * client's menu chords already live off macOS. Neither is bound in `canvas/src/keys.ts` (its
+ * `CTRL` table has no `p`, and the shifted form still case-folds to `p` before that lookup runs,
+ * checked 2026-12-30), so the menu accelerator owns the chord and the page claims nothing.
+ */
+export function printAccelerator(platform: Platform): string {
+  return platform === 'darwin' ? 'Cmd+P' : 'Ctrl+Shift+P';
+}
+
+/** The screen items' state (15e piece A): the continuous save's file, while one is running. */
+export interface ScreenMenu {
+  readonly tracing: string | undefined;
+}
+
 export interface MenuHandlers {
   readonly onCopy: () => void;
   readonly onPaste: () => void;
@@ -217,6 +234,19 @@ export interface MenuHandlers {
    * base names all reach the first match and the recent recorded means the same host.
    */
   readonly onHost?: (name: string) => void;
+  /**
+   * File -> Print Screen… (15e piece A): load the current screen into a hidden window and print
+   * it. Optional like every File handler added after Disconnect.
+   */
+  readonly onPrintScreen?: () => void;
+  /** File -> Save Screen Contents…: write the screen once, straight to the OS save dialog. */
+  readonly onSaveScreen?: () => void;
+  /**
+   * File -> Save Screen Contents Continuously…, a checkbox. Electron checks/unchecks it on click
+   * BEFORE this runs, so the handler must rebuild the menu whatever it decides -- a canceled
+   * dialog would otherwise leave it checked with nothing running.
+   */
+  readonly onSaveScreenTrace?: () => void;
   /**
    * Help -> About TN3270 (and, on macOS, the app menu's About). PRESENT ONLY WITH THIS HANDLER:
    * without it the template keeps Electron's stock `appMenu` role on macOS and has no Help menu,
@@ -504,6 +534,42 @@ function fileConnectionItems(f: FileMenu, handlers: MenuHandlers | undefined): M
     {
       label: 'Disconnect', id: 'file-disconnect', enabled: states.get('file-disconnect')!,
       ...(handlers?.onDisconnect !== undefined ? { click: handlers.onDisconnect } : {}),
+    },
+  ];
+}
+
+/**
+ * File's screen items (15e piece A): Print Screen, Save Screen Contents and the checkbox for its
+ * continuous form. Both saves go straight to the OS save dialog -- no small dialog any more
+ * (decided 2026-12-30) -- so this builder has no `Once`/`Continuously` picker to draw.
+ *
+ * `win32.basename`, NOT the bare `basename` every other file in this package imports: it strips
+ * either separator regardless of the HOST platform, which matters because the path in `m.tracing`
+ * is a Windows one exactly when `platform` is `'win32'`, not when the process happens to be
+ * running on Windows (every test here runs on Linux). `path.basename` alone is host-dependent and
+ * would leave a Windows path whole when run anywhere else.
+ */
+function screenItems(
+  platform: Platform, m: ScreenMenu, handlers: MenuHandlers | undefined,
+): MenuItemTemplate[] {
+  return [
+    {
+      label: 'Print Screen…', id: 'print-screen', accelerator: printAccelerator(platform),
+      ...(handlers?.onPrintScreen !== undefined ? { click: handlers.onPrintScreen } : {}),
+    },
+    {
+      label: 'Save Screen Contents…', id: 'save-screen',
+      ...(handlers?.onSaveScreen !== undefined ? { click: handlers.onSaveScreen } : {}),
+    },
+    {
+      // A CHECKBOX THAT ELECTRON TOGGLES ON CLICK, before the handler runs (see `onSaveScreenTrace`
+      // above): the handler must rebuild the menu whatever it decides, or a canceled dialog leaves
+      // this checked with nothing running.
+      label: m.tracing === undefined
+        ? 'Save Screen Contents Continuously…'
+        : `Save Screen Contents Continuously (to ${win32.basename(m.tracing)})`,
+      id: 'save-screen-trace', type: 'checkbox', checked: m.tracing !== undefined,
+      ...(handlers?.onSaveScreenTrace !== undefined ? { click: handlers.onSaveScreenTrace } : {}),
     },
   ];
 }
@@ -797,7 +863,7 @@ function optionsMenu(o: OptionsMenu, handlers: MenuHandlers | undefined): MenuIt
 /** The menu template for a platform. Handlers are optional so tests can inspect the shape. */
 export function buildMenuTemplate(
   platform: Platform, handlers?: MenuHandlers, geometry?: GeometryMenu, options?: OptionsMenu,
-  viewMenu?: ViewMenu, fileMenu?: FileMenu,
+  viewMenu?: ViewMenu, fileMenu?: FileMenu, screenMenu?: ScreenMenu,
 ): readonly MenuItemTemplate[] {
   const edit: MenuItemTemplate = {
     label: 'Edit',
@@ -916,12 +982,30 @@ export function buildMenuTemplate(
   // File menu. FIRST, then a separator, before Save and Quit. On macOS they make a File menu of
   // their own after the app menu, which keeps Save and Quit.
   const connection = fileMenu !== undefined ? fileConnectionItems(fileMenu, handlers) : [];
-  const macFile: MenuItemTemplate[] = connection.length > 0 ? [{ label: 'File', submenu: connection }] : [];
+  // THE SCREEN ITEMS ONLY WITH A `ScreenMenu` (15e piece A), same rule as `connection`: a caller
+  // that passes none keeps the template exactly as it was, with no trace of Print Screen or Save
+  // Screen Contents anywhere. Between connection and Save, on every platform.
+  const screen = screenMenu !== undefined ? screenItems(platform, screenMenu, handlers) : [];
+  const sep: MenuItemTemplate = { type: 'separator' };
+  // On macOS, connection and screen share ONE File menu of their own, after the app menu, a
+  // separator between the two groups only when both are present -- `as const` on an inline
+  // `{ type: 'separator' }` does not reliably typecheck against `MenuItemTemplate` here, which is
+  // why `sep` above is a typed constant instead.
+  const macItems: MenuItemTemplate[] = [
+    ...connection,
+    ...(connection.length > 0 && screen.length > 0 ? [sep] : []),
+    ...screen,
+  ];
+  const macFile: MenuItemTemplate[] = macItems.length > 0 ? [{ label: 'File', submenu: macItems }] : [];
   const onSave = handlers?.onSaveOptions;
   const save: MenuItemTemplate[] = onSave === undefined ? [] : [
     { label: 'Save Changed Options', id: 'save-options', click: onSave }, { type: 'separator' },
   ];
+  // Linux and Windows: connection, a separator, screen, a separator, save, a separator, quit.
+  // `unshift` reverses its own call order against the final result, so the LAST call here (save)
+  // ends up deepest and the FIRST (connection) ends up first.
   if (save.length > 0) file.submenu!.unshift(...save);
+  if (screen.length > 0) file.submenu!.unshift(...screen, { type: 'separator' });
   if (connection.length > 0) file.submenu!.unshift(...connection, { type: 'separator' });
   const onAbout = handlers?.onAbout;
   if (onAbout === undefined) return platform === 'darwin' ? [{ role: 'appMenu' }, ...macFile, ...menus] : [file, ...menus];
