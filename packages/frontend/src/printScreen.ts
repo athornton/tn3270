@@ -9,7 +9,7 @@
  * HTML (:793-798); every row is kept even if blank in the middle, not just the screens that have
  * data in them -- x3270's per-row newline bookkeeping in `fprint_screen_body`'s main loop runs
  * unconditionally and is flushed at :891-903. The ONE thing x3270 skips is emitting anything at
- * all for a WHOLLY blank screen under `P_TEXT` without `FPS_EVEN_IF_EMPTY` (:886) -- a case this
+ * all for a WHOLLY blank screen under `P_TEXT` without `FPS_EVEN_IF_EMPTY` (:888-890) -- a case this
  * module does not special-case, so an all-blank screen still renders at full height here, unlike
  * x3270's default PrintText.
  *
