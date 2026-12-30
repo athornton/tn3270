@@ -348,7 +348,7 @@ describe('clearing', () => {
 
   it('Erase All Unprotected clears an unformatted screen entirely', () => {
     // An unformatted buffer is, by definition, entirely unprotected (x3270
-    // ctlr.c:1443-1445): a host that prints a banner before its first SF (as
+    // Common/ctlr.c:1347): a host that prints a banner before its first SF (as
     // VM/370 does) still expects EAU to blank the screen.
     const s = new Screen();
     s.setChar(5, 0xc1);
@@ -508,7 +508,7 @@ describe('clear(snap)', () => {
     expect(s.hasData()).toBe(false); // gone after clear() returns
   });
 
-  it('eraseAllUnprotected on an unformatted screen snaps (x3270 ctlr.c:1443-1445 passes true)', () => {
+  it('eraseAllUnprotected on an unformatted screen snaps (x3270 Common/ctlr.c:1347 passes true)', () => {
     const s = new Screen();
     s.setChar(5, 0xc1);
     let losses = 0;

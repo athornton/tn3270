@@ -102,6 +102,18 @@ describe('screen-loss priming (x3270 trace_primed, Common/ctlr.c:1419,:2187)', (
     expect(losses).toBe(1);
   });
 
+  it('Erase/Write Alternate fires onLoss once for the clear, same as Erase/Write', () => {
+    // ctlr_erase(true) is the shared path behind both EW and EWA (ctlr.c:546-552);
+    // this pins that EWA's own screen.clear(true) call site carries the same
+    // snap=true, not just EW's.
+    const s = new Screen();
+    s.setChar(0, 0xc1);
+    let losses = 0;
+    s.onLoss = () => losses++;
+    run(s, SnaCmd.EWA, 0x00, 0xc2, 0xc3);
+    expect(losses).toBe(1);
+  });
+
   it('Erase/Write on an already-empty screen fires nothing', () => {
     const s = new Screen();
     let losses = 0;

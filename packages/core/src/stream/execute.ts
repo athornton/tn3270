@@ -264,7 +264,7 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
 
     case 'EraseAllUnprotected':
       // Screen.eraseAllUnprotected handles the unformatted case by clearing the
-      // whole buffer (x3270 ctlr.c:1443-1445 `else ctlr_clear(true)`), since an
+      // whole buffer (x3270 Common/ctlr.c:1347 `else ctlr_clear(true)`), since an
       // unformatted buffer is entirely unprotected.
       screen.eraseAllUnprotected();
       // EAU also unlocks the keyboard and homes the cursor. Use the screen's
@@ -359,12 +359,7 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
 
   // Only Write, Erase/Write and Erase/Write Alternate reach here — every
   // other command returned above. That is exactly x3270's set of
-  // ctlr_write callers (process_ds's CMD_W/CMD_EW/CMD_EWA), and ctlr_write
-  // primes at its very top, before even WCC processing (`trace_primed =
-  // true;`, Common/ctlr.c:1419) and unprimes at its very end (:2187) —
-  // reproduced below as the bracketing of the token loop.
-  screen.primed = true;
-
+  // ctlr_write callers (process_ds's CMD_W/CMD_EW/CMD_EWA).
   const wcc = record.wcc ?? 0;
   // WCC reset-MDT is UNCONDITIONAL: manual Table 3-2 bit 7 says "all MDT bits in
   // the device's existing character buffer are reset", and x3270's handler
@@ -385,16 +380,21 @@ export function execute(screen: Screen, record: ParsedRecord): ExecuteResult {
   // This declaration IS reset trigger 2.
   const sa: SaState = {};
 
-  // try/finally, not a bare loop: x3270 reaches `trace_primed = false;`
-  // (ctlr.c:2187) even after an aborted write — every ABORT_WRITE breaks out
-  // of the token switch, not out of the function, and falls through to the
-  // same unconditional epilogue a clean write takes. A ParsedRecord here can
+  // ctlr_write primes at its very top, before even WCC processing
+  // (`trace_primed = true;`, Common/ctlr.c:1419) and unprimes at its very end
+  // (:2187) — reproduced here as the bracketing of the token loop below.
+  // Primed immediately before the try, with nothing else in between, and
+  // unprimed only in the `finally`: x3270 reaches `trace_primed = false;`
+  // even after an aborted write — every ABORT_WRITE breaks out of the token
+  // switch, not out of the function, and falls through to the same
+  // unconditional epilogue a clean write takes. A ParsedRecord here can
   // instead make applyToken throw ExecuteError (requireOnScreen, an SBA/RA/EUA
   // past the buffer end) and unwind out of this function entirely; without the
   // finally, `screen.primed` would stay true across that throw, and the NEXT
   // thing to call `setChar` — not necessarily another host write, possibly a
   // local keystroke `Keyboard` applies afterward — would be wrongly treated as
   // still inside a primed host write.
+  screen.primed = true;
   try {
     for (const token of record.tokens) {
       // Tally the orders we drop, here rather than in applyToken because

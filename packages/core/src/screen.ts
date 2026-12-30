@@ -458,8 +458,13 @@ export class Screen {
     if (!changed) return;
     const oldChar = wasAttr ? 0x00 : this.chars[addr]!;
     if (!isBlank(oldChar)) {
-      this.onLoss?.();
+      // Unprime BEFORE calling the hook, not after: a listener that throws
+      // must not leave this screen stuck primed, and a listener that itself
+      // writes to this screen (through setChar) must see an already-unprimed
+      // screen, not re-enter this check as though still inside the loss
+      // window.
       this.primed = false;
+      this.onLoss?.();
     }
   }
 
@@ -499,7 +504,7 @@ export class Screen {
 
   /**
    * Is there anything on the screen worth saving before it is lost? x3270's
-   * `ctlr_any_data` (`Common/ctlr.c:2671-2686`): true if any cell's character
+   * `ctlr_any_data` (`Common/ctlr.c:2669-2686`): true if any cell's character
    * is non-blank. A field attribute position always reads as NUL here
    * (`setFieldAttribute` keeps `chars[addr]` at 0x00), so a screen of bare
    * field attributes and no typed or written data has none. (x3270's version
@@ -656,9 +661,10 @@ export class Screen {
    * MDT. Field attributes themselves survive. On an unformatted screen there
    * are no field attributes to preserve — the whole buffer is, by definition,
    * unprotected — so this clears everything, matching x3270's
-   * `else { ctlr_clear(true); }` at `ctlr.c:1443-1445` — `true`, hence
-   * `clear(true)` below: an unformatted EAU (or the Erase Input key on one)
-   * is a loss trigger in its own right, per the design
+   * `else { ctlr_clear(true); }` at `Common/ctlr.c:1347` (Erase Input's own
+   * unformatted branch is the same call, `Common/kybd.c:3110`) — `true`,
+   * hence `clear(true)` below: an unformatted EAU (or the Erase Input key on
+   * one) is a loss trigger in its own right, per the design
    * ("Erase All Unprotected or the Erase Input key on an UNFORMATTED
    * screen ... on a formatted one they erase only the input fields and
    * record nothing").
