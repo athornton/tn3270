@@ -141,11 +141,11 @@ case-insensitive, until the first word that is not one; then at most one name.
   through literally. `PrintText()`'s file name is never substituted at all (print_screen.c calls
   no `do_subst` on it), so this applies to `ScreenTrace()` alone.
 - `printer` streams text screens to the command (default `lpr`) as they are recorded, separated by
-  form feeds, and closes its stdin at `off`. **A command that dies mid-trace is detected only at
-  the next write's failure to flow through to a `close()`, or at `off`, not immediately**:
-  `nodePrintIo`'s command sink drops a write once the child has exited rather than throwing
-  (`node-files/src/print.ts`), so a screen recorded between the death and the next `off` is
-  silently lost from the trace, the same way a write into a closed pipe would be.
+  form feeds, and closes its stdin at `off`. **A command that dies mid-trace is caught only when
+  its sink's `close()` actually runs -- at `ScreenTrace(off)`, Quit, or end of input, never
+  immediately**: `nodePrintIo`'s command sink drops a write once the child has exited rather than
+  throwing (`node-files/src/print.ts`), so a screen recorded between the death and the next
+  `close()` is silently lost from the trace, the same way a write into a closed pipe would be.
 - Opening the file or command fails with `NAME: reason` (`popup_an_errno(errno, "%s", xtfn)`,
   screentrace.c:340-343) -- NO `ScreenTrace():` prefix, unlike `PrintText()`'s open failure above;
   `NAME` is the name as actually opened (tilde- and, for a printer, `%E%`-expanded). A failure
@@ -163,11 +163,22 @@ case-insensitive, until the first word that is not one; then at most one name.
   `ScreenTrace(): X is for Windows only`, s3270's own message.
 - Quit and end of input stop a running trace as `off` does, with no reply to produce; a failure
   doing so is written to stderr instead (there is no command left to answer), and does not change
-  the process's exit status -- s3270 ties no exit status to a failed print or trace either.
+  the process's exit status -- s3270 ties no exit status to a failed print or trace either. This
+  wait is UNBOUNDED, on purpose: a slow `lpr` is a legitimate reason for it to take a while, and
+  there is no good timeout to pick for someone else's print queue, so a command that genuinely
+  never exits will hang the CLI at Quit or end of input right along with it.
+- A closed stdout (the CLI's own reply stream gone -- `| head -1`, say) stops a running trace the
+  same way, but bounded: 2 s, then the process exits regardless of whether the sink has finished.
+  Within that bound, this is the ordinary stop above, just raced against a timer. Past it, the
+  process is about to exit anyway, so whatever a still-running command sink's child is doing is
+  cut short rather than left to run unobserved after the CLI itself is gone: the child (and, since
+  `sh -c cmd` can itself spawn a grandchild the signal would not otherwise reach, its whole process
+  group, on Unix) is SIGTERMed. A close that finishes within the 2 s needs no kill at all.
 
-A command that cannot start or exits non-zero fails the action with its exit status; a trace whose
-file or command fails stops itself, and the next BARE `ScreenTrace()` -- not `off`, which always
-gives its own fixed wording above -- reply says why, once.
+A command that cannot start or exits non-zero fails the action with its exit status; a file write
+that fails stops the trace itself, immediately, and the next BARE `ScreenTrace()` -- not `off`,
+which always gives its own fixed wording above -- reply says why, once. A command dying mid-trace,
+by contrast, is never caught that fast (the bullet above): only at the next `close()`.
 
 ## Testing
 

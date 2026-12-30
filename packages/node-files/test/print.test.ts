@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -117,6 +117,46 @@ describe('nodePrintIo', () => {
     for (let i = 0; i < 16; i++) sink.write(chunk);
     await expect(sink.close()).resolves.toBeUndefined();
   });
+
+  /**
+   * SKIPPED ON WINDOWS: process GROUPS (the negative-PID form of `kill()`) are a POSIX concept
+   * with no real equivalent there -- `detached`/`kill()` fall back to signaling just the direct
+   * child on Windows (print.ts's own comments), so this test's whole premise (a grandchild `sh`
+   * itself cannot reach) does not apply.
+   *
+   * `sh -c command` is the direct child Node spawns; `sleep` here is a GRANDCHILD, started by
+   * `sh`'s own `&`, with a PID `sh` never hands back to Node -- exactly the shape `kill()` exists
+   * for (print.ts's own comments on `detached`). Both PIDs are written out by the shell itself,
+   * so this test can check them directly rather than waiting out a long sleep to see if it ends.
+   */
+  it.skipIf(process.platform === 'win32')(
+    "kill() SIGTERMs the whole process group, reaching a grandchild sh's own PID cannot see",
+    async () => {
+      const alive = (pid: number): boolean => {
+        try { process.kill(pid, 0); return true; } catch { return false; }
+      };
+      const pidFile = join(dir, 'pids.txt');
+      const sink = nodePrintIo.openCommand(
+        `sleep 5 & echo $! > ${q(pidFile)}; echo $$ >> ${q(pidFile)}; wait`,
+      );
+      for (
+        let i = 0;
+        i < 100 && (!existsSync(pidFile) || readFileSync(pidFile, 'utf8').trim().split('\n').length < 2);
+        i++
+      ) {
+        await new Promise((r) => { setTimeout(r, 20); });
+      }
+      const [sleepPid, shPid] = readFileSync(pidFile, 'utf8').trim().split('\n').map(Number) as [number, number];
+      expect(alive(sleepPid)).toBe(true); // sanity: it really did start, as its own process.
+
+      sink.kill?.();
+      for (let i = 0; i < 100 && (alive(shPid) || alive(sleepPid)); i++) {
+        await new Promise((r) => { setTimeout(r, 20); });
+      }
+      expect(alive(shPid)).toBe(false);
+      expect(alive(sleepPid)).toBe(false);
+    },
+  );
 
   /**
    * THIS TEST MUST BE ABLE TO FAIL. Spying on THIS process's `process.stdout.write` would not

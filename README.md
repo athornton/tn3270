@@ -1586,13 +1586,14 @@ send several records for one logical screen and may open on a fully protected
 panel that `InputField` will wait out forever. `packages/cli/scripts/record-vm.txt`
 documents a real case of this at length.
 
-**`PrintText([file|command|string] [, NAME] [,html] [,append|replace] [,caption TEXT] [,oia]
-[,modi])`** renders the current screen, s3270's own grammar (keywords in any order, then at most
-one name). With none of `file`/`command`/`string`, it runs a command, `lpr` by default (`%E%` in
-it becomes `tn3270-cli`, the program name); `file` needs a name and appends by default, `replace`
-truncates instead; `string` returns the rendering as the action's own `data:` lines rather than
-writing it anywhere. HTML is `html`, or a `.html`/`.htm` file name; RTF is refused. `caption TEXT`
-and `oia` add a heading and a trailing status line, as *Rendering* does.
+**`PrintText([html] [,append|replace] [,caption TEXT] [,oia] [,modi] [,file|command|string]
+[,NAME])`** renders the current screen, s3270's own grammar (keywords in any order, except that
+`file`/`command`/`string` -- if given -- must come last, right before `NAME`). With none of
+`file`/`command`/`string`, it runs a command, `lpr` by default (`%E%` in it becomes `tn3270-cli`,
+the program name); `file` needs a name and appends by default, `replace` truncates instead;
+`string` returns the rendering as the action's own `data:` lines rather than writing it anywhere.
+HTML is `html`, or a `.html`/`.htm` file name; RTF is refused. `caption TEXT` adds it as the
+screen's first line; `oia` appends the OIA status line last.
 
 **`ScreenTrace([on|off] [,file|printer] [,text|html] [,NAME])`** continuously records every
 screen the session is about to overwrite or clear — not just the current one — to a file
@@ -1600,8 +1601,13 @@ screen the session is about to overwrite or clear — not just the current one �
 (default `lpr` again, screens separated by form feeds; a file's are separated by a rule of `=`).
 `printer` targets are always text. `ScreenTrace()` with no arguments reports whether it is
 running and where; `off`, Quit, and end of input all stop it and record whatever the screen
-holds at that moment. If the file or command fails partway through, tracing stops itself and the
-next bare `ScreenTrace()` says why, once.
+holds at that moment. A file write failing partway through stops tracing itself, and the next
+bare `ScreenTrace()` says why, once; a command dying mid-trace is only caught at `off`, Quit, or
+end of input, not before. Quit and end of input wait for that as long as it takes — a slow `lpr`
+is a legitimate reason, not a hang to cut short, so a print command that truly never exits will
+hang the CLI right along with it; only a closed reply stream (the far end of a pipe going away)
+bounds that wait, at 2 s, past which it kills the command outright rather than exit leaving it
+running unobserved.
 
 **A status line saying `ok` means the command was accepted, not that the host did
 what you wanted.** Read the `ScreenText` output. A script of blind `Enter`s can

@@ -54,7 +54,15 @@ function commandSink(command: string): TraceSink {
   // - A sink that is never `close()`d leaves this child process's pipes open, which keeps the
   //   event loop alive. Callers must close every sink they open; `ScreenTraceWriter.stop()`
   //   (frontend/src/screenTrace.ts) already does.
-  const child = spawn('sh', ['-c', command], { stdio: ['pipe', 'ignore', 'pipe'] });
+  //
+  // `detached: true` ON UNIX ONLY (not `stdio`, which is unaffected either way; this only makes
+  // `sh` the leader of its own process group, for `kill()` below): `sh -c command` can itself
+  // spawn a grandchild (`sh -c "cat; sleep 6"`'s `sleep`, say) that outlives `sh` -- SIGTERMing
+  // just the PID this returns would leave that grandchild running. Skipped on Windows: there is
+  // no process-group signal there (`kill()` below falls back to signaling `child` alone), and
+  // `detached` means something unrelated (a new console) on that platform.
+  const isWindows = process.platform === 'win32';
+  const child = spawn('sh', ['-c', command], { stdio: ['pipe', 'ignore', 'pipe'], detached: !isWindows });
   let stderr = '';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (d: string) => { stderr = (stderr + d).slice(-STDERR_CAP); });
@@ -81,6 +89,19 @@ function commandSink(command: string): TraceSink {
   return {
     write: (text) => { if (child.stdin.writable) child.stdin.write(text); },
     close: async () => { child.stdin.end(); await exited; },
+    // `-child.pid`: the negative-PID form of `kill(2)` signals the whole process GROUP, not just
+    // `sh` itself -- see the `detached` comment above for why that matters. `child.pid` is
+    // `undefined` only if `sh` never started at all (the 'error' listener above already turns
+    // that into `exited`'s rejection), so there is nothing left to signal; ESRCH (already exited
+    // by the time this runs) is the other way this can throw, and is just as harmless to ignore.
+    kill: () => {
+      if (child.pid === undefined) return;
+      try {
+        if (isWindows) child.kill('SIGTERM'); else process.kill(-child.pid, 'SIGTERM');
+      } catch {
+        // Already exited, or never really started; close() (awaiting `exited`) reports either.
+      }
+    },
   };
 }
 

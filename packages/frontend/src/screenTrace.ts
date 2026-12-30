@@ -13,6 +13,15 @@ export interface TraceSink {
   write(text: string): void;
   /** Rejects if the file or the command failed (a command's non-zero exit). */
   close(): Promise<void>;
+  /**
+   * Force-stop NOW, without waiting for `close()` -- for a caller (the CLI's EPIPE handler) whose
+   * own bound on `close()` has already run out and is about to exit anyway. A file sink has
+   * nothing to kill and omits this; a command sink SIGTERMs its child (and, since `sh -c cmd` can
+   * itself spawn a grandchild the signal would not otherwise reach, its whole process group).
+   * Optional, not a no-op default: a sink with no process has nothing for `ScreenTraceWriter.kill()`
+   * to call.
+   */
+  kill?(): void;
 }
 
 /** The Node half, injected so `frontend` stays free of `node:fs` (`@tn3270/node-files` has it). */
@@ -160,5 +169,17 @@ export class ScreenTraceWriter {
     } catch (e) {
       this.fail(reasonOf(e));
     }
+  }
+
+  /**
+   * Force-stop the sink NOW, for a caller already committed to giving up on `stop()` finishing in
+   * time (the CLI's EPIPE handler, once its own bound on `close()` has run out). Does not mark
+   * this writer stopped, write a final screen, or touch `.error` -- `stop()` (already in flight,
+   * in that caller's case) owns all of that; this only reaches for the one thing `stop()` cannot
+   * do on its own, cutting short a command sink's possibly-unbounded wait on its child's exit. A
+   * no-op for a sink with no process (a file) or no `kill()` implementation at all.
+   */
+  kill(): void {
+    this.opts.sink.kill?.();
   }
 }

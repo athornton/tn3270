@@ -266,17 +266,28 @@ async function main(): Promise<void> {
   // BEST EFFORT, BOUNDED: a running ScreenTrace is stopped so its sink (a file, or a
   // command's child process) is not left dangling -- but stdout is already gone, so there is
   // no reply stream left to report a failure on (unlike the normal end-of-input path below,
-  // which still has one), and a close() that never settles (a printer command that never
-  // exits) must not hang the process's own exit forever. 2 s is generous for a local file or
-  // pipe close and short enough that a stuck one does not read as a real hang.
+  // which still has one), and this handler itself must not hang the process's own exit forever
+  // waiting on someone else's print queue. 2 s is generous for a local file or pipe close.
+  //
+  // THE RACE ALONE ONLY BOUNDS HOW LONG THIS HANDLER WAITS, not how long close() keeps running
+  // underneath it: close() is intentionally unbounded (its own doc explains why), so if the
+  // timeout wins, `runner.kill()` is what actually cuts a still-running command sink's child
+  // short, by SIGTERMing it (and its process group, on Unix) rather than leaving it to run to
+  // completion unobserved after this process has already exited. A close that finishes within
+  // the 2 s needs no kill at all -- the race's fast branch wins and `timedOut` stays false.
   process.stdout.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EPIPE') {
       const r = runnerForEpipe;
       if (r === undefined) { process.exit(0); return; }
-      void Promise.race([
-        r.close().catch(() => undefined),
-        new Promise((resolve) => { setTimeout(resolve, 2000); }),
-      ]).finally(() => { process.exit(0); });
+      void (async () => {
+        let timedOut = false;
+        const timeout = new Promise<void>((resolve) => {
+          setTimeout(() => { timedOut = true; resolve(); }, 2000);
+        });
+        await Promise.race([r.close().catch(() => undefined), timeout]);
+        if (timedOut) r.kill();
+        process.exit(0);
+      })();
       return;
     }
     throw err;
@@ -340,6 +351,12 @@ async function main(): Promise<void> {
     // exited. A failure stopping it (the sink's close() itself failing) has no reply stream
     // left to answer on, so it goes to stderr instead; s3270 ties no exit status to a failed
     // print or trace either, so this does not change ours.
+    //
+    // NOT BOUNDED, UNLIKE THE EPIPE HANDLER ABOVE: this await can take as long as the print
+    // command does to drain and exit, which is a real and legitimate wait (a slow `lpr`, a
+    // network printer) rather than something to cut short -- EPIPE's 2 s race-and-kill exists
+    // because stdout is already gone there and the process has nothing left to wait FOR; here,
+    // the process is exiting cleanly and finishing the print is the whole point of waiting.
     const closeError = await runner.close();
     if (closeError !== undefined) process.stderr.write(`${closeError}\n`);
     session.disconnect();

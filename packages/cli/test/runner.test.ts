@@ -288,6 +288,18 @@ describe('reply format', () => {
     const reply = await runner.run('');
     expect(reply.split('\n').pop()).toBe('ok');
   });
+
+  it('errorReply() gives one data: line per line of a multi-line message, not one malformed line', () => {
+    // main.ts's only caller passes a multi-line message straight through (Replay()'s own
+    // ENOENT, say, which Node sometimes renders over two lines) -- without the split, line two
+    // would read as a bare continuation of line one instead of its own `data:` line.
+    const { runner } = newRunner();
+    const reply = runner.errorReply('a\nb');
+    const lines = reply.split('\n');
+    expect(lines).toContain('data: a');
+    expect(lines).toContain('data: b');
+    expect(lines[lines.length - 1]).toBe('error');
+  });
 });
 
 describe('screen reading', () => {

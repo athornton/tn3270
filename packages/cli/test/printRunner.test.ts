@@ -543,6 +543,57 @@ describe('ScreenTrace()', () => {
     },
   );
 
+  it(
+    "runner.kill() reaches the sink a currently-running close() is waiting on -- main.ts's EPIPE " +
+    'handler calls this once its own 2 s bound on close() has run out, since close() itself stays ' +
+    'unbounded (see its own doc); kill() does not itself finish close(), only cuts its wait short',
+    async () => {
+      let killCalls = 0;
+      let resolveSinkClose: (() => void) | undefined;
+      const io: PrintIo = {
+        openFile: () => { throw new Error('not used'); },
+        openCommand: () => ({
+          write: () => {},
+          close: async () => new Promise<void>((resolve) => { resolveSinkClose = resolve; }),
+          kill: () => { killCalls++; },
+        }),
+        tmpdir: '/tmp',
+        pid: 4242,
+        homedir: '/home/fake',
+      };
+      const { runner, conn } = printRunner({ print: io });
+      await connectWithAb(runner, conn);
+      await runner.run('ScreenTrace(on,printer)');
+
+      const closing = runner.close();
+      await Promise.resolve(); // let close()'s synchronous prelude run and record `closingTrace`.
+      runner.kill();
+      expect(killCalls).toBe(1);
+
+      let closingSettled = false;
+      void closing.then(() => { closingSettled = true; });
+      await Promise.resolve();
+      expect(closingSettled).toBe(false); // kill() signaled the child; it has not exited yet.
+
+      resolveSinkClose?.(); // the sink settling, as if the signaled child had now actually exited.
+      await closing;
+    },
+  );
+
+  it('runner.kill() is a harmless no-op with nothing in-flight to kill, or no kill() on the sink', async () => {
+    const { runner: idleRunner } = printRunner();
+    expect(() => { idleRunner.kill(); }).not.toThrow(); // nothing running, let alone closing.
+
+    const { io, files } = fakeIo();
+    const { runner, conn } = printRunner({ print: io });
+    await connectWithAb(runner, conn);
+    await runner.run('ScreenTrace(on,/x/k.txt)'); // a FILE sink: fakeIo's never defines kill().
+    const closing = runner.close();
+    expect(() => { runner.kill(); }).not.toThrow();
+    await closing;
+    expect(files.get('/x/k.txt')).toContain('AB');
+  });
+
   it('fails without a print option, mirroring Transfer()\'s no-files wording', async () => {
     const conn = new FakeConnection();
     const session = new Session({ connect: () => conn });

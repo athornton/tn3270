@@ -154,6 +154,12 @@ export class Runner {
    * with `| head -1` left a `sleep 30` child running after the CLI process had already exited.
    */
   private closing: Promise<string | undefined> | undefined;
+  /**
+   * The trace entry `closing`'s promise is waiting on, for `kill()` below -- `close()` itself
+   * clears `this.trace` synchronously, before `closing`'s promise settles, so `kill()` cannot
+   * reach the sink through `this.trace` once `close()` is already in flight.
+   */
+  private closingTrace: { writer: ScreenTraceWriter; target: 'file' | 'printer'; name: string } | undefined;
 
   constructor(private readonly session: Session, opts: RunnerOptions = {}) {
     this.clock = opts.clock ?? (() => Date.now());
@@ -179,19 +185,47 @@ export class Runner {
    * a printer command exiting non-zero, say), so a caller that still has somewhere to report
    * it (main.ts writes it to stderr) is not left silently swallowing a failed trace's last
    * moments. `undefined` either way if there was nothing running.
+   *
+   * UNBOUNDED, on purpose: a slow `lpr` is a legitimate reason for this to take a while, at
+   * Quit or end of input, and there is no good timeout to pick for someone else's print queue.
+   * The ONE caller with a reason to cut this short is main.ts's EPIPE handler, which is about to
+   * exit regardless of whether printing ever finishes -- it bounds its own wait with a race, not
+   * by bounding this method, and calls `kill()` below if that race's timeout wins.
    */
   async close(): Promise<string | undefined> {
     if (this.closing !== undefined) return this.closing;
     const t = this.trace;
     this.trace = undefined;
     if (t === undefined) return undefined;
+    this.closingTrace = t;
+    // Clears `closing`/`closingTrace` INSIDE the async body, not via a separate `p.finally(...)`
+    // chained onto it: a `void p.finally(...)` with nothing to observe its own rejection is an
+    // unhandled rejection waiting to happen if `writer.stop()` ever throws past its own internal
+    // try/catch. Folding the clear into this body instead means there is only ever the one
+    // promise (`p`, returned to every caller) for anything to reject.
     const p = (async () => {
-      await t.writer.stop();
-      return t.writer.error;
+      try {
+        await t.writer.stop();
+        return t.writer.error;
+      } finally {
+        this.closing = undefined;
+        this.closingTrace = undefined;
+      }
     })();
     this.closing = p;
-    void p.finally(() => { if (this.closing === p) this.closing = undefined; });
     return p;
+  }
+
+  /**
+   * Force-stop the sink a currently-running `close()` is waiting on, without waiting for it --
+   * for main.ts's EPIPE handler, once its own 2-second bound on `close()` has already run out
+   * and it is exiting regardless. `close()` itself stays unbounded (see its own doc): this is
+   * what actually cuts a slow child process short, since the race alone only decides how long to
+   * keep WAITING on a close that is still unbounded underneath it. A no-op if `close()` is not
+   * running, or has nothing left to kill (a file sink, say -- `ScreenTraceWriter.kill()`).
+   */
+  kill(): void {
+    this.closingTrace?.writer.kill();
   }
 
   private printIo(action: string): PrintIo {
