@@ -110,10 +110,12 @@ case-insensitive, until the first word that is not one; then at most one name.
   Unix s3270 takes them as a command name; refusing is the friendlier reading, and the one its
   ScreenTrace already gives.)
 
-**`ScreenTrace()`**, by s3270's keyword table (`Common/screentrace.c:651-694`, :864-990):
+**`ScreenTrace()`**, by s3270's keyword table (`Common/screentrace.c:651-694`, :725-850):
 
 - No arguments: `Screen tracing is enabled, file: NAME.` (or `with print command: CMD.`) or
-  `Screen tracing is disabled.` `info` makes that the reply to any call.
+  `Screen tracing is disabled.` `info` is accepted and changes nothing here: in x3270 it sends the
+  same reply to a pop-up instead of the action's output, and alone it STARTS a trace to the
+  default file, as any call without `off` does (`Common/screentrace.c:725-850`).
 - `on` (optional: any of the others implies it), `file` or `printer`, `text` or `html`, and a last
   word that is not a keyword is the name. Conflicting keywords are refused as s3270 does,
   `ScreenTrace(): Keyword conflict (A, B)`; anything else is `ScreenTrace(): Syntax error`.
