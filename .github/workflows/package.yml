@@ -31,8 +31,10 @@
 #               tags included: the app confined as each store confines it -- macos-latest's
 #               App-Sandboxed MAS copy, windows-latest's installed MSIX (the .appx win.target
 #               builds) -- must prove its confinement from inside the process and pass
-#               package-smoke's two checks, plus on macOS a -hostsfile outside the container that
-#               must be refused and reported (host list). Before package-smoke and the uploads.
+#               package-smoke's three checks (package-checks.mjs CHECKS), plus on macOS a
+#               -hostsfile and a screen save outside the container, each of which must be
+#               refused and reported (host list; print-screen Task 11b). Before package-smoke
+#               and the uploads.
 #               Nothing it builds is uploaded: no upload path names `.appx` or `mas-universal`.
 #
 #   node        the Node major/minor this job runs (setup-node)

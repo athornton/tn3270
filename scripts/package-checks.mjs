@@ -81,11 +81,24 @@ const linux = process.platform === 'linux';
 const win = process.platform === 'win32';
 export const LAUNCH_MS = 120_000;
 
-/** Every seam these checks do not use, cleared: an inherited one would replay, type or photograph. */
+/**
+ * EVERY `TN3270_GUI_*` VARIABLE main.ts READS, cleared, so one inherited from the caller's shell
+ * cannot replay, type, click, photograph or retime a launch. A check sets the ones it uses in
+ * `extraEnv`, which `start` applies after this. packageChecks.test.ts reads main.ts and fails if
+ * a variable it reads is missing here.
+ *
+ * '' is "absent" for the string seams (main.ts: EMPTY STRING MEANS ABSENT). The three NUMERIC
+ * knobs are `undefined` instead, which `start` turns into a deleted variable: main.ts reads them
+ * as `Number(env ?? default)`, and `Number('')` is 0, not the default -- a 0 ms keys delay and a
+ * 0 ms `wait:` deadline.
+ */
 export const NO_SEAMS = Object.freeze({
   TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_KEYS: '', TN3270_GUI_CLICKS: '',
   TN3270_GUI_SELECT: '', TN3270_GUI_TRANSFER: '', TN3270_GUI_URL: '', TN3270_GUI_CONNECT: '',
   TN3270_GUI_PROBE: '', TN3270_GUI_CLICK: '', TN3270_GUI_SCREEN_PATH: '', TN3270_GUI_PRINT_CAPTURE: '',
+  TN3270_GUI_MIDDLE: '', TN3270_GUI_SELX: '', TN3270_GUI_SIZE: '', TN3270_GUI_TRANSFER_PATH: '',
+  TN3270_GUI_OPEN_LOG: '', TN3270_GUI_CHORD_PLATFORM: '',
+  TN3270_GUI_SHOT_MS: undefined, TN3270_GUI_KEYS_MS: undefined, TN3270_GUI_WAIT_MS: undefined,
 });
 
 /** package-smoke's staging: the repository trace, and the capture and userData in `dir`. */
@@ -115,6 +128,8 @@ export const switches = (userData) => ['--disable-gpu', ...CAPTURE_SWITCHES, ...
 export async function start(r, args, extraEnv, cwd, { display = displayEnv } = {}) {
   const probe = routeDefaults(r).probe ? { TN3270_GUI_PROBE: '1' } : {};
   const env = await display({ ...process.env, ...r.env, ...NO_SEAMS, ...probe, ...extraEnv });
+  // NO_SEAMS' `undefined` knobs, unless a check set them: deleted, so main.ts takes its default.
+  for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
   delete env.TN3270_GUI_MAIN;
   // macOS sets APP_SANDBOX_CONTAINER_ID itself in a sandboxed process (probe.ts reports it): an
   // inherited one would let an UNSANDBOXED launch print `sandbox=<id>` and pass the probe.
@@ -169,7 +184,7 @@ export function probeSeen(stdout) {
   return lines.length > 0 ? lines[lines.length - 1] : null;
 }
 
-/** Check 1: shot.mjs case 1's argv and env, and the synthetic-ispf golden. */
+/** drawsGolden (in CHECKS): shot.mjs case 1's argv and env, and the synthetic-ispf golden. */
 export async function drawsGolden(r, work) {
   if (!existsSync(TRACE)) fail(`the input trace ${TRACE} is missing from the repository`);
   if (!existsSync(GOLDEN)) fail(`the golden ${GOLDEN} is missing from the repository`);
@@ -213,7 +228,7 @@ export async function drawsGolden(r, work) {
 }
 
 /**
- * Check 2: no host, so the Connect dialog. Its submit must reach a plaintext telnet server.
+ * dialogConnects (in CHECKS): no host, so the Connect dialog. Its submit must reach a plaintext telnet server.
  *
  * The stage's userData gets `ibm_hosts` first (stageHostsFile). A PROBE route must also print
  * `hosts: 2 entries from <that path> (0 problems)`, which shows the packaged app reads its default
@@ -312,7 +327,7 @@ export function hostsSeen(stdout) {
 }
 
 /**
- * Check 3, run only on the macOS App Sandbox route (store-probe.mjs MAC_CHECKS). It launches with
+ * hostsOutsideSandbox, run only on the macOS App Sandbox route (store-probe.mjs MAC_CHECKS). It launches with
  * `-hostsfile` naming a file OUTSIDE the container and with no host, so the Connect dialog opens.
  *
  * The sandbox denies the read. The app must say so with the sandbox remedy, and carry on:
@@ -424,7 +439,7 @@ async function screenSaveLaunch(r, dir, pathOf) {
 }
 
 /**
- * Check 4 (in CHECKS): Save Screen Contents over a replay, through the dialog seam, into the
+ * savesScreen (in CHECKS): Save Screen Contents over a replay, through the dialog seam, into the
  * stage's userData. The file must hold SCREEN_GOLDEN byte for byte. On macOS's probe route the
  * userData is inside the container; on win-msix it is in the launch's directory under the probe's
  * scratch, where drawsGolden's capture and dialogConnects' ibm_hosts already are (a full-trust
@@ -448,7 +463,7 @@ export async function savesScreen(r, work) {
 }
 
 /**
- * Check 5, run only on the macOS App Sandbox route (store-probe.mjs MAC_CHECKS), as
+ * saveOutsideSandbox, run only on the macOS App Sandbox route (store-probe.mjs MAC_CHECKS), as
  * hostsOutsideSandbox: the seam names a file in `work`, OUTSIDE the container (store-probe's
  * scratch is under RUNNER_TEMP or the OS temp dir), while the trace and userData stay inside. The
  * sandbox must refuse the write: the file is not created, and the app says

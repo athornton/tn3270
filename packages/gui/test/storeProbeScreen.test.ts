@@ -52,7 +52,11 @@ describe('the screen-save checks expect what the app really writes and says', ()
   it('saveOutsideSandbox: the sandbox\'s refusal is the notice the check waits for; another failure is not', async () => {
     const out = '/Users/runner/work/_temp/tn3270-store-probe-AbC123/screen-outside-XyZ789/screen.txt';
     for (const code of ['EPERM', 'EACCES']) {
-      // Node's own message shape for a refused open (`<CODE>: <text>, open '<path>'`).
+      // A FAKE `openFile` with a HAND-WRITTEN message in Node's shape for a refused open
+      // (`<CODE>: <text>, open '<path>'`). This pins ScreenSaver's notice prefix and the regex,
+      // NOT which errno the macOS App Sandbox returns for the write: only the CI mac-sandbox
+      // route measures that. (A real EACCES from a read-only directory was matched by the
+      // packaged app on Linux, 2026-12-31, by hand; that is not the sandbox either.)
       const io: ScreenSaveDeps['io'] = {
         openFile: (p) => { throw Object.assign(new Error(`${code}: operation not permitted, open '${p}'`), { code }); },
       };

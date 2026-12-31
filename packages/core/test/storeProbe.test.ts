@@ -244,7 +244,7 @@ describe('main: arguments and platforms', () => {
 });
 
 describe('main on macOS (a port of mac-sandbox.sh variant D)', () => {
-  it('happy path: the spike\'s commands in its order, confined, both checks ok, cleanup, exit 0', async () => {
+  it('happy path: the spike\'s commands in its order, confined, every check ok, cleanup, exit 0', async () => {
     const w = macWorld();
     expect(await main([MAC_DIR], w.io)).toBe(0);
     const res = (n: string) => expect.stringMatching(new RegExp(`/packages/gui/resources/${n.replace(/\./g, '\\.')}$`));
@@ -442,7 +442,7 @@ describe('removeContainer: ONLY <home>/Library/Containers/io.github.athornton.tn
 });
 
 describe('main on Windows (a port of win-appx.ps1)', () => {
-  it('happy path: the spike\'s steps in its order, confined by the alias, both checks ok, cleanup, exit 0', async () => {
+  it('happy path: the spike\'s steps in its order, confined by the alias, every check ok, cleanup, exit 0', async () => {
     const w = winWorld();
     expect(await main([WIN_DIR], w.io)).toBe(0);
     expect(w.events.filter((e) => e.startsWith('run ') || e === 'launch' || e.startsWith('check ') || e.startsWith('rm ')).map((e) => e.replace(/ C:\\.*$/, ''))).toEqual([

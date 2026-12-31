@@ -784,8 +784,8 @@ Confinement comes first, and without it nothing else counts: the checks are not 
 
 Output is `ok <route>: <check>` or `FAIL <route>: <reason>`, plus `time <phase>: <s>s` lines.
 Success is counted, not assumed: exit 0 only when every required ok line was printed and no FAIL
-was (`mac-sandbox`: signed, confined, the two checks and the outside-container hosts file, 5;
-`win-msix`: confined and the two checks, 3). Exit 1 on any FAIL, 2 on a setup problem (no
+was (`mac-sandbox`: signed, confined, the three checks, the hosts file outside the container and
+the screen save outside the container, 7; `win-msix`: confined and the three checks, 4). Exit 1 on any FAIL, 2 on a setup problem (no
 artifact, no signtool, the alias not on PATH). `STORE_PROBE_ECHO=1`, set in CI, logs every
 command and its raw output.
 
@@ -880,9 +880,9 @@ The clean run, 47184374847 (`6323198`), was green with mac-sandbox 5 of 5 and wi
 
 **Any feature that touches files outside the app's own data, starts other processes, or opens a
 new kind of network connection adds a probe check here when it lands.** Its PR names the
-entitlement or capability it needs, or says why it needs none. The probe covers the two smoke
-checks: a replayed trace, and an outbound telnet connection (`network.client`). It also covers the
-host list's file reads. On both routes the app reads the default `ibm_hosts` inside its own data.
+entitlement or capability it needs, or says why it needs none. The probe covers the three smoke
+checks: a replayed trace, an outbound telnet connection (`network.client`), and a screen save
+into the app's own data (below). It also covers the host list's file reads. On both routes the app reads the default `ibm_hosts` inside its own data.
 On macOS the sandbox refuses a `-hostsfile` outside the container and the app reports it; the
 host list needs no entitlement for that. File transfer's file dialogs, for example, rely on
 `files.user-selected.read-write`, which no check exercises yet.

@@ -20,7 +20,8 @@ export const TRACE: string;
 export const GOLDEN: string;
 export const GOLDEN_PNG: string;
 export const LAUNCH_MS: number;
-export const NO_SEAMS: Readonly<Record<string, string>>;
+/** Every TN3270_GUI_* variable main.ts reads: '' (absent), or undefined for a numeric knob (`start` deletes it). */
+export const NO_SEAMS: Readonly<Record<string, string | undefined>>;
 export function defaultStage(dir: string): Staged;
 export function routeDefaults(route: Route): {
   stage: (dir: string) => Staged; probe: boolean; processDir: string | undefined;
@@ -55,7 +56,7 @@ export function outsideNoticeRe(path: string): RegExp;
 export function stageHostsFile(userData: string): string;
 /** The last line-start `hosts: ` line, or null. */
 export function hostsSeen(stdout: string): string | null;
-/** The mac route's third check (store-probe MAC_CHECKS): -hostsfile outside the container. */
+/** A mac-route-only check (store-probe MAC_CHECKS): a -hostsfile outside the container, refused. */
 export const hostsOutsideSandbox: Check;
 /** Task 10's text golden for TRACE: what `savesScreen`'s file must hold. */
 export const SCREEN_GOLDEN: string;
@@ -69,8 +70,8 @@ export const SCREEN_ARGS: readonly string[];
 export function screenSaveEnv(trace: string, screenPath: string): Record<string, string>;
 /** main.ts `notify`'s `screen save failed: EPERM|EACCES ... <path>` line. */
 export function screenRefusedRe(path: string): RegExp;
-/** CHECKS' third: Save Screen Contents through the seam into the stage's userData, matching SCREEN_GOLDEN. */
+/** In CHECKS: Save Screen Contents through the seam into the stage's userData, matching SCREEN_GOLDEN. */
 export const savesScreen: Check;
-/** The mac route's fifth check (store-probe MAC_CHECKS): a screen save outside the container, refused. */
+/** A mac-route-only check (store-probe MAC_CHECKS): a screen save outside the container, refused. */
 export const saveOutsideSandbox: Check;
 export const CHECKS: ReadonlyArray<readonly [string, Check]>;

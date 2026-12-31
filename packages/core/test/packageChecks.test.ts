@@ -33,12 +33,23 @@ describe('package-checks route defaults (package-smoke\'s behavior)', () => {
     expect(routeDefaults({ ...bare, installDir: 'C:\\i', processDir: 'C:\\Program Files\\WindowsApps\\P', stage, probe: true }))
       .toEqual({ stage, probe: true, processDir: 'C:\\Program Files\\WindowsApps\\P' });
   });
-  it('NO_SEAMS clears every seam, the probe one included', () => {
-    expect(NO_SEAMS).toMatchObject({
-      TN3270_GUI_PROBE: '', TN3270_GUI_REPLAY: '', TN3270_GUI_SHOT: '', TN3270_GUI_CONNECT: '',
-      TN3270_GUI_SCREEN_PATH: '', TN3270_GUI_PRINT_CAPTURE: '',
-    });
-    expect(Object.values(NO_SEAMS).every((v) => v === '')).toBe(true);
+  it('NO_SEAMS clears every TN3270_GUI_* variable main.ts reads from process.env', () => {
+    const main = readFileSync(join(repo, 'packages', 'gui', 'src', 'main.ts'), 'utf8');
+    const read = new Set([...main.matchAll(/process\.env(?:\[\s*['"](TN3270_GUI_[A-Z_]+)['"]\s*\]|\.(TN3270_GUI_[A-Z_]+))/g)]
+      .map((m) => m[1] ?? m[2]!));
+    // The scan must find something, or an empty set would pass vacuously. 21 when written.
+    expect(read.size).toBeGreaterThanOrEqual(21);
+    // NONE IS EXEMPT. The checks set REPLAY, SHOT, SHOT_MS, KEYS, WAIT_MS, SCREEN_PATH, CONNECT
+    // and PROBE themselves, through `extraEnv` (and the probe route), which `start` applies AFTER
+    // NO_SEAMS, so clearing them here costs nothing; a variable the checks need left over from the
+    // caller's shell is exactly what this list exists to stop.
+    const EXEMPT: string[] = [];
+    const missing = [...read].filter((v) => !EXEMPT.includes(v) && !Object.hasOwn(NO_SEAMS, v));
+    expect(missing).toEqual([]);
+    // The numeric knobs are removed (undefined), the rest emptied: Number('') would be 0, not the default.
+    const NUMERIC = ['TN3270_GUI_SHOT_MS', 'TN3270_GUI_KEYS_MS', 'TN3270_GUI_WAIT_MS'];
+    for (const [k, v] of Object.entries(NO_SEAMS)) expect(v, k).toBe(NUMERIC.includes(k) ? undefined : '');
+    for (const k of NUMERIC) expect(main, k).toMatch(new RegExp(`Number\\(process\\.env\\['${k}'\\] \\?\\? '\\d+'\\)`));
   });
   it('switches end with the given userData, and add --no-sandbox only on a Linux host', () => {
     const s = switches('/u d');
@@ -355,6 +366,29 @@ describe('start: no inherited APP_SANDBOX_CONTAINER_ID (it would fake the probe 
     } finally {
       if (saved.id === undefined) delete process.env.APP_SANDBOX_CONTAINER_ID; else process.env.APP_SANDBOX_CONTAINER_ID = saved.id;
       if (saved.display === undefined) delete process.env.DISPLAY; else process.env.DISPLAY = saved.display;
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+describe('start: NO_SEAMS applied, the numeric knobs deleted, a check\'s own seams kept', () => {
+  it('an inherited seam is emptied, an inherited numeric knob is unset, and extraEnv wins', async () => {
+    const keys = ['TN3270_GUI_SELX', 'TN3270_GUI_KEYS_MS', 'TN3270_GUI_WAIT_MS'] as const;
+    const saved = Object.fromEntries([...keys, 'DISPLAY'].map((k) => [k, process.env[k]]));
+    process.env.TN3270_GUI_SELX = 'drag:0:0:0:1';
+    process.env.TN3270_GUI_KEYS_MS = '1';
+    process.env.TN3270_GUI_WAIT_MS = '1';
+    process.env.DISPLAY = saved.DISPLAY ?? ':fake';
+    const tmp = mkdtempSync(join(tmpdir(), 'pkgchecks-env-'));
+    try {
+      const show = keys.map((k) => `"${k}=" + (process.env.${k} ?? "unset")`).join(' + " " + ');
+      const r: Route = { exe: process.execPath, prefix: ['-e', `process.stdout.write(${show})`], env: {} };
+      const p = await start(r, [], { TN3270_GUI_WAIT_MS: '10000' }, tmp);
+      p.child.stdin.end();
+      await p.closed;
+      expect(p.stdout).toBe('TN3270_GUI_SELX= TN3270_GUI_KEYS_MS=unset TN3270_GUI_WAIT_MS=10000');
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
       rmSync(tmp, { recursive: true, force: true });
     }
   }, 30_000);
