@@ -927,6 +927,85 @@ and the Recording log says what happened when they were run.
   we hardcode.** Not a TN3270E problem — `IBM-3278-2-E` reaches TSO with the TN3270E
   option never negotiated. See the Recording log. `record-mvs.txt` remains a draft.
 
+## 15e piece A: PrintText, ScreenTrace and the GUI's Print Screen and Save Screen Contents against VM/370 and TK5 — 2026-12-31
+
+**Run 2026-12-31 by Claude,** on `print-screen` at `39c0ec8`, built with `npm run build`. No
+product source changed for the run. The hosts were VM/370 CE on `127.0.0.1:3270` as CMSUSER and
+TK5 on `127.0.0.1:3271` as HERC01, both plaintext with `-insecure`. The CLI ran as
+`node packages/cli/dist/main.js -insecure -model 3278-2-E`, fed scratch scripts in `/tmp/psl` whose
+password line was filled from `TN3270_PASSWORD` by `sed`. The GUI ran under Xvfb `:99` as Electron
+`--no-sandbox --disable-gpu --user-data-dir=/tmp/psl/ud -insecure -model 3279-2-E`, driven by a
+scratch `gui.py` that reuses `live-transfer.py`'s `vm_logon` and `typed`, with
+`TN3270_GUI_SCREEN_PATH` and `TN3270_GUI_PRINT_CAPTURE` in place of the two dialogs. None of the
+scripts is committed. Every log, trace and capture was searched for the password; the one run that
+echoed it (below) was deleted.
+
+### CLI against VM/370: `ScreenTrace(on,FILE)` over a CMS session
+
+After the logon and a Clear of the `MORE...` banner: `ScreenTrace(on,/tmp/psl/vm-trace.txt)`
+(`Screen tracing is enabled, file: /tmp/psl/vm-trace.txt.`), `QUERY TERMINAL`, `LISTFILE`,
+`PrintText(string)`, `PrintText(command,"cat > /tmp/psl/vm-pt.txt")`, Clear, `ScreenTrace` (the
+status), `LOGOFF`, `ScreenTrace(off)` (`Screen tracing complete. Trace file is …`). Zero `error`
+replies.
+
+The file held 7 screens, separated by rows of `=`:
+
+1. the welcome text with `Ready;`, status `RUNNING`;
+2. and 3. the same with the `QUERY TERMINAL` output, status `RUNNING`;
+4. the same, status `MORE...`;
+5. the `LISTFILE` output (19 files, `Ready;`), status `RUNNING`: the screen the Clear erased;
+6. the same with `LOGOFF` typed;
+7. the same, status `MORE...`: the screen showing at `ScreenTrace(off)`.
+
+The near-duplicates are x3270's rule working, not noise: each host write records the screen once,
+before it first changes a non-blank cell, and CP rewrites its status area (`RUNNING` ↔ `MORE...`)
+with writes of their own. The 14-screen VM/370 replay test pins the same behavior. **What a broken
+feature would have shown:** an AID-primed trace (the rule first proposed and rejected) records
+nothing for screens the host repaints on its own, so 2–4 would be one screen; a trace that never
+recorded on Clear would lack 5; a trace that did not record at stop would end at 6.
+
+**`PrintText(string)` and `PrintText(command,…)` agree:** the 24-line `data:` reply and
+`/tmp/psl/vm-pt.txt` are byte-identical.
+
+The script's own `LOGOFF` landed on a `MORE...` screen, which CMS ignores, so CMSUSER was left on;
+a separate CLI run reconnected and logged it off (`LOGOFF AT 00:23:18`). Two earlier attempts typed
+into a held `MORE...` screen and are not counted.
+
+### CLI against TK5: the same through ISPF
+
+After the logon to the ISPF primary option menu, `ScreenTrace(on,FILE)` was started, then option
+`1`, PF3, `X`, `ScreenTrace(off)`, `LOGOFF`. Zero `error` replies; the logoff returned to
+`Logon ===>`. The file held 5 screens, one per panel, because ISPF sends an Erase/Write per panel:
+the primary menu; `REVIEW - ENTRY PANEL`; the menu again; `CLST020 LIST data set not allocated`
+(ISPF's exit); `READY` (at stop). **Broken, it would have shown** fewer screens than panels (a
+missed EW clear) or none at all.
+
+**Two failed attempts first, both the script's fault.** The first pressed Clear at ISPF, which left
+TSO on a blank, locked screen; the trace correctly stayed empty, and HERC02 was left held. The
+second, as HERC02, drew `IKJ56425I LOGON REJECTED, USERID HERC02 IN USE`, and **the password then
+typed at TSO's line-mode prompt was echoed into the log and the trace file; both were deleted.**
+HERC02 needs `/c u=HERC02` at the operator console (*TK5 held userid recovery*). The counted run
+used HERC01.
+
+### GUI against VM/370: Save Screen Contents Continuously, then Print Screen
+
+Keys: the logon; `menu:save-screen-trace` (logged `checked=true`); `query terminal`; `listfile`,
+waiting for `MORE...`; Clear; `menu:save-screen-trace` (`checked=false`); `menu:print-screen`
+(`print: captured 3613 bytes`); `#cp logoff` (`saw "LOGOFF AT"`). Exit 0.
+
+The trace file held 5 screens: the blank `RUNNING` screen the trace started on; the
+`QUERY TERMINAL` output; the same plus the first page of `LISTFILE` (`RUNNING`, then `MORE...`);
+and the second page (`T15CG` … `WEBX`, `Ready;`), the screen at stop. The capture's text is that
+same second page, so Print Screen printed the screen showing, not an earlier one.
+
+Three earlier GUI attempts timed out on the script's own `wait:` needles (a `Ready;` the logon's
+Clear had already erased, and a `WEBX` that `MORE...` held back); CMSUSER was logged off from the
+CLI after each.
+
+**Not witnessed here, and owed to the user's Mac:** the real print dialog (Cmd-P), Save as PDF,
+Cancel doing nothing, the real save dialog and its default folder (unverified under the MAS
+sandbox), and the checkbox's label following the state.
+
 ## 15c part 1: code pages (core) against VM/370, TK5 and pubvm.org — 2026-12-09
 
 **Run 2026-12-09 by Claude, at the user's request,** on `code-pages-core` at `98a8bf4` (built at HEAD),
