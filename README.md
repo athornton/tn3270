@@ -338,10 +338,29 @@ sees it, so use the Cursor Select key there. Text selection is deliberately not 
 pen (see *What is not implemented*).
 
 **The menu bar.** File has the host list's entries (*Host list*), Connect…, Recent, Disconnect,
-Save Changed Options and Quit (on macOS the connection items make a File menu of their own, and
-the app menu has About, Save and Quit);
+Print Screen…, Save Screen Contents…, Save Screen Contents Continuously…, Save Changed Options and
+Quit (on macOS the connection items make a File menu of their own, and the app menu has About,
+Save and Quit);
 Edit has Cut, Copy, Paste, Select All and Unselect; View has Keypad, Keyboard, the size items, Font and Appearance; Options has the
 appearance, the paste modes, Select URLs and Code Page (below); Model chooses the model and oversize; Help has About.
+
+**File → Print Screen…** (`Cmd-P` on macOS, `Ctrl-Shift-P` elsewhere — neither chord is bound to
+anything on the 3270 canvas, so the menu accelerator owns it outright) loads the current screen as
+HTML into a hidden window and shows it through the system print dialog. **Print Screen prints
+backgrounds**: the page is the same black one `screenToHtml` always draws, with the screen's colors
+and reverse video printed rather than left white, so a canceled print or Save as PDF still looks
+like the terminal. A canceled dialog or a failed print is a status-line notice only
+(`print failed: <reason>`). **File → Save Screen Contents…** writes the current screen once,
+straight to the OS save dialog; **Save Screen Contents Continuously…**, a checkbox, does the same
+and keeps recording every screen the host replaces, by the same per-write rule x3270 uses for its
+own screen trace. **The saved format comes from the chosen file's suffix**: `.html` or `.htm` (any
+case) is HTML, anything else is text — there is no separate format picker. While continuous saving
+runs, the checkbox stays checked and its label grows the file's base name
+(`Save Screen Contents Continuously (to FILE)`); choosing it again stops and closes the file, as do
+Quit and closing the window. **A continuous save survives a disconnect**: reconnecting keeps
+appending to the same open file rather than starting a new one. A write failure stops continuous
+saving with a status-line notice, `screen save stopped: <reason>` (also on stderr). There is no
+printer target for either item in the GUI, and no RTF: see *What is not implemented*.
 
 **The Options menu** (since 2026-11-25), as x3270's: **Color Scheme** switches the palette live
 (enabled only in 3279 color mode); **Color Mode** chooses 3279 color or 3278 mono by swapping the
@@ -1935,8 +1954,12 @@ gate, in the order agreed 2026-11-17; each milestone gets its own spec, plan and
      Xvfb, and live from the GUI against VM/370 and TK5 (2026-12-27: Cut, a locked-keyboard Cut,
      Select URL) and by hand on macOS in the GUI, Chrome, Firefox and Safari. All three pieces are
      merged.
-   - **15e. Printing the screen and traces** (`print-text`, `print-window`, `trace`,
-     `screen-trace`, `save-restore-input`). Printer sessions are item 18.
+   - **15e. Printing the screen and traces.** **Piece A, Print Screen and Save Screen Contents:
+     done** (spec `docs/superpowers/specs/2026-12-30-print-screen-design.md`): File → Print Screen…
+     through the system print dialog, and Save Screen Contents… / Save Screen Contents
+     Continuously…, both HTML or text (`print-text`, `screen-trace` partial — no RTF, no printer
+     target in the GUI). The CLI's `PrintText()` and `ScreenTrace()` take s3270's grammar minus RTF
+     (*Using the CLI*). Remaining: `print-window`, `trace`, `save-restore-input`.
    - **15f. Connection and TLS:** client certificates, a CA directory, accept-hostname, protocol
      policy, START_TLS, proxies, IPv4/IPv6 preference, connect timeout and default port, keep-alive,
      auto-reconnect and `-once`.
@@ -2157,6 +2180,16 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   GDDM-licensed host the author has found (*Staging*, items 19-21). `Cell` is already a tagged
   variant so that a renderer dispatches on `kind` rather than assuming a font lookup; that
   variant exists for nothing but PS.
+- **Printing and screen saving are text and HTML only; the GUI prints through the system dialog
+  alone.** File → Print Screen… and Save Screen Contents… (see *Using the GUI*), and the CLI's
+  `PrintText()`/`ScreenTrace()` (see *Using the CLI*), cover x3270's `PrintText()` and its Save
+  Screen Contents dialog — but not all of either. **No RTF**: both refuse it by name,
+  `PrintText(): RTF is not supported; use html`. **No printer target in the GUI**: Save Screen
+  Contents writes a file only; the CLI's `ScreenTrace()` can still stream to a printer command.
+  **No `PrintWindow()`** (x3270's `Alt-B`, a bitmap of the window piped to a command) and no
+  `printTextFont`/`printTextSize`/`printTextScreensPerPage` (RTF page layout, with nothing left to
+  apply to). x3270's `Alt-P` is not our chord either: the GUI's Print Screen is
+  `Cmd-P`/`Ctrl-Shift-P` (*Using the GUI*).
 - **No printer sessions.** There is no printer-LU session and no SCS decoder, and the TN3270E
   printer functions (SCS-CTL-CODES, DATA-STREAM-CTL) are never requested. *Staging*, item 18.
 - **MF orders are parsed, counted and not applied.** Modify Field would alter an
