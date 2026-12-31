@@ -339,8 +339,8 @@ pen (see *What is not implemented*).
 
 **The menu bar.** File has the host list's entries (*Host list*), Connect…, Recent, Disconnect,
 Print Screen…, Save Screen Contents…, Save Screen Contents Continuously…, Save Changed Options and
-Quit (on macOS the connection items make a File menu of their own, and the app menu has About,
-Save and Quit);
+Quit (on macOS the connection and screen items share a File menu of their own, a separator between
+the two groups, and the app menu has About, Save and Quit);
 Edit has Cut, Copy, Paste, Select All and Unselect; View has Keypad, Keyboard, the size items, Font and Appearance; Options has the
 appearance, the paste modes, Select URLs and Code Page (below); Model chooses the model and oversize; Help has About.
 
@@ -348,8 +348,8 @@ appearance, the paste modes, Select URLs and Code Page (below); Model chooses th
 anything on the 3270 canvas, so the menu accelerator owns it outright) loads the current screen as
 HTML into a hidden window and shows it through the system print dialog. **Print Screen prints
 backgrounds**: the page is the same black one `screenToHtml` always draws, with the screen's colors
-and reverse video printed rather than left white, so a canceled print or Save as PDF still looks
-like the terminal. A canceled dialog or a failed print is a status-line notice only
+and reverse video printed rather than left white, so a print or a Save as PDF comes out looking
+like the terminal. A canceled dialog does nothing; a failed print is a status-line notice
 (`print failed: <reason>`). **File → Save Screen Contents…** writes the current screen once,
 straight to the OS save dialog; **Save Screen Contents Continuously…**, a checkbox, does the same
 and keeps recording every screen the host replaces, by the same per-write rule x3270 uses for its
@@ -1606,8 +1606,10 @@ panel that `InputField` will wait out forever. `packages/cli/scripts/record-vm.t
 documents a real case of this at length.
 
 **`PrintText([html] [,append|replace] [,caption TEXT] [,oia] [,modi] [,file|command|string]
-[,NAME])`** renders the current screen, s3270's own grammar (keywords in any order, except that
-`file`/`command`/`string` -- if given -- must come last, right before `NAME`). With none of
+[,NAME])`** renders the current screen, s3270's own grammar (keywords in any order). `string` is an
+ordinary keyword and may appear anywhere among them; `file` and `command` each end the keyword
+list and take whatever follows as `NAME` (`packages/cli/src/print.ts`'s parsing loop breaks on
+either one). With none of
 `file`/`command`/`string`, it runs a command, `lpr` by default (`%E%` in it becomes `tn3270-cli`,
 the program name); `file` needs a name and appends by default, `replace` truncates instead;
 `string` returns the rendering as the action's own `data:` lines rather than writing it anywhere.
@@ -1616,7 +1618,10 @@ screen's first line; `oia` appends the OIA status line last.
 
 **`ScreenTrace([on|off] [,file|printer] [,text|html] [,NAME])`** continuously records every
 screen the session is about to overwrite or clear — not just the current one — to a file
-(appended, default `/tmp/x3scr.<pid>.txt`, `-1`/`-2`... if that is taken) or a command's stdin
+(appended, default in the temp directory (`/tmp` on Linux; `os.tmpdir()`, which follows `TMPDIR`
+and is a per-user directory such as `/var/folders/…` on macOS), named `x3scr.<pid>.txt`,
+`-1`/`-2`... if that is taken -- the reply, and a bare `ScreenTrace()`, give the actual name) or a
+command's stdin
 (default `lpr` again, screens separated by form feeds; a file's are separated by a rule of `=`).
 `printer` targets are always text. `ScreenTrace()` with no arguments reports whether it is
 running and where; `off`, Quit, and end of input all stop it and record whatever the screen
@@ -2187,9 +2192,13 @@ generated from `docs/parity/checklist.yaml`; the items below are the ones worth 
   `PrintText(): RTF is not supported; use html`. **No printer target in the GUI**: Save Screen
   Contents writes a file only; the CLI's `ScreenTrace()` can still stream to a printer command.
   **No `PrintWindow()`** (x3270's `Alt-B`, a bitmap of the window piped to a command) and no
-  `printTextFont`/`printTextSize`/`printTextScreensPerPage` (RTF page layout, with nothing left to
-  apply to). x3270's `Alt-P` is not our chord either: the GUI's Print Screen is
-  `Cmd-P`/`Ctrl-Shift-P` (*Using the GUI*).
+  `printTextFont`/`printTextSize` (RTF page layout, with nothing left to apply to now RTF is
+  refused). **No `printTextScreensPerPage`** either, which is not RTF-only: it sets how many
+  screens accumulate between form feeds in a TEXT printer trace (x3270's `fps->spp`,
+  `Common/fprint_screen.c:519`, gated on `FPS_FF_SEP`, which `Common/screentrace.c:363` sets only
+  for a `ScreenTrace` printer target) -- our `ScreenTraceWriter`'s `formfeed` separator writes one
+  per screen unconditionally, a gap of that path, not of RTF. x3270's `Alt-P` is not our chord
+  either: the GUI's Print Screen is `Cmd-P`/`Ctrl-Shift-P` (*Using the GUI*).
 - **No printer sessions.** There is no printer-LU session and no SCS decoder, and the TN3270E
   printer functions (SCS-CTL-CODES, DATA-STREAM-CTL) are never requested. *Staging*, item 18.
 - **MF orders are parsed, counted and not applied.** Modify Field would alter an
@@ -2285,6 +2294,7 @@ live-host row below are run by hand, not in CI.
 | TN3270E vs real s3270 + in-repo server | **pass, but NOT against a live host** — 10 configurations via `drive-e.py` (7 pre-existing plus 3 for BIND-IMAGE: a granted BIND-IMAGE followed by a size-code BIND, a granted BIND-IMAGE with no BIND — the only end-to-end exercise of the 5s timeout — and `-bind-image off` omitting the function from FUNCTIONS REQUEST). Our `DEVICE-TYPE REQUEST` is byte-identical to s3270's; `FUNCTIONS REQUEST` is now byte-identical too, BIND-IMAGE included |
 | TN3270E vs **recorded sessions**, via x3270's `playback -b` | **pass — 10 of 10 traces**, host-free, by `drive-playback.py`. Replays ten recordings: five against other hosts (two commercial VTAM systems among them) and five against x3270's own test target (`Common/Test/target/target.py`) and asserts our replies byte for byte: `WILL TN3270E`, `DEVICE-TYPE REQUEST` with the right model, `FUNCTIONS REQUEST` including BIND-IMAGE, and the full backoff where the host answers `WONT`. Mutation-verified — corrupting the device type or reversing the DEVICE-TYPE operand order reddened all six original traces, and **that operand-order bug is one real s3270 accepts silently**. **Four of those six stop at FUNCTIONS** (a scripted keystroke this harness's short script never drives, or a BID reply we do not implement — see `docs/live-testing.md` for which reason applies to which trace), matching 3 blocks each. **Two get further, and both are new.** `sscp-lu-data.trc` reaches a **real BIND** — 4 blocks (3, 19, 11, 8 bytes), PLU name `IBM0SMAA` — giving BIND parsing its first witness from a recording rather than our own server (the recording is of x3270's test target). `wont-tn3270e.trc` reaches **5 blocks** (3, 19, 11, 3, 3): its host withdraws TN3270E with `WONT` rather than `DONT`, and since `e789b4f` we answer `WONT` and fall back to classic TN3270 as real s3270 does, so that trace is the witness for **that** fix. It stops on a `wrongTerminalName` color-digit divergence that is not our defect. **And since NEW-ENVIRON landed, FOUR MORE traces are drivable and each matches NINE blocks** — `devname_success.trc`, `devname_failure.trc`, `devname_change1.trc`, `devname_change2.trc` — further than every other case here, because option 39's per-request `DEVNAME` exchanges interleave with TN3270E's own steps. `devname_success.trc` was the trace this project originally wanted as its BIND witness and could not drive at all; it now reaches a real BIND with PLU `IBM0SMAJ`. **Mutation-verified to cover the iteration mechanism, not merely the negotiation:** disabling the device-name counter's increment reddens all four with values like `bar0` for `bar1` |
 | TN3270E vs a real host (z/VM 4.4, `evievm.pubvm.org:23`), live | **PARTIAL, 2026-09-17 — and the refusal is the HOST's fault** — the host offers option 40 unprompted and sends `SEND DEVICE-TYPE` itself, then answers our request with `IAC DONT TN3270E`; **our backoff reached its logon screen, which is the first live witness for that path.** ~~With no s3270 available for comparison we cannot say which side is wrong.~~ **s3270 4.5ga6 was built here and refused identically in all four recorded device-type variants after a byte-identical request; the host sends no TN3270E subnegotiation at all where RFC 2355 §7.1.5 requires a `DEVICE-TYPE REJECT`. So our client is EXONERATED — and NOT verified:** the negotiation does not complete, so FUNCTIONS, responses and BIND remain untried against any host, and this host cannot try them |
+| `PrintText()`, `ScreenTrace()` and the GUI's Print Screen / Save Screen Contents Continuously vs both hosts, live | **pass — 2026-12-31** — the CLI's `ScreenTrace(on,FILE)` against VM/370 recorded 7 screens (near-duplicates where CP rewrites `RUNNING`/`MORE...` on its own, x3270's per-write rule working as designed) and against TK5's ISPF recorded 5, one per panel; `PrintText(string)` and `PrintText(command,…)` agreed byte for byte on VM/370. The GUI, under Xvfb against VM/370, ran Save Screen Contents Continuously through a logon, a query and a held `MORE...` page (4 screens, the fifth at stop) and Print Screen captured the screen showing, not an earlier one. **Not witnessed: the real print dialog, Save as PDF, Cancel, the real save dialog and its default folder, and the checkbox's label**, all owed to the user's Mac. `docs/live-testing.md`, *15e piece A: PrintText, ScreenTrace and the GUI's Print Screen and Save Screen Contents against VM/370 and TK5* |
 
 Both Hercules systems are IPLed by hand by the author; `docs/live-testing.md` is both
 the runbook and the log of what was found doing it, including the failures. That last

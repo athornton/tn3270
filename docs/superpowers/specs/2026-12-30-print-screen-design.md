@@ -143,11 +143,15 @@ case-insensitive, until the first word that is not one; then at most one name.
   word that is not a keyword is the name. Conflicting keywords are refused as s3270 does,
   `ScreenTrace(): Keyword conflict (A, B)`; anything else is `ScreenTrace(): Syntax error`.
 - A file is opened for APPEND (`Common/screentrace.c:285`), type from `text`/`html` or the name's
-  suffix, default text; with no name, `/tmp/x3scr.PID.txt` (or `.html`), x3270's default
-  (:443-466). x3270 finds that name by creating it `O_EXCL|O_CREAT`, mode 0600, and retrying with
+  suffix, default text; with no name, x3270's default is `/tmp/x3scr.PID.txt` (or `.html`)
+  (:443-466) -- this port's default is in the temp directory instead (`node:os`'s `tmpdir()`,
+  which follows `TMPDIR` and is a per-user directory such as `/var/folders/…` on macOS, not
+  hardcoded `/tmp`; `packages/node-files/src/print.ts`), named `x3scr.PID.txt`. x3270 finds that
+  name by creating it `O_EXCL|O_CREAT`, mode 0600, and retrying with
   `-1`, `-2`... on `EEXIST` -- not a check-then-open race (`Common/util.c:566-594`, the `$UNIQUE`
   retry loop that `screentrace_default_file`'s own `do_subst` call runs); this port does the same,
-  through `PrintIo.openFile`'s `'exclusive'` mode.
+  through `PrintIo.openFile`'s `'exclusive'` mode. The reply, and a bare `ScreenTrace()`, give the
+  actual name chosen.
 - An explicit file name's leading `~/` expands to the caller's home directory
   (`do_subst(DS_TILDE)`, screentrace.c:284) -- but ONLY that form. x3270's fuller tilde expansion
   (bare `~`, and `~user` for someone else's home directory) and its `$VAR`/`$UNIQUE` substitution
