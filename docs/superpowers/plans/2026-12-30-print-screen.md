@@ -25,6 +25,19 @@ the commit with this plan. **Read the spec first.** Where the spec and this plan
 wins. Where either disagrees with the x3270 source (`~/src/suite3270-4.5`) or this repo's code,
 the source wins: stop and report it.
 
+**CORRECTIVE NOTE (2026-12-31, final review):** this plan's tasks below, and the spec it was
+written against, say BIND, UNBIND and a geometry change never emit `screenLost` and that
+`clear()` with no argument is the right call on those paths (e.g. the test titled "clear() with no
+argument records nothing (BIND, UNBIND, a geometry change)" further down). That is wrong: all
+three reach x3270's `ctlr_erase`, which always runs `ctlr_clear(true)` regardless of its own
+argument (`Common/ctlr.c:552`) -- BIND at `Common/telnet.c:2559`, UNBIND at `:2762`, a geometry/
+model change at `Common/model.c:404`, matching the connect handler at `Common/s3270.c:121-125`.
+The spec has been corrected (see its own "Clears" bullet); `session.ts`'s `handleBind`,
+`handleUnbind` and `applyGeometry` now call `screen.clear(true)`, and
+`packages/core/test/screenLost.test.ts` carries the tests this plan's own test sketch got wrong.
+The task text below is left as originally written, for the history; do not follow its BIND/UNBIND/
+geometry-change claims.
+
 **DEVIATION FROM THE SPEC, PENDING THE USER'S APPROVAL (Tasks 8-10):** the spec's GUI has a small
 "Save Screen Contents…" dialog (Once/Continuously, Text/HTML, Save…). This plan replaces it with
 two menu items that go straight to the OS save dialog:

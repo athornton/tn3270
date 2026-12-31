@@ -642,11 +642,14 @@ export class Screen {
    * `snap`: true for the callers that are themselves an x3270 screen-loss
    * trigger — Erase/Write and Erase/Write Alternate, through `ctlr_erase`
    * (`Common/ctlr.c:546-552`, called before `ctlr_erase` itself switches
-   * size, and before the write that follows is primed), the Clear key (`Common/kybd.c:2894`), and Erase All
-   * Unprotected / Erase Input on an unformatted screen (`Common/ctlr.c:1347`,
-   * via `eraseAllUnprotected` below) — false for everything else, in
-   * particular BIND, UNBIND and a geometry change, none of which the design
-   * calls a loss trigger. A clear and the write that follows it never both
+   * size, and before the write that follows is primed), the Clear key (`Common/kybd.c:2894`),
+   * Erase All Unprotected / Erase Input on an unformatted screen (`Common/ctlr.c:1347`,
+   * via `eraseAllUnprotected` below), BIND and UNBIND (`handleBind`, `handleUnbind` in
+   * `session.ts`, both of which reach `ctlr_erase` too -- `Common/telnet.c:2559` and
+   * `:2762` -- and `ctlr_erase` always runs `ctlr_clear(true)` regardless of its own
+   * argument), and a geometry change that resizes the screen (`applyGeometry`, same
+   * reasoning as x3270's connect handler, `Common/s3270.c:121-125`) — false for every
+   * other caller. A clear and the write that follows it never both
    * emit for the SAME data: not because of priming order, but because the
    * write's own data lands on cells this very `clear` just blanked, so
    * `checkLoss`'s `IsBlank(oc)` reads true for every one of them. Mirrors

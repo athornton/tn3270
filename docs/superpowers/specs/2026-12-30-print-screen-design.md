@@ -62,10 +62,19 @@ cannot disagree:
   (`Common/kybd.c:2894`), and an Erase All Unprotected or the Erase Input key on an UNFORMATTED
   screen (`Common/ctlr.c:1347`, `Common/kybd.c:3110`; on a formatted one they erase only the input
   fields and record nothing). NVT-mode clears record
-  nothing.
-- **Nothing else emits:** not keystrokes, not AIDs, not a disconnect, not BIND, UNBIND or a
-  geometry change. Core writes no files. (The same event is the hook a later scrollback,
-  milestone 15g, needs.)
+  nothing. BIND and UNBIND emit too: both reach `ctlr_erase` the same as Erase/Write does
+  (`Common/telnet.c:2559`, `:2762`), and `ctlr_erase` always runs `ctlr_clear(true)` regardless of
+  its own argument. So does a geometry change that resizes the screen, matching x3270's own
+  connect handler, `s3270_connect` (`Common/s3270.c:121-125`), which runs `ctlr_erase(true)`
+  whenever a state change leaves the client `CONNECTED` -- a model change (`Common/model.c:404`)
+  reaches the same `ctlr_erase(true)`. (Corrected 2026-12-31: an earlier draft of this spec said
+  BIND, UNBIND and a geometry change emit nothing, which is not what x3270 does; see the review
+  finding and `session.ts`'s `handleBind`/`handleUnbind`/`applyGeometry`.)
+- **Nothing else emits:** not keystrokes, not AIDs, not a disconnect. A reconnect to the SAME
+  model does not resize the screen (`applyGeometry`'s own comment explains why; legacy mode never
+  resizes at all), so it emits nothing either -- a real, documented divergence from x3270, which
+  erases (and would snap) on every connect regardless. Core writes no files. (The same event is
+  the hook a later scrollback, milestone 15g, needs.)
 
 ## The trace writer (`packages/frontend`)
 

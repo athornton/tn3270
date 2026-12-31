@@ -717,12 +717,28 @@ export class Session {
    * THE SCREEN IS RESIZED AND CLEARED ONLY WHEN THE GEOMETRY CHANGED. Every front end runs in
    * geometry mode, so this runs on every reconnect, and a reconnect to the same model must
    * leave the operator's last screen exactly where legacy mode leaves it -- on it. When it did
-   * change, the path is UNBIND's (`handleUnbind`): `setSizes`, `useDefaultSize`, then an
-   * explicit `clear()` because `useDefaultSize` alone skips the erase when the screen is already
-   * at the default size -- the usual case, though not a certain one, since a BIND can have set
-   * another. IN PLACE, never a new `Screen`: `Keyboard` holds a
-   * reference to this one. And, like UNBIND, a 'screen' event announces the erase, since a
-   * front end repaints only on 'screen'.
+   * change, the path is UNBIND's (`handleUnbind`): `setSizes`, `clear(true)`, then
+   * `useDefaultSize` -- `clear(true)` because `useDefaultSize` alone skips the erase when the
+   * screen is already at the default size -- the usual case, though not a certain one, since a
+   * BIND can have set another -- and `true` because this clear can lose data: x3270's own
+   * connect handler, `s3270_connect` (`Common/s3270.c:121-125`, registered on `ST_CONNECT` and
+   * `ST_3270_MODE`), calls `ctlr_erase(true)` whenever the state change leaves it `CONNECTED`,
+   * which always runs `ctlr_clear(true)` and so snaps a screen that has data. ORDERED
+   * clear-THEN-resize, matching `handleBind`/`handleUnbind`/`execute.ts`'s EraseWrite: resizing
+   * first would let `useDefaultSize()`'s `allocate()` discard the data before `clear(true)`
+   * ever saw it.
+   *
+   * x3270's rule is actually looser than this: `ctlr_erase` runs unconditionally on EVERY
+   * connect, geometry change or not, so x3270 also erases (and would snap) a reconnect to the
+   * SAME model. This method does not -- that is the documented divergence above, kept because
+   * geometry mode uses the erase as the signal that the operator is looking at a different
+   * screen, and a same-model reconnect is not one (the comment block's opening paragraph).
+   * Legacy mode goes further still: it has no `applyGeometry` call at all, so a legacy
+   * reconnect never erases or snaps, matching x3270 even less. Both are pre-existing, reasoned
+   * choices this task did not unwind; what changed here is only that the branch that DOES
+   * clear now also snaps, as x3270's always does. IN PLACE, never a new `Screen`: `Keyboard`
+   * holds a reference to this one. And, like UNBIND, a 'screen' event announces the erase,
+   * since a front end repaints only on 'screen'.
    */
   private applyGeometry(g: ResolvedGeometry): void {
     const alt = this.modelAlternate;
@@ -730,8 +746,8 @@ export class Session {
       || g.alternate.rows !== alt.rows || g.alternate.cols !== alt.cols;
     if (changed) {
       this.screen.setSizes(g.default, g.alternate);
+      this.screen.clear(true);
       this.screen.useDefaultSize();
-      this.screen.clear();
       this.modelAlternate = g.alternate;
       this.ttype = g.terminalType;
     }
@@ -784,7 +800,14 @@ export class Session {
    *   a non-blank cell -- including a field attribute (SF, SFE) written over a non-blank character,
    *   which `ctlr_add_fa` records the same way a plain character write would (:2803-2806).
    * - The CLEAR rule: before a clear of a screen that already has data (Erase/Write, Erase/Write
-   *   Alternate, the Clear key, EAU or Erase Input on an unformatted screen).
+   *   Alternate, the Clear key, EAU or Erase Input on an unformatted screen, BIND, UNBIND, or a
+   *   geometry change that resizes the screen). BIND and UNBIND reach `ctlr_erase` the same as
+   *   Erase/Write does (`Common/telnet.c:2559`, `:2762`), and `ctlr_erase` always runs
+   *   `ctlr_clear(true)` regardless of its own `alt` argument (`Common/ctlr.c:552`) -- x3270's
+   *   screen-trace rule makes no exception for them. A geometry change follows the same rule for
+   *   the same reason x3270's connect handler does (`Common/s3270.c:121-125`), though only when
+   *   it actually resizes the screen -- see `applyGeometry`'s own comment for why a reconnect to
+   *   the same model does not clear at all, and so cannot fire this either.
    *
    * A single Erase/Write or Erase/Write Alternate can therefore fire TWICE: once for its own clear
    * (if the screen had data before it), and once more if the write's data then overwrites a cell
@@ -792,8 +815,7 @@ export class Session {
    * holds data: the clear fires for the pre-existing data, then the `A` over the `B` this write just
    * placed at address 0 fires the overwrite rule, because the clear (unconditional on `primed`) and
    * the overwrite check (gated on it) are unrelated mechanisms that both happen to run inside one
-   * write. Never for typing, a disconnect, BIND, UNBIND or a geometry change. Returns the
-   * unsubscribe.
+   * write. Never for typing or a disconnect. Returns the unsubscribe.
    *
    * A throwing listener is caught and traced (see the constructor's installation of
    * `screen.onLoss`); it does not stop the write or any other listener.
@@ -1772,8 +1794,18 @@ export class Session {
         // reconnect) painted over the operator's last screen instead of erased. `clear()`
         // is therefore called explicitly and unconditionally, matching `ctlr_clear`'s
         // placement ahead of the size check rather than behind it.
+        //
+        // AND `clear(true)`, NOT a bare `clear()`: x3270's `ctlr_erase` (which BIND calls
+        // via `process_bind` -> `ctlr_erase(false)`, `Common/telnet.c:2559`) always runs
+        // `ctlr_clear(true)` (`Common/ctlr.c:552`), and `ctlr_clear(true)` snaps the
+        // screen when it has data (`Common/ctlr.c:2693-2700`) -- x3270's screen-trace rule
+        // makes no exception for BIND. An earlier version of this code passed no argument
+        // here, so a BIND that erased a screen with data on it lost that data unrecorded.
+        // Ordered clear-THEN-resize, same as `execute.ts`'s EraseWrite case: resizing
+        // first would let `useDefaultSize()`'s `allocate()` discard the data before
+        // `clear(true)` ever saw it, exactly the bug that comment documents there.
+        this.screen.clear(true);
         this.screen.useDefaultSize();
-        this.screen.clear();
       } else {
         this.trace.note(`${verdict.why}; keeping our geometry`);
       }
@@ -1822,8 +1854,14 @@ export class Session {
     // clears before it checks whether the size changed (ctlr.c:552 precedes the
     // early-return at :565-567), so an UNBIND reverting to a default size that happens to
     // match the current one must still erase.
+    //
+    // `clear(true)`, for the same reason as `handleBind`'s: UNBIND reaches `ctlr_erase(false)`
+    // too (`Common/telnet.c:2762`), which always runs `ctlr_clear(true)` and so snaps a
+    // screen that has data (`Common/ctlr.c:552`, :2693-2700). Clear before resize, same
+    // ordering as `handleBind` and `execute.ts`'s EraseWrite, so `useDefaultSize()`'s
+    // `allocate()` cannot discard the data ahead of the snapshot.
+    this.screen.clear(true);
     this.screen.useDefaultSize();
-    this.screen.clear();
     this.bound = false;
     this.pendingBindRecord = undefined;
     this.clearNoBindTimer();
