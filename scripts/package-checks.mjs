@@ -129,6 +129,9 @@ export async function start(r, args, extraEnv, cwd, { display = displayEnv } = {
   const probe = routeDefaults(r).probe ? { TN3270_GUI_PROBE: '1' } : {};
   const env = await display({ ...process.env, ...r.env, ...NO_SEAMS, ...probe, ...extraEnv });
   // NO_SEAMS' `undefined` knobs, unless a check set them: deleted, so main.ts takes its default.
+  // Belt and braces: Node's spawn also skips an `undefined` env value (normalizeSpawnArguments),
+  // so removing this loop was MEASURED to change nothing (the start test still passes); it is
+  // kept so the env this function returns says what the child gets, whatever spawn does.
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
   delete env.TN3270_GUI_MAIN;
   // macOS sets APP_SANDBOX_CONTAINER_ID itself in a sandboxed process (probe.ts reports it): an
