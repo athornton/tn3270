@@ -67,8 +67,9 @@ describe('nodePrintIo', () => {
     await sink.close();
     expect(readFileSync(p, 'utf8')).toBe('z');
     // x3270's own mode for its default trace file (Common/util.c:581): 0600, not whatever
-    // umask would otherwise leave 'w'/'wx' at.
-    expect(statSync(p).mode & 0o777).toBe(0o600);
+    // umask would otherwise leave 'w'/'wx' at. NOT ON WINDOWS: Node maps a mode only to the
+    // read-only attribute there, so a writable file stats as 0o666 (CI run 52866889583).
+    if (process.platform !== 'win32') expect(statSync(p).mode & 0o777).toBe(0o600);
   });
 
   it("openFile(path, 'exclusive') throws EEXIST against a path that already exists, atomically", async () => {
